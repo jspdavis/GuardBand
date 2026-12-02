@@ -121,12 +121,21 @@ class FirebaseWearerConnectionRepository(
     }
 
     private suspend fun readConnectedWearer(wearerUid: String): ConnectedWearer {
-        val userSnap = database.reference.child(NODE_USERS).child(wearerUid).readOnce()
-        val name = userSnap.child(FIELD_NAME).value?.toString().orEmpty()
+        val userRef = database.reference.child(NODE_USERS).child(wearerUid)
+        val name = runCatching { userRef.child(FIELD_NAME).readOnce() }
+            .getOrNull()?.value?.toString().orEmpty()
+        val photoUrl = runCatching { userRef.child(FIELD_PHOTO_URL).readOnce() }
+            .getOrNull()?.value?.toString()?.takeIf { it.isNotBlank() }
         // Null until the wearer claims a band: never their account uid, which
         // no band writes to (BandList, 2026-11-11).
-        val deviceId = userSnap.child(NODE_BANDS).children.firstOrNull()?.key
-        return ConnectedWearer(wearerUid = wearerUid, displayName = name, deviceId = deviceId)
+        val bandsSnap = userRef.child(NODE_BANDS).readOnce()
+        val deviceId = bandsSnap.children.firstOrNull()?.key
+        return ConnectedWearer(
+            wearerUid = wearerUid,
+            displayName = name,
+            deviceId = deviceId,
+            photoUrl = photoUrl
+        )
     }
 
     // ── Remove / stop watching ────────────────────────────────────────────────
@@ -239,6 +248,7 @@ class FirebaseWearerConnectionRepository(
         const val FIELD_EXPIRES_AT     = "expires_at"
         const val FIELD_USED           = "used"
         const val FIELD_NAME           = "name"
+        const val FIELD_PHOTO_URL      = "photoUrl"
         const val CODE_LENGTH          = 6
         const val CODE_TTL_MS          = 3_600_000L   // 1 hour
         const val WRITE_TIMEOUT_MS     = 10_000L      // 10 seconds

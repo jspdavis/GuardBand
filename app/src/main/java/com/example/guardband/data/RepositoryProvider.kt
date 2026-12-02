@@ -5,10 +5,13 @@ import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.BandSelectionStore
+import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.data.repository.ContactRepository
 import com.example.guardband.data.repository.FirebaseAlertRepository
 import com.example.guardband.data.repository.FirebaseAuthRepository
 import com.example.guardband.data.repository.FirebaseBandRepository
+import com.example.guardband.data.repository.FirebaseCircleRepository
 import com.example.guardband.data.repository.FirebaseContactRepository
 import com.example.guardband.data.repository.FirebaseUserProfileRepository
 import com.example.guardband.data.repository.FirebaseWearerConnectionRepository
@@ -33,6 +36,7 @@ import com.example.guardband.data.repository.WearerConnectionRepository
 object RepositoryProvider {
 
     private lateinit var _bandSelectionStore: BandSelectionStore
+    private lateinit var _circleSelectionStore: CircleSelectionStore
 
     /**
      * Must be called in Application.onCreate before any lazy val below is
@@ -43,6 +47,11 @@ object RepositoryProvider {
         if (!::_bandSelectionStore.isInitialized) {
             _bandSelectionStore = BandSelectionStore(
                 context.getSharedPreferences("band_selection", Context.MODE_PRIVATE)
+            )
+        }
+        if (!::_circleSelectionStore.isInitialized) {
+            _circleSelectionStore = CircleSelectionStore(
+                context.getSharedPreferences("circle_selection", Context.MODE_PRIVATE)
             )
         }
     }
@@ -71,9 +80,18 @@ object RepositoryProvider {
     val bandSelectionStore: BandSelectionStore
         get() = _bandSelectionStore
 
+    /** The user's active Circle choice on Track, persisted per phone. */
+    val circleSelectionStore: CircleSelectionStore
+        get() = _circleSelectionStore
+
     /** Invite-code pairing between wearer and watcher accounts. */
     val wearerConnectionRepository: WearerConnectionRepository by lazy {
         FirebaseWearerConnectionRepository(FirebaseProvider.database, FirebaseProvider.auth)
+    }
+
+    /** Life360-style Circles and member management. */
+    val circleRepository: CircleRepository by lazy {
+        FirebaseCircleRepository(FirebaseProvider.database, FirebaseProvider.auth)
     }
 
     /**

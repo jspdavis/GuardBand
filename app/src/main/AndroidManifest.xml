@@ -220,6 +220,14 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- ── Circle management (opened from Track's Circle switcher / sheet) ─ -->
+
+        <activity
+            android:name=".ui.circle.CircleManagementActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>

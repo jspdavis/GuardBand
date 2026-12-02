@@ -1,0 +1,228 @@
+package com.example.guardband.ui.circle
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.RecyclerView
+import com.example.guardband.R
+import com.example.guardband.ui.track.CircleMemberAdapter
+import com.example.guardband.ui.track.CircleMemberUi
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.launch
+
+/**
+ * Circle Management screen: view Circle members and their monitoring statuses,
+ * copy/share/regenerate the invitation code, rename the Circle (admin),
+ * remove members (admin), or leave the Circle.
+ */
+class CircleManagementActivity : AppCompatActivity() {
+
+    private val circleId: String by lazy {
+        intent.getStringExtra(EXTRA_CIRCLE_ID).orEmpty()
+    }
+
+    private val viewModel: CircleManagementViewModel by viewModels {
+        CircleManagementViewModel.factory(circleId)
+    }
+
+    private lateinit var tvTitle: TextView
+    private lateinit var btnRename: Button
+    private lateinit var progress: ProgressBar
+    private lateinit var errorView: View
+    private lateinit var tvError: TextView
+    private lateinit var contentView: View
+    private lateinit var tvCode: TextView
+    private lateinit var tvCodeExpiry: TextView
+    private lateinit var btnCopy: Button
+    private lateinit var btnShare: Button
+    private lateinit var btnRegen: Button
+    private lateinit var tvMembersHeader: TextView
+    private lateinit var btnLeave: Button
+
+    private lateinit var memberAdapter: CircleMemberAdapter
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (circleId.isBlank()) {
+            finish()
+            return
+        }
+        setContentView(R.layout.activity_circle_management)
+
+        findViewById<ImageButton>(R.id.ib_circle_mgmt_back)
+            .setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+
+        tvTitle = findViewById(R.id.tv_circle_mgmt_title)
+        btnRename = findViewById(R.id.btn_circle_mgmt_rename)
+        progress = findViewById(R.id.progress_circle_mgmt)
+        errorView = findViewById(R.id.ll_circle_mgmt_error)
+        tvError = findViewById(R.id.tv_circle_mgmt_error)
+        contentView = findViewById(R.id.sv_circle_mgmt_content)
+        tvCode = findViewById(R.id.tv_circle_mgmt_code)
+        tvCodeExpiry = findViewById(R.id.tv_circle_mgmt_code_expiry)
+        btnCopy = findViewById(R.id.btn_circle_mgmt_copy)
+        btnShare = findViewById(R.id.btn_circle_mgmt_share)
+        btnRegen = findViewById(R.id.btn_circle_mgmt_regen)
+        tvMembersHeader = findViewById(R.id.tv_circle_mgmt_members_header)
+        btnLeave = findViewById(R.id.btn_circle_mgmt_leave)
+
+        findViewById<Button>(R.id.btn_circle_mgmt_retry)
+            .setOnClickListener { viewModel.onRetryClicked() }
+
+        memberAdapter = CircleMemberAdapter(
+            onMemberClick = { },
+            onRemoveClick = { member -> confirmRemoveMember(member) }
+        )
+        findViewById<RecyclerView>(R.id.rv_circle_mgmt_members).adapter = memberAdapter
+
+        btnRename.setOnClickListener { showRenameDialog() }
+        btnCopy.setOnClickListener { copyCode() }
+        btnShare.setOnClickListener { shareCode() }
+        btnRegen.setOnClickListener { viewModel.onRegenerateInviteCode() }
+        btnLeave.setOnClickListener { confirmLeaveCircle() }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect(::render)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect(::handleEvent)
+            }
+        }
+    }
+
+    private fun render(state: CircleManagementUiState) {
+        progress.isVisible = state.isLoading || state.isMutating
+        val hasError = !state.isLoading && state.errorMessage != null && state.members.isEmpty()
+        errorView.isVisible = hasError
+        if (hasError) tvError.text = state.errorMessage
+        contentView.isVisible = !state.isLoading && !hasError
+
+        val circle = state.circle
+        tvTitle.text = circle?.name?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.title_circle_management)
+
+        btnRename.isVisible = state.isCurrentUserAdmin && !state.isMutating
+        btnRegen.isVisible = state.isCurrentUserAdmin && !state.isMutating
+        btnLeave.isEnabled = !state.isMutating
+
+        val code = circle?.inviteCode.orEmpty()
+        tvCode.text = code
+        btnCopy.isEnabled = code.isNotEmpty()
+        btnShare.isEnabled = code.isNotEmpty()
+
+        tvCodeExpiry.text = when {
+            circle == null || circle.inviteExpiresAt <= 0L -> ""
+            state.isInviteExpired -> getString(R.string.label_circle_invite_expired)
+            else -> {
+                val hours = ((circle.inviteExpiresAt - state.nowMillis) / 3_600_000L).toInt()
+                if (hours >= 1) getString(R.string.label_circle_invite_expires_in, hours)
+                else getString(R.string.label_circle_invite_expires_soon)
+            }
+        }
+
+        tvMembersHeader.text = getString(R.string.label_circle_members_header, state.members.size)
+        memberAdapter.submitMembers(
+            members = state.members,
+            selectedUid = null,
+            isAdmin = state.isCurrentUserAdmin
+        )
+    }
+
+    private fun handleEvent(event: CircleManagementEvent) {
+        when (event) {
+            is CircleManagementEvent.ShowMessage ->
+                Toast.makeText(this, event.text, Toast.LENGTH_SHORT).show()
+            CircleManagementEvent.Close -> finish()
+        }
+    }
+
+    private fun copyCode() {
+        val code = viewModel.uiState.value.circle?.inviteCode.orEmpty()
+        if (code.isEmpty()) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Circle Invite Code", code))
+        Toast.makeText(this, R.string.toast_code_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareCode() {
+        val circle = viewModel.uiState.value.circle ?: return
+        if (circle.inviteCode.isBlank()) return
+        val text = getString(R.string.share_circle_invite_text, circle.name, circle.inviteCode)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.btn_circle_share_code)))
+    }
+
+    private fun showRenameDialog() {
+        val content = LayoutInflater.from(this).inflate(R.layout.dialog_create_circle, null)
+        val etName = content.findViewById<TextInputEditText>(R.id.et_circle_name)
+        etName.setText(viewModel.uiState.value.circle?.name.orEmpty())
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.title_rename_circle)
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                viewModel.onRenameCircle(etName.text?.toString().orEmpty())
+            }
+            .show()
+    }
+
+    private fun confirmRemoveMember(member: CircleMemberUi) {
+        val name = member.displayName.ifBlank { getString(R.string.label_track_wearer_unknown) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_circle_remove_title)
+            .setMessage(getString(R.string.dialog_circle_remove_message, name))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_circle_remove) { _, _ ->
+                viewModel.onRemoveMember(member.uid)
+            }
+            .show()
+    }
+
+    private fun confirmLeaveCircle() {
+        val state = viewModel.uiState.value
+        val extra = when {
+            state.members.size <= 1 -> getString(R.string.dialog_circle_leave_last_member)
+            state.isCurrentUserAdmin -> getString(R.string.dialog_circle_leave_owner_transfer)
+            else -> getString(R.string.dialog_circle_leave_message)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_circle_leave_title)
+            .setMessage(extra)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_circle_leave) { _, _ ->
+                viewModel.onLeaveCircle()
+            }
+            .show()
+    }
+
+    companion object {
+        private const val EXTRA_CIRCLE_ID = "com.example.guardband.extra.CIRCLE_ID"
+
+        fun intent(context: Context, circleId: String): Intent =
+            Intent(context, CircleManagementActivity::class.java)
+                .putExtra(EXTRA_CIRCLE_ID, circleId)
+    }
+}

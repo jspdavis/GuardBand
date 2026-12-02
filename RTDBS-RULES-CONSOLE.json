@@ -1,143 +1,212 @@
 {
-  "rules": {
-    "users": {
-      "$uid": {
-        ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
-        ".write": "auth != null && auth.uid == $uid",
-        "name": {
-          ".validate": "newData.isString() && newData.val().length <= 100"
-        },
-        "email": {
-          ".validate": "newData.isString() && newData.val().length <= 254"
-        },
-        "emergency_contacts": {
-          "$contactId": {
-            ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
-            ".write": "auth != null && auth.uid == $uid",
-            ".validate": "newData.hasChildren(['name','phone'])",
-            "name": {
-              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
-            },
-            "phone": {
-              ".validate": "newData.isString() && newData.val().matches(/^\\+(639[0-9]{9}|[0-57-9][0-9]{7,14}|6[0-24-9][0-9]{6,13})$/)"
-            },
-            "relationship": {
-              ".validate": "newData.isString() && newData.val().length <= 50"
-            },
-            "emergency": {
-              ".validate": "newData.isBoolean()"
-            },
-            "favorite": {
-              ".validate": "newData.isBoolean()"
-            },
-            "$other": {
-              ".validate": false
-            }
-          }
-        },
-        "consent": {
-          ".validate": "newData.hasChildren(['accepted','acceptedAt','version'])",
-          "accepted": {
-            ".validate": "newData.isBoolean() && newData.val() == true"
-          },
-          "acceptedAt": {
-            ".validate": "newData.isNumber() && newData.val() <= now"
-          },
-          "version": {
-            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,3}\\.[0-9]{1,3}$/)"
-          },
-          "$other": {
-            ".validate": false
-          }
-        }
-      }
-    },
-    "devices": {
-      "$deviceId": {
-        "latest": {
-          ".read": true,
-          ".write": "$deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId)",
-          ".validate": "newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
-          "type": {
-            ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
-          },
-          "sequenceId": {
-            ".validate": "newData.isNumber()"
-          },
-          "battery": {
-            "percent": {
-              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
-            },
-            "isCharging": {
-              ".validate": "newData.isBoolean()"
-            }
-          }
-        },
-        "history": {
-          ".read": true,
-          "$sequenceId": {
-            ".read": true,
-            ".write": "!data.exists() && ($deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId))",
-            ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
-            "type": {
-              ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
-            },
-            "sequenceId": {
-              ".validate": "newData.isNumber()"
-            },
-            "battery": {
-              "percent": {
-                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
-              },
-              "isCharging": {
-                ".validate": "newData.isBoolean()"
+    "rules":  {
+                  "users":  {
+                                "$uid":  {
+                                             ".read":  "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
+                                             ".write":  "auth != null && auth.uid == $uid",
+                                             "name":  {
+                                                          ".read":  "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
+                                                          ".validate":  "newData.isString() && newData.val().length <= 100"
+                                                      },
+                                             "email":  {
+                                                           ".validate":  "newData.isString() && newData.val().length <= 254"
+                                                       },
+                                             "photoUrl":  {
+                                                              ".read":  "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
+                                                              ".validate":  "!newData.exists() || (newData.isString() && newData.val().length <= 512)"
+                                                          },
+                                             "bands":  {
+                                                           ".read":  "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
+                                                           "$deviceId":  {
+                                                                             ".validate":  "newData.val() === 'wearer'"
+                                                                         }
+                                                       },
+                                             "emergency_contacts":  {
+                                                                        "$contactId":  {
+                                                                                           ".read":  "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
+                                                                                           ".write":  "auth != null && auth.uid == $uid",
+                                                                                           ".validate":  "newData.hasChildren(['name','phone'])",
+                                                                                           "name":  {
+                                                                                                        ".validate":  "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+                                                                                                    },
+                                                                                           "phone":  {
+                                                                                                         ".validate":  "newData.isString() && newData.val().matches(/^\\+(639[0-9]{9}|[0-57-9][0-9]{7,14}|6[0-24-9][0-9]{6,13})$/)"
+                                                                                                     },
+                                                                                           "relationship":  {
+                                                                                                                ".validate":  "newData.isString() && newData.val().length <= 50"
+                                                                                                            },
+                                                                                           "emergency":  {
+                                                                                                             ".validate":  "newData.isBoolean()"
+                                                                                                         },
+                                                                                           "favorite":  {
+                                                                                                            ".validate":  "newData.isBoolean()"
+                                                                                                        },
+                                                                                           "$other":  {
+                                                                                                          ".validate":  false
+                                                                                                      }
+                                                                                       }
+                                                                    },
+                                             "consent":  {
+                                                             ".validate":  "newData.hasChildren(['accepted','acceptedAt','version'])",
+                                                             "accepted":  {
+                                                                              ".validate":  "newData.isBoolean() && newData.val() == true"
+                                                                          },
+                                                             "acceptedAt":  {
+                                                                                ".validate":  "newData.isNumber() && newData.val() <= now"
+                                                                            },
+                                                             "version":  {
+                                                                             ".validate":  "newData.isString() && newData.val().matches(/^[0-9]{1,3}\\.[0-9]{1,3}$/)"
+                                                                         },
+                                                             "$other":  {
+                                                                            ".validate":  false
+                                                                        }
+                                                         }
+                                         }
+                            },
+                  "devices":  {
+                                  "$deviceId":  {
+                                                    "latest":  {
+                                                                   ".read":  "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+                                                                   ".write":  "$deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId)",
+                                                                   ".validate":  "newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+                                                                   "type":  {
+                                                                                ".validate":  "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+                                                                            },
+                                                                   "sequenceId":  {
+                                                                                      ".validate":  "newData.isNumber()"
+                                                                                  },
+                                                                   "battery":  {
+                                                                                   "percent":  {
+                                                                                                   ".validate":  "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+                                                                                               },
+                                                                                   "isCharging":  {
+                                                                                                      ".validate":  "newData.isBoolean()"
+                                                                                                  }
+                                                                               }
+                                                               },
+                                                    "history":  {
+                                                                    ".read":  "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+                                                                    "$sequenceId":  {
+                                                                                        ".read":  "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+                                                                                        ".write":  "!data.exists() && ($deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId))",
+                                                                                        ".validate":  "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+                                                                                        "type":  {
+                                                                                                     ".validate":  "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+                                                                                                 },
+                                                                                        "sequenceId":  {
+                                                                                                           ".validate":  "newData.isNumber()"
+                                                                                                       },
+                                                                                        "battery":  {
+                                                                                                        "percent":  {
+                                                                                                                        ".validate":  "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+                                                                                                                    },
+                                                                                                        "isCharging":  {
+                                                                                                                           ".validate":  "newData.isBoolean()"
+                                                                                                                       }
+                                                                                                    }
+                                                                                    }
+                                                                },
+                                                    "command":  {
+                                                                    ".read":  true,
+                                                                    ".write":  true,
+                                                                    "led":  {
+                                                                                ".validate":  "newData.isBoolean()"
+                                                                            }
+                                                                },
+                                                    "status":  {
+                                                                   ".read":  true,
+                                                                   ".write":  true,
+                                                                   "led":  {
+                                                                               ".validate":  "newData.isBoolean()"
+                                                                           },
+                                                                   "online":  {
+                                                                                  ".validate":  "newData.isBoolean()"
+                                                                              },
+                                                                   "lastUpdate":  {
+                                                                                      ".validate":  "newData.isNumber()"
+                                                                                  }
+                                                               }
+                                                }
+                              },
+                  "invite_codes":  {
+                                       "$code":  {
+                                                     ".read":  "auth != null",
+                                                     ".write":  "auth != null"
+                                                 }
+                                   },
+                  "wearer_watchers":  {
+                                          "$wearer_uid":  {
+                                                              "$watcher_uid":  {
+                                                                                   ".read":  "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
+                                                                                   ".write":  "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+                                                                               }
+                                                          }
+                                      },
+                  "watcher_wearers":  {
+                                          "$watcher_uid":  {
+                                                               ".read":  "auth != null && auth.uid == $watcher_uid",
+                                                               "$wearer_uid":  {
+                                                                                   ".write":  "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+                                                                               }
+                                                           }
+                                      },
+                  "device_owners":  {
+                                        "$deviceId":  {
+                                                          ".read":  "auth != null",
+                                                          ".write":  "auth != null && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
+                                                      }
+                                    },
+                  "circles":  {
+                                  "$circleId":  {
+                                                    ".read":  "auth != null && data.child('members').child(auth.uid).exists()",
+                                                    ".write":  "auth != null && ((!data.exists() && newData.child('owner_uid').val() === auth.uid && newData.child('members').child(auth.uid).child('role').val() === 'admin') || (!newData.exists() && data.child('owner_uid').val() === auth.uid))",
+                                                    "name":  {
+                                                                 ".write":  "auth != null && data.parent().child('owner_uid').val() === auth.uid",
+                                                                 ".validate":  "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+                                                             },
+                                                    "owner_uid":  {
+                                                                      ".write":  "auth != null && data.val() === auth.uid",
+                                                                      ".validate":  "newData.isString() && newData.val().length > 0"
+                                                                  },
+                                                    "invite_code":  {
+                                                                        ".write":  "auth != null && data.parent().child('owner_uid').val() === auth.uid",
+                                                                        ".validate":  "newData.isString() && newData.val().length === 6"
+                                                                    },
+                                                    "invite_expires_at":  {
+                                                                              ".write":  "auth != null && data.parent().child('owner_uid').val() === auth.uid",
+                                                                              ".validate":  "newData.isNumber()"
+                                                                          },
+                                                    "created_at":  {
+                                                                       ".validate":  "newData.isNumber() && newData.val() <= now"
+                                                                   },
+                                                    "members":  {
+                                                                    "$uid":  {
+                                                                                 ".write":  "auth != null && ((!data.exists() && auth.uid === $uid && newData.child('role').val() === 'member' && newData.child('invite_code').isString() && root.child('circle_invites').child(newData.child('invite_code').val()).child('circle_id').val() === $circleId && root.child('circle_invites').child(newData.child('invite_code').val()).child('expires_at').val() > now) || (data.parent().parent().child('owner_uid').val() === auth.uid) || (auth.uid === $uid && !newData.exists()))"
+                                                                             }
+                                                                }
+                                                }
+                              },
+                  "user_circles":  {
+                                       "$uid":  {
+                                                    ".read":  "auth != null && auth.uid === $uid",
+                                                    "$circleId":  {
+                                                                      ".write":  "auth != null && (auth.uid === $uid || root.child('circles').child($circleId).child('owner_uid').val() === auth.uid)"
+                                                                  }
+                                                }
+                                   },
+                  "circle_invites":  {
+                                         "$code":  {
+                                                       ".read":  "auth != null",
+                                                       ".write":  "auth != null && ((!data.exists() && newData.child('created_by').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('created_by').val() === auth.uid || root.child('circles').child(data.child('circle_id').val()).child('owner_uid').val() === auth.uid)))"
+                                                   }
+                                     },
+                  "user_peers":  {
+                                     "$uid":  {
+                                                  "$peerUid":  {
+                                                                   ".read":  "auth != null && (auth.uid === $uid || auth.uid === $peerUid)",
+                                                                   ".write":  "auth != null && (auth.uid === $uid || auth.uid === $peerUid) && (!newData.exists() || (newData.isString() && root.child('circles').child(newData.val()).child('members').child($uid).exists() && root.child('circles').child(newData.val()).child('members').child($peerUid).exists()))"
+                                                               }
+                                              }
+                                 }
               }
-            }
-          }
-        },
-        "command": {
-          ".read": true,
-          ".write": true,
-          "led": {
-            ".validate": "newData.isBoolean()"
-          }
-        },
-        "status": {
-          ".read": true,
-          ".write": true,
-          "led": {
-            ".validate": "newData.isBoolean()"
-          },
-          "online": {
-            ".validate": "newData.isBoolean()"
-          },
-          "lastUpdate": {
-            ".validate": "newData.isNumber()"
-          }
-        }
-      }
-    },
-    "invite_codes": {
-      "$code": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      }
-    },
-    "wearer_watchers": {
-      "$wearer_uid": {
-        "$watcher_uid": {
-          ".read": "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
-        }
-      }
-    },
-    "watcher_wearers": {
-      "$watcher_uid": {
-        ".read": "auth != null && auth.uid == $watcher_uid",
-        "$wearer_uid": {
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
-        }
-      }
-    }
-  }
 }

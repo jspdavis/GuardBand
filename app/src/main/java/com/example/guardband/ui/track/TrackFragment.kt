@@ -5,11 +5,15 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -18,19 +22,28 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
+import com.example.guardband.data.model.CircleRole
 import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
+import com.example.guardband.ui.avatar.AvatarImage
+import com.example.guardband.ui.circle.CircleManagementActivity
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.device.InviteCodeDialogFragment
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.FolderOverlay
@@ -101,6 +114,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     private lateinit var mapView: MapView
     private lateinit var tvEmpty: TextView
+    private lateinit var btnFitAll: FloatingActionButton
     private lateinit var btnNavigate: FloatingActionButton
     private lateinit var tvCheckIn: TextView
     private lateinit var cardWearerSwitcher: MaterialCardView
@@ -116,6 +130,43 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var attribution: MapAttribution
     private lateinit var mapLogo: ImageView
     private lateinit var markerIcon: BandMarkerIcon
+
+    // Selected Circle member floating card
+    private lateinit var cardSelectedMember: MaterialCardView
+    private lateinit var selectedMemberAvatar: AvatarImage
+    private lateinit var tvSelectedMemberName: TextView
+    private lateinit var tvSelectedMemberDetails: TextView
+    private lateinit var btnSelectedMemberFocus: Button
+    private lateinit var btnSelectedMemberIncident: Button
+    private var selectedMemberBoundPhoto: String? = null
+    private var selectedMemberBoundInitials: String? = null
+
+    // Circle bottom sheet controls
+    private lateinit var spaceSheetPeek: View
+    private lateinit var sheetPanel: View
+    private var sheetBehavior: BottomSheetBehavior<View>? = null
+    private lateinit var llCirclePanel: View
+    private lateinit var tvCircleMembersTitle: TextView
+    private lateinit var btnCircleManage: Button
+    private lateinit var toggleSheetMode: MaterialButtonToggleGroup
+    private lateinit var llCircleMembersBody: View
+    private lateinit var progressCircleMembers: View
+    private lateinit var tvCircleMembersError: TextView
+    private lateinit var tvCircleMembersEmpty: TextView
+    private lateinit var llRecentAlertsHeader: View
+    private lateinit var llRecentAlertsBody: View
+    private lateinit var circleAvatarAdapter: CircleAvatarStripAdapter
+    private lateinit var circleMemberAdapter: CircleMemberAdapter
+    private var showCircleAlertsTab = false
+    private var activeInputDialog: AlertDialog? = null
+
+    // Multi-wearer Circle markers (keyed by uid, updated incrementally)
+    private val memberMarkers = mutableMapOf<String, Marker>()
+    private val memberMarkerIcons = mutableMapOf<String, BandMarkerIcon>()
+    private val memberMarkerDrawables = mutableMapOf<String, Drawable>()
+    private val memberMarkerLocations = mutableMapOf<String, Alert.Location>()
+    private var appliedCircleId: String? = null
+    private var hasFittedCircle = false
 
     /** The marker's current picture, kept for a marker created after it arrives. */
     private var bandIcon: Drawable? = null
@@ -188,19 +239,80 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         viewWearerStatusDot = view.findViewById(R.id.view_wearer_status_dot)
         tvWearerStatus      = view.findViewById(R.id.tv_wearer_status)
         tvWearerName        = view.findViewById(R.id.tv_wearer_name)
+        btnFitAll           = view.findViewById(R.id.track_fit_all_button)
         btnNavigate         = view.findViewById(R.id.track_navigate_button)
 
         cardWearerSwitcher.setOnClickListener {
-            lastState?.let { showWearerSwitcherDialog(it) }
+            lastState?.let { showCircleAndWearerSwitcherDialog(it) }
         }
+        btnFitAll.setOnClickListener { viewModel.onFitAllMembersClicked() }
+
+        // Selected Circle member floating card
+        cardSelectedMember = view.findViewById(R.id.card_track_selected_member)
+        selectedMemberAvatar = AvatarImage(
+            view.findViewById(R.id.iv_selected_member_avatar),
+            view.findViewById(R.id.tv_selected_member_initials)
+        )
+        tvSelectedMemberName = view.findViewById(R.id.tv_selected_member_name)
+        tvSelectedMemberDetails = view.findViewById(R.id.tv_selected_member_details)
+        btnSelectedMemberFocus = view.findViewById(R.id.btn_selected_member_focus)
+        btnSelectedMemberIncident = view.findViewById(R.id.btn_selected_member_incident)
+        view.findViewById<ImageButton>(R.id.ib_selected_member_close).setOnClickListener {
+            viewModel.onCircleMemberSelected(null, focusCamera = false)
+        }
+        btnSelectedMemberFocus.setOnClickListener {
+            lastState?.selectedCircleMember?.let { member ->
+                viewModel.onCircleMemberSelected(member.uid, focusCamera = true)
+            }
+        }
+        btnSelectedMemberIncident.setOnClickListener {
+            lastState?.selectedCircleMember?.let { member ->
+                viewModel.onViewMemberIncidentClicked(member.uid)
+            }
+        }
+
         cardCheckIn        = view.findViewById(R.id.card_track_checkin)
         tvCheckIn          = view.findViewById(R.id.track_checkin_pill)
         ivCheckInStatus    = view.findViewById(R.id.iv_track_checkin_status)
         flCheckInIndicator = view.findViewById(R.id.fl_track_checkin_indicator)
         tvCheckInLabel     = view.findViewById(R.id.tv_track_checkin_label)
 
+        spaceSheetPeek = view.findViewById(R.id.space_track_sheet_peek)
+        sheetPanel = view.findViewById(R.id.track_recent_alerts_panel)
+        sheetBehavior = runCatching { BottomSheetBehavior.from(sheetPanel) }.getOrNull()
+        llCirclePanel = sheetPanel.findViewById(R.id.ll_track_circle_panel)
+        tvCircleMembersTitle = sheetPanel.findViewById(R.id.tv_track_circle_members_title)
+        btnCircleManage = sheetPanel.findViewById(R.id.btn_track_circle_manage)
+        toggleSheetMode = sheetPanel.findViewById(R.id.toggle_track_sheet_mode)
+        llCircleMembersBody = sheetPanel.findViewById(R.id.ll_track_circle_members_body)
+        progressCircleMembers = sheetPanel.findViewById(R.id.progress_track_circle_members)
+        tvCircleMembersError = sheetPanel.findViewById(R.id.tv_track_circle_members_error)
+        tvCircleMembersEmpty = sheetPanel.findViewById(R.id.tv_track_circle_members_empty)
+        llRecentAlertsHeader = sheetPanel.findViewById(R.id.ll_track_recent_alerts_header)
+        llRecentAlertsBody = sheetPanel.findViewById(R.id.ll_track_recent_alerts_body)
+
+        circleAvatarAdapter = CircleAvatarStripAdapter { member ->
+            viewModel.onCircleMemberSelected(member.uid, focusCamera = true)
+        }
+        circleMemberAdapter = CircleMemberAdapter(
+            onMemberClick = { member ->
+                viewModel.onCircleMemberSelected(member.uid, focusCamera = true)
+                sheetBehavior?.state = BottomSheetBehavior.STATE_COLLAPSED
+            }
+        )
+        sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_avatars).adapter = circleAvatarAdapter
+        sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_members).adapter = circleMemberAdapter
+
+        btnCircleManage.setOnClickListener { viewModel.onManageCircleClicked() }
+        toggleSheetMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                showCircleAlertsTab = (checkedId == R.id.btn_sheet_mode_alerts)
+                lastState?.let { renderCircleBottomSheet(it) }
+            }
+        }
+
         recentAlerts = RecentAlertsPanel(
-            view.findViewById(R.id.track_recent_alerts_panel),
+            sheetPanel,
             onSeeAll = { homeViewModel.onSeeAllAlertsClicked() },
             onRetry = { alertViewModel.onRetryClicked() },
             onOpenIncident = { homeViewModel.onOpenIncident(it) }
@@ -324,6 +436,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      */
     override fun onDestroyView() {
         // Detaches every overlay too: the face, the pin folder and each pin.
+        activeInputDialog?.dismiss()
+        activeInputDialog = null
+        clearCircleMarkers()
+        selectedMemberAvatar.dispose()
+        selectedMemberBoundPhoto = null
+        selectedMemberBoundInitials = null
         mapView.onDetach()
         pinLabelWindow?.onDetach()
         bandBubble?.onDetach()
@@ -339,6 +457,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         pinLabelWindow = null
         bandBubble = null
         tapWatcher = null
+        sheetBehavior = null
         super.onDestroyView()
     }
 
@@ -502,8 +621,18 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      */
     private fun onRecenter() {
         followBand = true
+        val state = viewModel.uiState.value
+        if (state.isCircleMode) {
+            val selectedLoc = state.selectedCircleMember?.location
+            if (selectedLoc != null && AlertPinSelector.isUsable(selectedLoc)) {
+                focusLocation(selectedLoc)
+            } else {
+                fitCircleMembers(state.circleMembersWithLocation, animate = true)
+            }
+            return
+        }
 
-        val location = viewModel.uiState.value.location
+        val location = state.location
         if (location == null) {
             mapView.controller.animateTo(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
             mapView.controller.setZoom(DEFAULT_ZOOM)
@@ -513,6 +642,63 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 GeoPoint(location.lat, location.lng), zoom, RECENTER_ANIMATION_MS
             )
             hasZoomedToFix = true
+        }
+    }
+
+    private fun focusLocation(location: Alert.Location) {
+        val zoom = maxOf(mapView.zoomLevelDouble, FIX_ZOOM)
+        mapView.controller.animateTo(
+            GeoPoint(location.lat, location.lng), zoom, RECENTER_ANIMATION_MS
+        )
+        hasZoomedToFix = true
+    }
+
+    private fun fitCircleMembers(members: List<CircleMemberUi>, animate: Boolean = true) {
+        val points = members.mapNotNull { m ->
+            val loc = m.location ?: return@mapNotNull null
+            if (!AlertPinSelector.isUsable(loc)) return@mapNotNull null
+            GeoPoint(loc.lat, loc.lng)
+        }
+        if (points.isEmpty()) return
+
+        if (points.size == 1) {
+            val pt = points.first()
+            if (animate) {
+                mapView.controller.animateTo(pt, FIX_ZOOM, RECENTER_ANIMATION_MS)
+            } else {
+                mapView.controller.setZoom(FIX_ZOOM)
+                mapView.controller.setCenter(pt)
+            }
+            hasZoomedToFix = true
+            return
+        }
+
+        val box = BoundingBox.fromGeoPoints(points)
+        val latSpan = box.latNorth - box.latSouth
+        val lonSpan = box.lonEast - box.lonWest
+        if (latSpan < CLOSE_MEMBERS_SPAN_DEG && lonSpan < CLOSE_MEMBERS_SPAN_DEG) {
+            val center = box.centerWithDateLine
+            if (animate) {
+                mapView.controller.animateTo(center, FIX_ZOOM, RECENTER_ANIMATION_MS)
+            } else {
+                mapView.controller.setZoom(FIX_ZOOM)
+                mapView.controller.setCenter(center)
+            }
+            hasZoomedToFix = true
+            return
+        }
+
+        val performZoom = {
+            val density = resources.displayMetrics.density
+            val maxPad = minOf(mapView.width, mapView.height) / 3
+            val padding = (CIRCLE_FIT_PADDING_DP * density).toInt().coerceAtMost(maxPad)
+            mapView.zoomToBoundingBox(box, animate, padding, FIX_ZOOM, RECENTER_ANIMATION_MS)
+            hasZoomedToFix = true
+        }
+        if (mapView.width > 0 && mapView.height > 0) {
+            performZoom()
+        } else {
+            mapView.post { if (view != null) performZoom() }
         }
     }
 
@@ -570,25 +756,198 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private fun render(state: TrackUiState) {
         lastState = state
         renderWearerSwitcher(state)
-        // D7: a layer change swaps the tile source. Done before showFix so the
-        // marker redraws on the new base map; applied only on change so a
-        // position-only update never reloads the tiles.
+        // D7: a layer change swaps the tile source. Done before markers so they
+        // redraw on the new base map; applied only on change so a position-only
+        // update never reloads the tiles.
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
-        // Before showFix, so a marker created now gets the face. Draws nothing
-        // when the face is the same as last time.
-        markerIcon.bind(state.markerFace)
         renderCheckIn(state.checkIn)
-
+        btnFitAll.isVisible = state.isCircleMode
+        btnFitAll.isEnabled = state.circleMembersWithLocation.isNotEmpty()
         btnNavigate.isEnabled = state.navigateEnabled
 
-        val location = state.location
-        if (location != null) showFix(location) else removeMarker()
+        if (state.isCircleMode) {
+            removeMarker()
+            if (appliedCircleId != state.selectedCircleId) {
+                appliedCircleId = state.selectedCircleId
+                hasFittedCircle = false
+            }
+            renderCircleMarkers(state)
+            renderSelectedMemberCard(state.selectedCircleMember)
+        } else {
+            clearCircleMarkers()
+            appliedCircleId = null
+            hasFittedCircle = false
+            cardSelectedMember.isVisible = false
+            // Before showFix, so a marker created now gets the face. Draws nothing
+            // when the face is the same as last time.
+            markerIcon.bind(state.markerFace)
+            val location = state.location
+            if (location != null) showFix(location) else removeMarker()
+        }
 
+        renderCircleBottomSheet(state)
         // Pins before the label, which opens on one of them.
         renderPins(state.alertPins)
         renderPinLabel(state.pinLabel)
-        bandBubble?.setIncidentAvailable(state.bandPanic != null)
+        bandBubble?.setIncidentAvailable(!state.isCircleMode && state.bandPanic != null)
+    }
+
+    /**
+     * Incrementally adds, updates, or removes per-member markers on the shared
+     * Circle map without rebuilding the map or hiding non-selected members.
+     */
+    private fun renderCircleMarkers(state: TrackUiState) {
+        val located = state.circleMembersWithLocation
+        val wanted = located.associateBy { it.uid }
+
+        // Remove markers for departed members or members with no valid location.
+        val existing = memberMarkers.iterator()
+        while (existing.hasNext()) {
+            val (uid, m) = existing.next()
+            if (uid in wanted) continue
+            mapView.overlays.remove(m)
+            m.onDetach(mapView)
+            memberMarkerIcons.remove(uid)?.release()
+            memberMarkerDrawables.remove(uid)
+            memberMarkerLocations.remove(uid)
+            existing.remove()
+        }
+
+        var mapDirty = false
+        for (member in located) {
+            val loc = member.location ?: continue
+            val uid = member.uid
+
+            val iconBinder = memberMarkerIcons.getOrPut(uid) {
+                BandMarkerIcon(requireContext(), viewLifecycleOwner) { drawable ->
+                    memberMarkerDrawables[uid] = drawable
+                    memberMarkers[uid]?.let { m ->
+                        m.icon = drawable
+                        mapView.invalidate()
+                    }
+                }
+            }
+            val style = when {
+                member.isPanic -> BandMarkerIcon.RingStyle.PANIC
+                uid == state.selectedCircleMemberUid -> BandMarkerIcon.RingStyle.SELECTED
+                else -> BandMarkerIcon.RingStyle.NORMAL
+            }
+            iconBinder.bind(member.face, style)
+
+            val m = memberMarkers.getOrPut(uid) {
+                Marker(mapView).apply {
+                    relatedObject = uid
+                    memberMarkerDrawables[uid]?.let { this.icon = it }
+                    setAnchor(iconBinder.anchorU, iconBinder.anchorV)
+                    setInfoWindow(null)
+                    setPanToView(false)
+                    setOnMarkerClickListener { tapped, _ ->
+                        (tapped.relatedObject as? String)?.let {
+                            viewModel.onCircleMemberSelected(it, focusCamera = true)
+                        }
+                        true
+                    }
+                    addUnderTapWatcher(this)
+                }
+            }
+
+            if (memberMarkerLocations[uid] != loc) {
+                memberMarkerLocations[uid] = loc
+                m.position = GeoPoint(loc.lat, loc.lng)
+                mapDirty = true
+            }
+        }
+
+        if (!hasFittedCircle && located.isNotEmpty()) {
+            hasFittedCircle = true
+            fitCircleMembers(located, animate = false)
+        } else if (mapDirty) {
+            mapView.invalidate()
+        }
+    }
+
+    private fun clearCircleMarkers() {
+        if (memberMarkers.isEmpty() && memberMarkerIcons.isEmpty()) return
+        memberMarkers.values.forEach { m ->
+            mapView.overlays.remove(m)
+            m.onDetach(mapView)
+        }
+        memberMarkers.clear()
+        memberMarkerIcons.values.forEach { it.release() }
+        memberMarkerIcons.clear()
+        memberMarkerDrawables.clear()
+        memberMarkerLocations.clear()
+        mapView.invalidate()
+    }
+
+    private fun renderSelectedMemberCard(member: CircleMemberUi?) {
+        cardSelectedMember.isVisible = member != null
+        if (member == null) return
+
+        val context = requireContext()
+        val name = member.displayName.ifBlank { getString(R.string.label_track_wearer_unknown) }
+        tvSelectedMemberName.text = if (member.isCurrentUser) {
+            "$name (${getString(R.string.label_circle_member_you)})"
+        } else {
+            name
+        }
+
+        val status = CircleMemberFormatting.statusText(context, member)
+        val band = member.deviceId?.let { getString(R.string.label_circle_member_band, it) }
+            ?: getString(R.string.label_circle_member_no_band)
+        val battery = CircleMemberFormatting.batterySummary(context, member)
+        val parts = listOfNotNull(status, band, battery)
+        tvSelectedMemberDetails.text = parts.joinToString(" · ")
+
+        btnSelectedMemberFocus.isEnabled = member.hasFix
+        btnSelectedMemberIncident.isVisible = member.isPanic
+
+        if (selectedMemberBoundPhoto != member.face.photoUrl ||
+            selectedMemberBoundInitials != member.face.initials
+        ) {
+            selectedMemberBoundPhoto = member.face.photoUrl
+            selectedMemberBoundInitials = member.face.initials
+            selectedMemberAvatar.show(member.face.photoUrl, member.face.initials)
+        }
+    }
+
+    private fun renderCircleBottomSheet(state: TrackUiState) {
+        val circleMode = state.isCircleMode
+        llCirclePanel.isVisible = circleMode
+
+        val peekDp = if (circleMode) CIRCLE_SHEET_PEEK_DP else PERSONAL_SHEET_PEEK_DP
+        val peekPx = (peekDp * resources.displayMetrics.density).toInt()
+        sheetBehavior?.peekHeight = peekPx
+        if (spaceSheetPeek.layoutParams.height != peekPx) {
+            spaceSheetPeek.layoutParams = spaceSheetPeek.layoutParams.apply { height = peekPx }
+        }
+
+        if (!circleMode) {
+            llRecentAlertsHeader.isVisible = true
+            llRecentAlertsBody.isVisible = true
+            return
+        }
+
+        val members = state.circleMembers
+        tvCircleMembersTitle.text = getString(R.string.label_circle_members_header, members.size)
+        circleAvatarAdapter.submitMembers(members, state.selectedCircleMemberUid)
+
+        val showAlerts = showCircleAlertsTab
+        llCircleMembersBody.isVisible = !showAlerts
+        llRecentAlertsHeader.isVisible = showAlerts
+        llRecentAlertsBody.isVisible = showAlerts
+
+        if (!showAlerts) {
+            progressCircleMembers.isVisible = state.isCircleMembersLoading
+            val error = state.circleMembersError
+            tvCircleMembersError.isVisible = error != null && members.isEmpty()
+            if (error != null) tvCircleMembersError.text = error
+            tvCircleMembersEmpty.isVisible =
+                !state.isCircleMembersLoading && error == null && members.isEmpty()
+            val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.ADMIN }
+            circleMemberAdapter.submitMembers(members, state.selectedCircleMemberUid, isAdmin = isAdmin)
+        }
     }
 
     /**
@@ -791,6 +1150,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val message = when {
             // A build without a MapTiler key: no tiles will ever load.
             !MapTilerTileSource.hasApiKey -> getString(R.string.label_track_map_unavailable)
+            state.isCircleMode -> when {
+                state.isCircleMembersLoading -> null
+                state.circleMembersError != null -> state.circleMembersError
+                state.circleMembers.isEmpty() -> getString(R.string.label_circle_empty_members)
+                state.circleMembersWithLocation.isEmpty() && state.circleMembers.none { it.isLoading } ->
+                    getString(R.string.label_circle_empty_locations)
+                else -> null
+            }
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
             !state.hasReported -> getString(R.string.label_track_never_reported)
@@ -802,17 +1169,27 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         if (message != null) tvEmpty.text = message
     }
 
-    // ── Wearer switcher (Life360 style) ───────────────────────────────────────
+    // ── Circle & Wearer switcher (Life360 style) ──────────────────────────────
 
     /**
-     * Renders the top-bar wearer switcher pill with the active wearer's name
-     * and live status indicator (Safe / Panic Alert / Offline).
+     * Renders the top-bar pill with either the active Circle name + member
+     * count or the active individual wearer's name, plus its live status badge.
      */
     private fun renderWearerSwitcher(state: TrackUiState) {
-        tvWearerName.text = state.currentWearerName ?: getString(R.string.label_track_my_band)
-
         val context = requireContext()
-        when (state.currentWearerStatus) {
+        val activeCircle = state.activeCircle
+        val status: WearerLiveStatus
+
+        if (activeCircle != null) {
+            val count = maxOf(activeCircle.memberCount, state.circleMembers.size)
+            tvWearerName.text = getString(R.string.label_circle_pill_count, activeCircle.name, count)
+            status = state.circleAggregateStatus
+        } else {
+            tvWearerName.text = state.currentWearerName ?: getString(R.string.label_track_my_band)
+            status = state.currentWearerStatus
+        }
+
+        when (status) {
             WearerLiveStatus.PANIC -> {
                 tvWearerStatus.setText(R.string.status_wearer_panic)
                 tvWearerStatus.setTextColor(context.getColor(R.color.alert_panic))
@@ -832,6 +1209,169 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     ColorStateList.valueOf(context.getColor(R.color.alert_checkin))
             }
         }
+    }
+
+    /**
+     * Opens the Life360-style Circle & Monitoring switcher bottom sheet:
+     * switch between Circles, Personal mode ("My Band"), Create/Join Circle,
+     * Manage active Circle, or switch individual connected wearers.
+     */
+    private fun showCircleAndWearerSwitcherDialog(state: TrackUiState) {
+        val dialog = BottomSheetDialog(
+            requireContext(),
+            R.style.ThemeOverlay_GuardBand_BottomSheetDialog
+        )
+        val sheetView = layoutInflater.inflate(R.layout.dialog_circle_switcher, null)
+        dialog.setContentView(sheetView)
+
+        sheetView.findViewById<View>(R.id.btn_close_circle_switcher).setOnClickListener {
+            dialog.dismiss()
+        }
+
+        val container = sheetView.findViewById<LinearLayout>(R.id.ll_circle_switcher_items)
+        val strokePx = (2f * resources.displayMetrics.density).toInt()
+
+        // 1. All user Circles
+        for (circle in state.circles) {
+            val row = layoutInflater.inflate(R.layout.item_circle_switcher_row, container, false)
+            val card = row.findViewById<MaterialCardView>(R.id.card_circle_switcher_row)
+            val tvTitle = row.findViewById<TextView>(R.id.tv_switcher_row_title)
+            val tvSubtitle = row.findViewById<TextView>(R.id.tv_switcher_row_subtitle)
+            val ivCheck = row.findViewById<ImageView>(R.id.iv_switcher_row_check)
+
+            val isActive = state.selectedCircleId == circle.id
+            tvTitle.text = circle.name
+            tvSubtitle.text = resources.getQuantityString(
+                R.plurals.label_circle_members_count,
+                circle.memberCount,
+                circle.memberCount
+            )
+            ivCheck.isVisible = isActive
+            card.strokeWidth = if (isActive) strokePx else 0
+            card.setOnClickListener {
+                dialog.dismiss()
+                viewModel.onCircleSelected(circle.id)
+            }
+            container.addView(row)
+        }
+
+        // 2. Personal "My Band" mode
+        val personalRow = layoutInflater.inflate(R.layout.item_circle_switcher_row, container, false)
+        val personalCard = personalRow.findViewById<MaterialCardView>(R.id.card_circle_switcher_row)
+        val personalIcon = personalRow.findViewById<ImageView>(R.id.iv_switcher_row_icon)
+        val personalTitle = personalRow.findViewById<TextView>(R.id.tv_switcher_row_title)
+        val personalSubtitle = personalRow.findViewById<TextView>(R.id.tv_switcher_row_subtitle)
+        val personalCheck = personalRow.findViewById<ImageView>(R.id.iv_switcher_row_check)
+
+        val isPersonalActive = !state.isCircleMode
+        personalIcon.setImageResource(R.drawable.ic_watch)
+        personalTitle.setText(R.string.label_circle_personal_mode)
+        personalSubtitle.setText(R.string.label_circle_personal_subtitle)
+        personalCheck.isVisible = isPersonalActive
+        personalCard.strokeWidth = if (isPersonalActive) strokePx else 0
+        personalCard.setOnClickListener {
+            dialog.dismiss()
+            viewModel.onCircleSelected(null)
+        }
+        container.addView(personalRow)
+
+        // 3. Actions
+        sheetView.findViewById<View>(R.id.btn_switcher_create_circle).setOnClickListener {
+            dialog.dismiss()
+            showCreateCircleDialog()
+        }
+        sheetView.findViewById<View>(R.id.btn_switcher_join_circle).setOnClickListener {
+            dialog.dismiss()
+            showJoinCircleDialog()
+        }
+
+        val btnManage = sheetView.findViewById<Button>(R.id.btn_switcher_manage_circle)
+        btnManage.isVisible = state.isCircleMode
+        btnManage.setOnClickListener {
+            dialog.dismiss()
+            viewModel.onManageCircleClicked()
+        }
+
+        sheetView.findViewById<View>(R.id.btn_switcher_individual_wearers).setOnClickListener {
+            dialog.dismiss()
+            showWearerSwitcherDialog(state)
+        }
+
+        dialog.show()
+    }
+
+    private fun showCreateCircleDialog() {
+        viewModel.clearCircleDialogState()
+        val dialogView = layoutInflater.inflate(R.layout.dialog_create_circle, null)
+        val etName = dialogView.findViewById<TextInputEditText>(R.id.et_circle_name)
+        val tvError = dialogView.findViewById<TextView>(R.id.tv_create_circle_error)
+        val progress = dialogView.findViewById<View>(R.id.progress_create_circle)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.title_create_circle)
+            .setView(dialogView)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_create_circle, null)
+            .create()
+
+        val stateJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    progress.isVisible = state.circleDialogBusy
+                    tvError.isVisible = state.circleDialogError != null
+                    tvError.text = state.circleDialogError
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !state.circleDialogBusy
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            stateJob.cancel()
+            activeInputDialog = null
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                viewModel.createCircle(etName.text?.toString().orEmpty())
+            }
+        }
+        activeInputDialog = dialog
+        dialog.show()
+    }
+
+    private fun showJoinCircleDialog() {
+        viewModel.clearCircleDialogState()
+        val dialogView = layoutInflater.inflate(R.layout.dialog_join_circle, null)
+        val etCode = dialogView.findViewById<TextInputEditText>(R.id.et_join_circle_code)
+        val tvError = dialogView.findViewById<TextView>(R.id.tv_join_circle_error)
+        val progress = dialogView.findViewById<View>(R.id.progress_join_circle)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.title_join_circle)
+            .setView(dialogView)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_join_circle, null)
+            .create()
+
+        val stateJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    progress.isVisible = state.circleDialogBusy
+                    tvError.isVisible = state.circleDialogError != null
+                    tvError.text = state.circleDialogError
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !state.circleDialogBusy
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            stateJob.cancel()
+            activeInputDialog = null
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                viewModel.joinCircle(etCode.text?.toString().orEmpty())
+            }
+        }
+        activeInputDialog = dialog
+        dialog.show()
     }
 
     /**
@@ -891,6 +1431,26 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
             // A panic pin, or "View incident" on the band's bubble.
             is TrackEvent.OpenIncident -> homeViewModel.onOpenIncident(event.panic)
+            is TrackEvent.FocusLocation -> {
+                followBand = false
+                focusLocation(event.location)
+            }
+            TrackEvent.FitAllMembers -> {
+                followBand = false
+                lastState?.let { fitCircleMembers(it.circleMembersWithLocation, animate = true) }
+            }
+            is TrackEvent.CircleDialogSucceeded -> {
+                activeInputDialog?.dismiss()
+                activeInputDialog = null
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.toast_circle_joined, event.circleName),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            is TrackEvent.OpenCircleManagement -> {
+                startActivity(CircleManagementActivity.intent(requireContext(), event.circleId))
+            }
         }
     }
 
@@ -917,6 +1477,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
         /** How long the re-centre's pan and zoom take. */
         const val RECENTER_ANIMATION_MS = 600L
+
+        /** Padding and close-member threshold for Fit All Members. */
+        const val CIRCLE_FIT_PADDING_DP = 96f
+        const val CLOSE_MEMBERS_SPAN_DEG = 0.002
+
+        /** Bottom sheet peek height in Personal vs Circle mode. */
+        const val PERSONAL_SHEET_PEEK_DP = 96f
+        const val CIRCLE_SHEET_PEEK_DP = 172f
 
         /**
          * An alert pin's anchor, its tip: centred, and (12, 30) of the

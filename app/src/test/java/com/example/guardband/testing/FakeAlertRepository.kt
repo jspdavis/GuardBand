@@ -70,6 +70,9 @@ class FakeAlertRepository(
     var latestSubscriptions = 0
         private set
 
+    val activeLatestCollectors: Int
+        get() = latestFlow.subscriptionCount.value
+
     /** How many times a collector subscribed to the check-in flow. */
     var checkInSubscriptions = 0
         private set

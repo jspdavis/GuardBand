@@ -31,6 +31,14 @@ interface UserProfileRepository {
     ): Result<Unit>
 
     /**
+     * Best-effort sync of the user's vetted Google profile photo URL to
+     * `users/{uid}/photoUrl` so watchers and Circle co-members can display
+     * their real avatar. Merges only `photoUrl`.
+     */
+    suspend fun updatePhotoUrl(uid: String, photoUrl: String?): Result<Unit> =
+        Result.success(Unit)
+
+    /**
      * The stored profile for [uid], or `Result.success(null)` when there is no
      * record.
      *

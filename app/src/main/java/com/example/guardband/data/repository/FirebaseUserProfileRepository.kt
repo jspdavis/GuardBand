@@ -51,6 +51,11 @@ class FirebaseUserProfileRepository(
         )
     }
 
+    override suspend fun updatePhotoUrl(uid: String, photoUrl: String?): Result<Unit> =
+        profileResult {
+            userRef(uid).update(mapOf(FIELD_PHOTO_URL to photoUrl))
+        }
+
     override suspend fun fetchProfile(uid: String): Result<User?> = profileResult {
         val snapshot = userRef(uid).readOnce()
         if (!snapshot.exists()) {
@@ -59,7 +64,8 @@ class FirebaseUserProfileRepository(
             User(
                 id = uid,
                 name = snapshot.child(FIELD_NAME).value?.toString().orEmpty(),
-                email = snapshot.child(FIELD_EMAIL).value?.toString().orEmpty()
+                email = snapshot.child(FIELD_EMAIL).value?.toString().orEmpty(),
+                photoUrl = snapshot.child(FIELD_PHOTO_URL).value?.toString()?.takeIf { it.isNotBlank() }
             )
         }
     }
@@ -224,6 +230,7 @@ class FirebaseUserProfileRepository(
         const val NODE_USERS = "users"
         const val FIELD_NAME = "name"
         const val FIELD_EMAIL = "email"
+        const val FIELD_PHOTO_URL = "photoUrl"
         const val NODE_CONSENT = "consent"
         const val FIELD_CONSENT_ACCEPTED = "accepted"
         const val FIELD_CONSENT_VERSION = "version"

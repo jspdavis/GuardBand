@@ -113,4 +113,15 @@ class AvatarPhotoTest {
             AvatarPhoto.urlFor(userWith("https://example.com/p=s96-c/photo.jpg"), google)
         )
     }
+
+    @Test
+    fun `vettedUrl accepts https links, normalizes size suffix, and rejects non-https`() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/a/ACg8ocK=s${AvatarPhoto.SIZE_PX}-c",
+            AvatarPhoto.vettedUrl("https://lh3.googleusercontent.com/a/ACg8ocK=s96-c")
+        )
+        assertNull(AvatarPhoto.vettedUrl("http://lh3.googleusercontent.com/a/photo"))
+        assertNull(AvatarPhoto.vettedUrl("   "))
+        assertNull(AvatarPhoto.vettedUrl(null))
+    }
 }

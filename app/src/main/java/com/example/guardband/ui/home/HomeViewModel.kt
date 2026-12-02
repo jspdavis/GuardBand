@@ -11,6 +11,7 @@ import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
+import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
 import com.example.guardband.ui.incident.IncidentEntry
 import kotlinx.coroutines.channels.Channel
@@ -143,6 +144,7 @@ class HomeViewModel(
                 RecordOutcome.NEEDS_CONSENT -> leave(HomeEvent.RequireConsent)
                 RecordOutcome.OPEN -> {
                     _gate.value = HomeGateState.OPEN
+                    syncPhotoIfNeeded(uid)
                     pendingTarget?.let(::openTarget)
                     pendingTarget = null
                 }
@@ -170,6 +172,14 @@ class HomeViewModel(
             RecordOutcome.NEEDS_CONSENT
         } else {
             RecordOutcome.OPEN
+        }
+    }
+
+    private fun syncPhotoIfNeeded(uid: String) {
+        val user = authRepository.currentUser() ?: return
+        val photoUrl = AvatarPhoto.urlFor(user, authRepository.currentUserProviders()) ?: return
+        viewModelScope.launch {
+            userProfileRepository.updatePhotoUrl(uid, photoUrl)
         }
     }
 

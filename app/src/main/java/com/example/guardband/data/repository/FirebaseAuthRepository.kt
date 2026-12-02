@@ -51,6 +51,7 @@ class FirebaseAuthRepository(
 
         // Result deliberately ignored - see ProfileProvisioning.ensureProfile.
         ProfileProvisioning.ensureProfile(userProfileRepository, user, isNewUser = false)
+        syncGooglePhotoBestEffort(user)
 
         user
     }
@@ -100,6 +101,7 @@ class FirebaseAuthRepository(
         val user = firebaseUser.toUser()
         // Result deliberately ignored - see ProfileProvisioning.ensureProfile.
         ProfileProvisioning.ensureProfile(userProfileRepository, user, isNewUser)
+        syncGooglePhotoBestEffort(user)
 
         GoogleSignInOutcome(user = user, isNewUser = isNewUser)
     }
@@ -215,6 +217,12 @@ class FirebaseAuthRepository(
     override fun isLoggedIn(): Boolean = auth.currentUser != null
 
     override fun signOut() = auth.signOut()
+
+    private suspend fun syncGooglePhotoBestEffort(user: User) {
+        if (SignInProvider.GOOGLE !in currentUserProviders()) return
+        val photo = user.photoUrl?.takeIf { it.startsWith("https://", ignoreCase = true) } ?: return
+        runCatching { userProfileRepository.updatePhotoUrl(user.id, photo) }
+    }
 
     private fun FirebaseUser.toUser(): User = User(
         id = uid,

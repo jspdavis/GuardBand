@@ -1,5 +1,6 @@
 package com.example.guardband.data.repository
 
+import com.example.guardband.data.DeviceConstants
 import com.example.guardband.data.model.PairedBand
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
@@ -100,9 +101,19 @@ class FirebaseBandRepository(
     override suspend fun claimBand(deviceId: String): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
         return withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            val previousKeys = bandsRef(uid).readKeysOrEmpty()
+            val updates = mutableMapOf<String, Any?>(
+                "$NODE_USERS/$uid/$NODE_BANDS" to mapOf(deviceId to RELATION_WEARER)
+            )
+            previousKeys
+                .filter { it != deviceId && it != DeviceConstants.DEFAULT_DEVICE_ID }
+                .forEach { oldId -> updates["$NODE_DEVICE_OWNERS/$oldId"] = null }
+            if (deviceId != DeviceConstants.DEFAULT_DEVICE_ID) {
+                updates["$NODE_DEVICE_OWNERS/$deviceId"] = uid
+            }
             suspendCancellableCoroutine { cont ->
-                bandsRef(uid).setValue(mapOf(deviceId to RELATION_WEARER)) { error, _ ->
-                    if (!cont.isActive) return@setValue
+                database.reference.updateChildren(updates) { error, _ ->
+                    if (!cont.isActive) return@updateChildren
                     cont.resume(
                         if (error == null) Result.success(Unit) else Result.failure(bandErrorOf(error))
                     )
@@ -138,6 +149,7 @@ class FirebaseBandRepository(
         const val NODE_WATCHER_WEARERS = "watcher_wearers"
         const val NODE_USERS = "users"
         const val NODE_BANDS = "bands"
+        const val NODE_DEVICE_OWNERS = "device_owners"
         const val RELATION_WEARER = "wearer"
         const val WRITE_TIMEOUT_MS = 10_000L
     }

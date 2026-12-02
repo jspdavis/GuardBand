@@ -1,6 +1,7 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.Circle
 
 /**
  * Render state for [TrackFragment].
@@ -110,8 +111,66 @@ data class TrackUiState(
      * account's own band (or the default fallback). The switcher highlights
      * the chip whose wearer matches this uid.
      */
-    val selectedWearerUid: String? = null
+    val selectedWearerUid: String? = null,
+
+    // ── Life360-style Circles ─────────────────────────────────────────────────
+
+    /** All Circles the signed-in user belongs to. */
+    val circles: List<Circle> = emptyList(),
+
+    /** True while loading the user's Circles list. */
+    val isCirclesLoading: Boolean = false,
+
+    /** Non-null when loading the user's Circles failed. */
+    val circlesError: String? = null,
+
+    /**
+     * Currently active Circle ID, or null when viewing Personal ("My Band") mode.
+     */
+    val selectedCircleId: String? = null,
+
+    /** Members of [selectedCircleId] with their live/retained band statuses. */
+    val circleMembers: List<CircleMemberUi> = emptyList(),
+
+    /** True while loading members of [selectedCircleId]. */
+    val isCircleMembersLoading: Boolean = false,
+
+    /** Non-null when observing [selectedCircleId] failed (e.g. removed or offline). */
+    val circleMembersError: String? = null,
+
+    /**
+     * Highlighted/focused member inside [selectedCircleId]. Selecting a member
+     * shows their detail card and focuses the map without hiding other members.
+     */
+    val selectedCircleMemberUid: String? = null,
+
+    /** Inline state for Create/Join Circle dialogs driven from Track. */
+    val circleDialogBusy: Boolean = false,
+    val circleDialogError: String? = null
 ) {
+    /** Whether Track is currently displaying a shared Circle overview. */
+    val isCircleMode: Boolean get() = selectedCircleId != null
+
+    /** The active [Circle] object when in Circle mode, or null. */
+    val activeCircle: Circle?
+        get() = selectedCircleId?.let { id -> circles.firstOrNull { it.id == id } }
+
+    /** The currently selected member inside the active Circle, if any. */
+    val selectedCircleMember: CircleMemberUi?
+        get() = selectedCircleMemberUid?.let { uid -> circleMembers.firstOrNull { it.uid == uid } }
+
+    /** All Circle members who currently have a valid GPS fix to display on the map. */
+    val circleMembersWithLocation: List<CircleMemberUi>
+        get() = circleMembers.filter { it.hasFix }
+
+    /** Aggregate status dot for the active Circle (Panic > Live > Offline). */
+    val circleAggregateStatus: WearerLiveStatus
+        get() = when {
+            circleMembers.any { it.status == WearerLiveStatus.PANIC } -> WearerLiveStatus.PANIC
+            circleMembers.any { it.status == WearerLiveStatus.SAFE } -> WearerLiveStatus.SAFE
+            else -> WearerLiveStatus.OFFLINE
+        }
+
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
 
@@ -119,7 +178,8 @@ data class TrackUiState(
      * The round re-centre button (D4) needs a last known position to go back
      * to. Named for its view id, `track_navigate_button`.
      */
-    val navigateEnabled: Boolean get() = location != null
+    val navigateEnabled: Boolean
+        get() = if (isCircleMode) circleMembersWithLocation.isNotEmpty() else location != null
 
     /** The computed live status of the currently selected wearer. */
     val currentWearerStatus: WearerLiveStatus

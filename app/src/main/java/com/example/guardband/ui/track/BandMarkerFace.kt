@@ -33,6 +33,19 @@ data class BandMarkerFace(
             )
 
         /**
+         * The face for a monitored wearer or Circle member whose stored
+         * [photoUrl] came from Firebase (`users/{uid}/photoUrl`).
+         */
+        fun ofMember(
+            name: String?,
+            email: String? = null,
+            photoUrl: String? = null
+        ): BandMarkerFace = BandMarkerFace(
+            photoUrl = AvatarPhoto.vettedUrl(photoUrl),
+            initials = initialsOf(name, email)
+        )
+
+        /**
          * Up to two letters: the first letter of the first and of the last
          * word of [name], or one for a single word. With no usable name, the
          * first letter of [email]; with neither, empty.

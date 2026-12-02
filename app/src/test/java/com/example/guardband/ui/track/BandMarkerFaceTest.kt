@@ -56,6 +56,17 @@ class BandMarkerFaceTest {
         assertEquals(BandMarkerFace.of(person, google), BandMarkerFace.of(person, google))
     }
 
+    @Test
+    fun `ofMember vets https photoUrl and computes initials without provider set`() {
+        val face = BandMarkerFace.ofMember(name = "Ana Reyes", photoUrl = photo)
+        assertEquals("https://lh3.googleusercontent.com/a/abc=s288-c", face.photoUrl)
+        assertEquals("AR", face.initials)
+
+        val noPhoto = BandMarkerFace.ofMember(name = "Ana Reyes", photoUrl = "http://insecure.example/a.jpg")
+        assertNull(noPhoto.photoUrl)
+        assertEquals("AR", noPhoto.initials)
+    }
+
     // ── Initials ──────────────────────────────────────────────────────────────
 
     @Test

@@ -1,0 +1,137 @@
+package com.example.guardband.ui.circle
+
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.CircleMember
+import com.example.guardband.data.model.CircleRole
+import com.example.guardband.data.model.User
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.testing.FakeAlertRepository
+import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CircleManagementViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `admin can rename Circle, regenerate code, and remove a member`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-1", "Alice")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "OLD123", Long.MAX_VALUE, memberCount = 2))
+        )
+        circleRepo.setMembers(
+            "c1",
+            listOf(
+                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN, isCurrentUser = true),
+                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER)
+            )
+        )
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-1", "Alice", "a@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.isCurrentUserAdmin)
+
+        vm.onRenameCircle("Home Crew")
+        advanceUntilIdle()
+        assertEquals("Home Crew", vm.uiState.value.circle?.name)
+
+        vm.onRegenerateInviteCode()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.circle?.inviteCode != "OLD123")
+
+        vm.onRemoveMember("uid-2")
+        advanceUntilIdle()
+        assertEquals(listOf("uid-1"), vm.uiState.value.members.map { it.uid })
+    }
+
+    @Test
+    fun `non-admin cannot rename, regenerate code, or remove members, and can leave`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-2", "Bob")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        circleRepo.setMembers(
+            "c1",
+            listOf(
+                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN),
+                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER, isCurrentUser = true)
+            )
+        )
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isCurrentUserAdmin)
+
+        vm.onRenameCircle("Hacked")
+        vm.onRegenerateInviteCode()
+        vm.onRemoveMember("uid-1")
+        advanceUntilIdle()
+
+        assertEquals("Family", vm.uiState.value.circle?.name)
+        assertEquals(3, events.filterIsInstance<CircleManagementEvent.ShowMessage>().count {
+            it.text == CircleManagementViewModel.MSG_NOT_AUTHORIZED
+        })
+
+        vm.onLeaveCircle()
+        advanceUntilIdle()
+        assertTrue(events.any { it is CircleManagementEvent.Close })
+    }
+
+    @Test
+    fun `being removed while viewing CircleManagement closes screen immediately`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-2", "Bob")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        circleRepo.setMembers(
+            "c1",
+            listOf(
+                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN),
+                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER, isCurrentUser = true)
+            )
+        )
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        circleRepo.failMembers("c1", CircleError.PermissionDenied)
+        advanceUntilIdle()
+
+        assertTrue(events.any { it is CircleManagementEvent.Close })
+    }
+}

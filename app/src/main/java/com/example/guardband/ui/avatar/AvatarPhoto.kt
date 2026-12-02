@@ -44,10 +44,17 @@ internal object AvatarPhoto {
 
     fun urlFor(user: User?, providers: Set<SignInProvider>): String? {
         if (SignInProvider.GOOGLE !in providers) return null
+        return vettedUrl(user?.photoUrl)
+    }
 
-        val url = user?.photoUrl?.takeUnless { it.isBlank() } ?: return null
+    /**
+     * Validates and normalises a stored profile photo URL (e.g. from
+     * `users/{uid}/photoUrl`) without requiring the remote user's
+     * [SignInProvider] set. Refuses blank or non-`https` URLs.
+     */
+    fun vettedUrl(rawUrl: String?): String? {
+        val url = rawUrl?.takeUnless { it.isBlank() } ?: return null
         if (!isHttps(url)) return null
-
         return SIZE_SUFFIX.replace(url, "=s$SIZE_PX-c")
     }
 

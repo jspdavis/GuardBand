@@ -494,4 +494,77 @@
     <string name="action_connect_new_wearer">+ Connect New Wearer</string>
     <string name="title_wearer_switcher">Switch Wearer</string>
 
+    <!-- Life360-style Circles -->
+    <string name="cd_track_fit_all">Fit all Circle members on map</string>
+    <string name="cd_circle_member_avatar">Member profile picture</string>
+    <string name="cd_circle_remove_member">Remove member from Circle</string>
+    <string name="cd_circle_close_selection">Clear member selection</string>
+    <string name="label_circle_pill_count">%1$s · %2$d</string>
+    <string name="title_circle_switcher">Circles &amp; Monitoring</string>
+    <string name="subtitle_circle_members_count">%1$d members</string>
+    <plurals name="label_circle_members_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="label_circle_personal_mode">My Band (Personal)</string>
+    <string name="label_circle_personal_subtitle">Monitor your own band or individual connected wearers</string>
+    <string name="action_create_circle">Create Circle</string>
+    <string name="action_join_circle">Join Circle</string>
+    <string name="action_manage_circle">Manage Circle</string>
+    <string name="action_switch_wearer_mode">Individual Wearers</string>
+    <string name="title_create_circle">Create a Circle</string>
+    <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
+    <string name="btn_create_circle">Create</string>
+    <string name="toast_circle_created">Created \"%1$s\"</string>
+    <string name="title_join_circle">Join a Circle</string>
+    <string name="hint_circle_invite_code">6-character invitation code</string>
+    <string name="btn_join_circle">Join</string>
+    <string name="toast_circle_joined">Joined \"%1$s\"</string>
+    <string name="label_circle_members_header">Circle Members (%1$d)</string>
+    <string name="label_circle_tab_members">Members</string>
+    <string name="label_circle_tab_alerts">Alerts</string>
+    <string name="btn_circle_manage">Manage</string>
+    <string name="label_circle_empty_members">No members in this Circle yet.</string>
+    <string name="label_circle_empty_locations">No member locations available yet.</string>
+    <string name="label_circle_member_you">You</string>
+    <string name="label_circle_member_admin">Admin</string>
+    <string name="label_circle_member_band">Band: %1$s</string>
+    <string name="label_circle_member_no_band">No band paired</string>
+    <string name="label_circle_status_live">Live</string>
+    <string name="label_circle_status_panic">Panic</string>
+    <string name="label_circle_status_offline_ago">Offline · %1$s</string>
+    <string name="label_circle_status_offline">Offline</string>
+    <string name="label_circle_status_no_data">No location data</string>
+    <string name="label_circle_location_moving">Live tracking active</string>
+    <string name="label_circle_location_unknown">Location unavailable</string>
+    <string name="btn_circle_focus">Center</string>
+    <string name="btn_circle_view_incident">Incident</string>
+
+    <!-- Circle Management -->
+    <string name="title_circle_management">Circle Management</string>
+    <string name="btn_circle_rename">Rename</string>
+    <string name="title_rename_circle">Rename Circle</string>
+    <string name="label_circle_invite_section">Invitation Code</string>
+    <string name="label_circle_invite_help">Share this code with family or friends so they can join this Circle.</string>
+    <string name="label_circle_invite_expired">Code expired — tap Regenerate for a new code.</string>
+    <string name="label_circle_invite_expires_in">Expires in %1$dh</string>
+    <string name="label_circle_invite_expires_soon">Expires in &lt;1h</string>
+    <string name="btn_circle_copy_code">Copy</string>
+    <string name="btn_circle_share_code">Share</string>
+    <string name="btn_circle_regenerate_code">Regenerate</string>
+    <string name="share_circle_invite_text">Join my GuardBand Circle \"%1$s\" using code: %2$s</string>
+    <string name="label_circle_members_section">Members</string>
+    <string name="btn_circle_leave">Leave Circle</string>
+    <string name="dialog_circle_leave_title">Leave Circle?</string>
+    <string name="dialog_circle_leave_message">You will immediately lose access to this Circle\'s shared locations.</string>
+    <string name="dialog_circle_leave_owner_transfer">As the admin, leaving will transfer Circle ownership to another member.</string>
+    <string name="dialog_circle_leave_last_member">You are the last member. Leaving will delete this Circle.</string>
+    <string name="dialog_circle_remove_title">Remove member?</string>
+    <string name="dialog_circle_remove_message">%1$s will immediately lose access to this Circle\'s shared locations.</string>
+    <string name="btn_circle_remove">Remove</string>
+    <string name="toast_circle_renamed">Circle renamed.</string>
+    <string name="toast_circle_code_regenerated">New invitation code generated.</string>
+    <string name="toast_circle_member_removed">Member removed.</string>
+    <string name="toast_circle_left">You left the Circle.</string>
+
 </resources>

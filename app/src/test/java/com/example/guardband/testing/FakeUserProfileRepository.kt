@@ -38,6 +38,9 @@ class FakeUserProfileRepository(
     /** uid → (name, email), in call order. */
     val saved = mutableMapOf<String, Pair<String, String>>()
 
+    /** uid → stored photoUrl via [updatePhotoUrl]. */
+    val savedPhotos = mutableMapOf<String, String?>()
+
     /** uid → the contacts passed to [finalizeSignUp]. */
     val finalizedContacts = mutableMapOf<String, List<EmergencyContact>>()
 
@@ -70,6 +73,11 @@ class FakeUserProfileRepository(
         return saveProfileResult
     }
 
+    override suspend fun updatePhotoUrl(uid: String, photoUrl: String?): Result<Unit> {
+        savedPhotos[uid] = photoUrl
+        return Result.success(Unit)
+    }
+
     /** Falls back to [saved] unless a test pins the answer. */
     override suspend fun fetchProfile(uid: String): Result<User?> {
         fetchProfileCalls++
@@ -77,7 +85,12 @@ class FakeUserProfileRepository(
 
         val record = saved[uid] ?: return Result.success(null)
         return Result.success(
-            User(id = uid, name = record.first, email = record.second)
+            User(
+                id = uid,
+                name = record.first,
+                email = record.second,
+                photoUrl = savedPhotos[uid]
+            )
         )
     }
 

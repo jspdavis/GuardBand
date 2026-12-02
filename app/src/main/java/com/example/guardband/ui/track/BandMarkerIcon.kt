@@ -55,6 +55,9 @@ internal class BandMarkerIcon(
     private val onIcon: (Drawable) -> Unit,
 ) {
 
+    /** Ring visual state for a wearer's marker on the map. */
+    enum class RingStyle { NORMAL, SELECTED, PANIC }
+
     private val composer = Composer(context)
 
     /** Where the pointer's tip is in the icon; the Marker's anchor. */
@@ -62,15 +65,17 @@ internal class BandMarkerIcon(
     val anchorV: Float get() = composer.anchorV
 
     private var face: BandMarkerFace? = null
+    private var ringStyle: RingStyle = RingStyle.NORMAL
     private var request: Disposable? = null
 
-    fun bind(next: BandMarkerFace) {
-        if (next == face) return
+    fun bind(next: BandMarkerFace, style: RingStyle = RingStyle.NORMAL) {
+        if (next == face && style == ringStyle) return
         face = next
+        ringStyle = style
         request?.dispose()
         request = null
 
-        onIcon(drawable(composer.initials(next.initials)))
+        onIcon(drawable(composer.initials(next.initials, style)))
 
         val url = next.photoUrl ?: return
         request = context.imageLoader.enqueue(
@@ -78,11 +83,11 @@ internal class BandMarkerIcon(
                 .data(url)
                 .size(AvatarPhoto.SIZE_PX)
                 .allowHardware(false)
-                .transformations(composer)
+                .transformations(composer.transformationFor(style))
                 .lifecycle(lifecycleOwner)
                 .target(onSuccess = { result ->
-                    // Only the face that asked; a newer bind disposed the rest.
-                    if (face == next) onIcon(result)
+                    // Only the face+style that asked; a newer bind disposed the rest.
+                    if (face == next && ringStyle == style) onIcon(result)
                 })
                 .build()
         )
@@ -92,12 +97,13 @@ internal class BandMarkerIcon(
         request?.dispose()
         request = null
         face = null
+        ringStyle = RingStyle.NORMAL
     }
 
     private fun drawable(bitmap: Bitmap): Drawable = BitmapDrawable(context.resources, bitmap)
 
-    /** Draws both versions of the marker. Also Coil's [Transformation] for the photo. */
-    private class Composer(context: Context) : Transformation {
+    /** Draws both versions of the marker. Also builds Coil's [Transformation] per [RingStyle]. */
+    private class Composer(context: Context) {
 
         private val density = context.resources.displayMetrics.density
         private fun px(dp: Float) = dp * density
@@ -116,15 +122,22 @@ internal class BandMarkerIcon(
         val anchorV = tipY / height
 
         private val brandGreen = ContextCompat.getColor(context, R.color.brand_green)
+        private val panicRed = ContextCompat.getColor(context, R.color.alert_panic)
+        private val selectedRing = ContextCompat.getColor(context, R.color.brand_primary)
         private val typeface = ResourcesCompat.getFont(context, R.font.poppins_semibold)
         private val glyph = ContextCompat.getDrawable(context, R.drawable.ic_profile)?.mutate()
+        private val dpi = context.resources.displayMetrics.densityDpi
 
-        /** Density-specific: a marker drawn for one screen is the wrong size on another. */
-        override val cacheKey = "GuardBandMarker-v1-${context.resources.displayMetrics.densityDpi}"
+        private val transformations = RingStyle.entries.associateWith { style ->
+            object : Transformation {
+                override val cacheKey = "GuardBandMarker-v2-$dpi-${style.name}"
+                override suspend fun transform(input: Bitmap, size: Size): Bitmap = photo(input, style)
+            }
+        }
 
-        override suspend fun transform(input: Bitmap, size: Size): Bitmap = photo(input)
+        fun transformationFor(style: RingStyle): Transformation = transformations.getValue(style)
 
-        fun initials(text: String): Bitmap = compose { canvas ->
+        fun initials(text: String, style: RingStyle = RingStyle.NORMAL): Bitmap = compose(style) { canvas ->
             canvas.drawCircle(cx, cy, faceRadius, fill(brandGreen))
             if (text.isEmpty()) {
                 drawGlyph(canvas)
@@ -141,7 +154,7 @@ internal class BandMarkerIcon(
         }
 
         /** [source] centre-cropped into the face circle. Runs on Coil's thread. */
-        fun photo(source: Bitmap): Bitmap = compose { canvas ->
+        fun photo(source: Bitmap, style: RingStyle = RingStyle.NORMAL): Bitmap = compose(style) { canvas ->
             val diameter = 2 * faceRadius
             val scale = diameter / minOf(source.width, source.height)
             val matrix = Matrix().apply {
@@ -159,7 +172,7 @@ internal class BandMarkerIcon(
         }
 
         /** The ring, pointer and shadow, then [face] on top. */
-        private fun compose(face: (Canvas) -> Unit): Bitmap {
+        private fun compose(style: RingStyle, face: (Canvas) -> Unit): Bitmap {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
 
@@ -173,7 +186,12 @@ internal class BandMarkerIcon(
                 lineTo(cx, tipY)
                 close()
             }
-            val ring = fill(Color.WHITE).apply {
+            val ringColor = when (style) {
+                RingStyle.PANIC -> panicRed
+                RingStyle.SELECTED -> selectedRing
+                RingStyle.NORMAL -> Color.WHITE
+            }
+            val ring = fill(ringColor).apply {
                 setShadowLayer(px(SHADOW_RADIUS_DP), 0f, px(SHADOW_DY_DP), SHADOW_COLOR)
             }
             canvas.drawPath(outline, ring)
