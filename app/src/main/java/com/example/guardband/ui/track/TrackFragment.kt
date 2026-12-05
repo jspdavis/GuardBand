@@ -37,7 +37,7 @@ import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.device.InviteCodeDialogFragment
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -148,7 +148,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var llCirclePanel: View
     private lateinit var tvCircleMembersTitle: TextView
     private lateinit var btnCircleManage: Button
-    private lateinit var toggleSheetMode: MaterialButtonToggleGroup
+    private lateinit var btnSheetModeMembers: MaterialButton
+    private lateinit var btnSheetModeAlerts: MaterialButton
+    private lateinit var llCircleMembersSection: View
     private lateinit var llCircleMembersBody: View
     private lateinit var progressCircleMembers: View
     private lateinit var tvCircleMembersError: TextView
@@ -283,7 +285,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         llCirclePanel = sheetPanel.findViewById(R.id.ll_track_circle_panel)
         tvCircleMembersTitle = sheetPanel.findViewById(R.id.tv_track_circle_members_title)
         btnCircleManage = sheetPanel.findViewById(R.id.btn_track_circle_manage)
-        toggleSheetMode = sheetPanel.findViewById(R.id.toggle_track_sheet_mode)
+        btnSheetModeMembers = sheetPanel.findViewById(R.id.btn_sheet_mode_members)
+        btnSheetModeAlerts = sheetPanel.findViewById(R.id.btn_sheet_mode_alerts)
+        llCircleMembersSection = sheetPanel.findViewById(R.id.ll_track_circle_members_section)
         llCircleMembersBody = sheetPanel.findViewById(R.id.ll_track_circle_members_body)
         progressCircleMembers = sheetPanel.findViewById(R.id.progress_track_circle_members)
         tvCircleMembersError = sheetPanel.findViewById(R.id.tv_track_circle_members_error)
@@ -304,11 +308,13 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_members).adapter = circleMemberAdapter
 
         btnCircleManage.setOnClickListener { viewModel.onManageCircleClicked() }
-        toggleSheetMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                showCircleAlertsTab = (checkedId == R.id.btn_sheet_mode_alerts)
-                lastState?.let { renderCircleBottomSheet(it) }
-            }
+        btnSheetModeMembers.setOnClickListener {
+            showCircleAlertsTab = false
+            lastState?.let { renderCircleBottomSheet(it) }
+        }
+        btnSheetModeAlerts.setOnClickListener {
+            showCircleAlertsTab = true
+            lastState?.let { renderCircleBottomSheet(it) }
         }
 
         recentAlerts = RecentAlertsPanel(
@@ -934,6 +940,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         circleAvatarAdapter.submitMembers(members, state.selectedCircleMemberUid)
 
         val showAlerts = showCircleAlertsTab
+        btnSheetModeMembers.isChecked = !showAlerts
+        btnSheetModeAlerts.isChecked = showAlerts
+        llCircleMembersSection.isVisible = !showAlerts
         llCircleMembersBody.isVisible = !showAlerts
         llRecentAlertsHeader.isVisible = showAlerts
         llRecentAlertsBody.isVisible = showAlerts

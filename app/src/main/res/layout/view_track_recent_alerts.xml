@@ -41,7 +41,7 @@
             android:layout_height="wrap_content"
             app:tint="@color/text_hint" />
 
-        <!-- Circle members panel (shown when a Circle is active on Track). -->
+        <!-- Circle panel (shown when a Circle is active on Track). -->
         <LinearLayout
             android:id="@+id/ll_track_circle_panel"
             android:layout_width="match_parent"
@@ -50,131 +50,163 @@
             android:visibility="gone"
             tools:visibility="visible">
 
+            <!-- Pill-shaped Members / Alerts selector above Circle Members header by ishi -->
             <LinearLayout
+                android:id="@+id/ll_track_sheet_mode_pills"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tv_track_circle_members_title"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_sheet_mode_members"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
-                    android:ellipsize="end"
+                    android:checkable="true"
+                    android:checked="true"
                     android:fontFamily="@font/poppins_semibold"
-                    android:maxLines="1"
-                    android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15sp"
-                    tools:text="Circle Members (3)" />
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="16dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="0dp"
+                    android:text="@string/label_circle_tab_members"
+                    android:textColor="@color/chip_filter_content"
+                    android:textSize="13sp"
+                    app:backgroundTint="@color/chip_filter_bg"
+                    app:cornerRadius="24dp"
+                    app:strokeColor="@color/chip_filter_stroke"
+                    app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_track_circle_manage"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:text="@string/btn_circle_manage"
-                    android:textColor="@color/brand_primary" />
-
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggle_track_sheet_mode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    app:checkedButton="@id/btn_sheet_mode_members"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_sheet_mode_members"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="10dp"
-                        android:paddingTop="0dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="0dp"
-                        android:text="@string/label_circle_tab_members"
-                        android:textSize="11sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_sheet_mode_alerts"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="10dp"
-                        android:paddingTop="0dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="0dp"
-                        android:text="@string/label_circle_tab_alerts"
-                        android:textSize="11sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:id="@+id/btn_sheet_mode_alerts"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:checkable="true"
+                    android:checked="false"
+                    android:fontFamily="@font/poppins_semibold"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="16dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="0dp"
+                    android:text="@string/label_circle_tab_alerts"
+                    android:textColor="@color/chip_filter_content"
+                    android:textSize="13sp"
+                    app:backgroundTint="@color/chip_filter_bg"
+                    app:cornerRadius="24dp"
+                    app:strokeColor="@color/chip_filter_stroke"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
 
-            <!-- Horizontally scrollable member avatar strip -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_track_circle_avatars"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:clipToPadding="false"
-                android:orientation="horizontal"
-                android:overScrollMode="never"
-                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:listitem="@layout/item_circle_avatar_chip" />
-
-            <!-- Expanded Circle member list body -->
+            <!-- Dedicated Members view (hidden when Alerts tab is active) by ishi -->
             <LinearLayout
-                android:id="@+id/ll_track_circle_members_body"
+                android:id="@+id/ll_track_circle_members_section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
                 android:orientation="vertical">
 
-                <ProgressBar
-                    android:id="@+id/progress_track_circle_members"
-                    style="@style/Widget.AppCompat.ProgressBar"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginBottom="8dp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tv_track_circle_members_error"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                    android:textColor="@color/error_red"
-                    android:visibility="gone" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tv_track_circle_members_empty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/label_circle_empty_members"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/tv_track_circle_members_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/poppins_semibold"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        tools:text="Circle Members (3)" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_track_circle_manage"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/btn_circle_manage"
+                        android:textColor="@color/brand_primary" />
+                </LinearLayout>
+
+                <!-- Horizontally scrollable member avatar strip -->
                 <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rv_track_circle_members"
+                    android:id="@+id/rv_track_circle_avatars"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxHeight="260dp"
-                    android:nestedScrollingEnabled="true"
+                    android:layout_marginTop="6dp"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal"
                     android:overScrollMode="never"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:itemCount="3"
-                    tools:listitem="@layout/item_circle_member" />
+                    tools:listitem="@layout/item_circle_avatar_chip" />
+
+                <!-- Expanded Circle member list body -->
+                <LinearLayout
+                    android:id="@+id/ll_track_circle_members_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical">
+
+                    <ProgressBar
+                        android:id="@+id/progress_track_circle_members"
+                        style="@style/Widget.AppCompat.ProgressBar"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginBottom="8dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_track_circle_members_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                        android:textColor="@color/error_red"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_track_circle_members_empty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/label_circle_empty_members"
+                        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+                        android:textColor="@color/text_secondary"
+                        android:visibility="gone" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rv_track_circle_members"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:maxHeight="260dp"
+                        android:nestedScrollingEnabled="true"
+                        android:overScrollMode="never"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                        tools:itemCount="3"
+                        tools:listitem="@layout/item_circle_member" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
