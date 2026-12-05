@@ -63,7 +63,7 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
   position on a map, its alerts as they arrive, the wearer's check-ins, and
   manages the emergency contacts the band will text.
 - **Backend:** Firebase only, project `guardband-aae65`, on the free **Spark
-  plan**: Auth (email/password + Google), Realtime Database, Hosting (two
+  plan**: Auth (Google sign-in only in the app since 5 Dec), Realtime Database, Hosting (two
   static pages and the App Link file). **No Cloud Functions, no server, no
   FCM.**
 - **Team:** James (owner; approves release permissions), Jul (Figma/design,
@@ -75,7 +75,7 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 
 | Area | What exists |
 |---|---|
-| **Accounts** | Email/password sign-up wizard (Account → Name → Contacts → Consent), Google sign-in, login, in-app password reset via the email link (App Link), email verification with a gate that locks unverified password accounts out, Change password, Delete account (re-auth, then a resumable two-step delete), Log Out. |
+| **Accounts** | Google sign-in only (since 5 Dec); a first sign-in goes through emergency contacts and consent, then Welcome. Delete account (re-auth, then a resumable two-step delete), Log Out. Email sign-up, Forgot Password and Change password were removed on 5 Dec; what is left serves password accounts made before then: reset and verification email links still open in the app (App Link), and the gate that locks unverified password accounts out stays ([`auth.md`](auth.md)). |
 | **Consent and privacy** | A recorded consent (`accepted`, timestamp, version `1.4`) for every account; a gate that sends any account without one to the consent screen. Hosted Privacy Notice and delete-account page, published as final - **1.4 in the repo, still 1.3 on the live site** until Hosting is redeployed (see the header). No analytics. |
 | **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 3 Dec** **Circles** (see the Circles row). **Since 10 Nov** a **switcher** pill at the top ([`device-pairing.md`](device-pairing.md) §9); since 5 Dec it shows only the name of the Circle or person viewed ("You" for your own band) and opens a drop-down ([`device-pairing.md`](device-pairing.md) §10). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
 | **Alerts** | Alert history (pushed screen): latest alert card plus the list by day (Today, Yesterday, then each date), colour-coded by type (panic, check-in, low battery, unknown), with place names instead of coordinates (Android Geocoder), battery level and "5 min ago" times. Tracking updates are hidden from lists. **Incident view** (pushed screen): a panic row, a panic pin or the face's "View incident" opens the panic on a map with the tracking updates after it drawn as a path, plus its time, place, latest battery and update count. **Since 10 Nov** every panic has a **status chip** (Active / Acknowledged / Resolved), changeable from Alert history and the Incident view. **Since 5 Nov** Alert history has a **Clear history** button, which the rules refuse ([`alert-data.md`](alert-data.md) §13). |
@@ -83,14 +83,14 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member (the re-centre button frames them all), a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
 | **Safety tab** (Contacts until 5 Dec) | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. At least one contact always; phone numbers stored as E.164. |
 | **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Safety); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. It shows the claimed band, else the shared demo band ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
-| **Settings** | Account information (details, verification status, Change password, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
+| **Settings** | Account information (details, verification status, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
 | **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, hold 5 s during a panic = cancel (sends a check-in). A battery slider sets the level reported and sends a low-battery alert at 20%. **Since 28 Nov** it is one screen of the app, at **Settings → Mock Sender**, with a back arrow; its own launcher icon is gone, so the phone that plays the band now needs a signed-in, verified, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2, and the header's open item). |
 
 ### Requirements coverage
 
 | FR | Requirement | State |
 |---|---|---|
-| FR-01 | Auth (email/password, Google) | **Done** in the app. |
+| FR-01 | Auth (email/password, Google) | Google sign-in **done**. Email/password sign-in was **removed** on 5 Dec ([`auth.md`](auth.md)). |
 | FR-02 | Real-time location and incident status | Location **done** (live marker). Incident status: the **Incident view** shows a panic, its path since, how many tracking updates and how recent the last one is, and since 10 Nov a status chip (Active / Acknowledged / Resolved) that anyone can change, stored on the world-writable `devices/{id}/status` (§4). |
 | FR-03 | Panic detected within 1 s | **Firmware.** Not started. |
 | FR-04 | GPS fix within 5–10 s | **Firmware.** Not started. |
@@ -610,10 +610,9 @@ in the app under Settings → Changelog. Headlines:
 | **Device pairing:** the vision, band identity, claiming, watchers, the steps | [`device-pairing.md`](device-pairing.md) |
 | The band viewer: frames, their folder and spec, the placeholder | [`band-viewer.md`](band-viewer.md) |
 | Alert notifications | [`notifications.md`](notifications.md), [`notifications-test-cases.md`](notifications-test-cases.md) |
-| The sign-up wizard | [`signup-flow.md`](signup-flow.md) |
+| Sign-up after a first Google sign-in | [`signup-flow.md`](signup-flow.md) |
 | The post-login host and its tabs | [`home-host-and-bottom-nav.md`](home-host-and-bottom-nav.md) |
-| The in-app password reset | [`forgot-password.md`](forgot-password.md) |
-| Email verification | [`email-verification.md`](email-verification.md) |
+| Sign-in, the email-link App Link (reset, verification), the verification gate, what is left of password accounts | [`auth.md`](auth.md) |
 | Account information and Delete account | [`home-host-and-bottom-nav.md`](home-host-and-bottom-nav.md) and CLAUDE.md "Account deletion" |
 | The 2026-10-13 teammate UI pass | [`mvvm-main-cleanup-checklist.md`](mvvm-main-cleanup-checklist.md) |
 | Privacy Notice, consent versions, hosted pages | [`privacy-and-consent.md`](privacy-and-consent.md) |
