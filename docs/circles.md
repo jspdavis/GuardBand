@@ -181,24 +181,89 @@ stops new anonymous sign-ins, and the mock band with them.
 8. **Expiry (optional).** In the Console, set `invites/<code>/createdAt` to
    more than 24 hours ago. A join with that code says it has expired.
 
-### Batch 3 checks (same two phones)
+### Batch 3 checks (same session, same two phones)
 
-1. **Status first.** B's Track opens on A's Circle (B wears no band): the
-   status card reads "Band is reporting" or "Band is quiet", with A's name,
-   last seen and battery, and the map is covered. A's Track opens on "You".
-2. **Panic opens the map.** A holds the band button 1.5 s. On B, the card
-   turns to "Panic alert" with View incident, and the map shows the tracking
-   path. 30 minutes after the last tracking update the map is covered again.
-3. **Switcher.** On a phone that both wears a band and guards a Circle, the
-   pill's dropdown lists "You" and the Circle; picking one changes the card,
-   the sheet's alerts and Alert history together, and Track reopens on it.
-4. **Notification names the Circle.** With Alert notifications on B, A's
-   panic posts "Panic alert from <Circle name> at …". With the lock screen set
-   to hide sensitive content, it reads "New band alert" and no name.
-5. **Contact prompt.** A, with no emergency contacts: the card says the band
-   has no one to text. Add opens Safety; the close button hides it for good on
-   that phone. B (guardian) never sees it.
-6. **Delete account (A).** See §12 for what goes and what stays.
+Run these after step 8, with the same rules and build. Phone A is the wearer
+with the mock band, Phone B the guardian in A's Circle. "Console" is the
+Realtime Database data view.
+
+1. **Track status card, every state.**
+   1. *No band:* a Google account that has no band and no Circle (B before
+      step 3, or a third account). Track's card says "No band to show yet",
+      with Join Circle. No map.
+   2. *Never reported:* A, right after pairing and before the mock band sends
+      anything. The card says "The band hasn't reported yet". No map.
+   3. *Reporting:* A sends a check-in (Mock Sender, double-press). On A and on
+      B (viewing A's Circle) the card says "Band is reporting", with whose
+      band, last seen and battery. The map stays covered.
+   4. *Quiet:* wait more than 3 minutes with nothing sent. The card turns to
+      "Band is quiet" within 30 seconds, without reopening the app.
+   5. *Panic:* A holds the band button 1.5 s. On both phones the card turns
+      red, "Panic alert", with View incident, and the map opens on the
+      tracking path. Hold 5 s to cancel: the band sends a check-in, the card
+      turns to "Band is reporting" and the map is covered again. Without a
+      cancel, the map stays until the last tracking update is 30 minutes old.
+2. **Switcher between "You" and a guarded Circle.** B: Device → Pair a band →
+   Use this phone's mock band, so B wears a band and guards A's Circle. B's
+   Track pill now lists "You" and A's Circle.
+   1. Pick each in turn: the card, the members strip, the sheet's alerts and
+      Alert history all change together.
+   2. Leave and reopen the app: Track opens on the last choice.
+   3. While B shows A's Circle, B's Device tab keeps B's own band card at its
+      last values (known limitation, handoff.md); "You" brings it up to date.
+3. **Notifications.** On B: Settings → Alert notifications on.
+   1. *Unlocked:* A sends a panic. B's notification reads "Panic alert from
+      <A's Circle name> at <time>". Never A's name, never a place.
+   2. *Lock screen:* set B's lock screen to hide sensitive content, lock it,
+      A sends a check-in. The lock screen says only "New band alert. Unlock to
+      see it.", with no Circle name.
+   3. *Tap opens the right band:* put B's Track on "You". A sends a panic; tap
+      B's notification. Alert history opens on A's band (the panic is there),
+      and Track's pill has switched to A's Circle. Then send a check-in from
+      B's own mock band with Track on A's Circle; tapping it opens B's own
+      band and the pill shows "You".
+   4. *Two bands:* both bands alert within a minute; both notifications stay
+      in the shade, neither replaces the other.
+4. **Emergency-contact prompt.**
+   1. A with no emergency contacts (delete them all, or a new wearer): Track's
+      card shows "Your band has no one to text yet". Add opens the Safety tab.
+   2. Tap the close button: the prompt goes and does not come back after
+      leaving and reopening the app. Adding then deleting a contact does not
+      bring it back either.
+   3. B, viewing A's Circle, never sees it. Nor does a guardian with no band.
+5. **Re-consent below 1.5.** In the Console, set
+   `users/<A>/consent/version` to `"1.4"`. On A, close the app fully and
+   reopen it.
+   1. The consent screen shows before the tabs. Agree: the tabs open, and the
+      Console shows `version: "1.5"` with a new `acceptedAt`.
+   2. Close and reopen: no consent screen this time.
+   3. Set `"1.4"` again and Decline: A is signed out with a toast, and the
+      Console still shows `"1.4"`.
+6. **Delete account, guardian (B).** Settings → Account information → Delete
+   account. If B paired a band in check 2, it is a wearer too; use a third
+   guardian account instead, or read the band lines of check 7 for B.
+   1. The dialog lists: profile, emergency contacts, consent record, "your
+      Circle, and your place in other Circles", "your band's alerts and
+      location history", sign-in, then "It cannot be undone. To use your band
+      again afterwards, it has to be set up with a new identity."
+   2. Confirm, choose the Google account: back on Login.
+   3. Console: `users/<B>` holds only `deletion_pending: true`;
+      `circles/<A's id>/members/<B>` is gone and `memberCount` dropped by one;
+      `userCircles/<B>` and `deviceViewers/<A's band>/<B>` are gone. A's
+      band's `latest` and `history` are untouched.
+   4. A: Manage Circle no longer lists B.
+7. **Delete account, wearer (A).** Same path, same dialog.
+   1. Console afterwards: `users/<A>` holds only `deletion_pending: true` (no
+      `band`); `circles/<id>`, `userCircles/<A>`, the Circle's `invites/<code>`,
+      every `deviceViewers/<A's band>` entry and every
+      `incidentStatus/<A's band>` entry are gone; under `devices/<A's band>`
+      only `ownerUid` is left (no `latest`, no `history`).
+   2. B: A's Circle disappears from Track, and its alerts with it.
+   3. If the mock band sends again, a new `latest`/`history` appears under
+      `devices/<A's band>`; nobody can read it in the app.
+   4. *Against the old live rules* (not part of this run): the new build stops
+      at "Your profile is deleted, but your band's reports are not yet" with
+      Retry and Log Out, and finishes once these rules are published.
 
 ## 10. Track: one band, status first
 
