@@ -111,6 +111,35 @@
             </intent-filter>
         </activity>
 
+        <!-- ── Circle invite link (2026-12-06) ──────────────────────────────
+             The second exported Activity: a wearer's shared /join?c=<code>
+             link opens here. It only holds the code (InviteLinkParser checks
+             scheme, host, path and the code first) and hands over to Splash;
+             nobody joins without signing in and tapping Join.
+
+             Host and path from manifestPlaceholders (app/build.gradle.kts),
+             the same constants HostedPages builds the link from. autoVerify
+             needs hosting/public/.well-known/assetlinks.json on that host,
+             which is the same Hosting site as the reset link's.
+             android:path, never pathPrefix. -->
+        <activity
+            android:name=".ui.invite.JoinLinkActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="${hostingHost}"
+                    android:path="${joinPath}" />
+            </intent-filter>
+        </activity>
+
         <!-- Onboarding: role, pair a band, create or join a Circle. Opened by
              the Home host (gate, waiting invite) and the Device tab. -->
         <activity
