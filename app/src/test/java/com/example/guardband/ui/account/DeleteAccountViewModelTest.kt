@@ -3,6 +3,10 @@ package com.example.guardband.ui.account
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.data.repository.BandError
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.testing.FakeBandRepository
+import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.auth.GoogleIdTokenResult
@@ -45,9 +49,11 @@ class DeleteAccountViewModelTest {
 
     private val auth = FakeAuthRepository(signedIn = true)
     private val profiles = FakeUserProfileRepository()
+    private val circles = FakeCircleRepository(FakeAuthRepository.DEFAULT_USER.id)
+    private val bands = FakeBandRepository()
     // Lazy, so it is built after MainDispatcherRule has swapped in Main: the
     // ViewModel reads the deletion marker from init.
-    private val viewModel by lazy { DeleteAccountViewModel(auth, profiles) }
+    private val viewModel by lazy { DeleteAccountViewModel(auth, profiles, circles, bands) }
 
     private val uid = FakeAuthRepository.DEFAULT_USER.id
 
@@ -155,7 +161,7 @@ class DeleteAccountViewModelTest {
     @Test
     fun `no session sends the user to login and deletes nothing`() = runTest {
         val signedOut = FakeAuthRepository(signedIn = false)
-        val vm = DeleteAccountViewModel(signedOut, profiles)
+        val vm = DeleteAccountViewModel(signedOut, profiles, circles, bands)
         val seen = mutableListOf<DeleteAccountEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }
@@ -420,6 +426,83 @@ class DeleteAccountViewModelTest {
         assertTrue(state.isUnfinished)
     }
 
+    // ── Circles and the band's shared records (2026-12-06) ────────────────────
+
+    @Test
+    fun `success leaves the circles and clears the band's records before the marker`() = runTest {
+        collectEvents()
+
+        submitPassword()
+
+        assertEquals(1, circles.removeAccountCalls)
+        assertEquals(1, bands.removeRecordsCalls)
+        assertEquals(1, profiles.markDeletionPendingCalls)
+        assertTrue(state.sharesRemoved)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    /** A failure here also proves the order: nothing after it has run. */
+    @Test
+    fun `a failed circle removal deletes nothing else`() = runTest {
+        collectEvents()
+        circles.removeAccountResult = Result.failure(CircleError.Network)
+
+        submitPassword()
+
+        assertEquals(0, bands.removeRecordsCalls)
+        assertEquals(0, profiles.markDeletionPendingCalls)
+        assertEquals(0, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountStep.FAILED, state.step)
+        assertEquals(DeleteAccountViewModel.MSG_CIRCLES_DELETE_FAILED, state.errorMessage)
+        assertFalse(state.sharesRemoved)
+        assertFalse(state.profileDeleted)
+    }
+
+    @Test
+    fun `a failed band clean-up stops before the marker`() = runTest {
+        collectEvents()
+        bands.removeRecordsResult = Result.failure(BandError.Network)
+
+        submitPassword()
+
+        assertEquals(1, circles.removeAccountCalls)
+        assertEquals(0, profiles.markDeletionPendingCalls)
+        assertEquals(0, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountViewModel.MSG_CIRCLES_DELETE_FAILED, state.errorMessage)
+    }
+
+    @Test
+    fun `retry after a failed circle removal runs every step`() = runTest {
+        collectEvents()
+        circles.removeAccountResult = Result.failure(CircleError.Network)
+        submitPassword()
+
+        circles.removeAccountResult = Result.success(Unit)
+        viewModel.onRetryClicked()
+        advanceUntilIdle()
+
+        assertEquals(2, circles.removeAccountCalls)
+        assertEquals(1, bands.removeRecordsCalls)
+        assertEquals(1, profiles.markDeletionPendingCalls)
+        assertEquals(1, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    @Test
+    fun `retry after a failed account delete does not remove the circles again`() = runTest {
+        collectEvents()
+        auth.deleteAccountResult = Result.failure(AuthError.Unknown(null))
+        submitPassword()
+
+        auth.deleteAccountResult = Result.success(Unit)
+        viewModel.onRetryClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, circles.removeAccountCalls)
+        assertEquals(1, bands.removeRecordsCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
     // ── Retry ─────────────────────────────────────────────────────────────────
 
     /** The whole point of the guards: the data delete is not run twice. */
@@ -579,7 +662,7 @@ class DeleteAccountViewModelTest {
         providers: Set<SignInProvider> = setOf(SignInProvider.PASSWORD)
     ): Pair<DeleteAccountViewModel, MutableList<DeleteAccountEvent>> {
         auth.providers = providers
-        val vm = DeleteAccountViewModel(auth, profiles)
+        val vm = DeleteAccountViewModel(auth, profiles, circles, bands)
         val seen = mutableListOf<DeleteAccountEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }
@@ -634,6 +717,9 @@ class DeleteAccountViewModelTest {
         assertEquals(1, auth.reauthenticateWithPasswordCalls)
         assertEquals(0, profiles.markDeletionPendingCalls)
         assertEquals(1, auth.deleteAccountCalls)
+        // Circle records live outside users/{uid}, so an earlier build's
+        // unfinished deletion may have left them: removed before the sign-in.
+        assertEquals(1, circles.removeAccountCalls)
         assertEquals(DeleteAccountStep.DONE, vm.uiState.value.step)
         assertEquals(DeleteAccountEvent.NavigateToLogin, seen.last())
     }

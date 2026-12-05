@@ -108,6 +108,39 @@ class FirebaseBandRepository(
         }
     }
 
+    override suspend fun removeOwnBandRecords(): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
+        return try {
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                val band = root.child(NODE_USERS).child(uid).child(FIELD_BAND).readOnce().value as? String
+                    ?: return@withTimeoutOrNull Result.success(Unit)
+                val updates = mutableMapOf<String, Any?>()
+                // Both readable by the band's owner. Deleted entry by entry:
+                // the rules grant writes per status and per grant, not on the
+                // parent nodes.
+                for (status in root.child(NODE_INCIDENT_STATUS).child(band).readOnce().children) {
+                    val seq = status.key ?: continue
+                    updates["$NODE_INCIDENT_STATUS/$band/$seq"] = null
+                }
+                for (viewer in root.child(NODE_DEVICE_VIEWERS).child(band).readOnce().children) {
+                    val viewerUid = viewer.key ?: continue
+                    for (grant in viewer.children) {
+                        val circleId = grant.key ?: continue
+                        updates["$NODE_DEVICE_VIEWERS/$band/$viewerUid/$circleId"] = null
+                    }
+                }
+                if (updates.isNotEmpty()) root.updatePaths(updates)
+                Result.success(Unit)
+            } ?: Result.failure(BandError.Network)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BandError) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(BandError.Network)
+        }
+    }
+
     /**
      * Each Circle the account owns follows it to [newBand]: the Circle's
      * `bandId`, a `deviceViewers` entry on the new band for every guardian
@@ -175,6 +208,7 @@ class FirebaseBandRepository(
         const val NODE_USER_CIRCLES = "userCircles"
         const val NODE_INVITES = "invites"
         const val NODE_DEVICE_VIEWERS = "deviceViewers"
+        const val NODE_INCIDENT_STATUS = "incidentStatus"
         const val NODE_MEMBERS = "members"
         const val FIELD_BAND = "band"
         const val FIELD_LEGACY_BANDS = "bands"

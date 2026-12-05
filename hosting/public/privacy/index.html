@@ -482,8 +482,9 @@
   </p>
 
   <p>
-    A Circle is kept until its wearer deletes it. A membership is kept until
-    the member leaves or the wearer removes them. Invite codes are
+    A Circle is kept until its wearer deletes it or deletes their account. A
+    membership is kept until the member leaves, the wearer removes them, or
+    either of them deletes their account. Invite codes are
     <strong>not deleted when they expire</strong>; they simply stop working,
     and the record goes when the wearer makes a new code, removes a member or
     deletes the Circle.
@@ -512,29 +513,35 @@
   <p>That deletes, permanently:</p>
 
   <ul>
-    <li>your profile &mdash; name and email;</li>
+    <li>your profile &mdash; name, email, profile picture link and role;</li>
     <li>every emergency contact you saved, including their names and numbers;</li>
     <li>your consent record;</li>
-    <li>the record of <strong>which band is yours</strong>, so the band's
-      reports are no longer linked to you;</li>
+    <li>your Circle, if you made one, with its members list and invite code,
+      so its guardians lose access to your band at once;</li>
+    <li>your place in other people's Circles, with the name and picture link
+      it showed them;</li>
+    <li>the panic statuses set on your band's alerts;</li>
+    <li>the record of <strong>which band you wear</strong>;</li>
     <li>your sign-in.</li>
   </ul>
 
   <p>
-    It does <strong>not</strong> delete the alerts and tracking updates the band
-    recorded. They belong to the band, under its own identifier, not to your
-    account. The band also keeps the record that your account's internal
-    identifier is its owner; that holds no name, email or contacts, but while
-    it stays no other account can pair the band. The band's reports stay under
-    its identifier. <a href="/delete-account">The delete-account page</a> explains
-    this, and what to do if you cannot open the app.
+    It does <strong>not</strong> delete the alerts and tracking updates your
+    band recorded, <strong>including its location history</strong>. They
+    belong to the band, under its own identifier, and the database lets only
+    the band itself write them, so the app cannot remove them. After your
+    account is deleted nobody can read them in the app; the project team can
+    still see them in the database console. Write to the address below to have
+    them deleted.
   </p>
 
   <p>
-    It does <strong>not yet</strong> remove your Circles or your memberships
-    in other people's Circles, which hold your name and profile picture link.
-    Leave or delete them first under Manage Circle, or write to the address
-    below to have them removed.
+    The band also keeps the record that your account's internal identifier is
+    its owner. It holds no name, email or contacts. It can never be changed,
+    so that no later owner can read your band's history; to be used again, the
+    band has to be set up with a new identity.
+    <a href="/delete-account">The delete-account page</a> explains this, and
+    what to do if you cannot open the app.
   </p>
 
   <p>

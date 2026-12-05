@@ -58,6 +58,15 @@ data class DeleteAccountUiState(
     val reauthenticated: Boolean = false,
 
     /**
+     * True once the account is out of every Circle (owned ones deleted, the
+     * rest left) and its band's panic statuses and read grants are gone.
+     * Runs before the marker, and again on a resumed deletion, because Circle
+     * records live outside `users/{uid}` and survive it. Its own guard, so a
+     * Retry after a failure further on does not redo it.
+     */
+    val sharesRemoved: Boolean = false,
+
+    /**
      * True once `users/{uid}` has been replaced by the deletion marker: the
      * data is gone. Also true from the start when the screen opens on an
      * earlier deletion that did not finish.

@@ -10,6 +10,8 @@ import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.BandRepository
+import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.auth.GoogleIdTokenResult
 import com.example.guardband.utils.InputValidator
@@ -38,13 +40,23 @@ import kotlinx.coroutines.launch
  *    been sitting around ([AuthError.RequiresRecentLogin]), and a destructive
  *    action should ask anyway. A password account types its password; a Google
  *    account goes back through the chooser.
- * 2. **Replace `users/{uid}` with the deletion marker** - profile, every
+ * 2. **Leave every Circle, and clear the band's shared records**
+ *    (2026-12-06): Circles the account owns are deleted with their members'
+ *    read grants and invite, the rest are left
+ *    ([CircleRepository.removeAccountFromCircles]), then the own band's panic
+ *    statuses and any read grant left over go
+ *    ([BandRepository.removeOwnBandRecords]). Before the marker, because the
+ *    band lookup reads `users/{uid}/band`, and all of it needs the session.
+ *    The band's own reports (`devices/{band}/latest`, `history`) and its
+ *    `ownerUid` **stay**: the rules let only the band write them
+ *    (docs/circles.md, "Delete account").
+ * 3. **Replace `users/{uid}` with the deletion marker** - profile, every
  *    emergency contact and the consent record go, and `deletion_pending: true`
  *    lands, in one write - **while still signed in**. The rules authorise it
  *    with `auth.uid`, so after step 3 there is no session left that could do
  *    it and the data would be orphaned for good.
- * 3. **Delete the Auth user.**
- * 4. **Go to Login** with the back stack cleared. The Fragment also forgets the
+ * 4. **Delete the Auth user.**
+ * 5. **Go to Login** with the back stack cleared. The Fragment also forgets the
  *    Google account, exactly as Log Out does.
  *
  * **A half-finished delete resumes, here or on the next sign-in.** The marker
@@ -63,16 +75,17 @@ import kotlinx.coroutines.launch
  * state never returns to [DeleteAccountStep.IDLE], because that would leave an
  * account with nothing behind it and no visible way to finish.
  *
- * **`devices/` is never touched.** `guardband-001` is shared by every install
- * until pairing exists, so one user deleting their account must not take the
- * band's data with them.
+ * **`devices/` is never written.** The rules let only the band write its
+ * reports, and its owner record is write-once.
  *
  * Nothing here logs. The password is passed straight to the repository and
  * held nowhere; no uid, email or Firebase text reaches a message.
  */
 class DeleteAccountViewModel(
     private val authRepository: AuthRepository,
-    private val userProfileRepository: UserProfileRepository
+    private val userProfileRepository: UserProfileRepository,
+    private val circleRepository: CircleRepository,
+    private val bandRepository: BandRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DeleteAccountUiState())
@@ -317,6 +330,19 @@ class DeleteAccountViewModel(
 
         _uiState.update { it.copy(step = DeleteAccountStep.DELETING, errorMessage = null) }
         viewModelScope.launch {
+            if (!_uiState.value.sharesRemoved) {
+                // Circles first: deleting one also drops its guardians' read
+                // grants, so the band step finds only leftovers.
+                if (circleRepository.removeAccountFromCircles().isFailure) {
+                    fail(MSG_CIRCLES_DELETE_FAILED)
+                    return@launch
+                }
+                if (bandRepository.removeOwnBandRecords().isFailure) {
+                    fail(MSG_CIRCLES_DELETE_FAILED)
+                    return@launch
+                }
+                _uiState.update { it.copy(sharesRemoved = true) }
+            }
             if (!_uiState.value.profileDeleted) {
                 val error = userProfileRepository.markDeletionPending(user.id).exceptionOrNull()
                 if (error != null) {
@@ -459,6 +485,10 @@ class DeleteAccountViewModel(
         const val MSG_DATA_DELETE_FAILED = "Could not delete your data. Tap Retry."
         const val MSG_DATA_DELETE_REFUSED = "Deleting your data was refused. Tap Retry."
 
+        /** Some Circles may be gone already; Retry picks up the rest. */
+        const val MSG_CIRCLES_DELETE_FAILED =
+            "Could not remove you from your Circles. Check your connection and tap Retry."
+
         /** The data is gone and the sign-in is not, so Retry finishes rather than restarts. */
         const val MSG_ACCOUNT_DELETE_FAILED =
             "Your data is deleted, but your sign-in is still active. Tap Retry to finish."
@@ -479,7 +509,9 @@ class DeleteAccountViewModel(
             initializer {
                 DeleteAccountViewModel(
                     RepositoryProvider.authRepository,
-                    RepositoryProvider.userProfileRepository
+                    RepositoryProvider.userProfileRepository,
+                    RepositoryProvider.circleRepository,
+                    RepositoryProvider.bandRepository
                 )
             }
         }

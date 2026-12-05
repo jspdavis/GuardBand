@@ -36,6 +36,22 @@ interface BandRepository {
      * [deviceId] must already be checked by [BandIdInput].
      */
     suspend fun claimBand(deviceId: String): Result<Unit>
+
+    /**
+     * For Delete account, **before** the Auth user is deleted and while
+     * `users/{uid}/band` is still there: removes the records about the
+     * account's own band that live outside the band's tree. That is every
+     * panic status (`incidentStatus/{band}`) and every read grant
+     * (`deviceViewers/{band}`) left over after its Circles are gone.
+     *
+     * **It cannot touch `devices/{band}`.** The rules let only the band write
+     * `latest` and `history`, and `ownerUid` is write-once, so the band's
+     * reports and its owner record stay (docs/circles.md, "Delete account").
+     *
+     * No band is a success. Safe to run again. Fails with the same
+     * [BandError]s as [claimBand].
+     */
+    suspend fun removeOwnBandRecords(): Result<Unit>
 }
 
 /** Why a band write failed. Carries no message, like [AlertError]. */

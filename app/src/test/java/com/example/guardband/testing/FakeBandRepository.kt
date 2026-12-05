@@ -43,6 +43,21 @@ class FakeBandRepository(bands: List<PairedBand> = listOf(wearer(BAND_ID))) : Ba
         return claimResult
     }
 
+    /** What [removeOwnBandRecords] answers; success by default. */
+    var removeRecordsResult: Result<Unit> = Result.success(Unit)
+
+    var removeRecordsCalls = 0
+        private set
+
+    /** Runs on each [removeOwnBandRecords] call, for a test to record the order of steps. */
+    var onRemoveRecords: () -> Unit = {}
+
+    override suspend fun removeOwnBandRecords(): Result<Unit> {
+        removeRecordsCalls++
+        onRemoveRecords()
+        return removeRecordsResult
+    }
+
     companion object {
         const val BAND_ID = "guardband-001"
 
