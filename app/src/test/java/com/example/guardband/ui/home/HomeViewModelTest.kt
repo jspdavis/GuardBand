@@ -4,9 +4,12 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +44,8 @@ class HomeViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val profiles = FakeUserProfileRepository()
+    private val circles = FakeCircleRepository()
+    private val invites = FakePendingInviteStore()
     private val uid = FakeAuthRepository.DEFAULT_USER.id
 
     /** The gate under test and every event it has sent so far. */
@@ -58,7 +63,8 @@ class HomeViewModelTest {
         verified: Boolean = true,
         providers: Set<SignInProvider> = setOf(SignInProvider.PASSWORD),
         user: User = FakeAuthRepository.DEFAULT_USER,
-        settle: Boolean = true
+        settle: Boolean = true,
+        setUp: Boolean = true
     ): Opened {
         val auth = FakeAuthRepository(
             signedIn = signedIn,
@@ -66,7 +72,10 @@ class HomeViewModelTest {
             providers = providers,
             user = user
         )
-        val vm = HomeViewModel(auth, profiles)
+        // Set up, unless a test says otherwise: these tests are about the
+        // gates before onboarding (HomeViewModelOnboardingTest has its own).
+        if (setUp) profiles.roles.putIfAbsent(user.id, UserRole.GUARDIAN)
+        val vm = HomeViewModel(auth, profiles, circles, invites)
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }

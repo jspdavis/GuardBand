@@ -159,6 +159,8 @@ class ProfileProvisioningTest {
 
             override suspend fun role(uid: String): Result<UserRole?> = Result.success(null)
 
+            override suspend fun ownBand(uid: String): Result<String?> = Result.success(null)
+
             override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> =
                 Result.success(Unit)
         }

@@ -480,7 +480,7 @@
     <string name="btn_create_circle">Create</string>
     <string name="toast_circle_created">Created \"%1$s\"</string>
     <string name="title_join_circle">Join a Circle</string>
-    <string name="hint_circle_invite_code">6-character invitation code</string>
+    <string name="hint_circle_invite_code">8-character invitation code</string>
     <string name="btn_join_circle">Join</string>
     <string name="toast_circle_joined">Joined \"%1$s\"</string>
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
@@ -515,7 +515,6 @@
     <string name="btn_circle_copy_code">Copy</string>
     <string name="btn_circle_share_code">Share</string>
     <string name="btn_circle_regenerate_code">Regenerate</string>
-    <string name="share_circle_invite_text">Join my GuardBand Circle \"%1$s\" using code: %2$s</string>
     <string name="label_circle_members_section">Members</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
@@ -529,5 +528,33 @@
     <string name="toast_circle_code_regenerated">New invitation code generated.</string>
     <string name="toast_circle_member_removed">Member removed.</string>
     <string name="toast_circle_left">You left the Circle.</string>
+
+    <!-- Onboarding (2026-12-06): role, pair, create, invite, join -->
+    <string name="title_onboarding_role">How will you use GuardBand?</string>
+    <string name="subtitle_onboarding_role">You can pair a band later if you start as a guardian.</string>
+    <string name="btn_onboarding_role_wearer">I wear a GuardBand</string>
+    <string name="label_onboarding_role_wearer">Pair your band and invite the people who should see where you are.</string>
+    <string name="btn_onboarding_role_guardian">I look out for someone</string>
+    <string name="label_onboarding_role_guardian">Join their Circle with the code or link they send you.</string>
+    <string name="title_onboarding_pair">Pair your band</string>
+    <string name="subtitle_onboarding_pair">Enter the band id the band shows.</string>
+    <string name="hint_onboarding_band_id">Band id</string>
+    <string name="btn_onboarding_pair">Pair band</string>
+    <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>
+    <string name="title_onboarding_create">Make your Circle</string>
+    <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included.</string>
+    <string name="btn_onboarding_create">Create Circle</string>
+    <string name="title_onboarding_invite">Invite your guardians</string>
+    <string name="subtitle_onboarding_invite">Send them this code or link. Anyone who has it can join for 24 hours.</string>
+    <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
+    <string name="btn_onboarding_share">Share invite</string>
+    <string name="btn_onboarding_done">Done</string>
+    <string name="title_onboarding_join">Join a Circle</string>
+    <string name="subtitle_onboarding_join">Enter the code from the person you look out for.</string>
+    <string name="btn_onboarding_not_now">Not now</string>
+    <string name="title_onboarding_checking">Getting ready</string>
+    <string name="label_onboarding_failed">Couldn\'t load your account. Check your connection and try again.</string>
+    <string name="btn_onboarding_retry">Try again</string>
+    <string name="toast_join_link_invalid">That invitation link isn\'t valid.</string>
 
 </resources>

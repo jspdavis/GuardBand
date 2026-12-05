@@ -1,0 +1,358 @@
+package com.example.guardband.ui.onboarding
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.guardband.data.RepositoryProvider
+import com.example.guardband.data.model.UserRole
+import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.BandError
+import com.example.guardband.data.repository.BandIdInput
+import com.example.guardband.data.repository.BandRepository
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.data.repository.PendingInviteStore
+import com.example.guardband.data.repository.UserProfileRepository
+import com.example.guardband.ui.invite.InviteShareText
+import com.example.guardband.ui.onboarding.OnboardingGate.Step
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Setting an account up after consent (2026-12-06): pick a role, then a
+ * wearer pairs a band and creates a Circle with an invite to share; a
+ * guardian may join a Circle with a code, or skip.
+ *
+ * **What comes next is always [OnboardingGate]'s answer**, read through
+ * [OnboardingReader], never a step counter of its own: after a pairing, for
+ * instance, a wearer already in somebody's Circle is done rather than made to
+ * create one. So a screen left half-way resumes where the stored data says.
+ *
+ * The role is a starting point, not a permission: guardians cannot create a
+ * Circle because they have no band, which the rules check, not because of the
+ * role. Back from the pair step and the join step returns to the role choice
+ * ([onBack]), in the gate mode only.
+ *
+ * Nothing here logs a band id or an invite code.
+ */
+class OnboardingViewModel(
+    private val mode: OnboardingMode,
+    private val authRepository: AuthRepository,
+    private val userProfileRepository: UserProfileRepository,
+    private val bandRepository: BandRepository,
+    private val circleRepository: CircleRepository,
+    private val pendingInvites: PendingInviteStore,
+    private val mockBand: MockBandSource?,
+    private val clock: () -> Long = System::currentTimeMillis
+) : ViewModel() {
+
+    private val reader = OnboardingReader(userProfileRepository, circleRepository)
+
+    private val _uiState = MutableStateFlow(
+        OnboardingUiState(
+            isMockBandAvailable = mockBand != null,
+            joinCode = pendingInvites.peek(clock())?.let(InviteCode::display).orEmpty()
+        )
+    )
+    val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
+    val events: Flow<OnboardingEvent> = _events.receiveAsFlow()
+
+    /** The Circle made on this screen, so a failed invite can be made again. */
+    private var createdCircleId: String? = null
+
+    init {
+        when (mode) {
+            OnboardingMode.GATE -> evaluate()
+            OnboardingMode.PAIR -> show(OnboardingScreen.PAIR_BAND)
+            OnboardingMode.JOIN -> show(OnboardingScreen.JOIN)
+        }
+    }
+
+    // ── What comes next ──────────────────────────────────────────────────────
+
+    /** Reads the account and shows the step [OnboardingGate] gives, or leaves when done. */
+    private fun evaluate() {
+        val uid = authRepository.currentUser()?.id ?: return finish()
+        _uiState.update { it.copy(screen = OnboardingScreen.CHECKING, isBusy = true, errorMessage = null) }
+        viewModelScope.launch {
+            val step = withTimeoutOrNull(READ_TIMEOUT_MS) {
+                val consent = userProfileRepository.consentRecord(uid).getOrElse { return@withTimeoutOrNull null }
+                reader.nextStep(uid, consent).getOrNull()
+            }
+            when (step) {
+                null -> _uiState.update { it.copy(screen = OnboardingScreen.FAILED, isBusy = false) }
+                // Consent is the Home gate's to ask for; Home sends them there.
+                Step.CONSENT, Step.DONE -> finish()
+                Step.ROLE -> show(OnboardingScreen.ROLE)
+                Step.PAIR_BAND -> show(OnboardingScreen.PAIR_BAND)
+                Step.CREATE_CIRCLE -> show(OnboardingScreen.CREATE_CIRCLE)
+            }
+        }
+    }
+
+    fun onRetryClicked() {
+        if (_uiState.value.screen == OnboardingScreen.FAILED) evaluate()
+    }
+
+    /**
+     * System Back. Returns true when it was handled here: from the pair or
+     * join step back to the role choice, in the gate mode. Otherwise the
+     * Activity leaves (the gate mode's task is cleared, so that leaves the app).
+     */
+    fun onBack(): Boolean {
+        val state = _uiState.value
+        if (mode != OnboardingMode.GATE || state.isBusy) return state.isBusy
+        return when (state.screen) {
+            OnboardingScreen.PAIR_BAND, OnboardingScreen.JOIN -> {
+                show(OnboardingScreen.ROLE)
+                true
+            }
+            else -> false
+        }
+    }
+
+    // ── Role ─────────────────────────────────────────────────────────────────
+
+    fun onRoleChosen(role: UserRole) {
+        val uid = authRepository.currentUser()?.id ?: return finish()
+        if (_uiState.value.isBusy) return
+        busy()
+        viewModelScope.launch {
+            userProfileRepository.saveRole(uid, role)
+                .onSuccess {
+                    show(if (role == UserRole.WEARER) OnboardingScreen.PAIR_BAND else OnboardingScreen.JOIN)
+                }
+                .onFailure { fail(MSG_NO_CONNECTION) }
+        }
+    }
+
+    // ── Pair a band ──────────────────────────────────────────────────────────
+
+    fun onBandIdChanged(text: String) {
+        _uiState.update { it.copy(bandIdText = text, errorMessage = null) }
+    }
+
+    fun onPairClicked() {
+        if (_uiState.value.isBusy) return
+        val id = BandIdInput.deviceIdOf(_uiState.value.bandIdText)
+            ?: return _uiState.update { it.copy(errorMessage = MSG_BAND_ID_INVALID) }
+        claim(id)
+    }
+
+    /** Debug builds only: pairs the Mock Sender's band on this phone. */
+    fun onUseMockBandClicked() {
+        val source = mockBand ?: return
+        if (_uiState.value.isBusy) return
+        busy()
+        viewModelScope.launch {
+            source.bandId()
+                .onSuccess { id ->
+                    _uiState.update { it.copy(bandIdText = id) }
+                    claim(id)
+                }
+                .onFailure { fail(MSG_MOCK_BAND_FAILED) }
+        }
+    }
+
+    private fun claim(deviceId: String) {
+        busy()
+        viewModelScope.launch {
+            bandRepository.claimBand(deviceId)
+                .onSuccess { evaluate() }
+                .onFailure { error -> fail(bandMessageFor(error)) }
+        }
+    }
+
+    // ── Create a Circle and its invite ───────────────────────────────────────
+
+    fun onCircleNameChanged(text: String) {
+        _uiState.update { it.copy(circleName = text, errorMessage = null) }
+    }
+
+    fun onCreateCircleClicked() {
+        if (_uiState.value.isBusy) return
+        busy()
+        viewModelScope.launch {
+            circleRepository.createCircle(_uiState.value.circleName)
+                .onSuccess { circle ->
+                    createdCircleId = circle.id
+                    makeInvite(circle.id)
+                }
+                .onFailure { error -> fail(circleMessageFor(error)) }
+        }
+    }
+
+    /** The invite panel's Try again, after the Circle was made but its code was not. */
+    fun onRetryInviteClicked() {
+        val circleId = createdCircleId ?: return
+        if (_uiState.value.isBusy) return
+        busy()
+        viewModelScope.launch { makeInvite(circleId) }
+    }
+
+    /**
+     * Shows the invite panel either way: the Circle exists now, so going back
+     * to "create" would make a second one. Without a code it offers Try again.
+     */
+    private suspend fun makeInvite(circleId: String) {
+        circleRepository.regenerateInviteCode(circleId)
+            .onSuccess { code ->
+                _uiState.update {
+                    it.copy(screen = OnboardingScreen.INVITE, inviteCode = code, isBusy = false, errorMessage = null)
+                }
+            }
+            .onFailure {
+                _uiState.update {
+                    it.copy(
+                        screen = OnboardingScreen.INVITE,
+                        inviteCode = null,
+                        isBusy = false,
+                        errorMessage = MSG_INVITE_FAILED
+                    )
+                }
+            }
+    }
+
+    fun onShareInviteClicked() {
+        val code = _uiState.value.inviteCode ?: return
+        _events.trySend(OnboardingEvent.ShareInvite(InviteShareText.forCode(code)))
+    }
+
+    fun onInviteDoneClicked() {
+        if (!_uiState.value.isBusy) finish()
+    }
+
+    // ── Join ─────────────────────────────────────────────────────────────────
+
+    fun onJoinCodeChanged(text: String) {
+        _uiState.update { it.copy(joinCode = text, errorMessage = null) }
+    }
+
+    fun onJoinClicked() {
+        if (_uiState.value.isBusy) return
+        val code = InviteCode.normalize(_uiState.value.joinCode)
+            ?: return _uiState.update { it.copy(errorMessage = MSG_CODE_FORMAT) }
+        busy()
+        viewModelScope.launch {
+            circleRepository.joinCircleByCode(code)
+                .onSuccess { circle ->
+                    pendingInvites.clear()
+                    _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, circle.name)))
+                    finish()
+                }
+                .onFailure { error ->
+                    if (error == CircleError.AlreadyMember) {
+                        pendingInvites.clear()
+                        _events.trySend(OnboardingEvent.ShowMessage(MSG_ALREADY_MEMBER))
+                        finish()
+                    } else {
+                        if (error == CircleError.CodeExpired || error == CircleError.CodeNotFound) {
+                            pendingInvites.clear()
+                        }
+                        fail(circleMessageFor(error))
+                    }
+                }
+        }
+    }
+
+    /** "Not now": a guardian may join later from Track. The waiting link is dropped. */
+    fun onSkipJoinClicked() {
+        if (_uiState.value.isBusy) return
+        pendingInvites.clear()
+        finish()
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private fun show(screen: OnboardingScreen) {
+        _uiState.update { it.copy(screen = screen, isBusy = false, errorMessage = null) }
+    }
+
+    private fun busy() {
+        _uiState.update { it.copy(isBusy = true, errorMessage = null) }
+    }
+
+    private fun fail(message: String) {
+        _uiState.update { it.copy(isBusy = false, errorMessage = message) }
+    }
+
+    private fun finish() {
+        _uiState.update { it.copy(isBusy = false) }
+        _events.trySend(OnboardingEvent.Finish)
+    }
+
+    private fun bandMessageFor(error: Throwable): String = when (error) {
+        BandError.AlreadyClaimed -> MSG_BAND_TAKEN
+        BandError.NotAvailable -> MSG_BAND_NOT_AVAILABLE
+        BandError.PermissionDenied -> MSG_BAND_REFUSED
+        else -> MSG_NO_CONNECTION
+    }
+
+    private fun circleMessageFor(error: Throwable): String = when (error) {
+        CircleError.InvalidName -> MSG_CIRCLE_NAME_INVALID
+        CircleError.NoBand -> MSG_NO_BAND
+        CircleError.CodeNotFound -> MSG_CODE_NOT_FOUND
+        CircleError.CodeExpired -> MSG_CODE_EXPIRED
+        CircleError.CircleFull -> MSG_CIRCLE_FULL
+        CircleError.PermissionDenied, CircleError.NotAuthorized -> MSG_REFUSED
+        else -> MSG_NO_CONNECTION
+    }
+
+    companion object {
+        /** Same as the Home gate's: an offline read waits forever without it. */
+        const val READ_TIMEOUT_MS = 10_000L
+
+        const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
+        const val MSG_BAND_ID_INVALID = "Enter the band id exactly as the band shows it."
+        const val MSG_BAND_TAKEN = "That band is already paired to another account."
+        const val MSG_BAND_NOT_AVAILABLE = "That band id can't be paired."
+        const val MSG_BAND_REFUSED = "The band couldn't be paired. Check the id and try again."
+        const val MSG_MOCK_BAND_FAILED =
+            "This phone's mock band couldn't sign in. Open the Mock Sender to see why."
+        const val MSG_CIRCLE_NAME_INVALID = "Give your Circle a name of up to 60 characters."
+        const val MSG_NO_BAND = "Pair your band before making a Circle."
+        const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."
+        const val MSG_CODE_FORMAT = "Enter the 8-character invitation code."
+        const val MSG_CODE_NOT_FOUND = "That code doesn't match a Circle. Check it and try again."
+        const val MSG_CODE_EXPIRED = "That code has expired. Ask for a new one."
+        const val MSG_CIRCLE_FULL = "That Circle is full."
+        const val MSG_REFUSED = "You can't do that in this Circle."
+        const val MSG_JOINED = "You joined %s."
+        const val MSG_ALREADY_MEMBER = "You're already in this Circle."
+
+        const val EXTRA_MODE = "com.example.guardband.extra.ONBOARDING_MODE"
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                OnboardingViewModel(
+                    mode = modeOf(createSavedStateHandle()),
+                    authRepository = RepositoryProvider.authRepository,
+                    userProfileRepository = RepositoryProvider.userProfileRepository,
+                    bandRepository = RepositoryProvider.bandRepository,
+                    circleRepository = RepositoryProvider.circleRepository,
+                    pendingInvites = RepositoryProvider.pendingInviteStore,
+                    mockBand = MockBandSources.create(app)
+                )
+            }
+        }
+
+        private fun modeOf(handle: SavedStateHandle): OnboardingMode =
+            OnboardingMode.entries.find { it.name == handle.get<String>(EXTRA_MODE) } ?: OnboardingMode.GATE
+    }
+}

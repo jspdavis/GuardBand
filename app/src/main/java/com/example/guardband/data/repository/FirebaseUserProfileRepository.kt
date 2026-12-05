@@ -127,6 +127,10 @@ class FirebaseUserProfileRepository(
         UserRole.fromWire(userRef(uid).child(FIELD_ROLE).readOnce().value as? String)
     }
 
+    override suspend fun ownBand(uid: String): Result<String?> = profileResult {
+        (userRef(uid).child(FIELD_BAND).readOnce().value as? String)?.takeIf { it.isNotBlank() }
+    }
+
     /** Merges `role` only, like [saveProfile]. */
     override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> = profileResult {
         userRef(uid).update(mapOf(FIELD_ROLE to role.wire))
@@ -242,6 +246,9 @@ class FirebaseUserProfileRepository(
         const val FIELD_EMAIL = "email"
         const val FIELD_PHOTO_URL = "photoUrl"
         const val FIELD_ROLE = "role"
+
+        /** The band the account wears; written only by [FirebaseBandRepository.claimBand]. */
+        const val FIELD_BAND = "band"
         const val NODE_CONSENT = "consent"
         const val FIELD_CONSENT_ACCEPTED = "accepted"
         const val FIELD_CONSENT_VERSION = "version"

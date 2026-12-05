@@ -23,6 +23,8 @@ import com.example.guardband.ui.login.LoginActivity
 import com.example.guardband.ui.notifications.AlertNotificationsActivity
 import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.ui.notifications.NotificationsFragment
+import com.example.guardband.ui.onboarding.OnboardingActivity
+import com.example.guardband.ui.onboarding.OnboardingMode
 import com.example.guardband.ui.settings.SettingsFragment
 import com.example.guardband.ui.track.TrackFragment
 import com.example.guardband.ui.verify.VerifyRequiredActivity
@@ -230,6 +232,14 @@ class HomeActivity : AppCompatActivity() {
             // Cleared too: Back from the consent screen must not reach tabs
             // the account has not agreed to use.
             HomeEvent.RequireConsent -> leaveFor(ConsentRequiredActivity::class.java)
+
+            // Cleared too: onboarding comes back here when it is done, and
+            // Back from it must not reach tabs for an account not set up yet.
+            HomeEvent.RequireOnboarding -> leaveFor(OnboardingActivity::class.java)
+
+            // Over the tabs, not instead of them: Back returns here.
+            HomeEvent.ShowJoinCircle ->
+                startActivity(OnboardingActivity.intent(this, OnboardingMode.JOIN))
         }
     }
 

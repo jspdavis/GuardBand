@@ -15,6 +15,7 @@ import com.example.guardband.data.repository.FirebaseCircleRepository
 import com.example.guardband.data.repository.FirebaseContactRepository
 import com.example.guardband.data.repository.FirebaseUserProfileRepository
 import com.example.guardband.data.repository.FirebaseWearerConnectionRepository
+import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.data.repository.WatchedBandAlertRepository
 import com.example.guardband.data.repository.WearerConnectionRepository
@@ -54,7 +55,18 @@ object RepositoryProvider {
                 context.getSharedPreferences("circle_selection", Context.MODE_PRIVATE)
             )
         }
+        if (!::_pendingInviteStore.isInitialized) {
+            _pendingInviteStore = PendingInviteStore(
+                context.getSharedPreferences("pending_invite", Context.MODE_PRIVATE)
+            )
+        }
     }
+
+    private lateinit var _pendingInviteStore: PendingInviteStore
+
+    /** An invite code from a tapped `/join` link, until the account can use it. */
+    val pendingInviteStore: PendingInviteStore
+        get() = _pendingInviteStore
 
     val userProfileRepository: UserProfileRepository by lazy {
         FirebaseUserProfileRepository(FirebaseProvider.database)

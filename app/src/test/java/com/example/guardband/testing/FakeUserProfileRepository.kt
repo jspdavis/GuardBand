@@ -143,6 +143,18 @@ class FakeUserProfileRepository(
         return Result.success(roles[uid])
     }
 
+    /** uid → the band it wears. A test may seed it. */
+    val bands = mutableMapOf<String, String>()
+
+    /** Pins [ownBand]'s answer, e.g. a failed read. */
+    var ownBandResult: Result<String?>? = null
+
+    override suspend fun ownBand(uid: String): Result<String?> {
+        readsHeldUntil?.await()
+        ownBandResult?.let { return it }
+        return Result.success(bands[uid])
+    }
+
     override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> {
         if (saveRoleResult.isSuccess) roles[uid] = role
         return saveRoleResult

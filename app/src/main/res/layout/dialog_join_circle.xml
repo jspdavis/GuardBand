@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/hint_circle_invite_code"
             android:inputType="textCapCharacters"
-            android:maxLength="6"
+            android:maxLength="9"
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
 

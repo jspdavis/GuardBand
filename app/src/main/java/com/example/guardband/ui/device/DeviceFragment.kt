@@ -24,6 +24,8 @@ import com.example.guardband.ui.avatar.AvatarImage
 import com.example.guardband.ui.bandviewer.BandViewer
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.home.HomeViewModel
+import com.example.guardband.ui.onboarding.OnboardingActivity
+import com.example.guardband.ui.onboarding.OnboardingMode
 import com.example.guardband.ui.track.Elapsed
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -124,9 +126,10 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
         rowContacts.setOnClickListener { homeViewModel.onContactsSummaryClicked() }
 
+        // The upgrade path too: a guardian pairs a band here and becomes a
+        // wearer; onboarding then asks for a Circle only if they have none.
         view.findViewById<View>(R.id.row_device_pair).setOnClickListener {
-            InviteCodeDialogFragment()
-                .show(childFragmentManager, InviteCodeDialogFragment.TAG)
+            startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.PAIR))
         }
 
         bandViewer = BandViewer.create(requireContext()).also { viewer ->

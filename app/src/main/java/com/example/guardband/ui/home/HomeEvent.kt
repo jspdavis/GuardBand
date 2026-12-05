@@ -44,4 +44,17 @@ sealed interface HomeEvent {
      * tabs are never shown to it.
      */
     object RequireConsent : HomeEvent
+
+    /**
+     * The account has agreed but not finished setting up: no role yet, or a
+     * wearer with no band or no Circle. Leave for onboarding, which comes back
+     * to Home when it is done.
+     */
+    object RequireOnboarding : HomeEvent
+
+    /**
+     * The gate is open and a `/join` link is waiting on this phone: open the
+     * join step with its code filled in.
+     */
+    object ShowJoinCircle : HomeEvent
 }

@@ -49,12 +49,25 @@ class FakeCircleRepository(
 
     override fun observeMyCircles(): Flow<Result<List<Circle>>> = circlesFlow
 
+    /** Pins [countMyCircles]'s answer, e.g. a failed read; otherwise the size of [circlesFlow]. */
+    var countResult: Result<Int>? = null
+
+    override suspend fun countMyCircles(): Result<Int> =
+        countResult ?: Result.success(circlesFlow.value.getOrNull().orEmpty().size)
+
+    /** The codes [joinCircleByCode] was called with, in order. */
+    val joinedCodes = mutableListOf<String>()
+
+    /** The names [createCircle] was called with, in order. */
+    val createdNames = mutableListOf<String>()
+
     override fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>> =
         membersByCircle.getOrPut(circleId) {
             MutableStateFlow(Result.success(emptyList()))
         }.map { it }
 
     override suspend fun createCircle(name: String): Result<Circle> {
+        createdNames += name
         createResultOverride?.let { return it }
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(CircleError.InvalidName)
@@ -88,6 +101,7 @@ class FakeCircleRepository(
     }
 
     override suspend fun joinCircleByCode(code: String): Result<Circle> {
+        joinedCodes += code
         joinResultOverride?.let { return it }
         val normalized = code.trim().uppercase()
         val entry = inviteCodes[normalized] ?: return Result.failure(CircleError.CodeNotFound)

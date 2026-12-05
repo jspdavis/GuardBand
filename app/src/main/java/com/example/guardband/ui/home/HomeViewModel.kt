@@ -9,11 +9,15 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
 import com.example.guardband.ui.incident.IncidentEntry
+import com.example.guardband.ui.onboarding.OnboardingGate
+import com.example.guardband.ui.onboarding.OnboardingReader
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +79,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * without special treatment, because sign-up's own write stored their consent
  * before they got here - no flag is passed in, so none can go stale.
  *
+ * **Fifth check: onboarding (2026-12-06).** An account with consent but no
+ * role, or a wearer with no band or no Circle ([OnboardingGate]), is sent to
+ * the onboarding screen ([HomeEvent.RequireOnboarding]). Read after consent,
+ * under the same timeout and with the same rule: a failed read is a Retry,
+ * never onboarding and never the tabs.
+ *
  * **The record is read before the tabs show** ([gate]). Both reads - the
  * deletion marker, then consent - run while [HomeGateState.CHECKING] keeps
  * the tabs covered, so nobody sees the app and is then taken out of it. A read
@@ -93,8 +103,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class HomeViewModel(
     private val authRepository: AuthRepository,
-    private val userProfileRepository: UserProfileRepository
+    private val userProfileRepository: UserProfileRepository,
+    private val circleRepository: CircleRepository,
+    private val pendingInvites: PendingInviteStore,
+    private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
+
+    private val onboarding = OnboardingReader(userProfileRepository, circleRepository)
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()
@@ -142,11 +157,14 @@ class HomeViewModel(
             when (withTimeoutOrNull(GATE_READ_TIMEOUT_MS) { readRecord(uid) }) {
                 RecordOutcome.DELETION_PENDING -> leave(HomeEvent.ResumeDeletion)
                 RecordOutcome.NEEDS_CONSENT -> leave(HomeEvent.RequireConsent)
+                RecordOutcome.NEEDS_ONBOARDING -> leave(HomeEvent.RequireOnboarding)
                 RecordOutcome.OPEN -> {
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
+                    refreshMemberships()
                     pendingTarget?.let(::openTarget)
                     pendingTarget = null
+                    offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
                 RecordOutcome.FAILED, null -> _gate.value = HomeGateState.FAILED
@@ -168,11 +186,31 @@ class HomeViewModel(
         val consent = userProfileRepository.consentRecord(uid).getOrElse {
             return RecordOutcome.FAILED
         }
-        return if (ConsentGate.needsConsent(consent)) {
-            RecordOutcome.NEEDS_CONSENT
-        } else {
-            RecordOutcome.OPEN
+        if (ConsentGate.needsConsent(consent)) return RecordOutcome.NEEDS_CONSENT
+
+        return when (onboarding.nextStep(uid, consent).getOrElse { return RecordOutcome.FAILED }) {
+            OnboardingGate.Step.DONE -> RecordOutcome.OPEN
+            // Consent was checked just above, so this is never CONSENT.
+            else -> RecordOutcome.NEEDS_ONBOARDING
         }
+    }
+
+    /**
+     * Best effort, once per open gate: the account's name and photo in each
+     * member record, and a guardian's read access healed after a band change.
+     * A failure changes nothing on screen.
+     */
+    private fun refreshMemberships() {
+        viewModelScope.launch { circleRepository.refreshMyMemberships() }
+    }
+
+    /**
+     * A `/join` link tapped before the account was set up, or while it was
+     * signed out: offered once the tabs are open. The join screen clears it
+     * when it is used or declined.
+     */
+    private fun offerPendingInvite() {
+        if (pendingInvites.peek(clock()) != null) _events.trySend(HomeEvent.ShowJoinCircle)
     }
 
     private fun syncPhotoIfNeeded(uid: String) {
@@ -183,7 +221,7 @@ class HomeViewModel(
         }
     }
 
-    private enum class RecordOutcome { DELETION_PENDING, NEEDS_CONSENT, OPEN, FAILED }
+    private enum class RecordOutcome { DELETION_PENDING, NEEDS_CONSENT, NEEDS_ONBOARDING, OPEN, FAILED }
 
     /** Leaving the tabs: a held notification target goes with them. */
     private fun leave(event: HomeEvent) {
@@ -250,7 +288,9 @@ class HomeViewModel(
             initializer {
                 HomeViewModel(
                     RepositoryProvider.authRepository,
-                    RepositoryProvider.userProfileRepository
+                    RepositoryProvider.userProfileRepository,
+                    RepositoryProvider.circleRepository,
+                    RepositoryProvider.pendingInviteStore
                 )
             }
         }

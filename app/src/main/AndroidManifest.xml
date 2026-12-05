@@ -111,6 +111,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Onboarding: role, pair a band, create or join a Circle. Opened by
+             the Home host (gate, waiting invite) and the Device tab. -->
+        <activity
+            android:name=".ui.onboarding.OnboardingActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Verify email: every Firebase email link arrives at the exported
              ResetPasswordActivity above, which routes mode=verifyEmail (and
              any mode the app does not handle) here. Not exported. -->

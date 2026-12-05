@@ -26,10 +26,17 @@ class FakeBandRepository(bands: List<PairedBand> = listOf(wearer(BAND_ID))) : Ba
     /** Every id [claimBand] was asked to claim, in order. */
     val claimed = mutableListOf<String>()
 
+    /**
+     * Runs after a successful claim: where a test mirrors what the real write
+     * also stores (the account's band and role) into its profile fake.
+     */
+    var onClaimed: (String) -> Unit = {}
+
     /** Like the real one: a successful claim replaces the worn band. */
     override suspend fun claimBand(deviceId: String): Result<Unit> {
         claimed += deviceId
         if (claimResult.isSuccess) {
+            onClaimed(deviceId)
             bands.value = listOf(wearer(deviceId)) +
                 bands.value.filter { it.relation == BandRelation.WATCHER && it.deviceId != deviceId }
         }

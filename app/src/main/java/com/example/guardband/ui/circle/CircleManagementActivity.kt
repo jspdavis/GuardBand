@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
+import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.track.CircleMemberAdapter
 import com.example.guardband.ui.track.CircleMemberUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -166,7 +167,7 @@ class CircleManagementActivity : AppCompatActivity() {
     private fun shareCode() {
         val circle = viewModel.uiState.value.circle ?: return
         if (circle.inviteCode.isBlank()) return
-        val text = getString(R.string.share_circle_invite_text, circle.name, circle.inviteCode)
+        val text = InviteShareText.forCode(circle.inviteCode)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)

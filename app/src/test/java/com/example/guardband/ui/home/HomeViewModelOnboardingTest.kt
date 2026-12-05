@@ -1,0 +1,153 @@
+package com.example.guardband.ui.home
+
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.SignInProvider
+import com.example.guardband.data.model.UserRole
+import com.example.guardband.data.repository.AuthError
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakePendingInviteStore
+import com.example.guardband.testing.FakeUserProfileRepository
+import com.example.guardband.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The Home gate's fifth check (2026-12-06): after consent, an account that
+ * has not finished onboarding goes there; once open, a waiting invite link
+ * is offered and the account's Circle entries are refreshed.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelOnboardingTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val uid = FakeAuthRepository.DEFAULT_USER.id
+    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.5" }
+    private val circles = FakeCircleRepository(currentUid = uid)
+    private val invites = FakePendingInviteStore()
+    private val now = 5_000_000L
+
+    private class Opened(val vm: HomeViewModel, val events: List<HomeEvent>) {
+        val gate: HomeGateState get() = vm.gate.value
+    }
+
+    private fun TestScope.open(): Opened {
+        val auth = FakeAuthRepository(
+            signedIn = true,
+            emailVerified = true,
+            providers = setOf(SignInProvider.GOOGLE)
+        )
+        val vm = HomeViewModel(auth, profiles, circles, invites, clock = { now })
+        val seen = mutableListOf<HomeEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
+        advanceUntilIdle()
+        return Opened(vm, seen)
+    }
+
+    @Test
+    fun `an account with consent but no role goes to onboarding`() = runTest {
+        val opened = open()
+        assertEquals(listOf(HomeEvent.RequireOnboarding), opened.events)
+        assertEquals(HomeGateState.CHECKING, opened.gate)
+    }
+
+    @Test
+    fun `consent still comes before onboarding`() = runTest {
+        profiles.recordedConsent.clear()
+        assertEquals(listOf(HomeEvent.RequireConsent), open().events)
+    }
+
+    @Test
+    fun `a wearer with no band goes to onboarding`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        assertEquals(listOf(HomeEvent.RequireOnboarding), open().events)
+    }
+
+    @Test
+    fun `a wearer with a band and no Circle goes to onboarding`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        assertEquals(listOf(HomeEvent.RequireOnboarding), open().events)
+    }
+
+    @Test
+    fun `a wearer with a band and a Circle is let in`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.circlesFlow.value = Result.success(listOf(Circle(id = "c1")))
+        assertEquals(HomeGateState.OPEN, open().gate)
+    }
+
+    @Test
+    fun `a guardian with no Circle is let in`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        val opened = open()
+        assertEquals(HomeGateState.OPEN, opened.gate)
+        assertTrue(opened.events.isEmpty())
+    }
+
+    @Test
+    fun `a failed role read is a Retry, never onboarding`() = runTest {
+        profiles.roleResult = Result.failure(AuthError.Network)
+        val opened = open()
+        assertEquals(HomeGateState.FAILED, opened.gate)
+        assertTrue(opened.events.isEmpty())
+    }
+
+    @Test
+    fun `a failed Circle count is a Retry too`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.countResult = Result.failure(CircleError.Network)
+        assertEquals(HomeGateState.FAILED, open().gate)
+    }
+
+    @Test
+    fun `an open gate refreshes the account's Circle entries`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        open()
+        assertEquals(1, circles.refreshCalls)
+    }
+
+    @Test
+    fun `a closed gate does not`() = runTest {
+        open()
+        assertEquals(0, circles.refreshCalls)
+    }
+
+    @Test
+    fun `a waiting invite is offered once the gate opens`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        invites.save("ABCD2345", now)
+        assertEquals(listOf(HomeEvent.ShowJoinCircle), open().events)
+    }
+
+    @Test
+    fun `a waiting invite is not offered to an account still onboarding`() = runTest {
+        invites.save("ABCD2345", now)
+        val events = open().events
+        assertFalse(HomeEvent.ShowJoinCircle in events)
+        // Kept for onboarding's join step, which shows it.
+        assertEquals("ABCD2345", invites.code)
+    }
+
+    @Test
+    fun `an invite older than a day is not offered`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        invites.save("ABCD2345", now - InviteCode.TTL_MS)
+        assertTrue(open().events.isEmpty())
+    }
+}

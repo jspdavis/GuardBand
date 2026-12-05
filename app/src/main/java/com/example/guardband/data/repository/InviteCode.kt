@@ -8,7 +8,7 @@ import java.security.SecureRandom
  * `activeInvite`, `members/$uid/inviteCode`) checks the same pattern and must
  * change with it.
  *
- * Eight characters from `A-Z` and `2-9`: 32^8, about 10^12 codes. Not six:
+ * Eight characters from `A-Z` and `2-9`: 34^8, about 1.8 × 10^12 codes. Not six:
  * RTDB has no rate limiting, and a guessed code gives a stranger a wearer's
  * location for as long as they stay in the Circle. `0` and `1` are left out
  * because they read as `O` and `I`.
@@ -37,6 +37,13 @@ object InviteCode {
      */
     fun normalize(text: String): String? =
         text.replace(SEPARATORS, "").uppercase().takeIf { PATTERN.matches(it) }
+
+    /**
+     * [code] as people read it aloud and type it: `ABCD-2345`. [normalize]
+     * takes the hyphen back out, so the display form can be typed as shown.
+     */
+    fun display(code: String): String =
+        if (code.length == LENGTH) "${code.take(LENGTH / 2)}-${code.drop(LENGTH / 2)}" else code
 
     /** A new random code. [SecureRandom], because the code is the credential. */
     fun generate(random: SecureRandom = SecureRandom()): String =

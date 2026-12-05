@@ -91,6 +91,14 @@ interface UserProfileRepository {
     suspend fun role(uid: String): Result<UserRole?>
 
     /**
+     * The band [uid] wears (`users/{uid}/band`), or `Result.success(null)`
+     * when it has none. A one-shot read for the onboarding gate; screens
+     * follow bands through [BandRepository.observeBands]. Same three outcomes
+     * as [role].
+     */
+    suspend fun ownBand(uid: String): Result<String?>
+
+    /**
      * Stores [role] for [uid], merging only that field. A starting point for
      * the UI, never a permission (see [UserRole]); pairing a band sets
      * [UserRole.WEARER] itself, in the same write as the claim.

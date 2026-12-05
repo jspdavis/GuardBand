@@ -122,6 +122,10 @@ class FirebaseCircleRepository(
         }.distinctUntilChanged()
     }
 
+    override suspend fun countMyCircles(): Result<Int> = circleResult {
+        myCircleIds(requireUid()).size
+    }
+
     override fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>> {
         val myUid = auth.currentUser?.uid ?: return flowOf(Result.failure(CircleError.NotSignedIn))
         if (circleId.isBlank()) return flowOf(Result.success(emptyList()))
@@ -459,7 +463,7 @@ class FirebaseCircleRepository(
     private suspend fun myCircleIds(uid: String): List<String> =
         root.child(NODE_USER_CIRCLES).child(uid).readOnce().children.mapNotNull { it.key }
 
-    /** A code no live invite uses. 32^8 codes, so a clash is all but impossible; checked anyway. */
+    /** A code no live invite uses. 34^8 codes, so a clash is all but impossible; checked anyway. */
     private suspend fun allocateUnusedCode(): String {
         repeat(MAX_CODE_ATTEMPTS) {
             val candidate = InviteCode.generate()

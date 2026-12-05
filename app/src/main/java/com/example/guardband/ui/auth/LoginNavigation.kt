@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
+import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.ui.login.LoginActivity
 import com.example.guardband.ui.notifications.AlertWatch
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ object LoginNavigation {
         googleIdTokenProvider: GoogleIdTokenProvider
     ) {
         AlertWatch.stop(context)
+        // A waiting invite link was for this session, not the next account's.
+        RepositoryProvider.pendingInviteStore.clear()
         withTimeoutOrNull(CLEAR_CREDENTIALS_TIMEOUT_MS) {
             googleIdTokenProvider.clearCredentialState()
         }

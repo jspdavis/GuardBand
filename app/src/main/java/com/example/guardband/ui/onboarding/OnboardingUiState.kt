@@ -1,0 +1,48 @@
+package com.example.guardband.ui.onboarding
+
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.repository.InviteCode
+
+/** Why the onboarding screen was opened; decides where it starts and where Done goes. */
+enum class OnboardingMode {
+    /** From the Home gate: start wherever [OnboardingGate] says, end on Home. */
+    GATE,
+
+    /** From the Device tab's Pair a band: start on the pair step, end back on the tab. */
+    PAIR,
+
+    /** From a waiting `/join` link once the tabs are open: the join step, then back. */
+    JOIN
+}
+
+/** Which panel of the onboarding screen is showing. */
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, CREATE_CIRCLE, INVITE, JOIN }
+
+data class OnboardingUiState(
+    val screen: OnboardingScreen = OnboardingScreen.CHECKING,
+    /** A write or read is in flight: every button is disabled. */
+    val isBusy: Boolean = false,
+    val bandIdText: String = "",
+    val circleName: String = Circle.DEFAULT_NAME,
+    /** The new Circle's code, once made; null before, or when making it failed. */
+    val inviteCode: String? = null,
+    val joinCode: String = "",
+    /** The last failure's wording, shown on the current panel; cleared by the next action. */
+    val errorMessage: String? = null,
+    /** Debug builds only: "Use this phone's mock band" is offered. */
+    val isMockBandAvailable: Boolean = false
+) {
+    /** The code as people read it aloud: `ABCD-2345`. */
+    val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
+}
+
+/** One-shot events from [OnboardingViewModel]. */
+sealed interface OnboardingEvent {
+    /** Set up (or this mode's job is done): leave, as [OnboardingMode] says. */
+    object Finish : OnboardingEvent
+
+    /** Open the share sheet with [text]: the link and the code. */
+    data class ShareInvite(val text: String) : OnboardingEvent
+
+    data class ShowMessage(val text: String) : OnboardingEvent
+}
