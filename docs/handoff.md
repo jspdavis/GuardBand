@@ -4,9 +4,8 @@
 commits ahead (the Track switcher and **Safety** tab changes and their
 Changelog entry), and the docs, rules and watcher fixes are on
 `fix/rule-holes`, on top of those. Neither is pushed · the source
-holds 1055 `@Test` annotations; **no test or lint run is recorded since the
-3 Dec Circle commit `74bf7dc`** (last run: 1044 passing on 2026-11-28, lint
-clean on 11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at
+holds 1055 unit tests, **all passing on `27344fa` (2026-12-05)**; lint not
+run since the 3 Dec Circle commit (clean on 11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at
 `fb057d6`, 18 commits behind `origin/mvvm-main`; it is James's to move.**
 
 **Open now, from Circles (3 Dec). Details in §3, "Next steps".**

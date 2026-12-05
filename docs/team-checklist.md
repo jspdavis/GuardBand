@@ -6,8 +6,8 @@ details live in the repo. Finished items are at the bottom. The full record
 is [`handoff.md`](handoff.md) §4.
 
 As of 5 Dec 2026 · rules fixes on `fix/rule-holes`, not pushed or merged · `main`
-18 commits behind `origin/mvvm-main` · tests and lint not run since the 3 Dec
-Circle commit (last recorded: 1044 tests passing on 28 Nov, lint clean on
+18 commits behind `origin/mvvm-main` · 1055 unit tests passing on
+5 Dec (`27344fa`) · lint not run since the 3 Dec Circle commit (clean on
 24 Nov).
 
 **Types:** 🟥 heavy feature · 🟩 feature · 🔧 fix · 📱 phone check · 🗳️ decision / setup
