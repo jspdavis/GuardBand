@@ -103,11 +103,6 @@ interface AlertRepository {
     /** Updates the resolution status of the panic numbered [sequenceId]. */
     suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit>
 
-    /**
-     * Wipes the alert history log for the watched band.
-     */
-    suspend fun clearAlertHistory(): Result<Unit>
-
     companion object {
         /** D3's raw read window. */
         const val DEFAULT_HISTORY_WINDOW = 100

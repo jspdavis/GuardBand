@@ -118,30 +118,6 @@ class AlertViewModel(
         observeHistory()
     }
 
-    /**
-     * Clears all alert history records for the current band.
-     */
-    fun onClearHistoryClicked() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val result = alertRepository.clearAlertHistory()
-            result.onSuccess {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        latest = null,
-                        history = emptyList(),
-                        recent = emptyList(),
-                        emptyMessage = MSG_EMPTY_NO_ALERTS
-                    )
-                }
-                _events.send(AlertEvent.ShowMessage(MSG_HISTORY_CLEARED))
-            }.onFailure { error ->
-                _uiState.update { it.copy(isLoading = false) }
-                reportFailure(error)
-            }
-        }
-    }
 
     fun onAcknowledge(sequenceId: Long) {
         onUpdateStatus(sequenceId, AlertStatus.ACKNOWLEDGED)
@@ -322,7 +298,6 @@ class AlertViewModel(
         const val MSG_EMPTY_ONLY_TRACKING =
             "No incidents recently — your band has only been sending location updates."
         const val MSG_EMPTY_UNREADABLE = "Your band's recent alerts couldn't be read."
-        const val MSG_HISTORY_CLEARED = "Alert history cleared."
         const val MSG_STATUS_UPDATE_FAILED = "Couldn't update incident status. Check your connection."
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {

@@ -150,19 +150,6 @@ class FirebaseAlertRepository(
             }
         } ?: Result.failure(AlertError.Network)
 
-    override suspend fun clearAlertHistory(): Result<Unit> =
-        suspendCancellableCoroutine { continuation ->
-            deviceRef.child(PATH_HISTORY).removeValue { error, _ ->
-                if (continuation.isActive) {
-                    if (error != null) {
-                        continuation.resume(Result.failure(FirebaseDatabaseErrorMapper.mapToAlertError(error)))
-                    } else {
-                        continuation.resume(Result.success(Unit))
-                    }
-                }
-            }
-        }
-
     /**
      * One malformed entry is skipped and counted, never fatal: a firmware bug
      * in a single row must not hide every good row behind it. The counting and

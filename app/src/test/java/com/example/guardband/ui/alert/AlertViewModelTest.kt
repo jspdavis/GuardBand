@@ -396,24 +396,6 @@ class AlertViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
     }
 
-    @Test
-    fun `clearing history wipes the alerts and sends a message event`() = runTest {
-        val repository = FakeAlertRepository(history(alert(1, "PANIC"), alert(2, "CHECKIN")))
-        val vm = viewModel(repository)
-        vm.uiState.first { it.history.isNotEmpty() }
-
-        vm.onClearHistoryClicked()
-
-        val state = vm.uiState.first { it.history.isEmpty() }
-        assertTrue(state.recent.isEmpty())
-        assertNull(state.latest)
-        assertEquals(AlertViewModel.MSG_EMPTY_NO_ALERTS, state.emptyMessage)
-        assertEquals(1, repository.clearAlertHistoryCalls)
-        val event = vm.events.first()
-        assertTrue(event is AlertEvent.ShowMessage)
-        assertEquals(AlertViewModel.MSG_HISTORY_CLEARED, (event as AlertEvent.ShowMessage).text)
-    }
-
     // -- Incident status ----------------------------------------------------------
 
     @Test

@@ -88,11 +88,6 @@ class InMemoryAlertRepository(
         return Result.success(Unit)
     }
 
-    override suspend fun clearAlertHistory(): Result<Unit> {
-        InMemoryStore.clearAlerts(deviceId)
-        return Result.success(Unit)
-    }
-
     private fun observeDeviceAlerts(): Flow<List<Alert>> = flow {
         delay(InMemoryStore.SIMULATED_DELAY_MS)
         emitAll(InMemoryStore.alerts.map { all -> all.filter { it.deviceId == deviceId } })
