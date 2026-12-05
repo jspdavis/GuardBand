@@ -71,9 +71,11 @@ class FirebaseWearerConnectionRepository(
                 ?: throw WearerConnectionError.CodeNotFound
             if (wearerUid == myUid) throw WearerConnectionError.AlreadyLinked
 
-            // Bi-directional link, one atomic multi-path write.
+            // Bi-directional link, one atomic multi-path write. The wearer's
+            // side stores the code itself: the rules check it before they
+            // accept a new watcher.
             val updates = mapOf<String, Any>(
-                "$NODE_WEARER_WATCHERS/$wearerUid/$myUid" to true,
+                "$NODE_WEARER_WATCHERS/$wearerUid/$myUid" to code,
                 "$NODE_WATCHER_WEARERS/$myUid/$wearerUid" to true
             )
             database.reference.updatePaths(updates)

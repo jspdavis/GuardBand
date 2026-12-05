@@ -1,19 +1,20 @@
 # Handoff
 
-**As of 2026-12-05 · `origin/mvvm-main` is at `7186d3d`; the local branch is
-ahead and not pushed (`git status -sb`): the Track switcher and **Safety** tab
-changes, their Changelog entry, and docs and database rules work · the source
+**As of 2026-12-05 · `origin/mvvm-main` is at `7186d3d`; local `mvvm-main` is two
+commits ahead (the Track switcher and **Safety** tab changes and their
+Changelog entry), and the docs, rules and watcher fixes are on
+`fix/rule-holes`, on top of those. Neither is pushed · the source
 holds 1055 `@Test` annotations; **no test or lint run is recorded since the
 3 Dec Circle commit `74bf7dc`** (last run: 1044 passing on 2026-11-28, lint
 clean on 11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at
 `fb057d6`, 18 commits behind `origin/mvvm-main`; it is James's to move.**
 
 **Open now, from Circles (3 Dec). Details in §3, "Next steps".**
-1. **Publish the rules (Jul).** The rules files close three holes (5 Dec,
-   emulator-tested); nothing is published.
+1. **Publish the rules (Jul).** The rules files close three Circle holes and
+   the watcher hole (5 Dec, emulator-tested); nothing is published.
    [`database-rules.md`](database-rules.md) §11 says what to check first.
-2. **A claimed band belongs to whoever claims its id first**, and a watcher can
-   still be self-added (Jul and jspdavis).
+2. **A claimed band belongs to whoever claims its id first** (Jul and
+   jspdavis).
 3. **The Privacy Notice does not cover Circles** or the Google photo link now
    stored in the database, and `CONSENT_VERSION` is still `"1.4"`.
 4. **Delete account leaves Circle data behind** (memberships, indexes, invite
@@ -168,7 +169,10 @@ Still open:
   served. *Direction:* a one-time code from the band, checked by a rule.
 - **Removed members** can rejoin with the code they saw until it expires.
   *Direction:* `removeMember` also regenerates the code (app change).
-- **Watchers** can still be self-added (step E).
+- **Watchers:** also fixed in the files (§11). Publishing needs every phone on
+  a build from 5 Dec or later, or redeeming a code fails. The Privacy Notice
+  still describes the gap in two places; update it when the rules are live
+  (James, step B).
 
 **B. Privacy Notice and `CONSENT_VERSION` (James).** Not covered: Circles; what
 members see of each other (name, photo, band id, alerts and locations); invite
@@ -196,11 +200,7 @@ on these rules.
 - *Incident status:* `devices/{id}/status` is world-writable and temporary.
 - *The inbox:* back to `DEFAULT_HISTORY_WINDOW`.
   ([`alert-data.md`](alert-data.md) §13.)
-- *Watcher invite codes:* the rules still let a signed-in account add itself as
-  a watcher without a code, and a watcher can read the wearer's whole
-  `users/{uid}`, emergency contacts included
-  ([`database-rules.md`](database-rules.md) §10). There are still no screens to
-  remove a watcher or stop watching.
+- *Watchers:* there are still no screens to remove a watcher or stop watching.
 
 **F. Document Circles and decide how it fits.** CLAUDE.md "Circles" now says how
 they work (5 Dec). Still wanted: a doc for the data model, rules and screens; whether Circles replaces the 10 Nov watchers or sits beside them

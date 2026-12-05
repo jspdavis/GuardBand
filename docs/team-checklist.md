@@ -5,7 +5,7 @@ features come first; each item says who it is waiting on and where its
 details live in the repo. Finished items are at the bottom. The full record
 is [`handoff.md`](handoff.md) §4.
 
-As of 5 Dec 2026 · local `mvvm-main` ahead of `origin` and not pushed · `main`
+As of 5 Dec 2026 · rules fixes on `fix/rule-holes`, not pushed or merged · `main`
 18 commits behind `origin/mvvm-main` · tests and lint not run since the 3 Dec
 Circle commit (last recorded: 1044 tests passing on 28 Nov, lint clean on
 24 Nov).
@@ -73,12 +73,12 @@ the app together. Pairing comes first: SMS depends on it.
   - [~] Watchers (10 Nov, jspdavis): **built in a different shape from the
     plan.** A wearer shares a 6-character code; a friend enters it and is
     linked to the wearer's *account*. Circles (3 Dec) added group watching.
-    - [ ] 🗳️ **Rules: anyone signed in can make themselves a watcher of
-      anyone** (the code is only checked in the app), and a watcher can read
-      the wearer's whole `users/{uid}`, emergency contacts included. Jul.
-    - [ ] 🗳️ **Which watcher rules are live?** The two rules files now match
-      (comments aside), but no publish is recorded. Delete or generate
-      `RTDBS-RULES-CONSOLE.json` so they cannot drift again. Jul.
+    - [x] 🔧 Rules: a watcher needs a live code and no longer reads emergency
+      contacts (5 Dec, in the files, emulator-tested).
+    - [ ] 🗳️ **Publish those rules**, with every phone on a build from 5 Dec or
+      later; check existing `wearer_watchers` rows. Jul.
+    - [ ] 🗳️ **Privacy Notice: it still describes that gap.** Update once the
+      rules are live. James.
     - [ ] 🔧 **No screen to remove a watcher or stop watching.**
   - [ ] Close reads and retire `guardband-001`.
 

@@ -100,7 +100,7 @@
           "There is deliberately NO rule requiring a consent child. See the",
           "'Why consent is not required here' note at the top of this file."
         ],
-        ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
+        ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid",
         "name": {
           ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
@@ -127,7 +127,6 @@
               "job (there is no upper cap). These rules only police the",
               "shape of one contact."
             ],
-            ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
             ".write": "auth != null && auth.uid == $uid",
             ".validate": "newData.hasChildren(['name','phone'])",
             "name": {
@@ -314,36 +313,38 @@
     },
     "invite_codes": {
       "//": [
-        "Any signed-in account may read a code (to redeem it) and write one",
-        "(to generate it). Multiple watchers may redeem the same code within",
-        "its one-hour window. Used codes are not deleted; they expire by expires_at."
+        "A code is created by the wearer it names, and only they may change or",
+        "delete it. Any signed-in account may read one code (to redeem it).",
+        "Several watchers may redeem it until expires_at."
       ],
       "$code": {
         ".read":  "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null && ((!data.exists() && newData.child('wearer_uid').val() === auth.uid) || (data.child('wearer_uid').val() === auth.uid && (!newData.exists() || newData.child('wearer_uid').val() === auth.uid)))"
       }
     },
     "wearer_watchers": {
       "//": [
-        "Readable and writable by either side of the link: the wearer (to see",
-        "who is watching and to remove a watcher) or the watcher (to add themselves)."
+        "The value of a link is the invite code that made it: a watcher can add",
+        "only itself, with an unexpired code of that wearer's. Either side may",
+        "remove the link. Links stored as 'true' before 2026-12-05 still count."
       ],
       "$wearer_uid": {
         "$watcher_uid": {
           ".read":  "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && ((!newData.exists() && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)) || (auth.uid == $watcher_uid && auth.uid != $wearer_uid && newData.isString() && root.child('invite_codes').child(newData.val()).child('wearer_uid').val() === $wearer_uid && root.child('invite_codes').child(newData.val()).child('expires_at').val() > now))"
         }
       }
     },
     "watcher_wearers": {
       "//": [
-        "Only the watcher reads their own list; both sides may write (the",
-        "watcher adds themselves on redemption, the wearer removes them on revoke)."
+        "Only the watcher reads their own list. An entry can only be written",
+        "while the matching wearer_watchers link exists (or is being written",
+        "in the same update); either side may remove it."
       ],
       "$watcher_uid": {
         ".read":  "auth != null && auth.uid == $watcher_uid",
         "$wearer_uid": {
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid) && (!newData.exists() || newData.parent().parent().parent().child('wearer_watchers').child($wearer_uid).child($watcher_uid).exists())"
         }
       }
     },

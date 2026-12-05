@@ -675,7 +675,7 @@ shared); Acknowledge / Resolve writes `status`, which is world-writable.
 
 ---
 
-## 11. Circles (3 Dec) and the 5 Dec fixes
+## 11. Circles (3 Dec), watchers and the 5 Dec fixes
 
 **Neither the 3 Dec rules nor the 5 Dec fixes have a recorded publish.**
 `RTDBS-RULES-CONSOLE.json` was regenerated from `RTDBS-RULES.md` on 5 Dec, so
@@ -710,7 +710,6 @@ the two match apart from the comments.
 - A removed member saw the code while a member and can rejoin with it until it
   expires (24 hours) or the owner regenerates it. Removing a member does not
   regenerate it.
-- The watcher rules (§10): an account can still add itself as a watcher.
 - `user_peers` holds one Circle per pair.
 
 **Before publishing**
@@ -731,3 +730,27 @@ of the attacks succeeded on the old ones):
   band; claim then read; swap bands; create; join and link peers; regenerate;
   rename; remove; leave; leave as owner with hand-over; last member leaves.
 
+### Watcher fix (5 Dec, in the files, not published)
+
+Closes §10's gap. On the old rules all ten attacks below succeeded.
+
+- `wearer_watchers/{wearer}/{watcher}` stores **the invite code**. A rule
+  accepts it only from the watcher itself, for that wearer's unexpired code.
+  Either side may delete. Links stored as `true` still count.
+- `watcher_wearers` can be written only alongside such a link.
+- `invite_codes/{code}` can be created or changed only by the wearer it names.
+- A watcher reads `name`, `photoUrl` and `bands` only, not the record, the
+  email, the emergency contacts or the consent.
+
+**Publishing breaks redeeming on older app builds**, which write `true`: every
+phone needs a build with this change. Links stored before this are kept,
+including any made without a code, so check `wearer_watchers` in the Console.
+Codes can still be redeemed by several people within their hour, and their
+expiry comes from the wearer's phone clock.
+
+Emulator cases: refused: add without a code, with a made-up, expired or other
+wearer's code; push into another's watch list; make or overwrite a code for
+another account; read the whole record, the contact list or one contact.
+Allowed: make a code; redeem; read name, bands and the band's alerts; read own
+list; stop watching; remove a watcher; owner reads own contacts. With the
+Circle cases above, 40 of 40 pass.

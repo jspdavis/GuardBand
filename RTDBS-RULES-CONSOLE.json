@@ -2,7 +2,7 @@
   "rules": {
     "users": {
       "$uid": {
-        ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
+        ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid",
         "name": {
           ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
@@ -23,7 +23,6 @@
         },
         "emergency_contacts": {
           "$contactId": {
-            ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
             ".write": "auth != null && auth.uid == $uid",
             ".validate": "newData.hasChildren(['name','phone'])",
             "name": {
@@ -131,14 +130,14 @@
     "invite_codes": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null && ((!data.exists() && newData.child('wearer_uid').val() === auth.uid) || (data.child('wearer_uid').val() === auth.uid && (!newData.exists() || newData.child('wearer_uid').val() === auth.uid)))"
       }
     },
     "wearer_watchers": {
       "$wearer_uid": {
         "$watcher_uid": {
           ".read": "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && ((!newData.exists() && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)) || (auth.uid == $watcher_uid && auth.uid != $wearer_uid && newData.isString() && root.child('invite_codes').child(newData.val()).child('wearer_uid').val() === $wearer_uid && root.child('invite_codes').child(newData.val()).child('expires_at').val() > now))"
         }
       }
     },
@@ -146,7 +145,7 @@
       "$watcher_uid": {
         ".read": "auth != null && auth.uid == $watcher_uid",
         "$wearer_uid": {
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid) && (!newData.exists() || newData.parent().parent().parent().child('wearer_watchers').child($wearer_uid).child($watcher_uid).exists())"
         }
       }
     },

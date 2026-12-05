@@ -34,7 +34,7 @@ interface WearerConnectionRepository {
      * Checks that the code exists, that [expires_at] is in the future,
      * that [used] is false, and that the signed-in account is not the
      * wearer themselves. On success writes:
-     *   - `wearer_watchers/{wearer_uid}/{my_uid}` = true
+     *   - `wearer_watchers/{wearer_uid}/{my_uid}` = the code
      *   - `watcher_wearers/{my_uid}/{wearer_uid}` = true
      *
      * Fails with [WearerConnectionError.CodeNotFound] when the code does

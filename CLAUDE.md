@@ -1031,6 +1031,10 @@ problems are [docs/handoff.md](docs/handoff.md) §3 "Next steps" A to F.
   removed member can rejoin with the current code; the Privacy Notice and
   `CONSENT_VERSION` do not cover Circles; Delete account leaves Circle data
   behind. Don't treat any of these as a precedent.
+- **Watchers (5 Dec, same state):** `wearer_watchers/{wearer}/{watcher}`
+  stores the invite code, which the rules check; a watcher reads only `name`,
+  `photoUrl` and `bands` (database-rules.md §11). Don't write `true` there, and
+  don't widen what a watcher reads without the notice.
 
 ## Check-in status
 
