@@ -1,48 +1,41 @@
 # Handoff
 
-**As of 2026-11-28 · `mvvm-main` is at `00f1706`: the Mock Sender became a
-screen of the app on 2026-11-28 (`af7567e`, pushed straight to `mvvm-main`,
-no feature branch), over the map performance pass merged on 2026-11-27
-(`7db4a98`, `--no-ff`, merge `0136eb6`), over the band-claim merge
-of 2026-11-24 - the demo band is back and a band can be claimed by its id
-(`4717692`), Privacy Notice 1.4 (`677cdb3`), and Google sign-in now reports
-the real cause of a failure instead of blaming the device (`add3370`) ·
-1044 JVM unit tests, 0 failures, run on 2026-11-28 ·
-`./gradlew lint` no errors on 2026-11-24 (one fewer warning than before) ·
-plus the Wi-Fi band prototype in `firmware/`. `main` is 15 commits behind;
-it is James's to move. `git branch --no-merged mvvm-main -a` lists only
-`origin/mvp-checkpoint-local-backup`.**
+**As of 2026-12-05 · `mvvm-main` is at `74bf7dc`: Circle Monitoring and a
+profile monitoring fix (jspdavis, 2026-12-03), pushed straight to
+`mvvm-main`, over the 28 Nov Mock Sender move (`af7567e`) · the source holds
+1055 `@Test` annotations; **neither the tests nor lint have been run on
+`74bf7dc`** (last run: 1044 passing on 2026-11-28, lint clean on 11-24) ·
+plus the Wi-Fi band prototype in `firmware/`. `main` is at `fb057d6`, 17
+commits behind; it is James's to move.**
 
-> **This file still needs a refinement pass.** It was written for the 11 Nov
-> state and has been amended in place at each merge, so §3's "Next steps"
-> still reads as a pre-merge plan and step A describes work that has now
-> landed. The header's hashes and counts, and §1's tables, were re-checked on
-> 2026-11-28; §3's ordering was not.
+**Open now. The first five came in with Circles (3 Dec); they were found by
+reading the code and rules, not tested in an emulator. Details and suggested
+fixes are in §3, "Next steps".**
+1. **Any signed-in account that knows a band id can read that band** (rules;
+   Jul and jspdavis). An account may write any id under its own
+   `users/{uid}/bands`, and the new `devices/` read rule accepts that as proof.
+2. **Anyone who knows a Circle's id can join it, including a removed member**
+   (rules; Jul and jspdavis). Any signed-in account can create an invite code
+   pointing at any Circle, and the join rule trusts it. Joining shows members'
+   names, photos and bands' locations.
+3. **The Privacy Notice does not cover Circles** or the Google photo link now
+   stored in the database, and `CONSENT_VERSION` is still `"1.4"`.
+4. **Delete account leaves Circle data behind** (memberships, indexes, invite
+   codes, `device_owners`).
+5. **No record that the new rules are published.**
 
-**Open now:**
-- **Hosting was not redeployed.** The live Privacy Notice is still 1.3 while
-  the app records consent against `"1.4"` and `hosting/public/privacy/index.html`
-  in the repo already says 1.4, so the live notice does not
-  mention connected accounts or claiming a band. Run
-  `firebase deploy --only hosting` from `hosting/`. Carried over from §3 step A.
+Also still open from before:
+- **Hosting:** notice 1.4 was written on 18 Nov and no deploy is recorded, so
+  the live notice may still be 1.3 (not checked). Run
+  `firebase deploy --only hosting` from `hosting/`.
 - **Decide how the sender phone gets in, before the December demo.** The Mock
   Sender's launcher icon was deleted on 28 Nov, so the phone that plays the
-  band now needs a signed-in, verified, consented account - the icon needed
-  none of that. One edit to `app/src/debug/AndroidManifest.xml` brings the old
-  route back if setting that up per demo phone proves tedious
+  band needs a signed-in, verified, consented account
   ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1, §3 item 5).
-- **The band-claim phone checks were only partly re-run.** Google sign-in,
-  device pairing and claiming a band were confirmed working on a device on
-  2026-11-24; the remainder of [`device-pairing.md`](device-pairing.md) §9
-  was not. Whether James signed off the notice change before the merge is not
-  recorded here. Carried over from §3 step A.
-- **The map pass's on-screen behaviour is only partly confirmed.** The
-  MapTiler key is in `local.properties` and some of
-  [`osmdroid.md`](osmdroid.md) §8's "Loading, state and incremental updates"
-  checklist was walked on 2026-11-27; the items that need a band on the move
-  (the Mock Sender walk: the face moving smoothly, pins not blinking, an open
-  label staying put while its time advances; the incident path keeping its
-  shape) were not. Deliberately deferred, not forgotten.
+- **Phone checks only partly re-run:** band claim (Google sign-in, pairing and
+  claiming confirmed 24 Nov; the rest of
+  [`device-pairing.md`](device-pairing.md) §9 not) and the map pass (the items
+  needing a moving band, [`osmdroid.md`](osmdroid.md) §8).
 
 Run `git status -sb` and `git log origin/mvvm-main -1` before trusting any
 hash here.
@@ -89,11 +82,12 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 |---|---|
 | **Accounts** | Email/password sign-up wizard (Account → Name → Contacts → Consent), Google sign-in, login, in-app password reset via the email link (App Link), email verification with a gate that locks unverified password accounts out, Change password, Delete account (re-auth, then a resumable two-step delete), Log Out. |
 | **Consent and privacy** | A recorded consent (`accepted`, timestamp, version `1.4`) for every account; a gate that sends any account without one to the consent screen. Hosted Privacy Notice and delete-account page, published as final - **1.4 in the repo, still 1.3 on the live site** until Hosting is redeployed (see the header). No analytics. |
-| **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 10 Nov** a **wearer switcher** at the top: "My Band" or a connected wearer, with Safe / Panic Alert / Offline ([`device-pairing.md`](device-pairing.md) §9); **decided 27 Nov, not built:** those three words come off and the dot alone carries the status ([`device-pairing.md`](device-pairing.md) §10, §3 item 15). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
+| **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 3 Dec** **Circles** (see the Circles row). **Since 10 Nov** a **wearer switcher** at the top: "My Band" or a connected wearer, with Safe / Panic Alert / Offline ([`device-pairing.md`](device-pairing.md) §9); **decided 27 Nov, not built:** those three words come off and the dot alone carries the status ([`device-pairing.md`](device-pairing.md) §10, §3 item 15). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
 | **Alerts** | Alert history (pushed screen): latest alert card plus the list by day (Today, Yesterday, then each date), colour-coded by type (panic, check-in, low battery, unknown), with place names instead of coordinates (Android Geocoder), battery level and "5 min ago" times. Tracking updates are hidden from lists. **Incident view** (pushed screen): a panic row, a panic pin or the face's "View incident" opens the panic on a map with the tracking updates after it drawn as a path, plus its time, place, latest battery and update count. **Since 10 Nov** every panic has a **status chip** (Active / Acknowledged / Resolved), changeable from Alert history and the Incident view. **Since 5 Nov** Alert history has a **Clear history** button, which the rules refuse ([`alert-data.md`](alert-data.md) §13). |
 | **Notifications** | The bell opens an inbox of the band's alerts by day. Opt-in **alert notifications** (Settings): a foreground service keeps the listener open and posts each new alert as a system notification, panic silent for the wearer's discretion, nothing identifying on the lock screen. |
+| **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member, "fit all", a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
 | **Contacts tab** | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. At least one contact always; phone numbers stored as E.164. |
-| **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Contacts); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. Since 10 Nov it shows the account's uid as its band, with no data ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
+| **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Contacts); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. It shows the claimed band, else the shared demo band ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
 | **Settings** | Account information (details, verification status, Change password, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
 | **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, hold 5 s during a panic = cancel (sends a check-in). A battery slider sets the level reported and sends a low-battery alert at 20%. **Since 28 Nov** it is one screen of the app, at **Settings → Mock Sender**, with a back arrow; its own launcher icon is gone, so the phone that plays the band now needs a signed-in, verified, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2, and the header's open item). |
 
@@ -114,9 +108,8 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | FR-11 | Low-battery alert at 20% | **Done** in the app (alert type, orange battery icon, notification). Firmware has to send it. |
 
 **In short:** the app side of nearly every requirement is built. What is
-missing is the band, and the link between a band and an account (pairing).
-Pairing was half-built on 10 Nov in a different shape from the plan, and in
-doing so moved every account off the shared demo band (§3).
+missing is the band, proof that an account owns the band it claims, and rules
+that are safe once `devices/` holds more than the demo band (§3).
 
 ---
 
@@ -127,17 +120,19 @@ These are hard rules, from CLAUDE.md and from decisions already taken.
 - **No server code.** Spark plan: no Cloud Functions, no Admin SDK, no FCM
   sending. Anything that needs a trusted server (typed reset codes, push to
   phones, custom tokens) is out unless the plan changes, which costs money.
-- **One shared demo band.** Every install was meant to watch
-  `devices/guardband-001` (`DeviceConstants.DEFAULT_DEVICE_ID`) until a band
-  can be claimed, and `devices/` reads are open to anyone until pairing
-  exists. The Privacy Notice says so. **Since 10 Nov the code no longer does
-  this by default** (§3, step A).
+- **One shared demo band, plus claimed bands.** An account wears the band it
+  claimed (by id, no proof yet), else `devices/guardband-001`
+  (`DeviceConstants.DEFAULT_DEVICE_ID`). `guardband-001` stays open to anyone;
+  since 3 Dec the rules in the repo limit reads of other ids to the band
+  itself, an account listing it, or that owner's watchers and Circle members
+  (see the header for the hole in this).
 - **The app never writes to `devices/`.** Only the band (or the mock sender)
   does. **Broken twice in November**, both open: Clear history (refused by
   the rules) and the status chip (`devices/{id}/status`, world-writable).
   Adding a write is a design decision with rules work, not a precedent.
 - **One rules file.** `RTDBS-RULES.md`, stripped, is the ruleset. A second
-  copy (`RTDBS-RULES-CONSOLE.json`, 10 Nov) has already drifted from it.
+  copy (`RTDBS-RULES-CONSOLE.json`) exists; the two matched, comments aside,
+  on 2026-12-05. Delete or generate it, so they cannot drift again.
 - **No phone-location permission in the release app, ever.** The band's GPS
   is the location. (Only the debug mock sender asks.)
 - **Release permissions are fixed at seven**, approved by James on
@@ -162,82 +157,73 @@ These are hard rules, from CLAUDE.md and from decisions already taken.
 
 ## 3. What could come next
 
-### Next steps (2026-11-11)
+### Next steps (2026-12-05)
 
-The two November merges added real features but left the shared demo
-broken and opened a privacy gap. The next demo is in December, so there is
-time to do this properly, in this order. Each step names who decides.
+In this order. Each step names who decides. 11 Nov's step A (demo band back,
+claim your own band) merged on 24 Nov.
 
-**A. Put the demo band back, and claim your own band. MERGED to
-`mvvm-main` on 2026-11-24.** `BandList` (pure, tested)
-now decides the bands: the claimed band, else `guardband-001` alone; a
-friend with no claimed band adds nothing and reads "no band yet" in the
-switcher. Device → Pair a band → **My band** claims a band by its id
-(pairing step 3, stage 1: no proof yet), which is what makes the mock
-sender's "own id" sends show up. The band list no longer stalls on a failed
-read. **Privacy Notice 1.4** (2026-11-18, `CONSENT_VERSION`
-`"1.4"`) covers the claim and the 10 Nov connected accounts. **Before
-merging:** the phone checks in [`device-pairing.md`](device-pairing.md) §9
-(last part) - **pairing and claiming were confirmed on a device on
-2026-11-24, the rest was not re-run**. **Still open after the merge:**
-deploy Hosting (`firebase deploy --only hosting` from `hosting/`), so the
-live notice matches the app; until that runs the live 1.3 does not mention
-connected accounts.
-**Stage 2** (a one-time code from the band, checked by a rule; later a QR
-code) must land before `devices/` reads close.
+**A. Fix the two holes in the Circle rules before they are published or relied
+on (Jul and jspdavis).** Both are from reading `RTDBS-RULES.md`; write the
+emulator tests that show them first (§8).
 
-**B. One rules file, and record what is live (Jul).** Copy the live rules
-out of the Console. Fix `watcher_wearers`'s `.read` in `RTDBS-RULES.md` (it
-must sit on `$watcher_uid`, as in the JSON copy), delete
-`RTDBS-RULES-CONSOLE.json`, and note the publish date in
-[`database-rules.md`](database-rules.md) §9. Until then nobody knows which
-watcher rules the switcher is running against.
+- **Band reads by id.** `users/$uid/.write` lets an account add any
+  `bands/{deviceId}: "wearer"` to itself, and `devices/{deviceId}`'s read rule
+  allows any account that lists the id. So knowing an id is enough to read that
+  band's location history. `device_owners/{deviceId}` has the same weakness:
+  the first account to write an unowned id owns it. *Direction:* a read must
+  rest on something the account cannot write for itself, which means proof of
+  the claim (pairing stage 2: a one-time code from the band, checked by a
+  rule). Requiring `device_owners/{id} === auth.uid` stops a second claimant,
+  not the first.
+- **Self-made invites.** `circle_invites/$code` only requires `created_by` to
+  be the writer; nothing checks that the writer may invite to `circle_id`.
+  The join rule then accepts that code. A removed or departed member still
+  knows the id. *Direction:* allow an invite only when the writer is the
+  Circle's `owner_uid`, or compare the joiner's code with the Circle's own
+  `invite_code` and `invite_expires_at`, which only the owner can write.
+  Check that creating a Circle (Circle and invite in one write) still passes.
 
-**C. Undo the two writes to `devices/` that should not be there (app; Jehan
-and jspdavis).**
-- *Clear history:* the rules refuse it, correctly, on a shared band.
-  *Recommended:* remove the button now; if a per-account "hide alerts before
-  this one" is wanted, design it under `users/{uid}` with a notice line.
-- *Incident status:* keep the chips for the demo, but treat
-  `devices/{id}/status` as temporary. Its proper home (a node only the band's
-  wearer and watchers can write) comes with pairing (step E). Make the chip
-  inert-looking where tapping does nothing (Track's sheet, the inbox).
-- *The inbox* goes back to `DEFAULT_HISTORY_WINDOW`; reading the whole
-  history live is a cost and battery problem that grows with every demo.
-[`alert-data.md`](alert-data.md) §13.
+**B. Privacy Notice and `CONSENT_VERSION` (James).** Not covered: Circles; what
+members see of each other (name, photo, band id, alerts and locations); invite
+codes; the Google photo link now stored at `users/{uid}/photoUrl`; what Delete
+account leaves. Notice and version change in the same commit, then deploy
+Hosting. Until then the app does something the notice does not say (§2).
 
-**D. Close the watcher privacy gap before anyone real uses Connect (rules:
-Jul; notice: James).**
-- The rules let any signed-in account add itself as a watcher of anyone
-  without a code, and a watcher can read the wearer's whole `users/{uid}`,
-  emergency contacts included. Tie the watcher row to a live invite and
-  narrow what a watcher reads to the name and the bands index. That needs a
-  small app change (the redeem write carries the code) and emulator tests.
-  [`database-rules.md`](database-rules.md) §10.
-- Invite codes: create-only (no overwriting someone else's), single use or
-  deleted once redeemed.
-- The **Privacy Notice and `CONSENT_VERSION`** change in the same commit:
-  watchers now see a wearer's name and alerts.
-- Screens to **remove a watcher** (wearer) and **stop watching** (watcher);
-  the repository methods exist.
+**C. Delete account must clean up Circles (jspdavis).** `markDeletionPending`
+replaces `users/{uid}` only. Left behind: `circles/{id}/members/{uid}` (and an
+owner who cannot hand over), `user_circles/{uid}`, `user_peers` in both
+directions, that account's `circle_invites`, `device_owners` rows,
+`wearer_watchers` and `watcher_wearers`. It has to run before the Auth user is
+deleted, like step 2 of the deletion (CLAUDE.md "Account deletion"), and be
+safe to retry. Related, also from reading the code: `user_peers` holds one
+Circle id per pair, so two people sharing two Circles may lose access to each
+other when they leave the one it names.
 
-**E. Then pairing proper: claim a band (step 3).** Decide first whether
-watching stays **per account** (what was built) or moves **per band**
-(`device_members`, the plan). *Recommended:* keep per account, since an
-account wears one band; the claim writes `users/{uid}/bands/{deviceId}`
-plus a band-to-wearer row the `devices/` read rule can check later. Then the
-switcher shows real friends' bands, the alert watch follows the switcher,
-"All" and the face marker per wearer follow (steps 5 and 6).
-[`device-pairing.md`](device-pairing.md) §8 and §9.
+**D. Record what is live (Jul).** Copy the live rules out of the Console and
+note the publish date, or "not published", in
+[`database-rules.md`](database-rules.md). Circles and claimed-band reads depend
+on these rules.
 
-**F. Team process (everyone).** Both merges skipped the Changelog entry, the
-docs and the rules record, and committed IDE files (`.idea/.name`,
-`.idea/deploymentTargetDropDown.xml`). Before pushing to `mvvm-main`: tests
-pass, a Changelog entry for the day, the affected doc updated, any rules
-change in `RTDBS-RULES.md` only (with "published on <date>" or "not
-published" in [`database-rules.md`](database-rules.md)), no `.idea/` files,
-and `main` fast-forwarded after (it had fallen 9 commits behind by
-11 Nov).
+**E. Still owed from November.**
+- *Clear history:* the rules refuse it; remove the button.
+- *Incident status:* `devices/{id}/status` is world-writable and temporary.
+- *The inbox:* back to `DEFAULT_HISTORY_WINDOW`.
+  ([`alert-data.md`](alert-data.md) §13.)
+- *Watcher invite codes:* the rules still let a signed-in account add itself as
+  a watcher without a code, and a watcher can read the wearer's whole
+  `users/{uid}`, emergency contacts included
+  ([`database-rules.md`](database-rules.md) §10). There are still no screens to
+  remove a watcher or stop watching.
+
+**F. Document Circles and decide how it fits.** A doc for the data model, rules
+and screens; whether Circles replaces the 10 Nov watchers or sits beside them
+(two invite systems today); and the CLAUDE.md sections it changes.
+
+**G. Team process (everyone).** The 3 Dec commit went straight to `mvvm-main`
+with no Changelog entry (added 5 Dec), no doc and no publish record. Before
+pushing: tests pass, a Changelog entry for the day, the affected doc updated,
+any rules change recorded in [`database-rules.md`](database-rules.md), no
+`.idea/` files, and `main` fast-forwarded after.
 
 ### Candidate directions
 
@@ -267,8 +253,10 @@ says what it depends on and what it would touch.
      the Console. Next: claiming a band over Serial (step 3).
    - **Watchers and a switcher were built on 10 Nov (jspdavis), ahead of the
      claim and per account rather than per band:** invite codes, a Track
-     switcher, `FirebaseBandRepository`. Not demo-ready: see "Next steps" A,
-     B and D above, and [`device-pairing.md`](device-pairing.md) §9.
+     switcher, `FirebaseBandRepository`. See "Next steps" E above and
+     [`device-pairing.md`](device-pairing.md) §9.
+   - **Circles were built on 3 Dec (jspdavis):** group watching, with its own
+     invite codes and `device_owners`. See "Next steps" A to F.
 2. **Roles: wearer and guardian.** Today the signed-in user is implicitly the
    wearer (their face is on the marker) and also the watcher. A guardian
    watching someone else's band needs sharing or invites on top of pairing.
@@ -421,8 +409,8 @@ says what it depends on and what it would touch.
 
 | | Who | Notes |
 |---|---|---|
-| **Rules: record what is live, then close the watcher gap** | Jul | A+ with band identity was published 2026-11-04 ([`database-rules.md`](database-rules.md) §9). On 10 Nov `5f0b254` added watcher rules to `RTDBS-RULES.md` and a second copy, `RTDBS-RULES-CONSOLE.json`, which differ; no publish was recorded. §3 "Next steps" B and D; [`database-rules.md`](database-rules.md) §10. `devices/{id}/status` is now used by the status chips; `command` still by nothing (ask the firmware teammate before deleting it). |
-| **Privacy Notice for connected accounts** | James | Watchers see a wearer's name and alerts (and, under the current rules, their contacts). Notice and `CONSENT_VERSION` before Connect is used by real people. §3 "Next steps" D. |
+| **Rules: record what is live, then close the watcher gap** | Jul | A+ with band identity was published 2026-11-04 ([`database-rules.md`](database-rules.md) §9). On 10 Nov `5f0b254` added watcher rules to `RTDBS-RULES.md` and a second copy, `RTDBS-RULES-CONSOLE.json`, which differed then; no publish was recorded. On 3 Dec `74bf7dc` added the Circle rules to both files; no publish recorded. §3 "Next steps" A, D and E; [`database-rules.md`](database-rules.md) §10. `devices/{id}/status` is now used by the status chips; `command` still by nothing (ask the firmware teammate before deleting it). |
+| **Privacy Notice for Circles, and deploy** | James | 1.4 covers watchers and band claims, not Circles or the stored photo link, and no deploy of it is recorded. §3 "Next steps" B. |
 | **MapTiler key** | Jul | A dedicated key restricted by **Allowed user-agent header** to `GuardBand/1.0 (+https://github.com/jspdavis/GuardBand)` (`OsmdroidConfig.USER_AGENT`), shared privately, in each `local.properties` as `MAPTILER_API_KEY`. Without it Track says "Map unavailable" - and a key that is present but *invalid* shows a grey map with no such message, which is what happened before 2026-11-27. The key was in place and tiles were drawing on 2026-11-27. [`osmdroid.md`](osmdroid.md) §4.4. |
 | **The Privacy Notice still says "Profile tab"** | James | Its Google profile picture row says the picture shows "on the Profile tab and on the map". It is now the Device tab. Nothing about the data changed, so it is a wording fix for a human to make (and decide whether it needs a version bump); the agent was told not to edit the hosted notice. |
 | **Ask MapTiler about the collapsing credit** | Jul | Before any public demo. The ⓘ collapse follows OSMF's guidelines, not a MapTiler statement. [`osmdroid.md`](osmdroid.md) §4.6. |
@@ -443,7 +431,11 @@ list; the step-by-step checklists live in each doc:
   row appears on a debug build, opens the harness, and its back arrow
   returns to Settings. Still unrecorded: that a **release** build shows no
   row (needs a release install), and a full send from the new route.
-- 5 and 10 Nov changes, once §3 step A is done: day headings by date; the
+- Circles (3 Dec): create, join, expired and wrong code, rename, regenerate,
+  remove a member, leave as admin and as last member, member markers and "fit
+  all", two shared Circles then leaving one, dark mode. Needs two accounts and
+  the rules published.
+- 5 and 10 Nov changes: day headings by date; the
   status chips (all three places they show, and a second phone seeing the
   change); Connect (share, redeem, expired, your own code, wrong code); the
   switcher (My Band, a friend, the "Now watching" switch on first load).
@@ -481,7 +473,7 @@ list; the step-by-step checklists live in each doc:
 
 | | Notes |
 |---|---|
-| **Close `devices/`** | Needs pairing (§3, item 1; [`device-pairing.md`](device-pairing.md) steps 2 and 6). Close it before any public demo. |
+| **Close `devices/`** | `guardband-001` is still open; other ids depend on §3 "Next steps" A. Needs pairing (§3, item 1; [`device-pairing.md`](device-pairing.md) steps 2 and 6). Close it before any public demo. |
 | **Rename `applicationId` off `com.example.*`** | Only if publishing (§3, item 12). |
 | **Device tab avatar is slow to come back** | Reported 2026-10-28. The square-corner bug is fixed (the avatar is a plain `ImageView` clipped to a circle outline in `ui/avatar/AvatarImage`, no longer a `ShapeableImageView`), and the avatar is now shaped properly. But after the Fragment or Activity is destroyed and rebuilt (checked by switching display modes) the Google photo takes a while to reappear, showing the initials meanwhile. **Not investigated.** Leads, unverified: `AvatarImage.show` puts the icon back first and Coil only checks its memory cache once the view has been measured, and the cache key includes the size and the circle-crop transformation; a key that misses means a disk read and a decode. Check whether the photo comes from Coil's memory cache on a recreate before changing anything. The contact rows' avatars (`item_contact.xml`) are still `ShapeableImageView`s and could show square corners after a theme switch the same way. |
 | **No re-consent flow** | Accounts keep the version they agreed to. Building one means deciding what happens to an account that declines. `ConsentGate.needsConsent` is where a version rule would go. |
@@ -541,6 +533,13 @@ The full, user-facing record is `Changelog.entries`
 (`app/src/main/java/com/example/guardband/ui/changelog/Changelog.kt`), shown
 in the app under Settings → Changelog. Headlines:
 
+- **2026-12-03 (jspdavis, `74bf7dc`):** Circle Monitoring (see §1) and a
+  profile monitoring fix: the Google photo link is stored at
+  `users/{uid}/photoUrl` so watched wearers and members show their picture, and
+  a name or photo that cannot be read no longer fails the wearer lookup.
+  Claiming a band now records `device_owners/{deviceId}`, and the rules limit
+  reads of non-demo bands. Pushed straight to `mvvm-main`; Changelog entry
+  added on 5 Dec. Open problems: the header.
 - **2026-11-28 (`af7567e`, Changelog `00f1706`):** the Mock Sender became a
   screen of the app - Track → gear → Settings → **Mock Sender**, the last
   row, with a back arrow. Its separate launcher icon was deleted, so a debug
@@ -631,11 +630,9 @@ in the app under Settings → Changelog. Headlines:
 **Branches.** Push to `mvvm-main` only. The convention is that `main` is then
 fast-forwarded to the same commit (`git push origin mvvm-main:main`), never
 merged with `--no-ff`; **in practice that step has been skipped since at least
-11 Nov**, and `main` was 15 commits behind on 2026-11-28 - James moves it.
+11 Nov**, and `main` was 17 commits behind on 2026-12-05 - James moves it.
 `mvp-checkpoint*` stay strict MVP: never port code between them and the MVVM
-branches. On 2026-11-28 `git branch --no-merged mvvm-main -a` lists only
-`origin/mvp-checkpoint-local-backup`; `main` and `feature/band-claim` are
-ancestors of `mvvm-main`, and `feature/map-performance` is gone.
+branches.
 
 ---
 

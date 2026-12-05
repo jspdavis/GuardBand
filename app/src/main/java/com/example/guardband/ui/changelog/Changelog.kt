@@ -37,6 +37,18 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-03",
+            title = "Circles: watch a group on one map",
+            changes = listOf(
+                "Create a Circle, or join one with a 6-character invite code. Track can switch between a Circle and your own band.",
+                "In a Circle, the map shows a marker for each member with a button to fit everyone on screen, and the bottom sheet has Members and Alerts tabs.",
+                "Circle management: rename the Circle, copy, share or regenerate its code, remove a member, or leave.",
+                "Profile pictures now show for the people you monitor.",
+                "Still being finished: the database rules and the Privacy Notice for Circles, and removing Circle data when an account is deleted."
+            ),
+            commit = "74bf7dc"
+        ),
+        ChangelogEntry(
             date = "2026-11-28",
             title = "The Mock Sender moves inside the app",
             changes = listOf(

@@ -5,13 +5,45 @@ features come first; each item says who it is waiting on and where its
 details live in the repo. Finished items are at the bottom. The full record
 is [`handoff.md`](handoff.md) §4.
 
-As of 11 Nov 2026 · `mvvm-main` and `main` (same commit) · 990 unit tests passing ·
-lint last run clean on 27 Oct (not re-run since the 5 and 10 Nov merges).
+As of 5 Dec 2026 · `mvvm-main` at `74bf7dc`, `main` 17 commits behind ·
+tests and lint not run since the 3 Dec Circle commit (last recorded: 1044
+tests passing on 28 Nov, lint clean on 24 Nov).
 
 **Types:** 🟥 heavy feature · 🟩 feature · 🔧 fix · 📱 phone check · 🗳️ decision / setup
 
 **Pushing:** push to `mvvm-main` only. `main` is then fast-forwarded to the
 same commit (`git push origin mvvm-main:main`), so the two never drift.
+
+---
+
+## Circles: fix before relying on them
+
+Came in on 3 Dec (`74bf7dc`). Found by reading the code and rules, **not yet
+reproduced** in an emulator. Details: [`handoff.md`](handoff.md) §3, "Next
+steps".
+
+- [ ] 🔧 **Anyone who knows a band id can read it** · *Jul, jspdavis*
+  An account can add any id to its own `users/{uid}/bands`, which the new
+  `devices/` read rule accepts. A claim needs proof the account cannot write
+  for itself.
+- [ ] 🔧 **Anyone who knows a Circle id can join, removed members included** ·
+  *Jul, jspdavis*
+  Any signed-in account can create an invite pointing at any Circle. Only the
+  owner's invite should be accepted.
+- [ ] 🗳️ **Privacy Notice and `CONSENT_VERSION` for Circles** · *James*
+  Circles, what members see of each other, invite codes, the stored Google
+  photo link, and what Delete account leaves. Then deploy Hosting.
+- [ ] 🔧 **Delete account leaves Circle data behind** · *jspdavis*
+  Memberships, `user_circles`, `user_peers`, invite codes, `device_owners` and
+  the watcher rows all survive.
+- [ ] 🗳️ **Record whether the Circle rules are published** · *Jul*
+  In [`database-rules.md`](database-rules.md).
+- [ ] 🔧 **Two shared Circles, then leaving one** · *jspdavis*
+  `user_peers` holds one Circle per pair, so the two may lose access to each
+  other.
+- [ ] 🔧 **Document Circles** · *jspdavis*
+  Data model, rules and screens, and whether they replace the 10 Nov watchers
+  or sit beside them.
 
 ---
 
@@ -21,9 +53,9 @@ Both need the band hardware and touch the database rules, the firmware and
 the app together. Pairing comes first: SMS depends on it.
 
 - [ ] 🟥 **Device pairing** · *app team + firmware*
-  Today every install watches one hard-coded band, `guardband-001`, and
-  `devices/` in the database is open to anyone. Pairing links bands to
-  accounts, many-to-many: anyone can wear a band and watch friends' bands.
+  An account wears the band it claimed, else the shared demo band
+  `guardband-001`, which is open to anyone. Pairing links bands to accounts,
+  many-to-many: anyone can wear a band and watch friends' bands.
   - [x] Step 1 (2 Nov): the app reads the account's bands from one place
     (`BandRepository`); everyone still wears `guardband-001`.
   - [x] Band identity (2 Nov): the prototype firmware and the mock sender
@@ -34,27 +66,18 @@ the app together. Pairing comes first: SMS depends on it.
     `FIREBASE_API_KEY` to each `secrets.h` (firmware), flash and check it on
     the board.
   - [ ] Claim a band with a code from the Serial Monitor.
+  - [x] Claim your own band by its id (merged 24 Nov): Device → Pair a band →
+    My band. No proof of ownership yet.
   - [~] Watchers (10 Nov, jspdavis): **built in a different shape from the
-    plan, and not yet usable.** A wearer shares a 6-character code from
-    Device → Pair a band; a friend enters it and is linked to the wearer's
-    *account*. Track has a "My Band" / friend switcher (no All). Before it
-    can be demoed:
-    - [~] 🔧 **Every account read `devices/<its own uid>` by default**, so
-      every screen showed an empty band. **Fixed on `feature/band-claim`
-      (11 Nov):** the demo band by default, a friend with no band adds
-      nothing, and Device → Pair a band → My band claims your own band by
-      its id. Notice 1.4 is written on the branch; it merges after the
-      phone checks, and Hosting is deployed then.
+    plan.** A wearer shares a 6-character code; a friend enters it and is
+    linked to the wearer's *account*. Circles (3 Dec) added group watching.
     - [ ] 🗳️ **Rules: anyone signed in can make themselves a watcher of
       anyone** (the code is only checked in the app), and a watcher can read
       the wearer's whole `users/{uid}`, emergency contacts included. Jul.
-    - [ ] 🗳️ **Which watcher rules are live?** `RTDBS-RULES.md` and the new
-      `RTDBS-RULES-CONSOLE.json` differ; only the Console copy lets the
-      switcher read its list. Jul.
-    - [~] 🗳️ **Privacy Notice and `CONSENT_VERSION`**: written as notice
-      1.4 on `feature/band-claim` (18 Nov): watchers, invite codes, the band
-      claim, panic statuses, what Delete account leaves. Deploy Hosting when
-      the branch merges. James to re-read the wording before that deploy.
+    - [ ] 🗳️ **Which watcher rules are live?** The two rules files now match
+      (comments aside), but no publish is recorded. Delete or generate
+      `RTDBS-RULES-CONSOLE.json` so they cannot drift again. Jul.
+    - [ ] 🔧 **No screen to remove a watcher or stop watching.**
   - [ ] Close reads and retire `guardband-001`.
 
   Where: [`device-pairing.md`](device-pairing.md) §9, [`database-rules.md`](database-rules.md) §2 and §10
@@ -133,15 +156,28 @@ the app together. Pairing comes first: SMS depends on it.
   Where: [`alert-data.md`](alert-data.md) §9
 
 - [ ] 🔧 **Placeholder icons** · *Jul, then app team*
-  The contact pencil (`ic_edit`) is a stand-in, and the mock sender has no
-  launcher icon of its own (it differs from the app only by its label).
+  The contact pencil (`ic_edit`) is a stand-in.
 
 ---
 
 ## Phone checks
 
-Built and unit-tested, never seen on a phone. Each doc has the exact steps.
-Use the debug mock sender to produce alerts.
+Not recorded as done on a phone. Each doc has the exact steps. Use the debug
+mock sender (Settings → Mock Sender) to produce alerts.
+
+- [ ] 📱 **Circles (3 Dec)**
+  Two accounts, rules published: create, join, wrong and expired code, rename,
+  regenerate, remove a member, leave as admin and as the last member, member
+  markers and fit all, dark mode.
+
+- [ ] 📱 **Band claim and connected accounts (rest of the list)**
+  Sign-in, pairing and claiming were confirmed on 24 Nov.
+  Where: [`device-pairing.md`](device-pairing.md) §9
+
+- [ ] 📱 **Map loading and updates, with a moving band**
+  The face moving smoothly, pins not blinking, an open label staying put, the
+  incident path keeping its shape.
+  Where: [`osmdroid.md`](osmdroid.md) §8
 
 - [ ] 📱 **This week's changes (22–27 Oct)**
   - Contacts: search, the filter chips, the Emergency star (sorts to the top),
@@ -223,12 +259,18 @@ Use the debug mock sender to produce alerts.
   run `adb shell pm verify-app-links --re-verify com.example.guardband` on
   their phones. Anyone else still adds theirs.
 
-- [ ] 🗳️ **Track switcher wording: Safe / Panic Alert / Offline** · *Jul, with jspdavis*
-  "Offline" is what a healthy idle band shows most of the day, "Safe" claims
-  more than a timestamp can say, and Panic Alert stays after a panic is
-  Resolved. Proposed: Reporting / Last seen 2 h ago / No data yet, and clear
-  Panic Alert on Resolved.
+- [ ] 🟩 **Track switcher: drop Safe / Panic Alert / Offline** · *app team*
+  Decided 27 Nov, not built: the dot alone carries the status. Still open:
+  Panic Alert stays after a panic is Resolved.
   Where: [`device-pairing.md`](device-pairing.md) §10
+
+- [ ] 🗳️ **Deploy Hosting** · *James*
+  Notice 1.4 is in the repo; no deploy is recorded. From `hosting/`:
+  `firebase deploy --only hosting`.
+
+- [ ] 🗳️ **How the sender phone signs in for the December demo** · *James*
+  The Mock Sender now sits behind login, email verification and consent.
+  Where: [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1
 
 - [ ] 🗳️ **Design pass on the placeholders** · *Jul*
   - The dark palette (`values-night/colors.xml`). (The white MapTiler logo on
@@ -259,11 +301,21 @@ Use the debug mock sender to produce alerts.
 
 ## Done since 20 Oct
 
+- [x] 🟩 **Circles: group watching** · *3 Dec, jspdavis*
+  Create or join by code, member markers on Track, a management screen. Open
+  items at the top.
+- [x] 🟩 **Mock Sender inside the app** · *28 Nov*
+  Settings → Mock Sender on debug builds; its launcher icon is gone.
+- [x] 🔧 **Faster map** · *24 Nov, merged 27 Nov*
+  Where: [`map-performance.md`](map-performance.md)
+- [x] 🟩 **Claim your own band; demo band back by default** · *merged 24 Nov*
+  With Privacy Notice 1.4 in the repo and clearer Google sign-in errors.
+
 - [x] 🟩 **Connected accounts: invite codes and a wearer switcher** · *10 Nov, jspdavis*
   Device → Pair a band opens Connect: "Share my code" makes a 6-character
   code valid for an hour; "Watch someone" redeems one. Track's top bar has a
   switcher ("My Band" or a connected wearer, with Safe / Panic Alert /
-  Offline). **Not usable yet**: see the open items under Device pairing.
+  Offline). Open items under Device pairing.
 - [x] 🟩 **Incident status: Acknowledge / Resolve** · *10 Nov, jspdavis*
   Tap a panic's status chip (Active, Acknowledged, Resolved) in Alert history
   or the Incident view to change it. Chips show on panics only. Writes time
