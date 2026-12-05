@@ -6,10 +6,18 @@ import com.example.guardband.data.model.ConsentRecord
  * Whether a signed-in account must agree before it may use the app. Pure, so
  * it is a plain JVM test.
  *
- * **Only a missing record triggers it.** Somebody who agreed to `1.0` keeps
- * `1.0` and is let in; comparing versions belongs to a re-consent flow, which
- * does not exist yet (`docs/privacy-and-consent.md` §2). That flow would add
- * its rule here, so the gate around it does not have to change.
+ * **A missing record, or one older than [MINIMUM_VERSION] (2026-12-06).**
+ * Notice 1.5 changed what other people can see (a Circle member's name and
+ * Google photo), so an account that agreed to 1.4 or earlier is sent to the
+ * consent screen once; agreeing there stores
+ * [CONSENT_VERSION][com.example.guardband.data.repository.UserProfileRepository.CONSENT_VERSION]
+ * and lets it through from then on. No extra read: the Home gate already has
+ * the record.
+ *
+ * [MINIMUM_VERSION] is **not** `CONSENT_VERSION`. A bump that changes only
+ * wording, or that adds nothing anyone has to agree to again, raises
+ * `CONSENT_VERSION` alone. Raise this one only when existing accounts must
+ * agree again, and never above `CONSENT_VERSION`, or nobody could get in.
  *
  * Takes the record, never a failed read: the caller handles "could not tell"
  * separately, because treating it as "no record" would put everybody on a bad
@@ -17,5 +25,30 @@ import com.example.guardband.data.model.ConsentRecord
  */
 object ConsentGate {
 
-    fun needsConsent(record: ConsentRecord?): Boolean = record == null
+    /** The oldest notice version an account may keep using the app on. */
+    const val MINIMUM_VERSION = "1.5"
+
+    fun needsConsent(record: ConsentRecord?): Boolean =
+        record == null || isOlder(record.version, MINIMUM_VERSION)
+
+    /**
+     * Whether [version] comes before [than], comparing `major.minor` as
+     * numbers, so `"1.10"` follows `"1.9"`. A version that does not parse
+     * counts as older: agreeing again is the safe answer, and the write that
+     * follows stores a good one.
+     */
+    fun isOlder(version: String, than: String): Boolean {
+        val mine = parse(version) ?: return true
+        val theirs = parse(than) ?: return false
+        return compareValuesBy(mine, theirs, { it.first }, { it.second }) < 0
+    }
+
+    private fun parse(version: String): Pair<Int, Int>? {
+        val parts = version.trim().split('.')
+        if (parts.size != 2) return null
+        val major = parts[0].toIntOrNull() ?: return null
+        val minor = parts[1].toIntOrNull() ?: return null
+        if (major < 0 || minor < 0) return null
+        return major to minor
+    }
 }
