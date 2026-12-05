@@ -19,6 +19,14 @@ run since the 3 Dec Circle commit (clean on 11-24) · plus the Wi-Fi band protot
    codes, `device_owners`).
 5. **No record of what rules are live.**
 
+**In progress on `feature/circles-roles` (2026-12-06, not merged):** Circles
+and roles replace the 3 Dec Circles and the watchers; [`circles.md`](circles.md)
+has the design, the rollout and the two-phone test. Decided there:
+`devices/{id}/ownerUid` **stays write-once**, so a new owner can never read
+the previous wearer's history. A band whose owner deleted their account, or
+that changes hands, is **re-provisioned with a new identity** (a new
+anonymous uid) and paired again; it is never released.
+
 Also still open from before:
 - **Hosting:** notice 1.4 was written on 18 Nov and no deploy is recorded, so
   the live notice may still be 1.3 (not checked). Run

@@ -1,0 +1,187 @@
+# Circles and roles
+
+> Branch `feature/circles-roles` (2026-12-06). **Not merged and the rules are
+> not published.** Batches 1 and 2 are in; batch 3 (Track's circle UI, alert
+> watch per Circle, Delete account) and batch 4 (watcher removal, docs) are
+> still to come. Rules and their emulator cases are in
+> [database-rules.md](database-rules.md) §12.
+
+## 1. Circles and contacts are different things
+
+| | Circle members | Emergency contacts |
+|---|---|---|
+| Who | People **with the app** and a Google account | Anyone with a phone number, **no app needed** |
+| How they are added | They join with the wearer's invite code or link | The wearer types them in (Safety tab) |
+| What they get | The wearer's band in the app: alerts, location, battery, panic status | An SMS **from the band** when it raises an alert (FR-05, FR-06) |
+| Stored at | `circles/{id}/members/{uid}` | `users/{uid}/emergency_contacts` |
+| Can see each other | Yes: name and Google photo | No: nobody but the wearer reads them |
+
+They do not overlap and neither replaces the other. A guardian in a Circle is
+not texted unless the wearer also adds their number as a contact. A contact
+never sees anything in the app. Stored contacts are never deleted by any of
+this work.
+
+**Contacts are no longer a sign-up step.** A new account meets consent, then
+onboarding, and adds contacts later from the Safety tab. A wearer with none
+gets a dismissible prompt (batch 3), never a gate. A guardian has no band to
+send texts, so contacts are optional for them.
+
+## 2. Roles
+
+`users/{uid}/role` is `wearer` or `guardian`. **It is a starting point, not
+a permission.** It decides which onboarding steps show. What an account may do
+is decided by the rules: only the owner of a band can create a Circle for it.
+A guardian who pairs a band (Device → Pair a band) becomes a wearer, in the
+same write as the claim.
+
+## 3. The flow
+
+```
+Login (Google) → Loading → Home gate
+   no consent              → ConsentRequiredActivity → Home
+   no role                 → Onboarding: role
+   wearer, no band         → Onboarding: pair a band
+   wearer, band, no Circle → Onboarding: create Circle → invite (share)
+   otherwise               → tabs (a waiting /join link → Onboarding: join)
+```
+
+`OnboardingGate` (pure) decides; `OnboardingReader` does the reads for the
+Home gate and the onboarding screen, so both decide the same way. A failed
+read is a Retry, never a step. A wearer who is only in someone else's Circle
+is not made to create one.
+
+## 4. Invites
+
+- Codes: 8 characters from `A-Z` and `2-9` (`InviteCode`), valid 24 hours
+  from their **server** `createdAt`. Shown as `ABCD-2345`; any case, spaces
+  and hyphens are accepted when typed.
+- A new code revokes the old one. Removing a member revokes the current code.
+- The link is `https://guardband-aae65.web.app/join?c=<code>`
+  (`HostedPages.joinLink`, host and path in `app/build.gradle.kts`).
+  `JoinLinkActivity` (exported, App Link) runs `InviteLinkParser` and only
+  **holds** the code in `PendingInviteStore`; nobody joins without signing
+  in, passing the gates and tapping Join. Every sign-out clears it.
+- Without the app, or before the App Link verifies, the link opens
+  `hosting/public/join/`, a static page with no script.
+- **What a non-member can read.** Of a circle, only `memberCount` (so a
+  joiner can write +1). Circle ids are `push()` ids, hard to guess but not a
+  cryptographic secret, and `circles/` cannot be listed. **Anyone signed in
+  who holds a live code** can also read `invites/{code}`: the circle id, the
+  band id, the creator's uid, `createdAt` and `expiresAt`. The join needs
+  them to be one atomic write. That is accepted because **the code is the
+  secret**: codes cannot be listed and there are 34^8 of them.
+
+## 5. The debug mock band
+
+There is no separate Firebase app. The Mock Sender (debug only) signs in as
+its own **anonymous** user over the Auth REST API (`BandIdentity`); that uid is
+the band id, kept in the `mock_sender_band` SharedPreferences. It never touches
+the app's Google session.
+
+"Use this phone's mock band" on the pair step reads that same id through
+`MockBandSources` (`app/src/debug`; the `app/src/release` copy returns null, so
+the button never shows in release) and claims it under the **Google** session.
+That satisfies the rules exactly: the band writes as itself
+(`auth.uid == $deviceId`, anonymous), and its owner is a non-anonymous account.
+The Mock Sender always writes to its own id now; `guardband-001` is retired.
+
+"New band id" in the Mock Sender makes a new anonymous user, so a new band
+that has to be paired again.
+
+**A band's owner is written once and never cleared.** `devices/{id}/ownerUid`
+is write-once on purpose, so a new owner can never read the previous wearer's
+history. A physical band that changes hands, or whose owner deleted their
+account, is **re-provisioned with a new identity** (a new anonymous uid, so
+a new band id) and paired again; the old id and its data stay behind.
+
+## 6. Firmware
+
+The Wi-Fi prototype (`firmware/guardband_band/`) still writes
+`guardband-001`, which these rules refuse. **It cannot be paired until it
+writes under its own anonymous uid**, as the README's "Band identity" section
+describes. That is firmware work, outside this branch.
+
+## 7. Rollout
+
+1. Every team phone gets a build of this branch.
+2. Publish the rules (stripped `RTDBS-RULES.md` = `RTDBS-RULES-CONSOLE.json`).
+   Save the live text first, to roll back to.
+3. Deploy Hosting: Privacy Notice 1.4 and 1.5 together, and `/join`.
+4. Delete the old nodes in the Console: `circle_invites`, `user_circles`,
+   `user_peers`, `device_owners`, `invite_codes`, `wearer_watchers`,
+   `watcher_wearers`, `devices/*/status`, and `users/*/bands`.
+
+## 8. Two-phone test (batch 2 gate)
+
+Phone A is the wearer and runs the mock band. Phone B is the guardian. Both
+use debug builds of this branch, signed with a debug key whose SHA-256 is in
+`assetlinks.json`, so the link opens the app.
+
+**Before you start:** the new rules must be live, since nothing on this branch
+works against the old ones. Anonymous sign-in must be on in the Console.
+Use two Google accounts that have never used the app, or delete their
+`users/{uid}` records first.
+
+**Order (decided 2026-12-06):** save the live rules text, enable Anonymous
+sign-in, publish these rules, deploy Hosting (`/join` and the notice), run
+the test, roll the rules back. Older builds on team phones are broken while
+these rules are live.
+
+**Enabling Anonymous sign-in lets anyone create anonymous accounts** in the
+project, with no app and no Google account. What the rules let such an
+account do: under `devices/`, write only its own `devices/<its uid>/latest`
+and `history`, with the same payload validation as a band (history
+append-only). It can't claim a band, so it can't create a circle or an
+invite. Outside `devices/` it is like any signed-in account: it can write its
+own `users/<uid>` and, **holding a live code**, join that circle as a
+guardian. Turning the provider off again stops new anonymous sign-ins, and
+the mock band with them.
+
+1. **A: sign up as the wearer.**
+   1. Sign in, then Agree on the consent screen.
+   2. Choose **I wear a GuardBand**, then **Use this phone's mock band**.
+   3. Expect the Create Circle step. Create it with the default name.
+   4. Expect an `XXXX-XXXX` code and Share invite.
+   5. Console: `devices/<band>/ownerUid` is A's uid, `users/A/band` is the
+      band, and `users/A/role` is `wearer`. `circles/<id>` has `memberCount: 1`
+      and `invites/<code>` exists.
+2. **A: share.** Share invite, and send it to B (message or email).
+3. **B: join by code.**
+   1. Sign in, Agree, then choose **I look out for someone**.
+   2. Type the code in lower case with the hyphen, then tap Join.
+   3. Expect a "You joined …" toast and the tabs.
+   4. Console: `memberCount: 2`, `circles/<id>/members/B` with `role:
+      guardian`, `userCircles/B/<id>`, and `deviceViewers/<band>/B/<id>`.
+4. **Member count.** A: Manage Circle shows two members, with B's name and photo.
+5. **Panic reaches B.**
+   1. A: Settings → Mock Sender. Hold the band button 1.5 s.
+   2. B: Track's recent alerts shows the panic within seconds, and the map
+      follows the tracking updates.
+   3. With Alert notifications on, B gets the notification.
+6. **Removal.**
+   1. A: Manage Circle → remove B.
+   2. B: the band and its alerts disappear from Track. Leaving and returning
+      to the app does not bring them back.
+   3. Console: `deviceViewers/<band>/B` is gone, `memberCount` is 1, and the
+      old `invites/<code>` is gone.
+   4. B: Track → Join Circle with the old code is refused as not found.
+7. **B: join by link.**
+   1. A: Manage Circle → Regenerate, then Share.
+   2. B: tap the link. The app opens through Splash. Back on the tabs, the
+      join step shows with the code filled in. Tap Join.
+   3. If the link opens the browser instead, the App Link has not verified
+      for this build. Turn on the link in Settings → Apps → GuardBand → Open
+      by default, or run
+      `adb shell am start -a android.intent.action.VIEW -d "https://guardband-aae65.web.app/join?c=CODE"`.
+8. **Expiry (optional).** In the Console, set `invites/<code>/createdAt` to
+   more than 24 hours ago. A join with that code says it has expired.
+
+## 9. Not safe to rely on yet
+
+- **No proof of possession.** The first account to pair a band id owns it,
+  and `ownerUid` is write-once, so a deleted account's band cannot be paired
+  again; it gets a new identity instead (§5).
+- **Codes can be shared on.** Anyone holding a live code (or link) can join,
+  up to 10 members.
+- **Not unit-tested.** `FirebaseCircleRepository` and `FirebaseBandRepository`
+  are covered by the emulator rules cases and the device test above only.
