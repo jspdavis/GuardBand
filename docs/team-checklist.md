@@ -168,7 +168,7 @@ mock sender (Settings → Mock Sender) to produce alerts.
 - [ ] 📱 **Circles (3 Dec)**
   Two accounts, rules published: create, join, wrong and expired code, rename,
   regenerate, remove a member, leave as admin and as the last member, member
-  markers and fit all, dark mode.
+  markers, re-centre framing everyone, dark mode.
 
 - [ ] 📱 **Band claim and connected accounts (rest of the list)**
   Sign-in, pairing and claiming were confirmed on 24 Nov.
@@ -259,9 +259,8 @@ mock sender (Settings → Mock Sender) to produce alerts.
   run `adb shell pm verify-app-links --re-verify com.example.guardband` on
   their phones. Anyone else still adds theirs.
 
-- [ ] 🟩 **Track switcher: drop Safe / Panic Alert / Offline** · *app team*
-  Decided 27 Nov, not built: the dot alone carries the status. Still open:
-  Panic Alert stays after a panic is Resolved.
+- [x] 🟩 **Track switcher: name only** · *5 Dec, `fix/ui-fixes`*
+  No dot, status words or member count.
   Where: [`device-pairing.md`](device-pairing.md) §10
 
 - [ ] 🗳️ **Deploy Hosting** · *James*

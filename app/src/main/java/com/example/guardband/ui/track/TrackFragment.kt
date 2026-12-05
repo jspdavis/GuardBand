@@ -1,14 +1,18 @@
 package com.example.guardband.ui.track
 
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -36,7 +40,6 @@ import com.example.guardband.ui.circle.CircleManagementActivity
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.device.InviteCodeDialogFragment
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -114,12 +117,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     private lateinit var mapView: MapView
     private lateinit var tvEmpty: TextView
-    private lateinit var btnFitAll: FloatingActionButton
     private lateinit var btnNavigate: FloatingActionButton
     private lateinit var tvCheckIn: TextView
     private lateinit var cardWearerSwitcher: MaterialCardView
-    private lateinit var viewWearerStatusDot: View
-    private lateinit var tvWearerStatus: TextView
     private lateinit var tvWearerName: TextView
     private var lastState: TrackUiState? = null
     private var cardCheckIn: View? = null
@@ -159,6 +159,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var circleMemberAdapter: CircleMemberAdapter
     private var showCircleAlertsTab = false
     private var activeInputDialog: AlertDialog? = null
+    private var switcherPopup: PopupWindow? = null
 
     // Multi-wearer Circle markers (keyed by uid, updated incrementally)
     private val memberMarkers = mutableMapOf<String, Marker>()
@@ -236,16 +237,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         mapView            = view.findViewById(R.id.track_map_view)
         tvEmpty             = view.findViewById(R.id.track_empty_view)
         cardWearerSwitcher  = view.findViewById(R.id.track_wearer_switcher)
-        viewWearerStatusDot = view.findViewById(R.id.view_wearer_status_dot)
-        tvWearerStatus      = view.findViewById(R.id.tv_wearer_status)
         tvWearerName        = view.findViewById(R.id.tv_wearer_name)
-        btnFitAll           = view.findViewById(R.id.track_fit_all_button)
         btnNavigate         = view.findViewById(R.id.track_navigate_button)
 
         cardWearerSwitcher.setOnClickListener {
-            lastState?.let { showCircleAndWearerSwitcherDialog(it) }
+            lastState?.let { showSwitcherDropdown(it) }
         }
-        btnFitAll.setOnClickListener { viewModel.onFitAllMembersClicked() }
 
         // Selected Circle member floating card
         cardSelectedMember = view.findViewById(R.id.card_track_selected_member)
@@ -438,6 +435,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         activeInputDialog?.dismiss()
         activeInputDialog = null
+        switcherPopup?.dismiss()
+        switcherPopup = null
         clearCircleMarkers()
         selectedMemberAvatar.dispose()
         selectedMemberBoundPhoto = null
@@ -762,8 +761,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
         renderCheckIn(state.checkIn)
-        btnFitAll.isVisible = state.isCircleMode
-        btnFitAll.isEnabled = state.circleMembersWithLocation.isNotEmpty()
         btnNavigate.isEnabled = state.navigateEnabled
 
         if (state.isCircleMode) {
@@ -1171,64 +1168,32 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // ── Circle & Wearer switcher (Life360 style) ──────────────────────────────
 
-    /**
-     * Renders the top-bar pill with either the active Circle name + member
-     * count or the active individual wearer's name, plus its live status badge.
-     */
+    /** The top-bar pill: the name of the Circle or person being viewed. */
     private fun renderWearerSwitcher(state: TrackUiState) {
-        val context = requireContext()
-        val activeCircle = state.activeCircle
-        val status: WearerLiveStatus
-
-        if (activeCircle != null) {
-            val count = maxOf(activeCircle.memberCount, state.circleMembers.size)
-            tvWearerName.text = getString(R.string.label_circle_pill_count, activeCircle.name, count)
-            status = state.circleAggregateStatus
-        } else {
-            tvWearerName.text = state.currentWearerName ?: getString(R.string.label_track_my_band)
-            status = state.currentWearerStatus
-        }
-
-        when (status) {
-            WearerLiveStatus.PANIC -> {
-                tvWearerStatus.setText(R.string.status_wearer_panic)
-                tvWearerStatus.setTextColor(context.getColor(R.color.alert_panic))
-                viewWearerStatusDot.backgroundTintList =
-                    ColorStateList.valueOf(context.getColor(R.color.alert_panic))
-            }
-            WearerLiveStatus.OFFLINE -> {
-                tvWearerStatus.setText(R.string.status_wearer_offline)
-                tvWearerStatus.setTextColor(context.getColor(R.color.text_secondary))
-                viewWearerStatusDot.backgroundTintList =
-                    ColorStateList.valueOf(context.getColor(R.color.text_secondary))
-            }
-            WearerLiveStatus.SAFE -> {
-                tvWearerStatus.setText(R.string.status_wearer_safe)
-                tvWearerStatus.setTextColor(context.getColor(R.color.alert_checkin))
-                viewWearerStatusDot.backgroundTintList =
-                    ColorStateList.valueOf(context.getColor(R.color.alert_checkin))
-            }
-        }
+        tvWearerName.text = state.activeCircle?.name
+            ?: state.currentWearerName
+            ?: getString(R.string.label_track_my_band)
     }
 
     /**
-     * Opens the Life360-style Circle & Monitoring switcher bottom sheet:
-     * switch between Circles, Personal mode ("My Band"), Create/Join Circle,
-     * Manage active Circle, or switch individual connected wearers.
+     * Opens the switcher as a dropdown under the top pill: switch between
+     * Circles and "My Band", create, join or manage a Circle, or switch
+     * individual connected wearers. A tap outside or Back closes it.
      */
-    private fun showCircleAndWearerSwitcherDialog(state: TrackUiState) {
-        val dialog = BottomSheetDialog(
-            requireContext(),
-            R.style.ThemeOverlay_GuardBand_BottomSheetDialog
+    private fun showSwitcherDropdown(state: TrackUiState) {
+        val menuView = layoutInflater.inflate(R.layout.dialog_circle_switcher, null)
+        val density = resources.displayMetrics.density
+        val width = minOf(
+            (SWITCHER_MAX_WIDTH_DP * density).toInt(),
+            resources.displayMetrics.widthPixels - (2 * SWITCHER_SIDE_MARGIN_DP * density).toInt()
         )
-        val sheetView = layoutInflater.inflate(R.layout.dialog_circle_switcher, null)
-        dialog.setContentView(sheetView)
+        // Focusable, so Back and an outside tap close it.
+        val popup = PopupWindow(menuView, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup.elevation = SWITCHER_ELEVATION_DP * density
+        popup.setOnDismissListener { switcherPopup = null }
 
-        sheetView.findViewById<View>(R.id.btn_close_circle_switcher).setOnClickListener {
-            dialog.dismiss()
-        }
-
-        val container = sheetView.findViewById<LinearLayout>(R.id.ll_circle_switcher_items)
+        val container = menuView.findViewById<LinearLayout>(R.id.ll_circle_switcher_items)
         val strokePx = (2f * resources.displayMetrics.density).toInt()
 
         // 1. All user Circles
@@ -1249,7 +1214,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             ivCheck.isVisible = isActive
             card.strokeWidth = if (isActive) strokePx else 0
             card.setOnClickListener {
-                dialog.dismiss()
+                popup.dismiss()
                 viewModel.onCircleSelected(circle.id)
             }
             container.addView(row)
@@ -1270,34 +1235,40 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         personalCheck.isVisible = isPersonalActive
         personalCard.strokeWidth = if (isPersonalActive) strokePx else 0
         personalCard.setOnClickListener {
-            dialog.dismiss()
+            popup.dismiss()
             viewModel.onCircleSelected(null)
         }
         container.addView(personalRow)
 
         // 3. Actions
-        sheetView.findViewById<View>(R.id.btn_switcher_create_circle).setOnClickListener {
-            dialog.dismiss()
+        menuView.findViewById<View>(R.id.btn_switcher_create_circle).setOnClickListener {
+            popup.dismiss()
             showCreateCircleDialog()
         }
-        sheetView.findViewById<View>(R.id.btn_switcher_join_circle).setOnClickListener {
-            dialog.dismiss()
+        menuView.findViewById<View>(R.id.btn_switcher_join_circle).setOnClickListener {
+            popup.dismiss()
             showJoinCircleDialog()
         }
 
-        val btnManage = sheetView.findViewById<Button>(R.id.btn_switcher_manage_circle)
+        val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
         btnManage.isVisible = state.isCircleMode
         btnManage.setOnClickListener {
-            dialog.dismiss()
+            popup.dismiss()
             viewModel.onManageCircleClicked()
         }
 
-        sheetView.findViewById<View>(R.id.btn_switcher_individual_wearers).setOnClickListener {
-            dialog.dismiss()
+        menuView.findViewById<View>(R.id.btn_switcher_individual_wearers).setOnClickListener {
+            popup.dismiss()
             showWearerSwitcherDialog(state)
         }
 
-        dialog.show()
+        switcherPopup = popup
+        // Centred under the pill.
+        popup.showAsDropDown(
+            cardWearerSwitcher,
+            (cardWearerSwitcher.width - width) / 2,
+            (SWITCHER_GAP_DP * density).toInt()
+        )
     }
 
     private fun showCreateCircleDialog() {
@@ -1435,10 +1406,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 followBand = false
                 focusLocation(event.location)
             }
-            TrackEvent.FitAllMembers -> {
-                followBand = false
-                lastState?.let { fitCircleMembers(it.circleMembersWithLocation, animate = true) }
-            }
             is TrackEvent.CircleDialogSucceeded -> {
                 activeInputDialog?.dismiss()
                 activeInputDialog = null
@@ -1463,6 +1430,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     private companion object {
         const val TAG = "TrackFragment"
+
+        /** The switcher dropdown: its size, shadow and gap under the pill. */
+        const val SWITCHER_MAX_WIDTH_DP = 320f
+        const val SWITCHER_SIDE_MARGIN_DP = 16f
+        const val SWITCHER_ELEVATION_DP = 8f
+        const val SWITCHER_GAP_DP = 8f
 
         /** D5: Cebu City, the default view before the band has ever reported. */
         const val DEFAULT_LAT = 10.3157

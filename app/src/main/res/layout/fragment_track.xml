@@ -44,15 +44,12 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
 
-        <!-- Life360-Style Top Bar Switcher:
-             Shows currently selected wearer's name, live status badge (Safe / Panic Alert / Offline),
-             and dropdown arrow. Tapping opens the wearer switcher menu with all monitored wearers
-             and "+ Connect New Wearer". -->
+        <!-- Top bar switcher: the name of the Circle or person being viewed,
+             and a dropdown arrow. Tapping opens the switcher sheet. -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/track_wearer_switcher"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
             android:layout_marginStart="8dp"
             android:layout_marginEnd="8dp"
             android:clickable="true"
@@ -65,7 +62,8 @@
             app:layout_constraintHorizontal_bias="0.5"
             app:layout_constraintStart_toEndOf="@id/ib_track_settings"
             app:layout_constraintEnd_toStartOf="@id/ib_track_notifications"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toTopOf="@id/ib_track_settings"
+            app:layout_constraintBottom_toBottomOf="@id/ib_track_settings">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -75,33 +73,7 @@
                 android:paddingStart="12dp"
                 android:paddingEnd="10dp">
 
-                <!-- Live status dot -->
-                <View
-                    android:id="@+id/view_wearer_status_dot"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/bg_avatar_icon"
-                    android:backgroundTint="@color/alert_checkin" />
-
-                <!-- Status text badge (Safe, Panic Alert, Offline) -->
-                <TextView
-                    android:id="@+id/tv_wearer_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/status_wearer_safe"
-                    android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall"
-                    android:textColor="@color/alert_checkin"
-                    android:textStyle="bold" />
-
-                <View
-                    android:layout_width="1dp"
-                    android:layout_height="14dp"
-                    android:layout_marginStart="8dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="@color/divider" />
-
-                <!-- Selected wearer's name -->
+                <!-- The selected Circle's or wearer's name -->
                 <TextView
                     android:id="@+id/tv_wearer_name"
                     android:layout_width="wrap_content"
@@ -194,23 +166,6 @@
             app:tint="@color/white" />
 
         <!-- ── Round map controls ─────────────────────────────────────────── -->
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/track_fit_all_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="12dp"
-            android:contentDescription="@string/cd_track_fit_all"
-            android:src="@drawable/ic_fit_all"
-            android:visibility="gone"
-            app:backgroundTint="@color/brand_primary_dark"
-            app:fabCustomSize="36dp"
-            app:layout_constraintBottom_toTopOf="@id/track_layers_button"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white"
-            tools:visibility="visible" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/track_layers_button"

@@ -23,9 +23,6 @@ sealed interface TrackEvent {
     /** Focus the map camera on a specific Circle member's location. */
     data class FocusLocation(val location: Alert.Location) : TrackEvent
 
-    /** Fit all Circle members with valid locations on the map. */
-    object FitAllMembers : TrackEvent
-
     /** Circle created or joined successfully — close the input dialog. */
     data class CircleDialogSucceeded(val circleName: String) : TrackEvent
 

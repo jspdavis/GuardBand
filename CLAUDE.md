@@ -94,7 +94,7 @@ com/example/guardband/
 │   │                 layers button (MapLayer: Auto / Street / Satellite / Outdoor / Topo), Check-in pill, and the recent-alerts bottom sheet (RecentAlertsPanel; See all → Alert history)
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
-│   │                 The wearer switcher pill (2026-11-10): My Band or a connected wearer, Safe/Panic/Offline
+│   │                 The wearer switcher pill (2026-11-10): the name only (2026-12-05): a Circle, My Band or a connected wearer
 │   ├── contacts/       Contacts tab: search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
 │   │                 add/edit dialog, the Emergency star, delete (trash icon or long-press the row);
 │   │                 the Assigned guardian card on top (first starred contact; Call opens the dialer).

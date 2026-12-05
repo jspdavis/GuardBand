@@ -85,7 +85,7 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 3 Dec** **Circles** (see the Circles row). **Since 10 Nov** a **wearer switcher** at the top: "My Band" or a connected wearer, with Safe / Panic Alert / Offline ([`device-pairing.md`](device-pairing.md) §9); **decided 27 Nov, not built:** those three words come off and the dot alone carries the status ([`device-pairing.md`](device-pairing.md) §10, §3 item 15). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
 | **Alerts** | Alert history (pushed screen): latest alert card plus the list by day (Today, Yesterday, then each date), colour-coded by type (panic, check-in, low battery, unknown), with place names instead of coordinates (Android Geocoder), battery level and "5 min ago" times. Tracking updates are hidden from lists. **Incident view** (pushed screen): a panic row, a panic pin or the face's "View incident" opens the panic on a map with the tracking updates after it drawn as a path, plus its time, place, latest battery and update count. **Since 10 Nov** every panic has a **status chip** (Active / Acknowledged / Resolved), changeable from Alert history and the Incident view. **Since 5 Nov** Alert history has a **Clear history** button, which the rules refuse ([`alert-data.md`](alert-data.md) §13). |
 | **Notifications** | The bell opens an inbox of the band's alerts by day. Opt-in **alert notifications** (Settings): a foreground service keeps the listener open and posts each new alert as a system notification, panic silent for the wearer's discretion, nothing identifying on the lock screen. |
-| **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member, "fit all", a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
+| **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member (the re-centre button frames them all; the separate "fit all" button was removed on 5 Dec), a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
 | **Contacts tab** | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. At least one contact always; phone numbers stored as E.164. |
 | **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Contacts); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. It shows the claimed band, else the shared demo band ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
 | **Settings** | Account information (details, verification status, Change password, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
@@ -380,7 +380,9 @@ says what it depends on and what it would touch.
 
 ### Decided, not built
 
-15. **The switcher pill loses its words (decided 2026-11-27).** Track's
+15. **Replaced on 2026-12-05 (`fix/ui-fixes`): the pill shows only a name,
+    with no dot, words or member count.** The old plan, for history:
+    **The switcher pill loses its words (decided 2026-11-27).** Track's
     wearer switcher drops **Safe / Panic Alert / Offline**, and the dot alone
     carries the status - green reporting, grey not reporting, red panic - so
     the pill reads `● My Band ▾` and the divider goes with the text it
@@ -432,8 +434,8 @@ list; the step-by-step checklists live in each doc:
   returns to Settings. Still unrecorded: that a **release** build shows no
   row (needs a release install), and a full send from the new route.
 - Circles (3 Dec): create, join, expired and wrong code, rename, regenerate,
-  remove a member, leave as admin and as last member, member markers and "fit
-  all", two shared Circles then leaving one, dark mode. Needs two accounts and
+  remove a member, leave as admin and as last member, member markers and re-centre
+  framing everyone, two shared Circles then leaving one, dark mode. Needs two accounts and
   the rules published.
 - 5 and 10 Nov changes: day headings by date; the
   status chips (all three places they show, and a second phone seeing the

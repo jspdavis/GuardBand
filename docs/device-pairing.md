@@ -420,6 +420,12 @@ Branch `feature/band-claim`. Fixes §9's first open point and starts step 3.
 
 ## 10. What the switcher's status means
 
+**Changed on `fix/ui-fixes` (2026-12-05):** the pill shows only the name of
+the Circle or person being viewed. The status words **and the dot** are gone,
+and so is a Circle's member count. This replaces the 27 Nov decision below;
+`currentWearerStatus` and `circleAggregateStatus` were removed with it. The
+rest of this section is history.
+
 The pill at the top of Track (`track_wearer_switcher`, 2026-11-10) shows one
 status for **the band on the map**, not for each wearer in the list. It is
 `TrackUiState.currentWearerStatus`. The first rule that applies wins:

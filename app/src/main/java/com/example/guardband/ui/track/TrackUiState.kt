@@ -163,14 +163,6 @@ data class TrackUiState(
     val circleMembersWithLocation: List<CircleMemberUi>
         get() = circleMembers.filter { it.hasFix }
 
-    /** Aggregate status dot for the active Circle (Panic > Live > Offline). */
-    val circleAggregateStatus: WearerLiveStatus
-        get() = when {
-            circleMembers.any { it.status == WearerLiveStatus.PANIC } -> WearerLiveStatus.PANIC
-            circleMembers.any { it.status == WearerLiveStatus.SAFE } -> WearerLiveStatus.SAFE
-            else -> WearerLiveStatus.OFFLINE
-        }
-
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
 
@@ -180,14 +172,6 @@ data class TrackUiState(
      */
     val navigateEnabled: Boolean
         get() = if (isCircleMode) circleMembersWithLocation.isNotEmpty() else location != null
-
-    /** The computed live status of the currently selected wearer. */
-    val currentWearerStatus: WearerLiveStatus
-        get() = when {
-            bandPanic != null -> WearerLiveStatus.PANIC
-            !isOnline -> WearerLiveStatus.OFFLINE
-            else -> WearerLiveStatus.SAFE
-        }
 
     /** The display name of the currently selected wearer, or null for default "My Band". */
     val currentWearerName: String?

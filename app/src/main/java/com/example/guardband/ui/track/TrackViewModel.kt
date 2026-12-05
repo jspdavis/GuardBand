@@ -386,10 +386,6 @@ class TrackViewModel(
         }
     }
 
-    fun onFitAllMembersClicked() {
-        _events.trySend(TrackEvent.FitAllMembers)
-    }
-
     fun onViewMemberIncidentClicked(memberUid: String) {
         val member = _uiState.value.circleMembers.firstOrNull { it.uid == memberUid } ?: return
         val alert = member.latestAlert ?: return

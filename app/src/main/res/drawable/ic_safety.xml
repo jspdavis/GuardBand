@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Safety tab: a shield with the tick cut out of it. Traced from the
+     supplied artwork (a 1200 unit square), with a little padding so it sits
+     like the other bottom-bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1300"
+    android:viewportHeight="1300">
+    <group
+        android:translateX="50"
+        android:translateY="38">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M575,60 C589,47 611,47 625,60 C700,124 855,225 1038,225 C1058,225 1075,242 1075,262 L1075,570 C1075,830 920,1044 614,1172 C605,1176 595,1176 586,1172 C280,1044 125,830 125,570 L125,262 C125,242 142,225 162,225 C345,225 500,124 575,60 Z M439,586 C424,572 401,572 386,586 C372,601 372,624 386,639 L511,764 C526,778 549,778 564,764 L814,514 C828,499 828,476 814,461 C799,447 776,447 761,461 L537,685 Z" />
+    </group>
+</vector>
