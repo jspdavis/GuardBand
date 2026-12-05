@@ -65,6 +65,33 @@ class CircleManagementViewModelTest {
     }
 
     @Test
+    fun `a new code with no server time asks the user to check the phone's clock`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-1", "Alice")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "OLD123", Long.MAX_VALUE, memberCount = 1))
+        )
+        circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
+        circleRepo.regenerateResult = Result.failure(CircleError.ClockUnavailable)
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-1", "Alice", "a@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        vm.onRegenerateInviteCode()
+        advanceUntilIdle()
+
+        assertEquals("OLD123", vm.uiState.value.circle?.inviteCode)
+        assertFalse(vm.uiState.value.isMutating)
+        assertTrue(events.contains(CircleManagementEvent.ShowMessage(CircleManagementViewModel.MSG_CHECK_CLOCK)))
+    }
+
+    @Test
     fun `non-admin cannot rename, regenerate code, or remove members, and can leave`() = runTest {
         val circleRepo = FakeCircleRepository("uid-2", "Bob")
         circleRepo.circlesFlow.value = Result.success(

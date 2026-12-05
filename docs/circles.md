@@ -56,6 +56,11 @@ is not made to create one.
   from their **server** `createdAt`. Shown as `ABCD-2345`; any case, spaces
   and hyphens are accepted when typed.
 - A new code revokes the old one. Removing a member revokes the current code.
+- The phone writes `expiresAt`, which the rules cap at the server's now +
+  25 h. It is worked out from the **server's** time: the phone's clock plus
+  Firebase's `.info/serverTimeOffset` (`ServerTime`), so a phone with a wrong
+  clock can still make invites. With no offset to read, making a code fails
+  with "Check your phone's date and time" (`CircleError.ClockUnavailable`).
 - The link is `https://guardband-aae65.web.app/join?c=<code>`
   (`HostedPages.joinLink`, host and path in `app/build.gradle.kts`).
   `JoinLinkActivity` (exported, App Link) runs `InviteLinkParser` and only

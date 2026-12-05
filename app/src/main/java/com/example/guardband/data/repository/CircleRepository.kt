@@ -57,7 +57,9 @@ interface CircleRepository {
 
     /**
      * Makes a new invite code for [circleId], valid for 24 hours, and revokes
-     * the one before it. Owner only. Returns the code.
+     * the one before it. Owner only. Returns the code. Its expiry is worked
+     * out from the server's time ([ServerTime]); when that can't be had, fails
+     * with [CircleError.ClockUnavailable] rather than trust the phone's clock.
      */
     suspend fun regenerateInviteCode(circleId: String): Result<String>
 
@@ -111,6 +113,12 @@ sealed class CircleError : Exception() {
     object OwnerCannotLeave : CircleError()
     object PermissionDenied : CircleError()
     object Network : CircleError()
+
+    /**
+     * The server's time could not be worked out ([ServerTime]), so an invite's
+     * expiry can't be written. Worded as "check your phone's date and time".
+     */
+    object ClockUnavailable : CircleError()
 
     override fun fillInStackTrace(): Throwable = this
 }

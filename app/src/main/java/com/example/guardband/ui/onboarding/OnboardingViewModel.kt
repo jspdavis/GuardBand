@@ -216,13 +216,13 @@ class OnboardingViewModel(
                     it.copy(screen = OnboardingScreen.INVITE, inviteCode = code, isBusy = false, errorMessage = null)
                 }
             }
-            .onFailure {
+            .onFailure { error ->
                 _uiState.update {
                     it.copy(
                         screen = OnboardingScreen.INVITE,
                         inviteCode = null,
                         isBusy = false,
-                        errorMessage = MSG_INVITE_FAILED
+                        errorMessage = if (error == CircleError.ClockUnavailable) MSG_CHECK_CLOCK else MSG_INVITE_FAILED
                     )
                 }
             }
@@ -327,6 +327,8 @@ class OnboardingViewModel(
         const val MSG_CIRCLE_NAME_INVALID = "Give your Circle a name of up to 60 characters."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
         const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."
+        const val MSG_CHECK_CLOCK =
+            "Your Circle is ready, but its invitation code couldn't be made. Check your phone's date and time, then try again."
         const val MSG_CODE_FORMAT = "Enter the 8-character invitation code."
         const val MSG_CODE_NOT_FOUND = "That code doesn't match a Circle. Check it and try again."
         const val MSG_CODE_EXPIRED = "That code has expired. Ask for a new one."

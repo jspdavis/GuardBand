@@ -364,6 +364,21 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
+        val opened = open()
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertEquals(OnboardingViewModel.MSG_CHECK_CLOCK, opened.state.errorMessage)
+        assertTrue(opened.state.errorMessage!!.contains("Check your phone's date and time"))
+    }
+
+    @Test
     fun `a bad name is worded and nothing moves on`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"

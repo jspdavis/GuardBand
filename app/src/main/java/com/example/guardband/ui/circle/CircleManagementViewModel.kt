@@ -293,6 +293,7 @@ class CircleManagementViewModel(
         CircleError.OwnerCannotLeave -> MSG_OWNER_CANNOT_LEAVE
         CircleError.NotAuthorized,
         CircleError.PermissionDenied -> MSG_NOT_AUTHORIZED
+        CircleError.ClockUnavailable -> MSG_CHECK_CLOCK
         else -> MSG_NETWORK
     }
 
@@ -305,6 +306,7 @@ class CircleManagementViewModel(
         const val MSG_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
         const val MSG_NO_LONGER_MEMBER = "You are no longer a member of this Circle."
         const val MSG_NETWORK = "Couldn't reach Circle service. Check your connection."
+        const val MSG_CHECK_CLOCK = "Couldn't make a new code. Check your phone's date and time, then try again."
         const val MSG_RENAMED = "Circle renamed."
         const val MSG_CODE_REGENERATED = "New invitation code generated."
         const val MSG_MEMBER_REMOVED = "Member removed from Circle."

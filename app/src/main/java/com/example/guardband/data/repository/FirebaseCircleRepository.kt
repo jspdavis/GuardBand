@@ -201,7 +201,10 @@ class FirebaseCircleRepository(
         val band = circle.child(FIELD_BAND_ID).value as? String ?: throw CircleError.NoBand
         val oldCode = circle.child(FIELD_ACTIVE_INVITE).value as? String
         val code = allocateUnusedCode()
-        val expiresAt = clock() + InviteCode.TTL_MS
+        // The server's now, not the phone's: the rules cap expiresAt at the
+        // server's now + 25 h. The reads above mean the connection is up, so
+        // the offset is current.
+        val expiresAt = (serverNowOrNull() ?: throw CircleError.ClockUnavailable) + InviteCode.TTL_MS
 
         val updates = mutableMapOf<String, Any?>(
             "$NODE_INVITES/$code" to mapOf(
@@ -255,8 +258,10 @@ class FirebaseCircleRepository(
         val circleId = invite.child(FIELD_CIRCLE_ID).value as? String ?: throw CircleError.CodeNotFound
         val band = invite.child(FIELD_BAND_ID).value as? String ?: throw CircleError.CodeNotFound
         val createdAt = invite.child(FIELD_CREATED_AT).getValue(Long::class.java) ?: 0L
-        // The rules decide by the server's clock; this only saves a pointless write.
-        if (createdAt + InviteCode.TTL_MS <= clock()) throw CircleError.CodeExpired
+        // The rules decide by the server's clock; this only saves a pointless
+        // write, so with no offset to correct the phone's clock it is skipped.
+        val now = serverNowOrNull()
+        if (now != null && createdAt + InviteCode.TTL_MS <= now) throw CircleError.CodeExpired
 
         if (root.child(NODE_USER_CIRCLES).child(uid).child(circleId).readOnce().exists()) {
             throw CircleError.AlreadyMember
@@ -493,6 +498,22 @@ class FirebaseCircleRepository(
 
     private fun requireUid(): String = auth.currentUser?.uid ?: throw CircleError.NotSignedIn
 
+    /**
+     * The server's now ([ServerTime]): the phone's clock plus the offset
+     * Firebase measured on connecting. Null when the offset can't be read in
+     * [OFFSET_TIMEOUT_MS], or is not a number.
+     */
+    private suspend fun serverNowOrNull(): Long? {
+        val offset = try {
+            withTimeoutOrNull(OFFSET_TIMEOUT_MS) {
+                database.getReference(INFO_SERVER_TIME_OFFSET).readOnce().value
+            }
+        } catch (e: CircleError) {
+            null
+        }
+        return ServerTime.estimate(clock(), offset)
+    }
+
     private suspend fun DatabaseReference.readOnce(): DataSnapshot =
         suspendCancellableCoroutine { cont ->
             addListenerForSingleValueEvent(object : ValueEventListener {
@@ -574,5 +595,11 @@ class FirebaseCircleRepository(
 
         /** For the calls that walk every Circle the account is in; each step keeps [TIMEOUT_MS]. */
         const val ACCOUNT_WIDE_TIMEOUT_MS = 60_000L
+
+        /** Firebase's local estimate of server time minus phone time, in ms. */
+        const val INFO_SERVER_TIME_OFFSET = ".info/serverTimeOffset"
+
+        /** A local value, so it answers at once when it exists. */
+        const val OFFSET_TIMEOUT_MS = 3_000L
     }
 }
