@@ -754,3 +754,68 @@ another account; read the whole record, the contact list or one contact.
 Allowed: make a code; redeem; read name, bands and the band's alerts; read own
 list; stop watching; remove a watcher; owner reads own contacts. With the
 Circle cases above, 40 of 40 pass.
+
+---
+
+## 12. Circles and roles (`feature/circles-roles`, 2026-12-06): not published
+
+This **replaces §11** in the files. The 3 Dec Circle nodes and the 10 Nov
+watcher nodes are gone from the rules. Nothing is migrated: the team deletes
+the old nodes in the Console, and publishes this ruleset only **after every
+team phone has the new build**. Older builds write nodes these rules don't
+have, so on those builds Circles, watching and claiming stop working.
+
+| Path | Who may |
+|---|---|
+| `users/{uid}` (`name`, `email`, `photoUrl`, `role`, `band`, `emergency_contacts`, `consent`) | **The owner only.** No cross-user reads. Circle members see a name and photo copied into the member record. `role` must be `guardian` or `wearer`. `band` must be a band whose `ownerUid` is this account. |
+| `devices/{id}/ownerUid` | Written once, by a Google account, and never for `guardband-001` or for the account's own uid. Readable while absent or by the owner. |
+| `devices/{id}/latest`, `history` | **Written only by the band itself** (`auth.uid == $deviceId`, anonymous sign-in). History is append-only and the payload validation is unchanged. Readable by the band, its owner, and anyone with a `deviceViewers` entry. |
+| `devices/{id}/command` | The owner writes it and the band reads it. |
+| `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
+| `circles/{id}` `{ name, ownerUid, bandId, memberCount, activeInvite, activeInviteExpiresAt, createdAt, members/{uid} }` | Members read it. `memberCount` is readable by anyone signed in, so a joiner can write +1. A wearer can create a circle only for a band they own: role `wearer`, `memberCount` 1. The owner renames it, re-points it and deletes it. |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is under 24 h old by its server `createdAt`. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
+| `userCircles/{uid}/{circleId}` | Read by that user. Written by that user while they are a member. The circle owner may delete it. |
+| `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | Anyone signed in may read one code, but not list them. Created only by the circle's owner, with the circle's own `bandId`, and only for codes matching `^[A-Z2-9]{8}$`. Deleted by its creator or the owner. |
+| `deviceViewers/{band}/{uid}/{circleId}` = `true` | Grants read access to the band. There is one entry per circle, so leaving one of two circles with the same band keeps access. It is set by yourself or the circle owner, while you are a member and the circle's `bandId` is this band. It is deleted by yourself, the circle owner or the band's owner. |
+
+**The rules enforce these, not just the app:**
+
+- **A guardian cannot create a circle:** creating one needs a band the account owns.
+- **The 10-member cap:** every join and leave moves `memberCount` by one in the same write.
+- **Expiry:** comes from the server clock.
+- **Revoking an invite:** removing a member deletes the invite.
+- **`guardband-001` is retired:** it can't be claimed or written, and its reads are closed.
+
+**Still open:**
+
+- **`ownerUid` goes to whoever claims a band id first.** Proof that you hold the band is pairing stage 2 ([device-pairing.md](device-pairing.md)).
+- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design.
+- **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
+
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-06, **125 of 125 passed** against the stripped `RTDBS-RULES.md`. The cases cover:
+
+- Band writes: own band only, and anonymous sign-in only.
+- The retired demo band.
+- Claiming once, and the claim's guards.
+- `command`.
+- Creating a circle as a wearer, and the refusal for a guardian.
+- Invites: the owner only, and the matching `bandId`.
+- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count.
+- Incident status.
+- Leaving, which must decrement the count and drop the viewer entry.
+- Owner removal, which revokes the code.
+- Two circles sharing one band.
+- Re-pairing to a new band, which moves the viewers.
+- The owner deleting the circle.
+- `users/` reads by the owner only.
+
+To run them:
+
+```
+cd tools/rules-tests
+node strip.mjs ../../RTDBS-RULES.md rules.json
+# JAVA_HOME unset: the emulator needs the Java on PATH, not Studio's JBR
+firebase emulators:exec --only database --project demo-guardband "node test.mjs rules.json"
+```
+
+On Windows the emulator's `java` process can outlive the run and hold port 9000. If the next run prints nothing, stop that process.
