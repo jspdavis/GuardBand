@@ -19,6 +19,7 @@
 
     <!-- Google sign-in. Wording only; Google's button branding is Jul's. -->
     <string name="btn_continue_google">Sign in with Google</string>
+    <string name="label_login_helper">Sign in securely with your Google account.</string>
 
     <!-- Sign-up wizard: shared -->
     <string name="label_signup_step">Step %1$d/%2$d</string>

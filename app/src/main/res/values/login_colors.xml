@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Login screen only. DESIGN: Jul -->
+<resources>
+    <color name="login_hero_top">#2E7D1F</color>
+    <color name="login_hero_bottom">#1F5C14</color>
+    <color name="login_on_hero">#FFFFFF</color>
+    <color name="login_on_hero_muted">#EAF6E7</color>
+    <color name="login_decor">#0FFFFFFF</color>
+    <color name="login_sheet">#FFFFFF</color>
+    <color name="login_helper_text">#555F57</color>
+    <!-- Google's light button, the same in both modes. -->
+    <color name="login_google_bg">#FFFFFF</color>
+    <color name="login_google_stroke">#747775</color>
+    <color name="login_google_text">#1F1F1F</color>
+</resources>

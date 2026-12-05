@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="login_hero_top">#215916</color>
+    <color name="login_hero_bottom">#143D0D</color>
+    <color name="login_sheet">#1E1F1E</color>
+    <color name="login_helper_text">#B3B3B8</color>
+</resources>

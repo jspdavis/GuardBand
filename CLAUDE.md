@@ -79,7 +79,7 @@ com/example/guardband/
 │   ├── auth/           GoogleIdTokenProvider + GoogleIdTokenResult (the only androidx.credentials users)
 │   ├── avatar/         AvatarPhoto (pure: which Google photo, if any) + AvatarImage (the Coil binder);
 │   │                 the Device tab's avatar, photo or initials (Track's avatar was removed 2026-10-19)
-│   ├── login/          Google only since 2026-12-05: picture, tagline, one "G" button
+│   ├── login/          Google only since 2026-12-05: picture on a green hero, bottom sheet with the Google button
 │   ├── signup/         Account → Name → Contacts → Consent; Contacts → Consent in complete-profile mode;
 │   │                 then Welcome, once per account (its only route is Consent's success)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
