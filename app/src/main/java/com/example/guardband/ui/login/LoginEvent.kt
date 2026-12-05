@@ -4,8 +4,6 @@ package com.example.guardband.ui.login
 sealed interface LoginEvent {
     data class ShowMessage(val text: String) : LoginEvent
     object NavigateToLoadingHome : LoginEvent
-    object NavigateToSignUp : LoginEvent
-    object NavigateToForgotPassword : LoginEvent
 
     /**
      * A first-time Google user: the Firebase account exists but the profile is

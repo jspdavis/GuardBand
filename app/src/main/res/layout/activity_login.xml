@@ -1,185 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
+<androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingStart="24dp"
-    android:paddingEnd="24dp"
-    android:paddingTop="96dp"
-    android:paddingBottom="32dp"
     android:background="@color/surface_bg"
+    android:paddingStart="24dp"
+    android:paddingTop="32dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="32dp"
     tools:context=".ui.login.LoginActivity">
 
-    <!-- Heading -->
+    <!-- DESIGN: Jul. Takes whatever height the text and button leave, so a
+         short screen shrinks the picture and the button stays put. -->
+    <ImageView
+        android:id="@+id/iv_login_illustration"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginBottom="32dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/login_illustration"
+        app:layout_constraintBottom_toTopOf="@id/tv_login_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <TextView
         android:id="@+id/tv_login_title"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:gravity="center"
         android:text="@string/label_login_welcome"
         android:textAppearance="@style/TextAppearance.GuardBand.HeadlineSmall"
         android:textColor="@color/brand_primary"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        app:layout_constraintBottom_toTopOf="@id/tv_login_subtitle"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <TextView
         android:id="@+id/tv_login_subtitle"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:fontFamily="@font/poppins_extralight"
-        android:text="@string/label_login_subtitle"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-        android:textColor="@color/text_primary" />
-
-    <!-- Email -->
-    <TextView
-        android:id="@+id/tv_login_email_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:fontFamily="@font/poppins_extralight"
-        android:text="@string/hint_email"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-        android:textColor="@color/text_secondary" />
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_login_email"
-        style="@style/Widget.GuardBand.TextInputLayout"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        app:hintEnabled="false">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_login_email"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/poppins_extralight"
-            android:hint="@string/hint_email"
-            android:inputType="textEmailAddress"
-            android:maxLines="1" />
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <!-- Password -->
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_login_password"
-        style="@style/Widget.GuardBand.TextInputLayout"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        app:endIconMode="password_toggle"
-        app:hintEnabled="false">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_login_password"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/poppins_extralight"
-            android:hint="@string/hint_password"
-            android:inputType="textPassword"
-            android:maxLines="1" />
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <!-- Forgot password -->
-    <TextView
-        android:id="@+id/tv_login_forgot"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="?attr/selectableItemBackground"
-        android:fontFamily="@font/poppins_extralight"
-        android:gravity="center_vertical"
-        android:minHeight="20dp"
-        android:text="@string/btn_forgot"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-        android:textColor="@color/text_link"
-        android:textSize="12sp" />
-
-    <!-- Login Button with CardView shadow and green linear gradient -->
-    <androidx.cardview.widget.CardView
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_marginTop="24dp"
-        app:cardBackgroundColor="@android:color/transparent"
-        app:cardCornerRadius="28dp"
-        app:cardElevation="5dp"
-        app:cardMaxElevation="10dp">
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btn_login"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_signup_continue"
-            android:fontFamily="@font/poppins_extralight"
-            android:gravity="center"
-            android:text="@string/btn_login"
-            android:textAllCaps="true"
-            android:textColor="@android:color/white"
-            android:textSize="16sp" />
-
-    </androidx.cardview.widget.CardView>
-
-    <TextView
-        android:id="@+id/tv_login_or"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginBottom="48dp"
         android:fontFamily="@font/poppins_extralight"
         android:gravity="center"
-        android:text="@string/label_login_or"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-        android:textColor="@color/text_primary" />
+        android:text="@string/label_login_subtitle"
+        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+        android:textColor="@color/text_primary"
+        app:layout_constraintBottom_toTopOf="@id/login_google_button"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Google Button -->
+    <!-- DESIGN: Jul. Square, icon-only, as the wireframe draws it. -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/login_google_button"
         style="@style/Widget.GuardBand.Button.Outlined"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_marginTop="12dp"
-        android:fontFamily="@font/poppins_extralight"
-        android:text="@string/btn_continue_google"
-        app:cornerRadius="28dp"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:contentDescription="@string/btn_continue_google"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:padding="0dp"
+        app:cornerRadius="16dp"
         app:icon="@drawable/ic_google"
         app:iconGravity="textStart"
-        app:iconPadding="12dp"
-        app:iconTint="@null" />
+        app:iconPadding="0dp"
+        app:iconSize="28dp"
+        app:iconTint="@null"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Sign-up -->
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="16dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/tv_login_signup_prompt"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/poppins_extralight"
-            android:text="@string/label_login_signup_prompt"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/tv_login_signup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:fontFamily="@font/poppins_semibold"
-            android:gravity="center_vertical"
-            android:minHeight="48dp"
-            android:paddingStart="4dp"
-            android:paddingEnd="0dp"
-            android:text="@string/btn_signup"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_link"
-            android:textSize="12sp" />
-
-    </LinearLayout>
-
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>
