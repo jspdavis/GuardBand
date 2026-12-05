@@ -50,8 +50,10 @@ class AlertNotifierTest {
         sequenceId = seq
     )
 
-    private fun posted(seq: Long = 7): Notification =
-        checkNotNull(shadowOf(system).getNotification(AlertNotifier.TAG_ALERT, AlertNotifier.notificationId(seq)))
+    private fun posted(seq: Long = 7, deviceId: String = "guardband-001"): Notification =
+        checkNotNull(
+            shadowOf(system).getNotification(AlertNotifier.alertTag(deviceId), AlertNotifier.notificationId(seq))
+        )
 
     private fun Notification.words(): String =
         listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT)
@@ -148,8 +150,40 @@ class AlertNotifierTest {
 
             assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
             val public = checkNotNull(n.publicVersion)
-            assertEquals("GuardBand New alert from your band. Unlock to see it.", public.words())
+            assertEquals("GuardBand New band alert. Unlock to see it.", public.words())
         }
+    }
+
+    // ── A guarded Circle's band (2026-12-06) ─────────────────────────────────
+
+    @Test
+    fun `a guarded band's alert names its Circle in the private text only`() {
+        AlertType.entries.filter { it != AlertType.TRACKING_UPDATE }.forEachIndexed { i, type ->
+            notifier.post(alert(type, seq = i + 1L).copy(deviceId = "band-ana"), circleName = "Ana's Circle")
+            val n = posted(i + 1L, deviceId = "band-ana")
+
+            assertTrue(n.words(), n.words().contains("Ana's Circle"))
+            assertFalse(n.words(), n.words().contains("Your band"))
+            val public = checkNotNull(n.publicVersion).words()
+            assertFalse(public, public.contains("Ana"))
+            assertEquals("GuardBand New band alert. Unlock to see it.", public)
+        }
+    }
+
+    @Test
+    fun `two bands at the same sequence keep both notifications`() {
+        notifier.post(alert(AlertType.PANIC, seq = 12))
+        notifier.post(alert(AlertType.CHECKIN, seq = 12).copy(deviceId = "band-ana"), circleName = "Ana's Circle")
+
+        assertEquals(2, shadowOf(system).allNotifications.size)
+        assertEquals(AlertNotifier.CHANNEL_PANIC, posted(12).channelId)
+        assertEquals(AlertNotifier.CHANNEL_CHECKIN, posted(12, deviceId = "band-ana").channelId)
+    }
+
+    @Test
+    fun `no tag carries the band id`() {
+        assertFalse(AlertNotifier.alertTag("band-ana").contains("band-ana"))
+        assertFalse(AlertNotifier.summaryTag("band-ana").contains("band-ana"))
     }
 
     @Test
@@ -180,16 +214,18 @@ class AlertNotifierTest {
 
     @Test
     fun `the summary counts the rest`() {
-        notifier.postSummary(2)
+        notifier.postSummary(2, "guardband-001")
 
-        val n = checkNotNull(shadowOf(system).getNotification(AlertNotifier.TAG_SUMMARY, AlertNotifier.SUMMARY_ID))
-        assertEquals("GuardBand 2 more alerts from your band.", n.words())
+        val n = checkNotNull(
+            shadowOf(system).getNotification(AlertNotifier.summaryTag("guardband-001"), AlertNotifier.SUMMARY_ID)
+        )
+        assertEquals("GuardBand 2 more band alerts.", n.words())
         assertNotNull(n.publicVersion)
     }
 
     @Test
     fun `no summary for zero`() {
-        notifier.postSummary(0)
+        notifier.postSummary(0, "guardband-001")
 
         assertTrue(shadowOf(system).allNotifications.isEmpty())
     }
@@ -200,7 +236,7 @@ class AlertNotifierTest {
 
         assertEquals(AlertNotifier.CHANNEL_WATCH, n.channelId)
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
-        assertEquals("GuardBand Watching your band for alerts", n.words())
+        assertEquals("GuardBand Watching for band alerts", n.words())
     }
 
     @Test

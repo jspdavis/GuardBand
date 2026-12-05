@@ -10,20 +10,25 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.repository.AlertRepository
+import com.example.guardband.data.model.Circle
 import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.ui.track.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 
 /**
- * The opt-in watch: keeps the band's history listener alive while the app is
- * in the background or the phone is asleep, and posts each new alert through
+ * The opt-in watch: keeps the history listener of every band the account can
+ * open on Track (its own, and each guarded Circle's) alive while the app is in
+ * the background or the phone is asleep, and posts each new alert through
  * [AlertNotifier]. A foreground service, because on the Spark plan there is
  * no server to push from; see `docs/notifications.md`.
  *
@@ -85,23 +90,36 @@ class AlertWatchService : Service() {
     }
 
     /**
-     * Follows the account's watched band ([BandSelection]); a change of band
-     * cancels the old band's listener and starts on the new one, with its own
-     * high-water mark. No band posts nothing. Notifying for every band the
-     * account watches is a later pairing step.
+     * Follows **every band the account can open on Track** (2026-12-06,
+     * [AlertWatchTargets]): its own, and the band of each Circle it guards.
+     * One history listener per band, each with its own high-water mark; a
+     * change of the list (a Circle joined or left, a band paired) restarts
+     * them all, which the marks make harmless. Nothing to watch posts nothing.
+     *
+     * A failed Circles read keeps the last list read (`scan`), so a dropped
+     * connection does not stop the guarded bands' listeners; the bands' own
+     * reads then fail and recover on their own.
      */
     private fun watch(scope: CoroutineScope, prefs: AlertNotificationPrefs, notifier: AlertNotifier) {
         scope.launch {
-            RepositoryProvider.bandRepository.observeBands()
-                .map(BandSelection::watchedBandOf)
+            val myUid = RepositoryProvider.authRepository.currentUser()?.id
+            val circles = RepositoryProvider.circleRepository.observeMyCircles()
+                .scan(emptyList<Circle>()) { last, result -> result.getOrNull() ?: last }
+            combine(
+                RepositoryProvider.bandRepository.observeBands().map(BandSelection::ownBandOf),
+                circles
+            ) { own, list -> AlertWatchTargets.of(own, list, myUid) }
                 .distinctUntilChanged()
-                .collectLatest { deviceId ->
-                    if (deviceId != null) watchBand(deviceId, prefs, notifier)
+                .collectLatest { targets ->
+                    coroutineScope {
+                        targets.forEach { target -> launch { watchBand(target, prefs, notifier) } }
+                    }
                 }
         }
     }
 
-    private suspend fun watchBand(deviceId: String, prefs: AlertNotificationPrefs, notifier: AlertNotifier) {
+    private suspend fun watchBand(target: AlertWatchTarget, prefs: AlertNotificationPrefs, notifier: AlertNotifier) {
+        val deviceId = target.deviceId
         var firstSinceStart = true
         RepositoryProvider.alertRepositoryFor(deviceId)
             .observeAlertHistory(AlertRepository.DEFAULT_HISTORY_WINDOW)
@@ -112,8 +130,8 @@ class AlertWatchService : Service() {
                 )
                 if (emission.isSuccess) firstSinceStart = false
 
-                plan.toPost.forEach(notifier::post)
-                notifier.postSummary(plan.summaryCount)
+                plan.toPost.forEach { notifier.post(it, target.circleName) }
+                notifier.postSummary(plan.summaryCount, deviceId)
                 val newMark = plan.newMark
                 if (newMark != null && newMark != mark) {
                     prefs.setLastNotifiedSequenceId(deviceId, newMark)
