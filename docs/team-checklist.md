@@ -5,9 +5,10 @@ features come first; each item says who it is waiting on and where its
 details live in the repo. Finished items are at the bottom. The full record
 is [`handoff.md`](handoff.md) §4.
 
-As of 5 Dec 2026 · `mvvm-main` at `74bf7dc`, `main` 17 commits behind ·
-tests and lint not run since the 3 Dec Circle commit (last recorded: 1044
-tests passing on 28 Nov, lint clean on 24 Nov).
+As of 5 Dec 2026 · local `mvvm-main` ahead of `origin` and not pushed · `main`
+18 commits behind `origin/mvvm-main` · tests and lint not run since the 3 Dec
+Circle commit (last recorded: 1044 tests passing on 28 Nov, lint clean on
+24 Nov).
 
 **Types:** 🟥 heavy feature · 🟩 feature · 🔧 fix · 📱 phone check · 🗳️ decision / setup
 
@@ -18,18 +19,19 @@ same commit (`git push origin mvvm-main:main`), so the two never drift.
 
 ## Circles: fix before relying on them
 
-Came in on 3 Dec (`74bf7dc`). Found by reading the code and rules, **not yet
-reproduced** in an emulator. Details: [`handoff.md`](handoff.md) §3, "Next
-steps".
+Came in on 3 Dec (`74bf7dc`). Details: [`handoff.md`](handoff.md) §3, "Next
+steps", and [`database-rules.md`](database-rules.md) §11.
 
-- [ ] 🔧 **Anyone who knows a band id can read it** · *Jul, jspdavis*
-  An account can add any id to its own `users/{uid}/bands`, which the new
-  `devices/` read rule accepts. A claim needs proof the account cannot write
-  for itself.
-- [ ] 🔧 **Anyone who knows a Circle id can join, removed members included** ·
-  *Jul, jspdavis*
-  Any signed-in account can create an invite pointing at any Circle. Only the
-  owner's invite should be accepted.
+- [x] 🔧 **Three rule holes closed in the files** · *5 Dec, emulator-tested*
+  Reading a band by listing its id, self-made Circle invites, and adding
+  someone to a Circle without them.
+- [ ] 🗳️ **Publish those rules** · *Jul*
+  First check claims made before 3 Dec and any memberships made through the
+  holes.
+- [ ] 🔧 **Proof of a band claim** · *app team + firmware*
+  Today the first account to claim an id owns it.
+- [ ] 🔧 **A removed member can rejoin with the old code** · *jspdavis*
+  Regenerate the code when removing someone.
 - [ ] 🗳️ **Privacy Notice and `CONSENT_VERSION` for Circles** · *James*
   Circles, what members see of each other, invite codes, the stored Google
   photo link, and what Delete account leaves. Then deploy Hosting.

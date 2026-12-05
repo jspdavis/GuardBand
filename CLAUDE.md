@@ -173,7 +173,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 - **Password reset happens in the app, not in a browser.** `sendPasswordResetEmail` still sends Firebase's own email, but the link in it is an Android App Link onto `ResetPasswordActivity`, so the new password is set inside GuardBand. Nothing like `otpPlain` or `pendingPassword` is ever written, and there is still **no typed verification code** — see "Forgot password" below.
 - **No PII in logs.** Never log a uid, an email, a token or Firebase error text.
 - **Never overwrite `app/google-services.json` from another branch,** and don't touch it, `.firebaserc` or any signing config as a side effect of other work.
-- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-11-10 that is uncertain:** `5f0b254` added watcher reads on `users/$uid` and the `invite_codes`, `wearer_watchers` and `watcher_wearers` nodes, plus a second copy, `RTDBS-RULES-CONSOLE.json`, which differs from the `.md` in one rule (the Console copy is the working one), and nobody recorded a publish (database-rules.md §10). Keep **one** source: fix the `.md`, then delete or regenerate the JSON. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. Its `devices/` block is deliberately world-readable and world-writable; closing it needs device pairing. **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
+- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-11-10 that is uncertain:** `5f0b254` added watcher reads on `users/$uid` and the `invite_codes`, `wearer_watchers` and `watcher_wearers` nodes, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and nobody recorded a publish (database-rules.md §10 and §11). The two match since 2026-12-05: keep **one** source, change the `.md`, then regenerate the JSON. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. Its `devices/` block is deliberately world-readable and world-writable; closing it needs device pairing. **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
 
 ## Google sign-in
 
@@ -1022,11 +1022,15 @@ problems are [docs/handoff.md](docs/handoff.md) §3 "Next steps" A to F.
   else the first member with one), so the alert screens follow that band. Going
   back to "You" restores the earlier choice. The alert watch and the Device tab
   ignore the selection.
-- **Not safe to rely on yet:** knowing a band id is enough to read it; any
-  account can make an invite for any Circle; the Privacy Notice and
+- **Rules (5 Dec, in the files, not published):** a claimed band is read
+  through `device_owners`, only the owner creates an invite, a join needs the
+  Circle's own current code, and a member is only ever added by itself.
+  Details and emulator cases: [docs/database-rules.md](docs/database-rules.md)
+  §11. Keep `RTDBS-RULES-CONSOLE.json` generated from `RTDBS-RULES.md`.
+- **Not safe to rely on yet:** the first account to claim a band id owns it; a
+  removed member can rejoin with the current code; the Privacy Notice and
   `CONSENT_VERSION` do not cover Circles; Delete account leaves Circle data
-  behind; no publish of the rules is recorded. Don't treat any of these as a
-  precedent.
+  behind. Don't treat any of these as a precedent.
 
 ## Check-in status
 

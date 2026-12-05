@@ -1,28 +1,24 @@
 # Handoff
 
 **As of 2026-12-05 · `origin/mvvm-main` is at `7186d3d`; the local branch is
-two commits ahead, not pushed: `5a4d8a4` (Track switcher and map tidy-up,
-Contacts tab renamed **Safety**) and `0a2871d` (Changelog) · the source holds
-1055 `@Test` annotations; **no test or lint run is recorded since the 3 Dec
-Circle commit `74bf7dc`** (last run: 1044 passing on 2026-11-28, lint clean on
-11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at `fb057d6`,
-18 commits behind `origin/mvvm-main`; it is James's to move.**
+ahead and not pushed (`git status -sb`): the Track switcher and **Safety** tab
+changes, their Changelog entry, and docs and database rules work · the source
+holds 1055 `@Test` annotations; **no test or lint run is recorded since the
+3 Dec Circle commit `74bf7dc`** (last run: 1044 passing on 2026-11-28, lint
+clean on 11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at
+`fb057d6`, 18 commits behind `origin/mvvm-main`; it is James's to move.**
 
-**Open now. The first five came in with Circles (3 Dec); they were found by
-reading the code and rules, not tested in an emulator. Details and suggested
-fixes are in §3, "Next steps".**
-1. **Any signed-in account that knows a band id can read that band** (rules;
-   Jul and jspdavis). An account may write any id under its own
-   `users/{uid}/bands`, and the new `devices/` read rule accepts that as proof.
-2. **Anyone who knows a Circle's id can join it, including a removed member**
-   (rules; Jul and jspdavis). Any signed-in account can create an invite code
-   pointing at any Circle, and the join rule trusts it. Joining shows members'
-   names, photos and bands' locations.
+**Open now, from Circles (3 Dec). Details in §3, "Next steps".**
+1. **Publish the rules (Jul).** The rules files close three holes (5 Dec,
+   emulator-tested); nothing is published.
+   [`database-rules.md`](database-rules.md) §11 says what to check first.
+2. **A claimed band belongs to whoever claims its id first**, and a watcher can
+   still be self-added (Jul and jspdavis).
 3. **The Privacy Notice does not cover Circles** or the Google photo link now
    stored in the database, and `CONSENT_VERSION` is still `"1.4"`.
 4. **Delete account leaves Circle data behind** (memberships, indexes, invite
    codes, `device_owners`).
-5. **No record that the new rules are published.**
+5. **No record of what rules are live.**
 
 Also still open from before:
 - **Hosting:** notice 1.4 was written on 18 Nov and no deploy is recorded, so
@@ -162,26 +158,17 @@ These are hard rules, from CLAUDE.md and from decisions already taken.
 In this order. Each step names who decides. 11 Nov's step A (demo band back,
 claim your own band) merged on 24 Nov.
 
-**A. Fix the two holes in the Circle rules before they are published or relied
-on (Jul and jspdavis).** Both are from reading `RTDBS-RULES.md`; write the
-emulator tests that show them first (§8).
+**A. Circle rules: publish, then finish (Jul and jspdavis).** Fixed in the
+files on 5 Dec, **not published** ([`database-rules.md`](database-rules.md)
+§11, with the emulator cases): reading a band by listing its id, joining a
+Circle with a self-made invite, and adding someone to a Circle without them.
+Still open:
 
-- **Band reads by id.** `users/$uid/.write` lets an account add any
-  `bands/{deviceId}: "wearer"` to itself, and `devices/{deviceId}`'s read rule
-  allows any account that lists the id. So knowing an id is enough to read that
-  band's location history. `device_owners/{deviceId}` has the same weakness:
-  the first account to write an unowned id owns it. *Direction:* a read must
-  rest on something the account cannot write for itself, which means proof of
-  the claim (pairing stage 2: a one-time code from the band, checked by a
-  rule). Requiring `device_owners/{id} === auth.uid` stops a second claimant,
-  not the first.
-- **Self-made invites.** `circle_invites/$code` only requires `created_by` to
-  be the writer; nothing checks that the writer may invite to `circle_id`.
-  The join rule then accepts that code. A removed or departed member still
-  knows the id. *Direction:* allow an invite only when the writer is the
-  Circle's `owner_uid`, or compare the joiner's code with the Circle's own
-  `invite_code` and `invite_expires_at`, which only the owner can write.
-  Check that creating a Circle (Circle and invite in one write) still passes.
+- **Proof of a claim** (pairing stage 2): `device_owners` is first come, first
+  served. *Direction:* a one-time code from the band, checked by a rule.
+- **Removed members** can rejoin with the code they saw until it expires.
+  *Direction:* `removeMember` also regenerates the code (app change).
+- **Watchers** can still be self-added (step E).
 
 **B. Privacy Notice and `CONSENT_VERSION` (James).** Not covered: Circles; what
 members see of each other (name, photo, band id, alerts and locations); invite
