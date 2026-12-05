@@ -11,7 +11,7 @@ rules that keep them in step with the app.
 | **Notice** | [`../hosting/public/privacy/index.html`](../hosting/public/privacy/index.html) → `https://guardband-aae65.web.app/privacy` |
 | **Delete page** | [`../hosting/public/delete-account/index.html`](../hosting/public/delete-account/index.html) → `https://guardband-aae65.web.app/delete-account` |
 | **URLs built by** | [`utils/HostedPages.kt`](../app/src/main/java/com/example/guardband/utils/HostedPages.kt), from constants in [`../app/build.gradle.kts`](../app/build.gradle.kts) |
-| **Related** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md), [`forgot-password.md`](forgot-password.md), [`../CLAUDE.md`](../CLAUDE.md) |
+| **Related** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md), [`auth.md`](auth.md), [`../CLAUDE.md`](../CLAUDE.md) |
 
 ---
 
@@ -65,9 +65,9 @@ for its path string first:
 
 | Node | References in `app/src` | What it was |
 |---|---|---|
-| `password_resets` | **0** | An abandoned typed-code password reset. It was `".read": true, ".write": true` — **world-readable and world-writable**, on the node that would have held the thing authorising a password change. See `forgot-password.md` §2 for why that design cannot work without a server. |
+| `password_resets` | **0** | An abandoned typed-code password reset. It was `".read": true, ".write": true` — **world-readable and world-writable**, on the node that would have held the thing authorising a password change. See `auth.md` §5 for why that design cannot work without a server. |
 | `phone_index` | **0** | `".read": true`. An MVP-era lookup. |
-| `email_index` | **0** | `".read": true`. Same, and a read of it would have answered exactly the "does this email have an account?" question that Login and forgot-password both deliberately refuse. |
+| `email_index` | **0** | `".read": true`. Same, and a read of it would have answered exactly the "does this email have an account?" question the app deliberately never answers. |
 
 **The rules and the data are separate.** Deleting these rules does not delete
 what is stored under those paths — it makes it unreachable. Step 4 in §1 is
@@ -123,7 +123,7 @@ val deleteAccountPath = "/delete-account"
 The password-reset App Link used to share this host, at `/reset`. It now has
 its own `resetLinkHost`, Firebase's default handler on `firebaseapp.com`,
 because the project cannot change the Console's action URL
-(`forgot-password.md` §3). The `/reset` page is gone.
+(`auth.md` §2). The `/reset` page is gone.
 
 **`HostedPages.url` is forgiving about slashes** — a host that picked up a
 trailing one or a path that lost its leading one both still produce a working
@@ -136,8 +136,8 @@ and `trailingSlash: false`, so `/privacy` and `/delete-account` are
 each a 200 rather than a 301 to a trailing-slash form. Neither setting touches
 `/.well-known/assetlinks.json` — `cleanUrls` only strips `.html`, and the file
 is not a directory index — but **check it after every deploy anyway**, because
-a 404 there breaks the password-reset App Link silently. `forgot-password.md`
-§5 has the dotfolder trap that causes it.
+a 404 there breaks the password-reset App Link silently. `auth.md`
+§3 has the dotfolder trap that causes it.
 
 ---
 
@@ -183,7 +183,7 @@ Needs §1 steps 1–3 done.
 12. **Normal accounts.** An account with consent at `1.1`, and one whose
     `version` you set to `"1.0"` in the Console, both go straight in with no
     prompt, and their `acceptedAt` does not change.
-13. **New sign-up.** The wizard's consent step is shown once; after Welcome,
+13. **New sign-up.** A first Google sign-in's consent step is shown once; after Welcome,
     the app opens with no second prompt.
 14. **Pending deletion.** Set `users/{uid}/deletion_pending: true` on an
     account with no consent: sign-in goes to Account information to finish

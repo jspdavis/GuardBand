@@ -45,14 +45,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * **Second check: an unfinished deletion.** A user whose data was deleted but
  * whose sign-in survived has a deletion marker at `users/{uid}`
  * ([ProfileState.DELETION_PENDING]). Every way into the app lands here - a
- * restored session from Splash, an email login, a Google sign-in - so this is
+ * restored session from Splash, a Google sign-in - so this is
  * the one place that catches it, and it sends them to finish the deletion
  * ([HomeEvent.ResumeDeletion]) rather than into tabs that would write a
  * contact under a deleted account. A pending deletion always wins over the
  * consent check below.
  *
- * **Third check: an unverified email.** A password account whose address is
- * not verified yet is sent to
+ * **Third check: an unverified email.** A password account (one made before
+ * sign-in became Google-only on 2026-12-05) whose address is not verified yet is sent to
  * [VerifyRequiredActivity][com.example.guardband.ui.verify.VerifyRequiredActivity]
  * ([HomeEvent.RequireEmailVerification]) and never reaches the tabs; Google
  * accounts are never gated ([EmailVerification.requiredBeforeUse]). It is
@@ -63,7 +63,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * reload, so a link opened in a browser can still read as unverified here;
  * the gate screen reloads as soon as it shows and lets them straight through.
  * **This is a product gate, not a security boundary** - see
- * `docs/email-verification.md`.
+ * `docs/auth.md` §4.
  *
  * **Fourth check: a missing consent record (2026-10-14).** An account with no
  * `users/{uid}/consent` - one made in the Console, or a Google account whose

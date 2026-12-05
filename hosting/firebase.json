@@ -32,7 +32,7 @@
     "application/json, at exactly that path - a redirect fails verification.",
     "",
     "Deploy with:  firebase deploy --only hosting",
-    "Checklists: docs/forgot-password.md and docs/privacy-and-consent.md."
+    "Checklists: docs/auth.md and docs/privacy-and-consent.md."
   ],
   "hosting": {
     "public": "public",
