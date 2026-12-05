@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  GuardBand Privacy Notice, version 1.4. See docs/privacy-and-consent.md.
+  GuardBand Privacy Notice, version 1.5. See docs/privacy-and-consent.md.
 
   Every statement below is taken from the code, not assumed, because a notice
   that describes practices the project does not actually follow is worse than
@@ -127,7 +127,7 @@
 
   <p class="brand">GuardBand</p>
   <h1>Privacy Notice</h1>
-  <p class="meta"><strong>Version 1.4</strong> &middot; 18 November 2026</p>
+  <p class="meta"><strong>Version 1.5</strong> &middot; 6 December 2026</p>
 
   <p>
     GuardBand is a student project. It is a phone app that works with a
@@ -170,16 +170,15 @@
       <tr>
         <td>Your email address</td>
         <td>
-          It is how you sign in. The app also sends a link to it to confirm the
-          address is yours, and a password reset reaches you there.
+          Google gives it to the app when you sign in. It identifies your
+          account.
         </td>
       </tr>
       <tr>
-        <td>Your password</td>
+        <td>Whether you wear a band or look out for someone</td>
         <td>
-          To sign you in. It is handled by Google's Firebase Authentication and
-          <strong>never stored in the app's own database</strong>. Nobody on the
-          project can read it.
+          You choose this when you set up the app. It decides which steps the
+          app shows you first; it does not limit what you can do later.
         </td>
       </tr>
       <tr>
@@ -193,16 +192,24 @@
   </div>
 
   <p>
-    If you sign in with Google instead of a password, Google tells the app your
-    name, email address, account identifier and a link to your profile
-    picture. GuardBand never sees your Google password.
+    You sign in with Google. Google tells the app your name, email address,
+    account identifier and a link to your profile picture. GuardBand never sees
+    your Google password.
+  </p>
+
+  <p>
+    Before 5 December 2026 an account could also be made with an email and a
+    password. The app no longer offers that. For an account made that way,
+    the password is held by Google's Firebase Authentication and was
+    <strong>never stored in the app's own database</strong>; nobody on the
+    project can read it.
   </p>
 
   <h3>Your emergency contacts</h3>
 
   <p>
-    You add at least one emergency contact, and the app stores each one's
-    <strong>name, phone number and relationship to you</strong>. The band texts
+    You can add emergency contacts on the Safety tab, and the app stores each
+    one's <strong>name, phone number and relationship to you</strong>. The band texts
     these people when an alert is raised, which is the entire reason they are
     collected.
   </p>
@@ -241,9 +248,10 @@
   </p>
 
   <p>
-    When someone marks a panic as <strong>Acknowledged</strong> or
-    <strong>Resolved</strong>, that status and the time it changed are stored
-    with the band's reports. It does not record who changed it.
+    When the band's wearer or a guardian in their Circle marks a panic as
+    <strong>Acknowledged</strong> or <strong>Resolved</strong>, that status and
+    the time it changed are stored alongside the band's reports. It does not
+    record who changed it.
   </p>
 
   <div class="card">
@@ -253,39 +261,61 @@
     </p>
   </div>
 
-  <h3>Your band, and the people you connect with</h3>
+  <h3>Your band</h3>
 
   <p>
-    If you tell the app which band is yours (<strong>Device tab &rarr; Pair a
-    band &rarr; My band</strong>), it stores that <strong>band's
-    identifier</strong> with your account. From then on the band's reports
-    &mdash; its location, battery and times &mdash; are linked to you. Until you
-    do, the app shows a shared demo band that is not linked to anyone.
+    When you pair a band (while setting up, or <strong>Device tab &rarr; Pair a
+    band</strong>), the app stores that <strong>band's identifier</strong> with
+    your account and records your account as the band's
+    <strong>owner</strong>. From then on the band's reports &mdash; its
+    location, battery and times &mdash; are linked to you. The first account to
+    pair a band becomes its owner; the app cannot yet check that you are
+    holding the band when you pair it.
+  </p>
+
+  <h3>Your Circle</h3>
+
+  <p>
+    A <strong>Circle</strong> is how other people see your band. The wearer
+    makes one for their band and invites up to nine others, who join as
+    <strong>guardians</strong>. A guardian can be in several Circles. For each
+    Circle the app stores:
+  </p>
+
+  <ul>
+    <li>its <strong>name</strong>, which band it is for, who owns it, when it
+      was made and how many people are in it;</li>
+    <li>for each member: their <strong>name</strong>, the <strong>link to their
+      Google profile picture</strong>, whether they are the wearer or a
+      guardian, when they joined, and the invite code they used;</li>
+    <li>for each account, a list of the Circles it is in, and for each band, a
+      list of the guardians allowed to read it.</li>
+  </ul>
+
+  <p>
+    <strong>Invite codes.</strong> The wearer shares an eight-character code,
+    or a link containing it, which works for <strong>24 hours</strong>. The
+    app stores the code with the Circle and band it is for, the internal
+    identifier of the account that made it, and when it was made and expires.
+    Anyone signed in to GuardBand who has the code can read that record, and
+    more than one person can use the code while it works. Making a new code,
+    or removing a member, cancels the old one.
   </p>
 
   <p>
-    You can also connect with other GuardBand users by invite code, from the
-    same place. When you <strong>share a code</strong>, the app stores the code
-    with your account's internal identifier, when it was made and when it
-    expires (one hour). Anyone signed in to GuardBand who has the code can read
-    that record, and more than one person can use the code within its hour.
-    Each person who enters it becomes your <strong>watcher</strong>, and the
-    link is stored under both accounts' internal identifiers.
-  </p>
-
-  <p>
-    A watcher sees your <strong>name</strong>, and, once you have told the app
-    which band is yours, your band's <strong>alerts, location, battery and the
-    status of any panic</strong>, the same as you do. When you enter someone
-    else's code, the same is true the other way round.
+    <strong>What members see.</strong> Everyone in a Circle sees every
+    member's name and profile picture. Guardians see the wearer's band:
+    its <strong>alerts, location, battery and the status of any panic</strong>,
+    and they can mark a panic Acknowledged or Resolved. A guardian loses all of
+    that as soon as they leave the Circle or the wearer removes them, and
+    everyone loses it when the wearer deletes the Circle.
   </p>
 
   <div class="card">
     <p style="margin:0">
       <strong>Only share a code with people you want to see where the band
-      is.</strong> There is not yet a button in the app to remove a watcher or to
-      stop watching someone. Write to the address below and the link will be
-      removed.
+      is.</strong> Anyone who has the code or the link can join while it
+      works. You can see who has joined, and remove anyone, under Manage Circle.
     </p>
   </div>
 
@@ -324,14 +354,16 @@
       <tr>
         <td><strong>Google</strong> (profile picture)</td>
         <td>
-          If you sign in with Google,
-          the app shows your Google profile picture on the Device tab and on
+          The app shows your Google profile picture on the Device tab and on
           the map, as the marker for the band's position. The picture is loaded
           from Google's image servers, which receive <strong>your phone's IP
-          address</strong> when it is fetched. The app keeps a copy only in its
-          own image cache on the phone; it is never stored in the project's
-          database or uploaded anywhere. Accounts that sign in with an email
-          and password show their initials instead, and nothing is fetched.
+          address</strong> when it is fetched. The <strong>link</strong> to the
+          picture is stored with your account and in each Circle you are in, so
+          other members' apps can show it too; their phones then fetch it from
+          Google in the same way. The picture itself is never stored in the
+          project's database or uploaded anywhere; the app keeps a copy only in
+          its own image cache on the phone. An account with no Google picture
+          shows its initials instead, and nothing is fetched.
         </td>
       </tr>
       <tr>
@@ -349,13 +381,13 @@
         </td>
       </tr>
       <tr>
-        <td><strong>People you connect with</strong> (your watchers)</td>
+        <td><strong>The other members of your Circles</strong></td>
         <td>
-          Your name, and your band's alerts, positions, battery and panic
-          statuses, as described above. The project's database rules also let
-          a watcher's account read <strong>your email address, your emergency
-          contacts and your consent record</strong>, although the app never
-          shows them to a watcher. Those rules are being tightened.
+          Your name and profile picture link, and &mdash; if you are the
+          wearer &mdash; your band's alerts, positions, battery and panic
+          statuses, as described above. They <strong>cannot</strong> read your
+          email address, your emergency contacts or your consent record: the
+          database lets only you read your own account.
         </td>
       </tr>
       <tr>
@@ -389,8 +421,10 @@
       picture</strong>, in the same storage;</li>
     <li>your <strong>display setting</strong> &mdash; light, dark, or the phone's own;</li>
     <li>the <strong>map style</strong> you last picked on the Track tab;</li>
-    <li>which <strong>band you last chose to view</strong> on the Track tab (its
-      identifier), if you watch someone else's.</li>
+    <li>which <strong>band and Circle you last chose to view</strong> on the
+      Track tab (their identifiers);</li>
+    <li>an <strong>invite link you opened</strong>, until you join, choose Not
+      now, sign out, or it is a day old.</li>
   </ul>
 
   <p>
@@ -414,22 +448,17 @@
   <div class="card">
     <p style="margin:0">
       <strong>Things to be aware of while this is a student project.</strong>
-      The band's reports are stored under the band's identifier &mdash; the
-      shared demo band's, or your own band's once you claim it &mdash; and the
-      project's database rules for that part are <strong>open to read</strong>:
-      anyone who knows or guesses the identifier can read them without signing
-      in. Only the band itself can write its own reports, except on the shared
-      demo band, which anyone can write to. Panic statuses are stored there
-      too, and <strong>anyone can change them</strong>. Do not use GuardBand to
-      protect anyone who would be put at risk by that.
+      The band's reports are stored under the band's identifier. They can be
+      read only by the band itself, its owner and the guardians in a Circle
+      for that band, and <strong>only the band can write them</strong>. Panic
+      statuses can be changed by the band's owner and those guardians. The
+      first account to pair a band becomes its owner, and the app cannot yet
+      check that it is holding the band. Do not use GuardBand to protect
+      anyone who would be put at risk by that.
     </p>
     <p style="margin:0.75em 0 0">
-      Your account details and your emergency contacts are <em>not</em> in that
-      open area. They are readable by you and by the people you have connected
-      with as watchers. The rules that decide who counts as a watcher do not
-      yet check the invite code themselves: until they do, another signed-in
-      account that knew your account's internal identifier could make itself
-      your watcher. The app never shows anyone that identifier.
+      Your account details and your emergency contacts can be read only by
+      you.
     </p>
   </div>
 
@@ -453,8 +482,11 @@
   </p>
 
   <p>
-    Invite codes are <strong>not deleted when they expire</strong>; they simply
-    stop working. Links with watchers stay until they are removed.
+    A Circle is kept until its wearer deletes it. A membership is kept until
+    the member leaves or the wearer removes them. Invite codes are
+    <strong>not deleted when they expire</strong>; they simply stop working,
+    and the record goes when the wearer makes a new code, removes a member or
+    deletes the Circle.
   </p>
 
   <h2>Your rights, and how to use them</h2>
@@ -463,7 +495,8 @@
 
   <p>
     Your name, email and emergency contacts are all visible in the app, on the
-    Device and Contacts tabs, and the contacts can be edited there. For
+    Device and Safety tabs, and the contacts can be edited there. Your Circles
+    and their members are on the Track tab. For
     anything you cannot see or change yourself, write to
     <a href="mailto:julianmiguelroldan@gmail.com">julianmiguelroldan@gmail.com</a>.
   </p>
@@ -489,18 +522,19 @@
 
   <p>
     It does <strong>not</strong> delete the alerts and tracking updates the band
-    recorded. They belong to the band, under its own identifier (the shared
-    demo band's, or the band you claimed), not to your account. Once your
-    account is gone nothing links them to you, but they stay under that band's
-    identifier. <a href="/delete-account">The delete-account page</a> explains
+    recorded. They belong to the band, under its own identifier, not to your
+    account. The band also keeps the record that your account's internal
+    identifier is its owner; that holds no name, email or contacts, but while
+    it stays no other account can pair the band. The band's reports stay under
+    its identifier. <a href="/delete-account">The delete-account page</a> explains
     this, and what to do if you cannot open the app.
   </p>
 
   <p>
-    It also does <strong>not yet</strong> remove your links with watchers, or
-    the invite codes you made. Those hold only account identifiers and times
-    &mdash; no name, email or contacts. Write to the address below to have them
-    removed.
+    It does <strong>not yet</strong> remove your Circles or your memberships
+    in other people's Circles, which hold your name and profile picture link.
+    Leave or delete them first under Manage Circle, or write to the address
+    below to have them removed.
   </p>
 
   <p>
@@ -530,11 +564,11 @@
   <ul>
     <li>that you <strong>accepted</strong>;</li>
     <li><strong>when</strong>, from the server's clock rather than your phone's;</li>
-    <li>the <strong>version</strong> of this notice you agreed to &mdash; <strong>1.4</strong> for the current wording.</li>
+    <li>the <strong>version</strong> of this notice you agreed to &mdash; <strong>1.5</strong> for the current wording.</li>
   </ul>
 
   <p>
-    It does not store your password, a reset code, or anything else. If this
+    It stores nothing else. If this
     notice changes in a way that alters what is being agreed to, the version
     number goes up, and
     <a href="https://github.com/jspdavis/GuardBand/blob/mvvm-main/docs/privacy-and-consent.md">the
@@ -589,7 +623,7 @@
   </p>
 
   <footer>
-    GuardBand Privacy Notice, version 1.4 &middot;
+    GuardBand Privacy Notice, version 1.5 &middot;
     <a href="/delete-account">How to delete your account</a>
   </footer>
 

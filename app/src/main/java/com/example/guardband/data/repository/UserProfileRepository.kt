@@ -191,10 +191,12 @@ interface UserProfileRepository {
          * without its DRAFT banner and gained MapTiler, Google's place names
          * and the Google profile picture. Bumped to 1.3 (2026-10-27) when
          * Track's Navigate button stopped handing the band's position to Google
-         * Maps and its notice row came out. Existing records keep the version
-         * they were given, and **nobody is re-prompted** - there is no
-         * re-consent flow yet.
+         * Maps and its notice row came out. Bumped to 1.5 (2026-12-06) for
+         * Circles and roles: the role, Circle membership, and each member's
+         * name and photo link copied into the Circle. Existing records keep
+         * the version they were given, and **nobody is re-prompted** - there
+         * is no re-consent flow yet.
          */
-        const val CONSENT_VERSION = "1.4"
+        const val CONSENT_VERSION = "1.5"
     }
 }
