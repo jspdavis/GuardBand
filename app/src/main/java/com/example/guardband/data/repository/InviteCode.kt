@@ -1,0 +1,46 @@
+package com.example.guardband.data.repository
+
+import java.security.SecureRandom
+
+/**
+ * What a Circle invite code looks like. **The one place that decides it**,
+ * pure so it is a plain JVM test; `RTDBS-RULES.md` (`invites/$code`,
+ * `activeInvite`, `members/$uid/inviteCode`) checks the same pattern and must
+ * change with it.
+ *
+ * Eight characters from `A-Z` and `2-9`: 32^8, about 10^12 codes. Not six:
+ * RTDB has no rate limiting, and a guessed code gives a stranger a wearer's
+ * location for as long as they stay in the Circle. `0` and `1` are left out
+ * because they read as `O` and `I`.
+ *
+ * A code is a bearer credential while it lives (24 hours): never log one.
+ */
+object InviteCode {
+
+    const val LENGTH = 8
+    const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
+
+    /** How long a code may be redeemed, counted by the rules from its server `createdAt`. */
+    const val TTL_MS = 24 * 60 * 60 * 1000L
+
+    private val PATTERN = Regex("^[A-Z2-9]{$LENGTH}$")
+
+    /** Spaces and hyphens a person (or a share sheet) may have added. */
+    private val SEPARATORS = Regex("[\\s-]")
+
+    /**
+     * The code in [text], or null when it cannot be one.
+     *
+     * Forgiving about what people type - lower case, spaces, `ABCD-EFGH` -
+     * and strict about what is left: exactly [LENGTH] characters of
+     * [ALPHABET]. A `0` or `1` is refused rather than guessed at.
+     */
+    fun normalize(text: String): String? =
+        text.replace(SEPARATORS, "").uppercase().takeIf { PATTERN.matches(it) }
+
+    /** A new random code. [SecureRandom], because the code is the credential. */
+    fun generate(random: SecureRandom = SecureRandom()): String =
+        buildString(LENGTH) {
+            repeat(LENGTH) { append(ALPHABET[random.nextInt(ALPHABET.length)]) }
+        }
+}

@@ -34,6 +34,17 @@ internal object HostedPages {
         get() = url(BuildConfig.HOSTING_HOST, BuildConfig.DELETE_ACCOUNT_PATH)
 
     /**
+     * The link a wearer shares to invite someone into a Circle. Opens the join
+     * screen through an App Link where the app is installed, and a static page
+     * that says how to get it where it is not. The code is a credential for 24
+     * hours: the link is handed to the share sheet and never logged.
+     */
+    fun joinLink(code: String): String = joinUrl(BuildConfig.HOSTING_HOST, BuildConfig.JOIN_PATH, code)
+
+    /** [url] plus `?c=<code>`; pure, for the tests. The code is [A-Z2-9] only, so it needs no escaping. */
+    fun joinUrl(host: String, path: String, code: String): String = "${url(host, path)}?c=$code"
+
+    /**
      * `https://host/path`, with the slashes sorted out.
      *
      * Forgiving about the join rather than demanding one exact spelling of
