@@ -14,14 +14,10 @@ import com.example.guardband.data.repository.AuthRepository
  * it wants mapped.
  */
 class FakeAuthRepository(
-    var loginResult: Result<User> = Result.success(DEFAULT_USER),
     var createAccountResult: Result<User> = Result.success(DEFAULT_USER),
-    var sendPasswordResetResult: Result<Unit> = Result.success(Unit),
     var signInWithGoogleResult: Result<GoogleSignInOutcome> = Result.success(RETURNING_GOOGLE_USER),
     var reauthenticateWithPasswordResult: Result<Unit> = Result.success(Unit),
     var reauthenticateWithGoogleResult: Result<Unit> = Result.success(Unit),
-    /** What [updatePassword] returns (Change password). */
-    var updatePasswordResult: Result<Unit> = Result.success(Unit),
     var deleteAccountResult: Result<Unit> = Result.success(Unit),
     var verifyPasswordResetCodeResult: Result<String> = Result.success(RESET_EMAIL),
     var confirmPasswordResetResult: Result<Unit> = Result.success(Unit),
@@ -42,14 +38,11 @@ class FakeAuthRepository(
     private val user: User = DEFAULT_USER
 ) : AuthRepository {
 
-    var loginCalls = 0; private set
     var createAccountCalls = 0; private set
-    var sendPasswordResetCalls = 0; private set
     var signInWithGoogleCalls = 0; private set
     var signOutCalls = 0; private set
     var reauthenticateWithPasswordCalls = 0; private set
     var reauthenticateWithGoogleCalls = 0; private set
-    var updatePasswordCalls = 0; private set
     var deleteAccountCalls = 0; private set
     var verifyPasswordResetCodeCalls = 0; private set
     var confirmPasswordResetCalls = 0; private set
@@ -75,16 +68,8 @@ class FakeAuthRepository(
     /** The token of the last [reauthenticateWithGoogle] call. */
     var lastReauthGoogleIdToken: String? = null; private set
 
-    /** The password handed to the last [updatePassword] call. */
-    var lastUpdatedPassword: String? = null; private set
-
     /** Arguments of the last [createAccount] call, so a test can assert what was forwarded. */
     var lastCreateAccountArgs: List<String> = emptyList(); private set
-
-    override suspend fun login(email: String, password: String): Result<User> {
-        loginCalls++
-        return loginResult
-    }
 
     /**
      * Signs the new user in on success, like Firebase does, so the caller's
@@ -105,11 +90,6 @@ class FakeAuthRepository(
         signInWithGoogleCalls++
         lastGoogleIdToken = idToken
         return signInWithGoogleResult
-    }
-
-    override suspend fun sendPasswordReset(email: String): Result<Unit> {
-        sendPasswordResetCalls++
-        return sendPasswordResetResult
     }
 
     override suspend fun verifyPasswordResetCode(code: String): Result<String> {
@@ -143,13 +123,6 @@ class FakeAuthRepository(
         reauthenticateWithGoogleCalls++
         lastReauthGoogleIdToken = idToken
         return reauthenticateWithGoogleResult
-    }
-
-    /** Records the password so a test can assert it was forwarded. Stays signed in. */
-    override suspend fun updatePassword(newPassword: String): Result<Unit> {
-        updatePasswordCalls++
-        lastUpdatedPassword = newPassword
-        return updatePasswordResult
     }
 
     /** Signs the user out on success, like Firebase's own `delete()` does. */

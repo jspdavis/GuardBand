@@ -325,15 +325,15 @@ class ResetPasswordViewModelTest {
     }
 
     @Test
-    fun `asking for a new link navigates to the request screen`() = runTest {
+    fun `leaving a dead link navigates to Login`() = runTest {
         collectEvents()
         auth.verifyPasswordResetCodeResult = Result.failure(AuthError.ExpiredActionCode)
         openLink()
 
-        viewModel.onRequestNewLinkClicked()
+        viewModel.onBackToLoginClicked()
         advanceUntilIdle()
 
-        assertTrue(ResetPasswordEvent.NavigateToRequest in events)
+        assertTrue(ResetPasswordEvent.NavigateToLogin in events)
     }
 
     private companion object {

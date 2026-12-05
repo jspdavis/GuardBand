@@ -16,14 +16,6 @@ import kotlinx.coroutines.delay
  */
 class InMemoryAuthRepository : AuthRepository {
 
-    override suspend fun login(email: String, password: String): Result<User> {
-        delay(InMemoryStore.SIMULATED_DELAY_MS)
-        val match = InMemoryStore.findByCredentials(email, password)
-            ?: return Result.failure(AuthError.InvalidCredentials)
-        InMemoryStore.setSession(match.id)
-        return Result.success(match)
-    }
-
     override suspend fun createAccount(
         name: String,
         email: String,
@@ -54,20 +46,6 @@ class InMemoryAuthRepository : AuthRepository {
     override suspend fun signInWithGoogle(idToken: String): Result<GoogleSignInOutcome> {
         delay(InMemoryStore.SIMULATED_DELAY_MS)
         return Result.failure(AuthError.Unknown(null))
-    }
-
-    /**
-     * Fails with [AuthError.NoSuchUser] for an unknown email, like Firebase
-     * with email-enumeration protection off. Callers are required to treat that
-     * as success, so this is the case that exercises the rule.
-     */
-    override suspend fun sendPasswordReset(email: String): Result<Unit> {
-        delay(InMemoryStore.SIMULATED_DELAY_MS)
-        return if (InMemoryStore.emailExists(email)) {
-            Result.success(Unit)
-        } else {
-            Result.failure(AuthError.NoSuchUser)
-        }
     }
 
     /**
@@ -113,24 +91,6 @@ class InMemoryAuthRepository : AuthRepository {
     override suspend fun reauthenticateWithGoogle(idToken: String): Result<Unit> {
         delay(InMemoryStore.SIMULATED_DELAY_MS)
         return Result.failure(AuthError.Unknown(null))
-    }
-
-    /**
-     * Replaces the signed-in user's password. Like [deleteAccount], it does not
-     * check for a recent login: there is no token to go stale, so
-     * [AuthError.RequiresRecentLogin] is a Firebase-only outcome and a test
-     * that wants it uses
-     * [FakeAuthRepository][com.example.guardband.testing.FakeAuthRepository].
-     *
-     * Refuses under Firebase's own minimum of 6, so [AuthError.WeakPassword]
-     * is reachable in tests.
-     */
-    override suspend fun updatePassword(newPassword: String): Result<Unit> {
-        delay(InMemoryStore.SIMULATED_DELAY_MS)
-        val user = currentUser() ?: return Result.failure(AuthError.NotSignedIn)
-        if (newPassword.length < 6) return Result.failure(AuthError.WeakPassword)
-        InMemoryStore.setPassword(user.id, newPassword)
-        return Result.success(Unit)
     }
 
     /**

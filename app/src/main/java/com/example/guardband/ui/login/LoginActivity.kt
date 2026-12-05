@@ -4,8 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -15,38 +13,26 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.R
 import com.example.guardband.ui.auth.GoogleIdTokenProvider
 import com.example.guardband.ui.auth.GoogleIdTokenResult
-import com.example.guardband.ui.forgot.ForgotRequestActivity
 import com.example.guardband.ui.loading.LoadingActivity
 import com.example.guardband.ui.signup.SignUpContactsActivity
-import com.example.guardband.ui.signup.SignUpAccountActivity
 import kotlinx.coroutines.launch
 
 /**
- * Login screen — entry point for returning users.
+ * Login screen: Google is the only way in.
  *
- * View ids: et_login_email, et_login_password, btn_login, login_google_button,
- * tv_login_signup, tv_login_forgot, til_login_email,
- * til_login_password, tv_login_title, tv_login_subtitle, tv_login_email_label,
- * tv_login_or, tv_login_signup_prompt.
+ * View ids: iv_login_illustration, tv_login_title, tv_login_subtitle,
+ * login_google_button.
  *
  * Google sign-in: the chooser needs an Activity, so [GoogleIdTokenProvider]
  * runs here and the ViewModel only ever receives the token string or a
  * [GoogleIdTokenResult].
  *
  * Flow:
- *   Login  →  LoadingActivity  →  HomeActivity
- *   Login  →  SignUpAccountActivity
- *   Login  →  ForgotRequestActivity
  *   Login  →  (Google, returning user)  →  LoadingActivity  →  HomeActivity
  *   Login  →  (Google, first-time user) →  SignUpContactsActivity (complete profile)
  */
 class LoginActivity : AppCompatActivity() {
 
-    private lateinit var etEmail: EditText
-    private lateinit var etPassword: EditText
-    private lateinit var btnLogin: Button
-    private lateinit var tvSignUp: TextView
-    private lateinit var tvForgot: TextView
     private lateinit var btnGoogle: Button
 
     private val viewModel: LoginViewModel by viewModels { LoginViewModel.Factory }
@@ -56,24 +42,9 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
-        etEmail     = findViewById(R.id.et_login_email)
-        etPassword  = findViewById(R.id.et_login_password)
-        btnLogin    = findViewById(R.id.btn_login)
-        tvSignUp    = findViewById(R.id.tv_login_signup)
-        tvForgot    = findViewById(R.id.tv_login_forgot)
-        btnGoogle   = findViewById(R.id.login_google_button)
-
-        btnLogin.setOnClickListener {
-            viewModel.onLoginClicked(
-                email    = etEmail.text.toString(),
-                password = etPassword.text.toString()
-            )
-        }
+        btnGoogle = findViewById(R.id.login_google_button)
 
         btnGoogle.setOnClickListener { viewModel.onGoogleSignInClicked() }
-
-        tvSignUp.setOnClickListener { viewModel.onSignUpClicked() }
-        tvForgot.setOnClickListener { viewModel.onForgotPasswordClicked() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -88,12 +59,9 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun render(state: LoginUiState) {
-        // Both buttons go flat while either sign-in runs, so neither can start
-        // a second attempt on top of the first. That is the only busy signal
-        // on this screen: the design has no spinner, so there is no
-        // progress_login to bind.
-        btnLogin.isEnabled = !state.isBusy
-        btnGoogle.isEnabled = !state.isBusy
+        // Disabled while signing in, so a second attempt cannot start. That
+        // is the only busy signal: the design has no spinner.
+        btnGoogle.isEnabled = !state.isGoogleLoading
     }
 
     private fun handleEvent(event: LoginEvent) {
@@ -109,12 +77,6 @@ class LoginActivity : AppCompatActivity() {
                 )
                 finish()
             }
-
-            LoginEvent.NavigateToSignUp ->
-                startActivity(Intent(this, SignUpAccountActivity::class.java))
-
-            LoginEvent.NavigateToForgotPassword ->
-                startActivity(Intent(this, ForgotRequestActivity::class.java))
 
             is LoginEvent.NavigateToCompleteProfile ->
                 startActivity(

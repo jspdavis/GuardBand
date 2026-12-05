@@ -20,7 +20,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.BuildConfig
 import com.example.guardband.R
 import com.example.guardband.ui.auth.PasswordCriteriaList
-import com.example.guardband.ui.forgot.ForgotRequestActivity
+import com.example.guardband.ui.login.LoginActivity
 import com.example.guardband.ui.verify.VerifyEmailActivity
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  * The host and path come from `BuildConfig.RESET_LINK_HOST` /
  * `RESET_LINK_PATH`, which the manifest's intent filter also reads as
  * manifest placeholders. Both are declared once in `app/build.gradle.kts` —
- * see `docs/forgot-password.md`.
+ * see `docs/auth.md`.
  *
  * **Nothing here logs**, and the `oobCode` never leaves the ViewModel: not
  * into an extra, not into `onSaveInstanceState`, not into a message. The code
@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
  * group_reset_form, include_reset_criteria, til_reset_password,
  * et_reset_password, til_reset_confirm, et_reset_confirm, btn_reset_submit,
  * btn_reset_cancel, group_reset_dead, tv_reset_message,
- * btn_reset_request_new, btn_reset_retry_verify, progress_reset.
+ * btn_reset_back_to_login, btn_reset_retry_verify, progress_reset.
  *
  * **It is also the front door for every other Firebase email link,** because
  * they all arrive at the same handler URL and an intent filter cannot match on
@@ -84,7 +84,7 @@ class ResetPasswordActivity : AppCompatActivity() {
     private lateinit var etConfirm: TextInputEditText
     private lateinit var btnSubmit: Button
     private lateinit var btnCancel: Button
-    private lateinit var btnRequestNew: Button
+    private lateinit var btnBackToLogin: Button
     private lateinit var btnRetryVerify: Button
     private lateinit var progress: ProgressBar
 
@@ -114,7 +114,7 @@ class ResetPasswordActivity : AppCompatActivity() {
         etConfirm = findViewById(R.id.et_reset_confirm)
         btnSubmit = findViewById(R.id.btn_reset_submit)
         btnCancel = findViewById(R.id.btn_reset_cancel)
-        btnRequestNew = findViewById(R.id.btn_reset_request_new)
+        btnBackToLogin = findViewById(R.id.btn_reset_back_to_login)
         btnRetryVerify = findViewById(R.id.btn_reset_retry_verify)
         progress = findViewById(R.id.progress_reset)
 
@@ -125,7 +125,7 @@ class ResetPasswordActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener {
             viewModel.onSubmitClicked(etPassword.text.toString(), etConfirm.text.toString())
         }
-        btnRequestNew.setOnClickListener { viewModel.onRequestNewLinkClicked() }
+        btnBackToLogin.setOnClickListener { viewModel.onBackToLoginClicked() }
         btnRetryVerify.setOnClickListener { viewModel.onRetryVerifyClicked() }
 
         val criteriaWatcher = object : TextWatcher {
@@ -197,8 +197,8 @@ class ResetPasswordActivity : AppCompatActivity() {
      * Parses the incoming URL and hands the ViewModel the code, or null.
      *
      * A null is not distinguished from an expired code for the user: both end
-     * at "request a new link", and saying which check failed would be a
-     * remark about the contents of the link.
+     * at the same dead end, and saying which check failed would be a remark
+     * about the contents of the link.
      */
     private fun handleLink(intent: Intent?) {
         val url = intent?.data?.toString()
@@ -262,9 +262,9 @@ class ResetPasswordActivity : AppCompatActivity() {
                 finish()
             }
 
-            ResetPasswordEvent.NavigateToRequest -> {
+            ResetPasswordEvent.NavigateToLogin -> {
                 startActivity(
-                    Intent(this, ForgotRequestActivity::class.java).apply {
+                    Intent(this, LoginActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                     }
                 )

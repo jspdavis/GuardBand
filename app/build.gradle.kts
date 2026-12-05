@@ -24,7 +24,7 @@ plugins {
 // the parser that checks the incoming URL, and
 // hosting/public/.well-known/assetlinks.json. They are pushed out as manifest
 // placeholders and BuildConfig fields rather than written three times. See
-// docs/forgot-password.md.
+// docs/auth.md.
 //
 // Never host a page of our own under /__/ : Firebase serves that prefix itself,
 // so a deployed file there is never reached. Claiming Firebase's handler is the

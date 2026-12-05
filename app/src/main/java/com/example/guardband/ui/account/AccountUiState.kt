@@ -24,7 +24,7 @@ data class AccountUiState(
     /** Seconds until Resend unlocks again; 0 when it is available. */
     val resendSecondsRemaining: Int = 0,
 
-    /** The Password section: Change password, Google's empty state, or none. */
+    /** The Password section: Google's empty state, or none. */
     val password: PasswordOption = PasswordOption.NONE
 ) {
     /** Whether the Resend button is shown at all. */

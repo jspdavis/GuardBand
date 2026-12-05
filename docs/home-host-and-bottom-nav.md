@@ -55,8 +55,8 @@ SplashActivity ──(signed in)────────────────
      │                                                     │
      └──(signed out)──► LoginActivity ──► LoadingActivity ─┤
                           │   ▲                            │
-           SignUp (3) ────┘   │                            ▼
-           Forgot (4)         │              ┌──────── HomeActivity ────────┐
+   Contacts, Consent ─────┘   │                            ▼
+   (first Google sign-in)     │              ┌──────── HomeActivity ────────┐
                               │              │                              │
                               │              │  [Track] [Contacts] [Device]    ◄─ bottom nav
                               │              │     │                        │
@@ -214,7 +214,7 @@ Timestamps go through `AlertFormatting.formatTimestamp`. It parses ISO 8601 UTC 
 
 ### Account information, `ui/account/` (an Activity, opened from Settings)
 - **Path:** Track (or any tab) → gear → Settings → **Account information**. Back returns to Settings. Also opened by the verification gate's "Wrong email? Delete this account".
-- **Before any tab:** `HomeViewModel` sends an unverified password account to `ui/verify/VerifyRequiredActivity` (task cleared) instead of the tabs. See [`email-verification.md`](email-verification.md) §8.
+- **Before any tab:** `HomeViewModel` sends an unverified password account to `ui/verify/VerifyRequiredActivity` (task cleared) instead of the tabs. See [`auth.md`](auth.md) §4.
 - An **Activity**, not a pushed Fragment, for the Changelog's reason: the host's Back always returns to a tab, and from here it has to return to Settings. Being outside the host also puts it outside `HomeViewModel`'s gate, so `AccountViewModel` sends a session-less restore to Login itself.
 - ✅ **Details card:** name and email, from the session.
 - ✅ **Danger zone** at the very bottom: a red heading, a red-outlined card saying what deleting removes, and the **Delete account** row. Below it, the failure card with Retry and the progress spinner. Everything the flow had in Settings came with it unchanged: the confirmation modal (focus on Cancel), re-authentication, the retry guards and the Back block while it runs. See CLAUDE.md, "Account deletion".
@@ -405,7 +405,7 @@ Run `gradlew.bat assembleDebug`, then on a device:
 
 **Auth gate**
 - [✓] Cold start → Splash → Login (no session yet).
-- [✓] Log in with `alex@guardband.com` / `password123` → Loading → Home on the **Track** tab.
+- [✓] Sign in with Google (a returning account) → Loading → Home on the **Track** tab.
 - [✓] Back on any tab leaves the app.
 - [ ] (Optional) With Home open, run `adb shell am kill com.example.guardband` while the app is in the background, then reopen it from Recents. Expect it to land on Login.
 
@@ -447,4 +447,4 @@ Run `gradlew.bat assembleDebug`, then on a device:
 - [ ] On Alert history, background the app and kill it (`adb shell am kill com.example.guardband`), then reopen from Recents: the gate's spinner covers the screen, then Alert history is back; Back → Track.
 
 **Sign-up path**
-- [✓] Sign up a new user → Loading → Home. The chip and Profile show the new name, and Contacts includes the new contact.
+- [✓] Sign in with a new Google account → Contacts → Consent → Welcome → Loading → Home. The Device tab shows the new name, and Contacts includes the new contact.

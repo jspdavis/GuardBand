@@ -65,12 +65,6 @@ internal object InMemoryStore {
 
     // ── Users ─────────────────────────────────────────────────────────────────
 
-    /** Returns the user whose email (trimmed, case-insensitive) and password match. */
-    fun findByCredentials(email: String, password: String): User? =
-        users.find {
-            it.user.email.equals(email.trim(), ignoreCase = true) && it.password == password
-        }?.user
-
     fun emailExists(email: String): Boolean =
         users.any { it.user.email.equals(email.trim(), ignoreCase = true) }
 
@@ -87,19 +81,6 @@ internal object InMemoryStore {
     /** True when [password] is the stored password for [userId]. */
     fun passwordMatches(userId: String, password: String): Boolean =
         users.find { it.user.id == userId }?.password == password
-
-    /**
-     * Replaces the stored password for [userId]. Returns false if no such user.
-     *
-     * The counterpart of [passwordMatches], added so [InMemoryAuthRepository]
-     * can honour `updatePassword`. A seam for the tests, like [removeUser].
-     */
-    fun setPassword(userId: String, newPassword: String): Boolean {
-        val index = users.indexOfFirst { it.user.id == userId }
-        if (index < 0) return false
-        users[index] = users[index].copy(password = newPassword)
-        return true
-    }
 
     /**
      * Removes the user with [userId] and clears the session if it was theirs.

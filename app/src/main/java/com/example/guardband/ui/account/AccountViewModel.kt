@@ -22,9 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Account information: who is signed in, whether their email is verified, and
- * the Password section ([PasswordOption]: Change password for a password
- * account, an empty state for a Google one; moved here from Settings on
- * 2026-10-27). Delete account, at the bottom of the same screen, is
+ * the Password section ([PasswordOption]: an empty state for a Google
+ * account; moved here from Settings on 2026-10-27). Delete account, at the bottom of the same screen, is
  * [DeleteAccountViewModel]'s.
  *
  * Everything comes from the session, synchronously, so the screen is never
@@ -42,8 +41,8 @@ import kotlinx.coroutines.launch
  * but it can arrive from that screen's "Wrong email? Delete this account".
  *
  * **Resend has a cooldown**, [RESEND_COOLDOWN_SECONDS], recomputed from an
- * injected [Clock] on each tick of an injected [Flow] - the same pattern as
- * the forgot-password screen's Resend, so a test never waits on real time.
+ * injected [Clock] on each tick of an injected [Flow], so a test never waits
+ * on real time.
  * Firebase rate-limits verification emails on its own and answers
  * [AuthError.TooManyRequests]; that is worded kindly and starts the cooldown
  * too. The cooldown lives in this ViewModel, so leaving the screen resets it;
@@ -121,17 +120,6 @@ class AccountViewModel(
         }
     }
 
-    /**
-     * The Change password row. Re-checks the live session rather than the
-     * state, so a row left on screen can never open the screen for an account
-     * that has no password; [ChangePasswordViewModel] checks a third time.
-     */
-    fun onChangePasswordClicked() {
-        if (PasswordOption.of(authRepository.currentUserProviders()) == PasswordOption.CHANGE) {
-            _events.trySend(AccountEvent.OpenChangePassword)
-        }
-    }
-
     /** Name, email, verification and the Password section, from the session as it is now. */
     private fun publishSession() {
         val user = authRepository.currentUser() ?: return
@@ -164,7 +152,7 @@ class AccountViewModel(
     }
 
     companion object {
-        /** The same minute as forgot-password's Resend, for the same reasons. */
+        /** The same minute as the verification gate's Resend, for the same reasons. */
         const val RESEND_COOLDOWN_SECONDS = 60
         const val RESEND_COOLDOWN_MS = RESEND_COOLDOWN_SECONDS * 1000L
         const val TICK_INTERVAL_MS = 1_000L

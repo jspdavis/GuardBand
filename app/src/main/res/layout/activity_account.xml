@@ -186,9 +186,10 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Password: Change password for a password account, an empty
-                 state for a Google one, and no section at all otherwise
-                 (PasswordOption). Moved here from Settings on 2026-10-27. -->
+            <!-- Password: an empty state for a Google account, and no
+                 section at all otherwise (PasswordOption). Moved here from
+                 Settings on 2026-10-27; its Change password row went with
+                 Google-only sign-in on 2026-12-05. -->
             <!-- DESIGN: Jul -->
 
             <LinearLayout
@@ -225,13 +226,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
 
-                        <!-- A password account: opens ChangePasswordActivity. -->
-                        <TextView
-                            android:id="@+id/tv_account_change_password"
-                            style="@style/Widget.GuardBand.SettingsRow"
-                            android:text="@string/label_settings_change_password"
-                            android:visibility="gone"
-                            tools:visibility="visible" />
 
                         <!-- A Google account: nothing to change here, and it
                              says why. Not clickable; focusable so TalkBack

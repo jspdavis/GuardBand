@@ -38,8 +38,10 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-05",
-            title = "A simpler Track selector, the Safety tab and tighter sharing rules",
+            title = "Google-only sign-in, a simpler Track selector, the Safety tab and tighter sharing rules",
             changes = listOf(
+                "Sign-in is Google only. The login screen shows the GuardBand picture on a green panel, with one Sign in with Google button below it.",
+                "Email sign-up, Forgot Password and Change Password are gone. An email-and-password account made before today can still open a reset or verification link from its email, and Delete account still asks for its password.",
                 "The selector at the top of Track shows only the Circle or person you are viewing, lines up with the gear and bell, and opens as a drop-down.",
                 "In the selector, My Band is now called You.",
                 "The map button that fit every Circle member on screen is gone.",
@@ -47,7 +49,7 @@ object Changelog {
                 "Database rules were tightened for Circles and connected accounts: joining a Circle or watching someone needs a real invite code, and watchers can no longer read emergency contacts. These rules are not published yet.",
                 "Once they are published, entering someone's code needs this version of the app."
             ),
-            commit = "27344fa"
+            commit = "d3626dd"
         ),
         ChangelogEntry(
             date = "2026-12-03",

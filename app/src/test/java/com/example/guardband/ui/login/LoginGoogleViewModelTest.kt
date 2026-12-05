@@ -17,11 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The Google half of [LoginViewModel], kept apart from [LoginViewModelTest] so
- * the password tests stay readable.
- *
- * Robolectric for the same reason as its sibling: the shared
- * [com.example.guardband.utils.InputValidator] reaches `android.util.Patterns`.
+ * [LoginViewModel]: Google sign-in, its routing and its wording.
  */
 @RunWith(RobolectricTestRunner::class)
 class LoginGoogleViewModelTest {
@@ -38,7 +34,6 @@ class LoginGoogleViewModelTest {
 
         assertEquals(LoginEvent.RequestGoogleIdToken, viewModel.events.first())
         assertTrue(viewModel.uiState.value.isGoogleLoading)
-        assertTrue(viewModel.uiState.value.isBusy)
     }
 
     @Test
@@ -138,16 +133,6 @@ class LoginGoogleViewModelTest {
 
         assertEquals(LoginEvent.RequestGoogleIdToken, viewModel.events.first())
         assertNull(withTimeoutOrNull(100) { viewModel.events.first() })
-    }
-
-    @Test
-    fun `password login is blocked while Google sign-in is in flight`() = runTest {
-        viewModel.onGoogleSignInClicked()
-        assertEquals(LoginEvent.RequestGoogleIdToken, viewModel.events.first())
-
-        viewModel.onLoginClicked("alex@guardband.com", "password123")
-
-        assertEquals(0, auth.loginCalls)
     }
 
     @Test

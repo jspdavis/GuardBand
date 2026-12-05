@@ -68,7 +68,7 @@ Full requirements, non-functional requirements, and traceability are in the **Fu
 ### Backend
 
 - **Firebase project:** `guardband-aae65` (Realtime Database only, `asia-southeast1`, Spark plan)
-- **Auth:** Firebase Authentication with email/password and Google Sign-In (Credential Manager API)
+- **Auth:** Firebase Authentication, Google Sign-In only (Credential Manager API); see [docs/auth.md](docs/auth.md) for the password code that remains
 - **Writes:** The wristband (and the mock sender during development) writes directly to the RTDB REST API. Security Rules validate the payloads. No Cloud Functions are used, so no Blaze plan is required.
 - **Security Rules:** deployed since 2026-10-11; `RTDBS-RULES.md` is the source of truth. `devices/` stays open to everyone until device pairing exists.
 - **Hosting:** `guardband-aae65.web.app` serves the Privacy Notice (`/privacy`), the delete-account page (`/delete-account`) and the App Link file that opens password-reset and verification emails in the app.
@@ -99,7 +99,7 @@ Full requirements, non-functional requirements, and traceability are in the **Fu
 - **Language / platform:** Kotlin 1.9.24, AGP 8.3.2, min SDK API 24 (Android 7.0), compile and target SDK 34
 - **Architecture:** MVVM (View ↔ ViewModel ↔ Repository). Sign-in screens are Activities; after login, one host Activity (`HomeActivity`) holds the tabs and pushed screens as Fragments, with a manual `FragmentManager` and no Navigation Component.
 - **Key libraries:** AndroidX Lifecycle 2.8.7, Kotlin Coroutines 1.9.0, Firebase BoM 32.8.1 (Auth + Realtime Database), AndroidX Credentials 1.3.0 / googleid 1.1.1 (Google sign-in), osmdroid 6.1.20 (map, drawing MapTiler tiles), Coil 2.7.0 (Google profile photos). OkHttp 4.12.0 is for the debug-only mock sender.
-- **What the app does today:** sign-up with recorded consent, email and Google sign-in, email verification, in-app password reset, and account deletion; a live map of the band's last position with alert pins and an Incident view that draws the path after a panic; alert history with place names; opt-in alert notifications; emergency contacts; a Device tab with the band's status and battery; light and dark themes. The full list is in [docs/handoff.md](docs/handoff.md) §1.
+- **What the app does today:** Google sign-in (Google only since 5 Dec 2026), sign-up with recorded consent, and account deletion; a live map of the band's last position with alert pins and an Incident view that draws the path after a panic; alert history with place names; opt-in alert notifications; emergency contacts; a Device tab with the band's status and battery; light and dark themes. The full list is in [docs/handoff.md](docs/handoff.md) §1.
 
 ## Repository Branches
 
@@ -167,7 +167,7 @@ app/src/main/java/.../guardband/
 │   │                   #   typed errors, AlertParser; InMemory* versions are the unit-test doubles
 │   └── RepositoryProvider.kt   # manual wiring
 ├── ui/
-│   ├── splash/ login/ signup/ forgot/ reset/ verify/ consent/ loading/   # Before the tabs (Activities)
+│   ├── splash/ login/ signup/ reset/ verify/ consent/ loading/   # Before the tabs (Activities)
 │   ├── home/           # Host Activity: bottom nav, auth/verification/consent gates
 │   ├── track/          # Track tab (default): MapTiler map, band marker, alert pins, recent-alerts sheet
 │   ├── contacts/       # Contacts tab: emergency contacts
@@ -539,7 +539,7 @@ fast until a send succeeds again.
 - [Alert data](docs/alert-data.md) (how the band's alerts are read from Realtime Database) and the [Incident view](docs/incident-view.md)
 - [Map](docs/osmdroid.md) (osmdroid, MapTiler, attribution), [Device tab](docs/device-tab.md) and [band viewer](docs/band-viewer.md)
 - [Alert notifications](docs/notifications.md)
-- [Sign-up](docs/signup-flow.md), [forgot password](docs/forgot-password.md), [email verification](docs/email-verification.md), and [privacy and consent](docs/privacy-and-consent.md)
+- [Sign-up](docs/signup-flow.md), [sign-in and email links](docs/auth.md), and [privacy and consent](docs/privacy-and-consent.md)
 - [Mock sender and receiver](docs/mock-sender-and-receiver.md) (demos without the band)
 
 ---
