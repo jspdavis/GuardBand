@@ -127,17 +127,16 @@
                 android:textSize="13sp"
                 tools:text="Band id: Xy12AbCdEfGhIjKlMnOpQrStUv34" />
 
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/swOwnBandId"
+            <TextView
+                android:id="@+id/tvBandIdHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:fontFamily="@font/poppins_extralight"
-                android:minHeight="48dp"
-                android:text="@string/mock_sender_own_id_switch"
+                android:text="@string/mock_sender_own_id_hint"
                 android:textSize="13sp" />
 
-            <!-- Copy feeds the app's Pair a band, My band tab. -->
+            <!-- Copy feeds the app's pair step (Device, Pair a band). -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
