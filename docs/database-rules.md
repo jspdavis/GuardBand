@@ -8,6 +8,7 @@ Every path the app touches, what the rules allow on each, the open decision on
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
 | **Live rules** | **Option A+ with band identity**, published by Jul on **2026-11-04**: append-only history, and any band id but `guardband-001` writable only by that band (§4.1). Their text is §9 |
 | **Proposed** | **Unclear since 2026-11-10.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Circles (3 Dec, 5 Dec)** | `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, **not published**. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
 
@@ -60,6 +61,10 @@ record.** The device id is no longer always `guardband-001` either; see
 | `users/{wearer}` (another account's record) | `observeConnectedWearers` reads the whole record for `name` and `bands`; `observeBands` reads `users/{wearer}/bands` | | a watcher of that wearer (2026-11-10) | Track switcher |
 | `users/{uid}/bands` | `FirebaseBandRepository.observeBands` (live) | `.claimBand`: one `setValue` of `{ <band id>: "wearer" }`, replacing the node (Connect → My band, 2026-11-11). No `.validate` on it yet; worth one (keys `^[A-Za-z0-9_-]{4,64}$`, values `"wearer"`) | owner writes; owner or a watcher reads | every alert screen, the Device tab, Connect |
 | `password_resets`, `phone_index`, `email_index` | **nobody** | **nobody** | | Removed 2026-10-11 ([`privacy-and-consent.md`](privacy-and-consent.md) §3) |
+
+Circles (3 Dec) added `circles/{id}`, `user_circles/{uid}`,
+`circle_invites/{code}`, `user_peers/{uid}/{peer}`, `device_owners/{deviceId}`
+and `users/{uid}/photoUrl`; they are listed in §11, not in this table.
 
 Until 2026-11-10 the device id was always `DeviceConstants.DEFAULT_DEVICE_ID`.
 It now comes from `FirebaseBandRepository` and the Track switcher, and by
@@ -624,8 +629,8 @@ rules out of the Console before changing anything.
 - `wearer_watchers/$wearer_uid/$watcher_uid`: read and write for either side.
 - `watcher_wearers`: write for either side; read for the watcher.
 
-**The two files differ in one rule, and the Console copy is the one that
-works.** `RTDBS-RULES.md` puts `watcher_wearers`'s `.read` on each
+**Resolved by 2026-12-05 (the two files match again); kept for history.**
+The two files differed in one rule. `RTDBS-RULES.md` puts `watcher_wearers`'s `.read` on each
 `$wearer_uid` child; `RTDBS-RULES-CONSOLE.json` puts it on `$watcher_uid`.
 The app reads the list `watcher_wearers/{uid}`, and **a child's `.read`
 never grants the parent** (the `history` trap of 2026-10-11, §9 of the
@@ -667,3 +672,85 @@ same time.
 **Also still open on `devices/`:** Alert history's Clear history deletes
 `history`, which the append-only rules refuse (keep refusing it: the band is
 shared); Acknowledge / Resolve writes `status`, which is world-writable.
+
+---
+
+## 11. Circles (3 Dec), watchers and the 5 Dec fixes
+
+**Neither the 3 Dec rules nor the 5 Dec fixes have a recorded publish.**
+`RTDBS-RULES-CONSOLE.json` was regenerated from `RTDBS-RULES.md` on 5 Dec, so
+the two match apart from the comments.
+
+| Path | Used by | Who may |
+|---|---|---|
+| `circles/{id}` `{ name, owner_uid, invite_code, invite_expires_at, created_at, members/{uid} }` | `FirebaseCircleRepository` | members read; owner writes; a user adds or removes itself |
+| `user_circles/{uid}/{circleId}` | same | that user reads; that user or the owner writes |
+| `circle_invites/{code}` | same | any signed-in account reads one code; the owner creates |
+| `user_peers/{uid}/{peer}` = a circle id | same | either of the two; both must be members of it |
+| `device_owners/{deviceId}` = a uid | `FirebaseBandRepository.claimBand` | any signed-in account reads; first writer owns it |
+| `users/{uid}/photoUrl`, and `name`, `bands` | Circle members, watchers | owner, watchers, Circle peers read |
+
+**Closed on 5 Dec** (each was reproduced in the emulator first):
+
+1. A claimed band was readable by any account that listed its id under its own
+   `users/{uid}/bands`. The read now needs `device_owners/{id}` to be the
+   reader.
+2. Any account could create an invite for any Circle and join with it. Only the
+   owner can create one now, and a join must carry the Circle's own current,
+   unexpired `invite_code`.
+3. A new Circle could include other accounts, and an owner could add anyone,
+   which then gave read access to their name, photo, band and its alerts. A
+   member can now only be added by itself.
+
+**Still open**
+
+- `device_owners` is first come, first served: whoever claims an id first owns
+  it. Any signed-in account can also read who owns an id. Proof from the band
+  is pairing stage 2 ([device-pairing.md](device-pairing.md)).
+- A removed member saw the code while a member and can rejoin with it until it
+  expires (24 hours) or the owner regenerates it. Removing a member does not
+  regenerate it.
+- `user_peers` holds one Circle per pair.
+
+**Before publishing**
+
+- A band claimed before 3 Dec has no `device_owners` row, so its wearer loses
+  the read until they claim it again (Connect → My band).
+- Look in the Console for memberships or invites made through the holes; the
+  new rules do not remove stored data.
+
+**Emulator cases run on 5 Dec** (§6's method; all 21 pass on the new rules, six
+of the attacks succeeded on the old ones):
+
+- Refused: list another band id then read `latest`, and `history`; take over
+  `device_owners`; invite for another Circle; join with a stored self-made
+  invite; new Circle including another account; owner adding an account; join
+  with an expired old code.
+- Allowed: demo band signed out; wearer and Circle co-member read a claimed
+  band; claim then read; swap bands; create; join and link peers; regenerate;
+  rename; remove; leave; leave as owner with hand-over; last member leaves.
+
+### Watcher fix (5 Dec, in the files, not published)
+
+Closes §10's gap. On the old rules all ten attacks below succeeded.
+
+- `wearer_watchers/{wearer}/{watcher}` stores **the invite code**. A rule
+  accepts it only from the watcher itself, for that wearer's unexpired code.
+  Either side may delete. Links stored as `true` still count.
+- `watcher_wearers` can be written only alongside such a link.
+- `invite_codes/{code}` can be created or changed only by the wearer it names.
+- A watcher reads `name`, `photoUrl` and `bands` only, not the record, the
+  email, the emergency contacts or the consent.
+
+**Publishing breaks redeeming on older app builds**, which write `true`: every
+phone needs a build with this change. Links stored before this are kept,
+including any made without a code, so check `wearer_watchers` in the Console.
+Codes can still be redeemed by several people within their hour, and their
+expiry comes from the wearer's phone clock.
+
+Emulator cases: refused: add without a code, with a made-up, expired or other
+wearer's code; push into another's watch list; make or overwrite a code for
+another account; read the whole record, the contact list or one contact.
+Allowed: make a code; redeem; read name, bands and the band's alerts; read own
+list; stop watching; remove a watcher; owner reads own contacts. With the
+Circle cases above, 40 of 40 pass.

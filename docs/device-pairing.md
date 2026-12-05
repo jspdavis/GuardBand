@@ -302,7 +302,7 @@ from §3 to §5, and what is open. Read from the code on 2026-11-11.
 
 ```
 invite_codes/{code}                         { wearer_uid, created_at (server), expires_at, used: false }
-wearer_watchers/{wearer_uid}/{watcher_uid}  true
+wearer_watchers/{wearer_uid}/{watcher_uid}  the invite code (`true` before 5 Dec)
 watcher_wearers/{watcher_uid}/{wearer_uid}  true
 users/{uid}/bands/{deviceId}                read, never written
 ```
@@ -349,8 +349,8 @@ notifications follow My Band whatever Track shows.
 |---|---|
 | Claim a band first (step 3) | No claim. `users/{uid}/bands` is read, never written. |
 | A watcher watches a **band** (`device_members/{deviceId}/{uid}`) | A watcher watches an **account** (`wearer_watchers`), then that account's bands |
-| A rule accepts a watcher row only against a live invite | Any signed-in account may write `wearer_watchers/{anyone}/{itself}`. The code is checked only in the app. |
-| Watchers see the band | The rules also let a watcher read the wearer's whole `users/{uid}`: name, email, **emergency contacts**, consent |
+| A rule accepts a watcher row only against a live invite | Built 5 Dec, not published: the row stores the code ([database-rules.md](database-rules.md) §11) |
+| Watchers see the band | Since 5 Dec (not published) a watcher also reads only the name, photo link and band list |
 | Invite expiry and single use: open (James) | Multi-use for an hour, on the phones' clocks |
 | The wearer's name and photo: notice first | The name shows in the switcher; no notice change |
 | My band, a friend, **All** | My band or one friend |
@@ -359,12 +359,9 @@ notifications follow My Band whatever Track shows.
 
 1. ~~**What an account with no claimed band reads.**~~ Done 2026-11-11:
    `guardband-001` alone (below).
-2. **Rules:** accept a watcher row only against a live invite, and narrow
-   what a watcher may read to what the switcher needs (the name and the bands
-   index). [database-rules.md](database-rules.md) §10. *(Jul)*
-3. **Which watcher rules are live:** `RTDBS-RULES.md` and
-   `RTDBS-RULES-CONSOLE.json` differ ([database-rules.md](database-rules.md)
-   §10). *(Jul)*
+2. ~~**Rules:** accept a watcher row only against a live invite, and narrow
+   what a watcher may read.~~ Done in the files 5 Dec.
+3. **Publish them** ([database-rules.md](database-rules.md) §11). *(Jul)*
 4. **Privacy Notice and `CONSENT_VERSION`:** a wearer's name and alerts are
    now shared with other accounts, and the rules expose their contacts. *(James)*
 5. **Screens to remove a watcher and to stop watching**; the alert watch

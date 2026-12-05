@@ -2,7 +2,8 @@
   "//": [
     "GuardBand Realtime Database Security Rules.",
     "",
-    "DEPLOYED 2026-11-04 (Jul): this file, stripped, is the live ruleset.",
+    "DEPLOYED 2026-11-04 (Jul), as the file stood then. Later changes have",
+    "no recorded publish: docs/database-rules.md sections 10 and 11.",
     "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
@@ -99,7 +100,7 @@
           "There is deliberately NO rule requiring a consent child. See the",
           "'Why consent is not required here' note at the top of this file."
         ],
-        ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
+        ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid",
         "name": {
           ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
@@ -126,7 +127,6 @@
               "job (there is no upper cap). These rules only police the",
               "shape of one contact."
             ],
-            ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists())",
             ".write": "auth != null && auth.uid == $uid",
             ".validate": "newData.hasChildren(['name','phone'])",
             "name": {
@@ -224,7 +224,7 @@
     "devices": {
       "$deviceId": {
         "latest": {
-          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
           ".write": "$deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId)",
           ".validate": "newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
           "type": {
@@ -253,7 +253,7 @@
             "nothing new, since every entry is already readable one by one.",
             "Writes stay per entry, so each one is still validated."
           ],
-          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
           "$sequenceId": {
             "//": [
               "Append-only (Option A+): '!data.exists()' lets a new entry be",
@@ -270,7 +270,7 @@
               "Who may add one is latest's rule: anyone under guardband-001,",
               "only the band itself under any other id."
             ],
-            ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('users').child(auth.uid).child('bands').child($deviceId).exists() || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+            ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
             ".write": "!data.exists() && ($deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId))",
             ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
             "type": {
@@ -313,36 +313,38 @@
     },
     "invite_codes": {
       "//": [
-        "Any signed-in account may read a code (to redeem it) and write one",
-        "(to generate it). Multiple watchers may redeem the same code within",
-        "its one-hour window. Used codes are not deleted; they expire by expires_at."
+        "A code is created by the wearer it names, and only they may change or",
+        "delete it. Any signed-in account may read one code (to redeem it).",
+        "Several watchers may redeem it until expires_at."
       ],
       "$code": {
         ".read":  "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null && ((!data.exists() && newData.child('wearer_uid').val() === auth.uid) || (data.child('wearer_uid').val() === auth.uid && (!newData.exists() || newData.child('wearer_uid').val() === auth.uid)))"
       }
     },
     "wearer_watchers": {
       "//": [
-        "Readable and writable by either side of the link: the wearer (to see",
-        "who is watching and to remove a watcher) or the watcher (to add themselves)."
+        "The value of a link is the invite code that made it: a watcher can add",
+        "only itself, with an unexpired code of that wearer's. Either side may",
+        "remove the link. Links stored as 'true' before 2026-12-05 still count."
       ],
       "$wearer_uid": {
         "$watcher_uid": {
           ".read":  "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && ((!newData.exists() && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)) || (auth.uid == $watcher_uid && auth.uid != $wearer_uid && newData.isString() && root.child('invite_codes').child(newData.val()).child('wearer_uid').val() === $wearer_uid && root.child('invite_codes').child(newData.val()).child('expires_at').val() > now))"
         }
       }
     },
     "watcher_wearers": {
       "//": [
-        "Only the watcher reads their own list; both sides may write (the",
-        "watcher adds themselves on redemption, the wearer removes them on revoke)."
+        "Only the watcher reads their own list. An entry can only be written",
+        "while the matching wearer_watchers link exists (or is being written",
+        "in the same update); either side may remove it."
       ],
       "$watcher_uid": {
         ".read":  "auth != null && auth.uid == $watcher_uid",
         "$wearer_uid": {
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)"
+          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid) && (!newData.exists() || newData.parent().parent().parent().child('wearer_watchers').child($wearer_uid).child($watcher_uid).exists())"
         }
       }
     },
@@ -360,7 +362,8 @@
       "//": [
         "Life360-style Circles. Only current members may read a Circle.",
         "Only the owner/admin may rename, regenerate codes, or remove members.",
-        "Joining requires a valid, unexpired code in circle_invites."
+        "Joining requires the Circle's own current, unexpired code, and a",
+        "member can only be added by itself (docs/database-rules.md 11)."
       ],
       "$circleId": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
@@ -386,7 +389,8 @@
         },
         "members": {
           "$uid": {
-            ".write": "auth != null && ((!data.exists() && auth.uid === $uid && newData.child('role').val() === 'member' && newData.child('invite_code').isString() && root.child('circle_invites').child(newData.child('invite_code').val()).child('circle_id').val() === $circleId && root.child('circle_invites').child(newData.child('invite_code').val()).child('expires_at').val() > now) || (data.parent().parent().child('owner_uid').val() === auth.uid) || (auth.uid === $uid && !newData.exists()))"
+            ".validate": "data.exists() || $uid === auth.uid",
+            ".write": "auth != null && ((!data.exists() && auth.uid === $uid && newData.child('role').val() === 'member' && newData.child('invite_code').isString() && root.child('circle_invites').child(newData.child('invite_code').val()).child('circle_id').val() === $circleId && root.child('circle_invites').child(newData.child('invite_code').val()).child('expires_at').val() > now && root.child('circles').child($circleId).child('invite_code').val() === newData.child('invite_code').val() && root.child('circles').child($circleId).child('invite_expires_at').val() > now) || (data.exists() && data.parent().parent().child('owner_uid').val() === auth.uid) || (auth.uid === $uid && !newData.exists()))"
           }
         }
       }
@@ -407,11 +411,11 @@
       "//": [
         "Lookup table from 6-char invite code to Circle ID and expiry.",
         "Individual codes are readable by signed-in users (no root listing).",
-        "Create-only by creator; deletable by creator or Circle owner."
+        "Create-only by the Circle's owner; deletable by creator or owner."
       ],
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('created_by').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('created_by').val() === auth.uid || root.child('circles').child(data.child('circle_id').val()).child('owner_uid').val() === auth.uid)))"
+        ".write": "auth != null && ((!data.exists() && newData.child('created_by').val() === auth.uid && newData.parent().parent().child('circles').child(newData.child('circle_id').val()).child('owner_uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('created_by').val() === auth.uid || root.child('circles').child(data.child('circle_id').val()).child('owner_uid').val() === auth.uid)))"
       }
     },
     "user_peers": {

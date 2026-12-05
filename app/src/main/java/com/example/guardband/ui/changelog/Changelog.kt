@@ -38,14 +38,16 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-05",
-            title = "A simpler Track selector, and the Safety tab",
+            title = "A simpler Track selector, the Safety tab and tighter sharing rules",
             changes = listOf(
                 "The selector at the top of Track shows only the Circle or person you are viewing, lines up with the gear and bell, and opens as a drop-down.",
                 "In the selector, My Band is now called You.",
                 "The map button that fit every Circle member on screen is gone.",
-                "The Contacts tab is now called Safety, with a shield icon."
+                "The Contacts tab is now called Safety, with a shield icon.",
+                "Database rules were tightened for Circles and connected accounts: joining a Circle or watching someone needs a real invite code, and watchers can no longer read emergency contacts. These rules are not published yet.",
+                "Once they are published, entering someone's code needs this version of the app."
             ),
-            commit = "5a4d8a4"
+            commit = "27344fa"
         ),
         ChangelogEntry(
             date = "2026-12-03",
