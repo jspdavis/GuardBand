@@ -37,6 +37,17 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-05",
+            title = "A simpler Track selector, and the Safety tab",
+            changes = listOf(
+                "The selector at the top of Track shows only the Circle or person you are viewing, lines up with the gear and bell, and opens as a drop-down.",
+                "In the selector, My Band is now called You.",
+                "The map button that fit every Circle member on screen is gone.",
+                "The Contacts tab is now called Safety, with a shield icon."
+            ),
+            commit = "5a4d8a4"
+        ),
+        ChangelogEntry(
             date = "2026-12-03",
             title = "Circles: watch a group on one map",
             changes = listOf(
