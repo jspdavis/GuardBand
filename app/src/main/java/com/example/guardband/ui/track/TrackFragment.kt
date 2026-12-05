@@ -942,7 +942,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             if (error != null) tvCircleMembersError.text = error
             tvCircleMembersEmpty.isVisible =
                 !state.isCircleMembersLoading && error == null && members.isEmpty()
-            val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.ADMIN }
+            val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.WEARER }
             circleMemberAdapter.submitMembers(members, state.selectedCircleMemberUid, isAdmin = isAdmin)
         }
     }

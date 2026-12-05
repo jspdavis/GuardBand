@@ -53,6 +53,13 @@ class FirebaseAlertRepository(
 
     private val deviceRef = database.getReference(PATH_DEVICES).child(deviceId)
 
+    /**
+     * Panic statuses live outside the band's tree, at `incidentStatus/{id}`,
+     * so nothing but the band writes under `devices/` (RTDBS-RULES.md). The
+     * owner and the band's guardians read and write them.
+     */
+    private val statusRef = database.getReference(PATH_INCIDENT_STATUS).child(deviceId)
+
     override fun observeLatestAlert(): Flow<Result<Alert?>> =
         deviceRef.child(PATH_LATEST).asFlow { snapshot ->
             when {
@@ -107,7 +114,7 @@ class FirebaseAlertRepository(
             .asFlow { snapshot -> Result.success(snapshot.toHistory()) }
 
     override fun observeStatuses(): Flow<Result<Map<Long, AlertStatus>>> =
-        deviceRef.child(PATH_STATUS).asFlow { snapshot ->
+        statusRef.asFlow { snapshot ->
             val statuses = mutableMapOf<Long, AlertStatus>()
             for (child in snapshot.children) {
                 val seq = child.key?.toLongOrNull() ?: continue
@@ -131,7 +138,7 @@ class FirebaseAlertRepository(
                     KEY_STATUS to status.name,
                     KEY_UPDATED_AT to ServerValue.TIMESTAMP
                 )
-                deviceRef.child(PATH_STATUS).child(sequenceId.toString()).setValue(payload) { error, _ ->
+                statusRef.child(sequenceId.toString()).setValue(payload) { error, _ ->
                     if (continuation.isActive) {
                         if (error != null) {
                             continuation.resume(Result.failure(FirebaseDatabaseErrorMapper.mapToAlertError(error)))
@@ -205,7 +212,7 @@ class FirebaseAlertRepository(
         const val PATH_DEVICES = "devices"
         const val PATH_LATEST = "latest"
         const val PATH_HISTORY = "history"
-        const val PATH_STATUS = "status"
+        const val PATH_INCIDENT_STATUS = "incidentStatus"
         const val KEY_STATUS = "status"
         const val KEY_UPDATED_AT = "updatedAt"
         const val STATUS_WRITE_TIMEOUT_MS = 10_000L

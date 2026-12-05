@@ -20,6 +20,7 @@ import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.data.repository.GeocoderPlaceRepository
+import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.PlaceLookup
 import com.example.guardband.data.repository.PlaceRepository
 import com.example.guardband.data.repository.WearerConnectionRepository
@@ -436,8 +437,8 @@ class TrackViewModel(
 
     fun joinCircle(code: String) {
         val repo = circleRepository ?: return
-        val normalized = code.trim().uppercase()
-        if (normalized.length != CIRCLE_CODE_LENGTH) {
+        val normalized = InviteCode.normalize(code)
+        if (normalized == null) {
             _uiState.update { it.copy(circleDialogError = MSG_CIRCLE_CODE_INVALID_FORMAT) }
             return
         }
@@ -955,7 +956,10 @@ class TrackViewModel(
         CircleError.CodeNotFound -> MSG_CIRCLE_CODE_NOT_FOUND
         CircleError.CodeExpired -> MSG_CIRCLE_CODE_EXPIRED
         CircleError.AlreadyMember -> MSG_CIRCLE_ALREADY_MEMBER
+        CircleError.CircleFull -> MSG_CIRCLE_FULL
+        CircleError.NoBand -> MSG_CIRCLE_NEEDS_BAND
         CircleError.NotMember -> MSG_CIRCLE_NOT_MEMBER
+        CircleError.OwnerCannotLeave -> MSG_CIRCLE_OWNER_CANNOT_LEAVE
         CircleError.NotAuthorized,
         CircleError.PermissionDenied -> MSG_CIRCLE_PERMISSION_DENIED
         else -> MSG_CIRCLE_NETWORK
@@ -969,8 +973,6 @@ class TrackViewModel(
          * object, with no database traffic.
          */
         const val TICK_INTERVAL_MS = 30_000L
-        const val CIRCLE_CODE_LENGTH = 6
-
 
         const val MSG_LOAD_FAILED = "Couldn't load your band's location."
         const val MSG_NETWORK = "Couldn't reach your band. Check your connection."
@@ -983,13 +985,15 @@ class TrackViewModel(
         const val MSG_MEMBER_NO_LOCATION = "No location available for this member yet."
 
         const val MSG_CIRCLE_NAME_REQUIRED = "Enter a Circle name (1–60 characters)."
-        const val MSG_CIRCLE_CODE_INVALID_FORMAT = "Enter the 6-character invitation code."
+        const val MSG_CIRCLE_CODE_INVALID_FORMAT = "Enter the 8-character invitation code."
         const val MSG_CIRCLE_CODE_NOT_FOUND = "Invalid invitation code. Check and try again."
-        const val MSG_CIRCLE_CODE_EXPIRED = "This invitation code has expired. Ask the admin for a new one."
+        const val MSG_CIRCLE_CODE_EXPIRED = "This invitation code has expired. Ask the wearer for a new one."
         const val MSG_CIRCLE_ALREADY_MEMBER = "You're already a member of this Circle."
+        const val MSG_CIRCLE_FULL = "This Circle is full (10 members)."
+        const val MSG_CIRCLE_NEEDS_BAND = "Pair a band first: a Circle watches its wearer's band."
         const val MSG_CIRCLE_NOT_MEMBER = "You are no longer a member of this Circle."
-        const val MSG_CIRCLE_PERMISSION_DENIED =
-            "Database permission denied. Make sure the latest rules in RTDBS-RULES-CONSOLE.json are published in Firebase Console."
+        const val MSG_CIRCLE_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
+        const val MSG_CIRCLE_PERMISSION_DENIED = "You can't do that in this Circle."
         const val MSG_CIRCLE_NETWORK = "Couldn't reach Circle service. Check your connection."
 
         /** The real ticker. A plain loop, so nothing schedules work when unused. */

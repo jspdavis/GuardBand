@@ -69,11 +69,11 @@ object RepositoryProvider {
     }
 
     /**
-     * The bands the account wears or watches, read live from Firebase.
-     * Replaces FixedBandRepository now that pairing exists.
+     * The bands the account wears or watches, read live from Firebase: its
+     * own band and the band of each Circle it is in.
      */
     val bandRepository: BandRepository by lazy {
-        FirebaseBandRepository(FirebaseProvider.database, FirebaseProvider.auth)
+        FirebaseBandRepository(FirebaseProvider.database, FirebaseProvider.auth, circleRepository)
     }
 
     /** The watcher's explicit Track-tab band choice, persisted across restarts. */
@@ -89,7 +89,7 @@ object RepositoryProvider {
         FirebaseWearerConnectionRepository(FirebaseProvider.database, FirebaseProvider.auth)
     }
 
-    /** Life360-style Circles and member management. */
+    /** Circles: the only way one account watches another's band. */
     val circleRepository: CircleRepository by lazy {
         FirebaseCircleRepository(FirebaseProvider.database, FirebaseProvider.auth)
     }

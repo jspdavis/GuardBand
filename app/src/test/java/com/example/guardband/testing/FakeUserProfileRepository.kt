@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.UserProfileRepository
 import kotlinx.coroutines.CompletableDeferred
 
@@ -127,6 +128,24 @@ class FakeUserProfileRepository(
             recordedConsent[uid] = consentVersion
         }
         return recordConsentResult
+    }
+
+    /** uid → stored role. A test may seed it. */
+    val roles = mutableMapOf<String, UserRole>()
+
+    /** Pins [role]'s answer, e.g. a failed read. */
+    var roleResult: Result<UserRole?>? = null
+    var saveRoleResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun role(uid: String): Result<UserRole?> {
+        readsHeldUntil?.await()
+        roleResult?.let { return it }
+        return Result.success(roles[uid])
+    }
+
+    override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> {
+        if (saveRoleResult.isSuccess) roles[uid] = role
+        return saveRoleResult
     }
 
     /**

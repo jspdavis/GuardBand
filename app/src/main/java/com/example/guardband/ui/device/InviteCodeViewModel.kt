@@ -95,6 +95,8 @@ class InviteCodeViewModel(
 
     private fun claimMessageFor(error: Throwable): String = when (error) {
         BandError.NotSignedIn      -> MSG_NOT_SIGNED_IN
+        BandError.AlreadyClaimed   -> MSG_BAND_TAKEN
+        BandError.NotAvailable     -> MSG_BAND_ID_INVALID
         BandError.PermissionDenied -> MSG_CLAIM_REFUSED
         else                       -> MSG_NETWORK_ERROR
     }
@@ -119,6 +121,7 @@ class InviteCodeViewModel(
         const val MSG_NETWORK_ERROR       = "Couldn't reach the server. Check your connection."
         const val MSG_BAND_ID_INVALID     = "That doesn't look like a band id. Check it and try again."
         const val MSG_CLAIM_REFUSED       = "Couldn't save your band. Try again later."
+        const val MSG_BAND_TAKEN          = "That band is already paired to another account."
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

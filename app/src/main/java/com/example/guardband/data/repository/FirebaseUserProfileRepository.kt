@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
@@ -122,6 +123,15 @@ class FirebaseUserProfileRepository(
         }
     }
 
+    override suspend fun role(uid: String): Result<UserRole?> = profileResult {
+        UserRole.fromWire(userRef(uid).child(FIELD_ROLE).readOnce().value as? String)
+    }
+
+    /** Merges `role` only, like [saveProfile]. */
+    override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> = profileResult {
+        userRef(uid).update(mapOf(FIELD_ROLE to role.wire))
+    }
+
     /**
      * The consent paths of [finalizeSignUp] on their own, against the root
      * like that write, so the late record and the sign-up one cannot differ.
@@ -231,6 +241,7 @@ class FirebaseUserProfileRepository(
         const val FIELD_NAME = "name"
         const val FIELD_EMAIL = "email"
         const val FIELD_PHOTO_URL = "photoUrl"
+        const val FIELD_ROLE = "role"
         const val NODE_CONSENT = "consent"
         const val FIELD_CONSENT_ACCEPTED = "accepted"
         const val FIELD_CONSENT_VERSION = "version"

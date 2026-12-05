@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 
 /**
  * The user's own profile record, separate from authentication.
@@ -32,8 +33,9 @@ interface UserProfileRepository {
 
     /**
      * Best-effort sync of the user's vetted Google profile photo URL to
-     * `users/{uid}/photoUrl` so watchers and Circle co-members can display
-     * their real avatar. Merges only `photoUrl`.
+     * `users/{uid}/photoUrl`. Merges only `photoUrl`. Only the account reads
+     * it: Circle members see the copy in each member record
+     * ([CircleRepository.refreshMyMemberships]).
      */
     suspend fun updatePhotoUrl(uid: String, photoUrl: String?): Result<Unit> =
         Result.success(Unit)
@@ -79,6 +81,21 @@ interface UserProfileRepository {
      * Touches nothing else under `users/{uid}`.
      */
     suspend fun recordConsent(uid: String, consentVersion: String): Result<Unit>
+
+    /**
+     * The role stored for [uid] (`users/{uid}/role`), or `Result.success(null)`
+     * when none was chosen yet. Same three outcomes as [consentRecord]: a
+     * failed read is a failure, never null, or the Home gate would send
+     * everybody on a bad network to the role screen.
+     */
+    suspend fun role(uid: String): Result<UserRole?>
+
+    /**
+     * Stores [role] for [uid], merging only that field. A starting point for
+     * the UI, never a permission (see [UserRole]); pairing a band sets
+     * [UserRole.WEARER] itself, in the same write as the claim.
+     */
+    suspend fun saveRole(uid: String, role: UserRole): Result<Unit>
 
     /**
      * Writes the profile, [contacts] and the consent record for a brand-new

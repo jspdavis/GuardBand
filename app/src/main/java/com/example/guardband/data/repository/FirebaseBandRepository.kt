@@ -2,141 +2,164 @@ package com.example.guardband.data.repository
 
 import com.example.guardband.data.DeviceConstants
 import com.example.guardband.data.model.PairedBand
+import com.example.guardband.data.model.UserRole
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
- * [BandRepository] backed by Firebase Realtime Database.
+ * [BandRepository] on the Realtime Database.
  *
- * Listens to the account's own claims (`users/{uid}/bands`) and to the
- * wearers it watches (`watcher_wearers/{uid}`), reads each wearer's claims
- * once (`users/{wearer}/bands`), and hands all of it to [BandList], which
- * decides the list (the demo band when nothing is claimed). It emits whenever
- * either listener changes.
- *
- * Every read degrades instead of stalling: a failed or refused read counts as
- * "nothing there", so the list still arrives (with the demo band).
+ * The list is the account's own band (`users/{uid}/band`, one listener) and
+ * the band of each Circle it is in ([CircleRepository.observeMyCircles]),
+ * handed to [BandList]. A read that fails or is refused counts as "nothing
+ * there", so the list still arrives.
  *
  * Returns an empty list when no account is signed in. Nothing here logs a uid
  * or a device id.
  */
 class FirebaseBandRepository(
     private val database: FirebaseDatabase,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    private val circles: CircleRepository
 ) : BandRepository {
+
+    private val root: DatabaseReference get() = database.reference
 
     override fun observeBands(): Flow<List<PairedBand>> {
         val uid = auth.currentUser?.uid ?: return flowOf(emptyList())
-        return callbackFlow {
-            val ownBandsRef = bandsRef(uid)
-            val watcherWearersRef = database.reference.child(NODE_WATCHER_WEARERS).child(uid)
+        val circleBands = circles.observeMyCircles().map { result ->
+            result.getOrNull().orEmpty().mapNotNull { it.bandId }
+        }
+        return combine(ownBand(uid), circleBands) { own, watched -> BandList.of(own, watched) }
+            .distinctUntilChanged()
+    }
 
-            // Null until each listener has answered once, so the first
-            // emission never says "nothing claimed" before the read is in.
-            var claimed: List<String>? = null
-            var wearerUids: List<String>? = null
-            var rebuildJob: Job? = null
-
-            fun rebuild() {
-                val own = claimed ?: return
-                val wearers = wearerUids ?: return
-                rebuildJob?.cancel()
-                rebuildJob = launch {
-                    val watched = wearers.flatMap { bandsRef(it).readKeysOrEmpty() }
-                    send(BandList.of(own, watched))
-                }
+    private fun ownBand(uid: String): Flow<String?> = callbackFlow {
+        val ref = root.child(NODE_USERS).child(uid).child(FIELD_BAND)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.value as? String)
             }
 
-            val ownListener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    claimed = snapshot.children.mapNotNull { it.key }
-                    rebuild()
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    claimed = emptyList()
-                    rebuild()
-                }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(null)
             }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
 
-            val watcherListener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    wearerUids = snapshot.children.mapNotNull { it.key }
-                    rebuild()
+    /**
+     * One multi-path write, so a pairing cannot half-land: the claim, the
+     * account's band and role, and every owned Circle moved to the new band
+     * with its guardians' read access. RTDBS-RULES.md accepts `users/{uid}/band`
+     * only for a band the account owns in the same write, and `ownerUid` only
+     * once, which is why an already-owned band skips that path.
+     */
+    override suspend fun claimBand(deviceId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
+        if (deviceId == DeviceConstants.DEFAULT_DEVICE_ID || deviceId == uid) {
+            return Result.failure(BandError.NotAvailable)
+        }
+        return try {
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                val ownerRef = root.child(NODE_DEVICES).child(deviceId).child(FIELD_OWNER_UID)
+                // Readable while unclaimed or by its owner; refused means someone else's.
+                val currentOwner = try {
+                    ownerRef.readOnce().value as? String
+                } catch (e: BandError.PermissionDenied) {
+                    throw BandError.AlreadyClaimed
                 }
+                if (currentOwner != null && currentOwner != uid) throw BandError.AlreadyClaimed
 
-                override fun onCancelled(error: DatabaseError) {
-                    wearerUids = emptyList()
-                    rebuild()
-                }
-            }
-
-            ownBandsRef.addValueEventListener(ownListener)
-            watcherWearersRef.addValueEventListener(watcherListener)
-            awaitClose {
-                ownBandsRef.removeEventListener(ownListener)
-                watcherWearersRef.removeEventListener(watcherListener)
-            }
+                val updates = mutableMapOf<String, Any?>(
+                    "$NODE_USERS/$uid/$FIELD_BAND" to deviceId,
+                    "$NODE_USERS/$uid/$FIELD_ROLE" to UserRole.WEARER.wire,
+                    // The 10 Nov to 5 Dec shape; nothing reads it any more.
+                    "$NODE_USERS/$uid/$FIELD_LEGACY_BANDS" to null
+                )
+                if (currentOwner == null) updates["$NODE_DEVICES/$deviceId/$FIELD_OWNER_UID"] = uid
+                moveOwnedCirclesInto(updates, uid, deviceId)
+                root.updatePaths(updates)
+                Result.success(Unit)
+            } ?: Result.failure(BandError.Network)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BandError) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(BandError.Network)
         }
     }
 
     /**
-     * One `setValue` of the whole `users/{uid}/bands` node, so a claim
-     * replaces the band worn before. Owner-only under the existing
-     * `users/$uid` rule; no rules change was needed.
+     * Each Circle the account owns follows it to [newBand]: the Circle's
+     * `bandId`, a `deviceViewers` entry on the new band for every guardian
+     * (and none left on the old one), and the invite revoked, since an invite
+     * names the band it was made for.
      */
-    override suspend fun claimBand(deviceId: String): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
-        return withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-            val previousKeys = bandsRef(uid).readKeysOrEmpty()
-            val updates = mutableMapOf<String, Any?>(
-                "$NODE_USERS/$uid/$NODE_BANDS" to mapOf(deviceId to RELATION_WEARER)
-            )
-            previousKeys
-                .filter { it != deviceId && it != DeviceConstants.DEFAULT_DEVICE_ID }
-                .forEach { oldId -> updates["$NODE_DEVICE_OWNERS/$oldId"] = null }
-            if (deviceId != DeviceConstants.DEFAULT_DEVICE_ID) {
-                updates["$NODE_DEVICE_OWNERS/$deviceId"] = uid
+    private suspend fun moveOwnedCirclesInto(
+        updates: MutableMap<String, Any?>,
+        uid: String,
+        newBand: String
+    ) {
+        val circleIds = root.child(NODE_USER_CIRCLES).child(uid).readOnce().children.mapNotNull { it.key }
+        for (circleId in circleIds) {
+            val circle = root.child(NODE_CIRCLES).child(circleId).readOnce()
+            if (circle.child(FIELD_OWNER_UID).value != uid) continue
+            val oldBand = circle.child(FIELD_BAND_ID).value as? String
+            if (oldBand == newBand) continue
+
+            updates["$NODE_CIRCLES/$circleId/$FIELD_BAND_ID"] = newBand
+            for (member in circle.child(NODE_MEMBERS).children) {
+                val memberUid = member.key ?: continue
+                if (memberUid == uid) continue
+                updates["$NODE_DEVICE_VIEWERS/$newBand/$memberUid/$circleId"] = true
+                if (oldBand != null) updates["$NODE_DEVICE_VIEWERS/$oldBand/$memberUid/$circleId"] = null
             }
-            suspendCancellableCoroutine { cont ->
-                database.reference.updateChildren(updates) { error, _ ->
-                    if (!cont.isActive) return@updateChildren
-                    cont.resume(
-                        if (error == null) Result.success(Unit) else Result.failure(bandErrorOf(error))
-                    )
-                }
+            (circle.child(FIELD_ACTIVE_INVITE).value as? String)?.let { code ->
+                updates["$NODE_INVITES/$code"] = null
+                updates["$NODE_CIRCLES/$circleId/$FIELD_ACTIVE_INVITE"] = null
+                updates["$NODE_CIRCLES/$circleId/$FIELD_ACTIVE_INVITE_EXPIRES_AT"] = null
             }
-        } ?: Result.failure(BandError.Network)
+        }
     }
 
-    private fun bandsRef(uid: String): DatabaseReference =
-        database.reference.child(NODE_USERS).child(uid).child(NODE_BANDS)
-
-    /** The node's keys, or an empty list when the read fails or is refused. */
-    private suspend fun DatabaseReference.readKeysOrEmpty(): List<String> =
+    private suspend fun DatabaseReference.readOnce(): DataSnapshot =
         suspendCancellableCoroutine { cont ->
             addListenerForSingleValueEvent(object : ValueEventListener {
                 override fun onDataChange(s: DataSnapshot) {
-                    if (cont.isActive) cont.resume(s.children.mapNotNull { it.key })
+                    if (cont.isActive) cont.resume(s)
                 }
 
                 override fun onCancelled(e: DatabaseError) {
-                    if (cont.isActive) cont.resume(emptyList())
+                    if (cont.isActive) cont.resumeWithException(bandErrorOf(e))
                 }
             })
+        }
+
+    private suspend fun DatabaseReference.updatePaths(updates: Map<String, Any?>): Unit =
+        suspendCancellableCoroutine { cont ->
+            updateChildren(updates) { error, _ ->
+                if (!cont.isActive) return@updateChildren
+                if (error == null) cont.resume(Unit) else cont.resumeWithException(bandErrorOf(error))
+            }
         }
 
     /** By code, never by message (CLAUDE.md, "Firebase"). */
@@ -146,11 +169,20 @@ class FirebaseBandRepository(
     }
 
     private companion object {
-        const val NODE_WATCHER_WEARERS = "watcher_wearers"
         const val NODE_USERS = "users"
-        const val NODE_BANDS = "bands"
-        const val NODE_DEVICE_OWNERS = "device_owners"
-        const val RELATION_WEARER = "wearer"
+        const val NODE_DEVICES = "devices"
+        const val NODE_CIRCLES = "circles"
+        const val NODE_USER_CIRCLES = "userCircles"
+        const val NODE_INVITES = "invites"
+        const val NODE_DEVICE_VIEWERS = "deviceViewers"
+        const val NODE_MEMBERS = "members"
+        const val FIELD_BAND = "band"
+        const val FIELD_LEGACY_BANDS = "bands"
+        const val FIELD_ROLE = "role"
+        const val FIELD_OWNER_UID = "ownerUid"
+        const val FIELD_BAND_ID = "bandId"
+        const val FIELD_ACTIVE_INVITE = "activeInvite"
+        const val FIELD_ACTIVE_INVITE_EXPIRES_AT = "activeInviteExpiresAt"
         const val WRITE_TIMEOUT_MS = 10_000L
     }
 }

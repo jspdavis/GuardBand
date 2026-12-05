@@ -184,7 +184,7 @@ class CircleManagementViewModel(
                             it.copy(
                                 circle = found,
                                 isCurrentUserAdmin = (myUid != null && found.ownerUid == myUid) ||
-                                    rawMembers.any { m -> m.isCurrentUser && m.role == CircleRole.ADMIN }
+                                    rawMembers.any { m -> m.isCurrentUser && m.role == CircleRole.WEARER }
                             )
                         }
                     }
@@ -208,7 +208,7 @@ class CircleManagementViewModel(
                     rawMembers = members
                     syncDeviceListeners(members.mapNotNull { it.deviceId }.toSet())
                     val myUid = authRepository.currentUser()?.id
-                    val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.ADMIN } ||
+                    val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.WEARER } ||
                         (myUid != null && _uiState.value.circle?.ownerUid == myUid)
                     _uiState.update {
                         it.copy(
@@ -290,6 +290,7 @@ class CircleManagementViewModel(
         CircleError.NotSignedIn -> MSG_NOT_SIGNED_IN
         CircleError.InvalidName -> MSG_INVALID_NAME
         CircleError.NotMember -> MSG_NO_LONGER_MEMBER
+        CircleError.OwnerCannotLeave -> MSG_OWNER_CANNOT_LEAVE
         CircleError.NotAuthorized,
         CircleError.PermissionDenied -> MSG_NOT_AUTHORIZED
         else -> MSG_NETWORK
@@ -300,7 +301,8 @@ class CircleManagementViewModel(
 
         const val MSG_NOT_SIGNED_IN = "Please sign in again."
         const val MSG_INVALID_NAME = "Enter a Circle name (1–60 characters)."
-        const val MSG_NOT_AUTHORIZED = "Only the Circle admin can perform this action."
+        const val MSG_NOT_AUTHORIZED = "Only the Circle's wearer can do that."
+        const val MSG_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
         const val MSG_NO_LONGER_MEMBER = "You are no longer a member of this Circle."
         const val MSG_NETWORK = "Couldn't reach Circle service. Check your connection."
         const val MSG_RENAMED = "Circle renamed."

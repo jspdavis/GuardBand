@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.testing.FakeUserProfileRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -154,6 +155,11 @@ class ProfileProvisioningTest {
                 Result.success(null)
 
             override suspend fun recordConsent(uid: String, consentVersion: String): Result<Unit> =
+                Result.success(Unit)
+
+            override suspend fun role(uid: String): Result<UserRole?> = Result.success(null)
+
+            override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> =
                 Result.success(Unit)
         }
 

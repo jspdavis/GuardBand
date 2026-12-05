@@ -70,8 +70,8 @@ class TrackViewModelCircleTest {
     @Test
     fun `creating and joining a Circle validates codes and opens the Circle`() = runTest {
         val circleRepo = FakeCircleRepository("uid-1", "User A")
-        circleRepo.inviteCodes["VALID6"] = "circle-ext" to false
-        circleRepo.inviteCodes["EXP999"] = "circle-exp" to true
+        circleRepo.inviteCodes["VALIDABC"] = "circle-ext" to false
+        circleRepo.inviteCodes["EXPIRED9"] = "circle-exp" to true
         val store = FakeCircleSelectionStore()
         val vm = TrackViewModel(
             FakeAlertRepository(),
@@ -94,27 +94,29 @@ class TrackViewModelCircleTest {
         assertEquals("Family Circle", vm.uiState.value.activeCircle?.name)
         assertTrue(events.any { it is TrackEvent.CircleDialogSucceeded })
 
-        // Invalid format rejected
+        // Invalid format rejected: too short, and the old 6-character length
         vm.joinCircle("AB")
+        assertEquals(TrackViewModel.MSG_CIRCLE_CODE_INVALID_FORMAT, vm.uiState.value.circleDialogError)
+        vm.joinCircle("VALID6")
         assertEquals(TrackViewModel.MSG_CIRCLE_CODE_INVALID_FORMAT, vm.uiState.value.circleDialogError)
 
         // Unknown code rejected
-        vm.joinCircle("NOPE01")
+        vm.joinCircle("NOPENOPE")
         advanceUntilIdle()
         assertEquals(TrackViewModel.MSG_CIRCLE_CODE_NOT_FOUND, vm.uiState.value.circleDialogError)
 
         // Expired code rejected
-        vm.joinCircle("EXP999")
+        vm.joinCircle("EXPIRED9")
         advanceUntilIdle()
         assertEquals(TrackViewModel.MSG_CIRCLE_CODE_EXPIRED, vm.uiState.value.circleDialogError)
 
-        // Valid code succeeds
-        vm.joinCircle("valid6")
+        // Valid code succeeds, typed in lower case with a separator
+        vm.joinCircle("vali-dabc")
         advanceUntilIdle()
         assertEquals("circle-ext", vm.uiState.value.selectedCircleId)
 
         // Duplicate membership rejected
-        vm.joinCircle("VALID6")
+        vm.joinCircle("VALIDABC")
         advanceUntilIdle()
         assertEquals(TrackViewModel.MSG_CIRCLE_ALREADY_MEMBER, vm.uiState.value.circleDialogError)
     }
@@ -135,10 +137,10 @@ class TrackViewModelCircleTest {
         circleRepo.setMembers(
             "c1",
             listOf(
-                CircleMember("uid-1", "Alice", "https://example.com/alice.jpg", CircleRole.ADMIN, "band-a", isCurrentUser = true),
-                CircleMember("uid-2", "Bob", "https://example.com/bob.jpg", CircleRole.MEMBER, "band-b"),
-                CircleMember("uid-3", "Cara", null, CircleRole.MEMBER, "band-c"),
-                CircleMember("uid-4", "Dan", null, CircleRole.MEMBER, null) // no band paired
+                CircleMember("uid-1", "Alice", "https://example.com/alice.jpg", CircleRole.WEARER, "band-a", isCurrentUser = true),
+                CircleMember("uid-2", "Bob", "https://example.com/bob.jpg", CircleRole.GUARDIAN, "band-b"),
+                CircleMember("uid-3", "Cara", null, CircleRole.GUARDIAN, "band-c"),
+                CircleMember("uid-4", "Dan", null, CircleRole.GUARDIAN, null) // no band paired
             )
         )
 
@@ -210,8 +212,8 @@ class TrackViewModelCircleTest {
         val c1 = Circle(id = "c1", name = "Family", ownerUid = "uid-1", memberCount = 1)
         val c2 = Circle(id = "c2", name = "Work", ownerUid = "uid-1", memberCount = 1)
         circleRepo.circlesFlow.value = Result.success(listOf(c1, c2))
-        circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-a", isCurrentUser = true)))
-        circleRepo.setMembers("c2", listOf(CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-b", isCurrentUser = true)))
+        circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", null, CircleRole.WEARER, "band-a", isCurrentUser = true)))
+        circleRepo.setMembers("c2", listOf(CircleMember("uid-1", "Alice", null, CircleRole.WEARER, "band-b", isCurrentUser = true)))
 
         val store = FakeCircleSelectionStore()
         val vm = TrackViewModel(
@@ -253,8 +255,8 @@ class TrackViewModelCircleTest {
         circleRepo.setMembers(
             "c1",
             listOf(
-                CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-a"),
-                CircleMember("uid-2", "Bob", null, CircleRole.MEMBER, null, isCurrentUser = true)
+                CircleMember("uid-1", "Alice", null, CircleRole.WEARER, "band-a"),
+                CircleMember("uid-2", "Bob", null, CircleRole.GUARDIAN, null, isCurrentUser = true)
             )
         )
 

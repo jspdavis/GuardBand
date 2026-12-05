@@ -36,8 +36,8 @@ class CircleManagementViewModelTest {
         circleRepo.setMembers(
             "c1",
             listOf(
-                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN, isCurrentUser = true),
-                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER)
+                CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true),
+                CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN)
             )
         )
         val vm = CircleManagementViewModel(
@@ -73,8 +73,8 @@ class CircleManagementViewModelTest {
         circleRepo.setMembers(
             "c1",
             listOf(
-                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN),
-                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER, isCurrentUser = true)
+                CircleMember("uid-1", "Alice", role = CircleRole.WEARER),
+                CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN, isCurrentUser = true)
             )
         )
         val vm = CircleManagementViewModel(
@@ -114,8 +114,8 @@ class CircleManagementViewModelTest {
         circleRepo.setMembers(
             "c1",
             listOf(
-                CircleMember("uid-1", "Alice", role = CircleRole.ADMIN),
-                CircleMember("uid-2", "Bob", role = CircleRole.MEMBER, isCurrentUser = true)
+                CircleMember("uid-1", "Alice", role = CircleRole.WEARER),
+                CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN, isCurrentUser = true)
             )
         )
         val vm = CircleManagementViewModel(

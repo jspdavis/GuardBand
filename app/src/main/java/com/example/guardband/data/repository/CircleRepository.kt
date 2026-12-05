@@ -5,72 +5,102 @@ import com.example.guardband.data.model.CircleMember
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Life360-style Circle management and live membership observation.
+ * Circles: **the only way one account sees another account's band**
+ * (docs/circles.md). One band per Circle, the owner's; everyone else in it is
+ * a guardian who joined with an invite code.
  *
- * Circles group user accounts (not individual devices directly). Each
- * member's paired band is resolved dynamically through `users/{uid}/bands`,
- * so replacing a band preserves Circle membership.
+ * Every write that changes who may read a band is **one atomic multi-path
+ * update** carrying the membership, `memberCount`, the member's
+ * `userCircles` entry and its `deviceViewers` entry together, because the
+ * Security Rules refuse any of them alone (RTDBS-RULES.md, "circles").
  *
- * Nothing here logs a uid, name, code, or coordinate.
+ * Nothing here logs a uid, a name, an invite code or a band id.
  */
 interface CircleRepository {
 
-    /**
-     * Live list of all Circles the signed-in user belongs to.
-     * Emits an empty list when signed out or not in any Circle.
-     */
+    /** Every Circle the signed-in account is in, owned or joined. Empty when signed out. */
     fun observeMyCircles(): Flow<Result<List<Circle>>>
 
     /**
-     * Live list of all members in [circleId], including their profile names,
-     * vetted photo URLs, roles, and currently paired band IDs.
-     *
-     * Attaches listeners scoped to [circleId] and detaches all listeners when
-     * the flow is cancelled (e.g. when switching Circles or leaving Track).
+     * The members of [circleId], from the Circle record alone (each member keeps
+     * its own name and photo there). Fails with [CircleError.NotMember] once the
+     * account is no longer in it.
      */
     fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>>
 
     /**
-     * Creates a new Circle with [name], assigns the creator as [CircleRole.ADMIN],
-     * generates a unique invitation code, and persists membership in Firebase.
+     * Creates a Circle for the account's own band, with the account as its
+     * only member (the wearer). No invite yet: [regenerateInviteCode] makes one.
+     * Fails with [CircleError.NoBand] when the account has no band: guardians
+     * cannot create Circles, and the rules check the band, not the role.
      */
     suspend fun createCircle(name: String): Result<Circle>
 
     /**
-     * Validates [code] in Firebase, rejects invalid/expired codes and
-     * duplicate memberships, and adds the current user to the Circle.
+     * Joins the Circle [code] belongs to, as a guardian. Fails with
+     * [CircleError.CodeNotFound] (malformed, unknown or revoked),
+     * [CircleError.CodeExpired], [CircleError.AlreadyMember] or
+     * [CircleError.CircleFull].
      */
     suspend fun joinCircleByCode(code: String): Result<Circle>
 
-    /** Renames [circleId] to [newName]. Allowed only for the Circle owner/admin. */
+    /** Renames [circleId]. Owner only. */
     suspend fun renameCircle(circleId: String, newName: String): Result<Unit>
 
-    /** Generates a fresh invitation code for [circleId]. Allowed only for the owner/admin. */
+    /**
+     * Makes a new invite code for [circleId], valid for 24 hours, and revokes
+     * the one before it. Owner only. Returns the code.
+     */
     suspend fun regenerateInviteCode(circleId: String): Result<String>
 
+    /** Revokes [circleId]'s current code, if any. Owner only. */
+    suspend fun revokeInvite(circleId: String): Result<Unit>
+
     /**
-     * Removes [memberUid] from [circleId]. Allowed only for the owner/admin.
-     * The removed member immediately loses access to the Circle's shared data.
+     * Removes [memberUid] from [circleId], with the read access the membership
+     * gave, and **revokes the current code** so they cannot rejoin with it.
+     * Owner only; the owner cannot remove itself.
      */
     suspend fun removeMember(circleId: String, memberUid: String): Result<Unit>
 
     /**
-     * Removes the signed-in user from [circleId]. If the owner leaves while
-     * other members remain, ownership transfers to the longest-standing member;
-     * if they were the last member, the Circle and its invite code are deleted.
+     * The signed-in account leaves [circleId] and loses the read access it gave.
+     * The owner cannot leave ([CircleError.OwnerCannotLeave]): it deletes the
+     * Circle instead ([deleteCircle]).
      */
     suspend fun leaveCircle(circleId: String): Result<Unit>
+
+    /** Deletes [circleId] and every member's access through it. Owner only. */
+    suspend fun deleteCircle(circleId: String): Result<Unit>
+
+    /**
+     * Brings the account's own entries up to date in every Circle it is in:
+     * the name and photo in its member record, and the `deviceViewers` entry a
+     * guardian membership gives (healing one a band change left behind).
+     * Best effort; safe to call on every launch.
+     */
+    suspend fun refreshMyMemberships(): Result<Unit>
+
+    /**
+     * For Delete account, **before** the Auth user is deleted (nothing can
+     * write for the account afterwards): deletes every Circle it owns and
+     * leaves every other. Safe to run again after a partial failure.
+     */
+    suspend fun removeAccountFromCircles(): Result<Unit>
 }
 
 /** Typed errors surfaced by [CircleRepository]. Carries no Firebase text. */
 sealed class CircleError : Exception() {
     object NotSignedIn : CircleError()
     object InvalidName : CircleError()
+    object NoBand : CircleError()
     object CodeNotFound : CircleError()
     object CodeExpired : CircleError()
     object AlreadyMember : CircleError()
+    object CircleFull : CircleError()
     object NotMember : CircleError()
     object NotAuthorized : CircleError()
+    object OwnerCannotLeave : CircleError()
     object PermissionDenied : CircleError()
     object Network : CircleError()
 

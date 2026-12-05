@@ -77,7 +77,7 @@ class FakeCircleRepository(
                 CircleMember(
                     uid = currentUid,
                     displayName = currentName,
-                    role = CircleRole.ADMIN,
+                    role = CircleRole.WEARER,
                     isCurrentUser = true
                 )
             )
@@ -144,5 +144,41 @@ class FakeCircleRepository(
             circlesFlow.value = Result.success(current.filterNot { it.id == circleId })
         }
         return leaveResult
+    }
+
+    var revokeResult: Result<Unit> = Result.success(Unit)
+    var deleteResult: Result<Unit> = Result.success(Unit)
+    var refreshResult: Result<Unit> = Result.success(Unit)
+    var removeAccountResult: Result<Unit> = Result.success(Unit)
+    var refreshCalls = 0
+    var removeAccountCalls = 0
+
+    override suspend fun revokeInvite(circleId: String): Result<Unit> {
+        if (revokeResult.isSuccess) {
+            val current = circlesFlow.value.getOrNull().orEmpty()
+            circlesFlow.value = Result.success(
+                current.map { if (it.id == circleId) it.copy(inviteCode = "", inviteExpiresAt = 0L) else it }
+            )
+        }
+        return revokeResult
+    }
+
+    override suspend fun deleteCircle(circleId: String): Result<Unit> {
+        if (deleteResult.isSuccess) {
+            val current = circlesFlow.value.getOrNull().orEmpty()
+            circlesFlow.value = Result.success(current.filterNot { it.id == circleId })
+        }
+        return deleteResult
+    }
+
+    override suspend fun refreshMyMemberships(): Result<Unit> {
+        refreshCalls++
+        return refreshResult
+    }
+
+    override suspend fun removeAccountFromCircles(): Result<Unit> {
+        removeAccountCalls++
+        if (removeAccountResult.isSuccess) circlesFlow.value = Result.success(emptyList())
+        return removeAccountResult
     }
 }
