@@ -8,6 +8,7 @@ import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeBandSelectionStore
 import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
@@ -46,6 +47,7 @@ class HomeViewModelTest {
     private val profiles = FakeUserProfileRepository()
     private val circles = FakeCircleRepository()
     private val invites = FakePendingInviteStore()
+    private val bandStore = FakeBandSelectionStore("band-before")
     private val uid = FakeAuthRepository.DEFAULT_USER.id
 
     /** The gate under test and every event it has sent so far. */
@@ -75,7 +77,7 @@ class HomeViewModelTest {
         // Set up, unless a test says otherwise: these tests are about the
         // gates before onboarding (HomeViewModelOnboardingTest has its own).
         if (setUp) profiles.roles.putIfAbsent(user.id, UserRole.GUARDIAN)
-        val vm = HomeViewModel(auth, profiles, circles, invites)
+        val vm = HomeViewModel(auth, profiles, circles, invites, bandSelectionStore = bandStore)
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }
@@ -559,5 +561,61 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)
+    }
+
+    // ── The band that alerted (2026-12-06) ────────────────────────────────────
+
+    @Test
+    fun `an alert's band is chosen before alert history opens`() = runTest {
+        agreed("1.5")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+        advanceUntilIdle()
+
+        assertEquals("band-ana", bandStore.selected.value)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)
+    }
+
+    @Test
+    fun `a held band is chosen only once the gate opens`() = runTest {
+        agreed("1.5")
+        val held = CompletableDeferred<Unit>()
+        profiles.readsHeldUntil = held
+        val opened = open(settle = false)
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+        runCurrent()
+        assertEquals("band-before", bandStore.selected.value)
+
+        held.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("band-ana", bandStore.selected.value)
+    }
+
+    @Test
+    fun `a held band is dropped with its target`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        profiles.readsHeldUntil = held
+        val opened = open(settle = false)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.RequireConsent), opened.events)
+        assertEquals("band-before", bandStore.selected.value)
+    }
+
+    @Test
+    fun `no band, or the watch notification, leaves the choice alone`() = runTest {
+        agreed("1.5")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_NOTIFICATIONS, "band-ana")
+        advanceUntilIdle()
+
+        assertEquals("band-before", bandStore.selected.value)
     }
 }

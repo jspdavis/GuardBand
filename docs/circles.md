@@ -232,9 +232,12 @@ listener each with its own high-water mark, whatever the switcher shows. A
 guarded band's notification names **the Circle** in its private text ("Panic
 alert from Ana's Circle at 14:05"); the public, lock-screen version says only
 "New band alert". Never a person's name, a place or the band id: each band's
-notifications have their own tag, a hash of the id. A tap still opens Alert
-history, which shows the band Track was last on, not necessarily the one that
-alerted. See [notifications.md](notifications.md).
+notifications have their own tag, a hash of the id. A tap opens Alert
+history **on the band that alerted**: the band id rides in the tap's immutable
+PendingIntent (never in the words), the Home gate writes it to
+`BandSelectionStore` once it opens, and Track switches to the view that has
+that band. A band no view has any more (a Circle since left) is refused and
+Track keeps its own view. See [notifications.md](notifications.md).
 
 ## 12. Delete account
 

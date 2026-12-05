@@ -9,6 +9,7 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
@@ -106,7 +107,8 @@ class HomeViewModel(
     private val userProfileRepository: UserProfileRepository,
     private val circleRepository: CircleRepository,
     private val pendingInvites: PendingInviteStore,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val bandSelectionStore: BandSelectionStore? = null
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository, circleRepository)
@@ -121,6 +123,9 @@ class HomeViewModel(
 
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
+
+    /** The band whose alert was tapped, held with [pendingTarget]. */
+    private var pendingBand: String? = null
 
     init {
         runGate()
@@ -162,8 +167,9 @@ class HomeViewModel(
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
                     refreshMemberships()
-                    pendingTarget?.let(::openTarget)
+                    pendingTarget?.let { openTarget(it, pendingBand) }
                     pendingTarget = null
+                    pendingBand = null
                     offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
@@ -226,18 +232,34 @@ class HomeViewModel(
     /** Leaving the tabs: a held notification target goes with them. */
     private fun leave(event: HomeEvent) {
         pendingTarget = null
+        pendingBand = null
         _events.trySend(event)
     }
 
     /**
      * A notification was tapped. Opens [target] now if the gate is open,
      * otherwise once it opens; dropped if the gate sends the user elsewhere.
+     *
+     * [bandId] is the band whose alert it was (2026-12-06). Alert history
+     * opens on it: the choice goes into [BandSelectionStore], which the alert
+     * screens follow and Track turns into the view that shows that band
+     * ([com.example.guardband.ui.track.TrackViewModel]). A band the account no
+     * longer sees is not honoured there: Track keeps its own view and writes
+     * it back, so nothing opens that the account could not open itself.
      */
-    fun onLaunchTargetRequested(target: HomeLaunchTarget) {
-        if (_gate.value == HomeGateState.OPEN) openTarget(target) else pendingTarget = target
+    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null) {
+        if (_gate.value == HomeGateState.OPEN) {
+            openTarget(target, bandId)
+        } else {
+            pendingTarget = target
+            pendingBand = bandId
+        }
     }
 
-    private fun openTarget(target: HomeLaunchTarget) {
+    private fun openTarget(target: HomeLaunchTarget, bandId: String?) {
+        if (target == HomeLaunchTarget.ALERT_HISTORY && !bandId.isNullOrBlank()) {
+            bandSelectionStore?.select(bandId)
+        }
         _events.trySend(
             when (target) {
                 HomeLaunchTarget.ALERT_HISTORY -> HomeEvent.ShowAlertHistory
@@ -290,7 +312,8 @@ class HomeViewModel(
                     RepositoryProvider.authRepository,
                     RepositoryProvider.userProfileRepository,
                     RepositoryProvider.circleRepository,
-                    RepositoryProvider.pendingInviteStore
+                    RepositoryProvider.pendingInviteStore,
+                    bandSelectionStore = RepositoryProvider.bandSelectionStore
                 )
             }
         }

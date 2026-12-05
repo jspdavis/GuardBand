@@ -75,9 +75,18 @@ appears when the phone's lock screen is set to **hide sensitive content**; on
 "show all content" Android shows the full text, which is why the full text
 is kept free of anything sensitive.
 
-**Tap.** Opens `HomeActivity` at Alert history (the watch's own notification
-opens the Alert notifications screen over Settings, so Back lands on
-Settings). The target waits for the Home gate: a signed-out,
+**Tap.** Opens `HomeActivity` at Alert history **on the band that alerted**
+(2026-12-06), and the watch's own notification opens the Alert notifications
+screen over Settings, so Back lands on Settings. The band id is an extra of
+the tap's PendingIntent, never in the words: `FLAG_IMMUTABLE`, an explicit
+Intent to the unexported host, one PendingIntent per band (the band's request
+code plus `AlertNotifier.ACTION_OPEN_ALERT`, because extras alone do not tell
+two PendingIntents apart and `FLAG_UPDATE_CURRENT` would point every alert at
+the last band). Once the gate opens, `HomeViewModel` writes the band to
+`BandSelectionStore`; the alert screens follow it and `TrackViewModel`
+switches to the view that has it. A band the account no longer sees is
+refused: Track writes its own band back. No new permission. The target waits
+for the Home gate: a signed-out,
 unverified, consent-less or deletion-pending account meets its gate as
 usual, and the target is dropped. A failed gate read keeps it for Retry.
 
@@ -114,8 +123,7 @@ high-water mark, the newest `sequenceId` it has handled, per device id.
   one history listener per band with its own high-water mark. It ignores
   the Track switcher's choice. A change of the list restarts the listeners
   (the marks make that harmless); a failed Circles read keeps the last list.
-  **A tap opens Alert history on the band Track was last on**, which may not
-  be the band that alerted; making the tap pick the band is not done.
+  A tap opens Alert history on the band that alerted (§2, "Tap").
 - **Started only from foreground code** (`AlertWatch.start`): the
   switch, and `HomeActivity` once its gate opens, if the switch is on, the
   user is signed in and the phone allows the app's notifications

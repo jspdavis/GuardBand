@@ -112,20 +112,22 @@ class DeviceViewModel(
     }
 
     /**
-     * A different band starts from nothing: its reports are not the old
-     * one's. The alert screens follow the same band ([BandSelection] puts the
-     * worn band first), so what they last said is folded in straight away.
-     */
-    /**
      * Whether the alert screens are reading the own band: the switcher picked
      * nothing, picked it, or picked a band no longer offered (the screens
-     * then fall back to the worn band, [BandSelection.watchedBandOf]).
+     * then fall back to the worn band, [BandSelection.watchedBandOf]). While
+     * Track shows a guarded band the card keeps its last values: a known
+     * limitation (docs/handoff.md), because the tab has no listener of its own.
      */
     private fun alertsAreOwnBand(): Boolean {
         val picked = bandSelectionStore?.selected?.value ?: return true
         return picked == ownBandId || picked !in bandIds
     }
 
+    /**
+     * A different band starts from nothing: its reports are not the old
+     * one's. The alert screens follow the same band ([BandSelection] puts the
+     * worn band first), so what they last said is folded in straight away.
+     */
     private fun observeOwnBand() {
         viewModelScope.launch {
             bandRepository.observeBands()

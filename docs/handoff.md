@@ -32,7 +32,11 @@ each guarded Circle's band (§11); Delete account removes Circles and the
 band's shared records, but **not** the band's `latest`/`history`, for which
 a rule change is proposed and waits for approval (§12,
 database-rules.md §12); accounts on consent older than 1.5 agree again
-(§13); Clear history is gone. The rows below still describe `mvvm-main`.
+(§13); Clear history is gone. A tapped alert notification opens Alert
+history on the band that alerted (§11). **Known limitation:** while Track
+shows a guarded band, the Device tab's own-band card keeps its last values
+until Track is back on "You", because the tab has no listener of its own and
+reads what the alert screens read. The rows below still describe `mvvm-main`.
 
 Also still open from before:
 - **Hosting:** notice 1.4 was written on 18 Nov and no deploy is recorded, so

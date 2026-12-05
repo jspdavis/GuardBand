@@ -199,6 +199,30 @@ class TrackViewModel(
                 }
             }
         }
+        bandSelectionStore?.let { store ->
+            viewModelScope.launch { store.selected.collect(::onBandRequested) }
+        }
+    }
+
+    /**
+     * Something other than Track chose the band: a tapped alert notification
+     * (2026-12-06, [com.example.guardband.ui.home.HomeViewModel.onLaunchTargetRequested]).
+     * Track shows the view that has [bandId] and remembers it. A band no view
+     * has (a Circle since left) is refused: Track writes its own band back, so
+     * the alert screens never show a band Track does not.
+     */
+    private fun onBandRequested(bandId: String?) {
+        val state = _uiState.value
+        if (!state.viewsResolved) return
+        val current = state.selectedView
+        if (bandId == current?.bandId) return
+        val match = state.views.firstOrNull { it.bandId == bandId }
+        if (match != null) {
+            circleSelectionStore?.select(match.key)
+            select(match)
+        } else {
+            bandSelectionStore?.select(current?.bandId)
+        }
     }
 
     /** Works out [TrackUiState.views] again and keeps the selection on a view still offered. */
@@ -207,7 +231,13 @@ class TrackViewModel(
         val myUid = authRepository.currentUser()?.id
         val views = TrackViews.of(ownBand, circles, myUid)
         val current = _uiState.value.selectedView
-        val target = TrackViews.choose(views, circleSelectionStore?.selected?.value ?: current?.key)
+        val stored = TrackViews.choose(views, circleSelectionStore?.selected?.value ?: current?.key)
+        // A band chosen while Track was not looking (a tapped notification
+        // before this ViewModel existed) wins over the stored view, if a view has it.
+        val requested = bandSelectionStore?.selected?.value
+        val target = views.firstOrNull { requested != null && stored?.bandId != requested && it.bandId == requested }
+            ?.also { circleSelectionStore?.select(it.key) }
+            ?: stored
         _uiState.update {
             it.copy(
                 views = views,

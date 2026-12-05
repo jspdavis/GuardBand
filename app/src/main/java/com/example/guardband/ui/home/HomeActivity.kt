@@ -59,9 +59,9 @@ import kotlinx.coroutines.launch
  * the FragmentManager re-adds the old ones by itself; the cover hides them
  * until the gate opens again.
  *
- * **Notifications land here** ([launchIntent]): an alert opens Alert history,
- * the watch's ongoing notification opens Alert notifications over Settings,
- * both through the gate
+ * **Notifications land here** ([launchIntent]): an alert opens Alert history
+ * on the band that alerted, the watch's ongoing notification opens Alert
+ * notifications over Settings, both through the gate
  * ([HomeViewModel.onLaunchTargetRequested]). Once the gate opens, the alert
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
  *
@@ -161,9 +161,11 @@ class HomeActivity : AppCompatActivity() {
     /** Forwards a notification's target once, then forgets it. */
     private fun handleLaunchTarget(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_LAUNCH_TARGET) ?: return
+        val band = intent.getStringExtra(EXTRA_LAUNCH_BAND)
         intent.removeExtra(EXTRA_LAUNCH_TARGET)
+        intent.removeExtra(EXTRA_LAUNCH_BAND)
         val target = HomeLaunchTarget.entries.find { it.name == name } ?: return
-        viewModel.onLaunchTargetRequested(target)
+        viewModel.onLaunchTargetRequested(target, band)
     }
 
     /**
@@ -360,15 +362,23 @@ class HomeActivity : AppCompatActivity() {
         private const val STATE_LAST_TAB_TAG = "state_last_tab_tag"
         private const val STATE_INCIDENT_RETURN_TAG = "state_incident_return_tag"
         private const val EXTRA_LAUNCH_TARGET = "com.example.guardband.extra.LAUNCH_TARGET"
+        /** Internal for AlertNotifierTest, which checks which band a tap opens. */
+        internal const val EXTRA_LAUNCH_BAND = "com.example.guardband.extra.LAUNCH_BAND"
 
         /**
          * Opens the host at [target], for a notification's tap. Brings an
          * existing host forward (clearing anything above it) rather than
          * stacking a second one; a fresh one still meets the gate first.
+         *
+         * [bandId] is the band whose alert was tapped, for Alert history. The
+         * host is not exported, so only this app's own PendingIntents (all
+         * immutable) can deliver it; it is still only a request, honoured
+         * only for a band the account already sees.
          */
-        fun launchIntent(context: Context, target: HomeLaunchTarget): Intent =
+        fun launchIntent(context: Context, target: HomeLaunchTarget, bandId: String? = null): Intent =
             Intent(context, HomeActivity::class.java)
                 .putExtra(EXTRA_LAUNCH_TARGET, target.name)
+                .apply { if (bandId != null) putExtra(EXTRA_LAUNCH_BAND, bandId) }
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

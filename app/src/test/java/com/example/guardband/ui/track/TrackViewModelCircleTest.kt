@@ -95,6 +95,7 @@ class TrackViewModelCircleTest {
         ownBand: String? = "band-me",
         circles: List<Circle> = listOf(owned, guarded),
         storedView: String? = null,
+        storedBand: String? = null,
         latest: Alert? = null,
         promptPrefs: ContactPromptPrefs = FakePrompt()
     ): Setup {
@@ -103,7 +104,7 @@ class TrackViewModelCircleTest {
         circleRepo.circlesFlow.value = Result.success(circles)
         circleRepo.setMembers(guarded.id, listOf(ana, meAsGuardian))
         val bandRepo = FakeBandRepository(listOfNotNull(ownBand?.let { FakeBandRepository.wearer(it) }))
-        val bandStore = FakeBandSelectionStore()
+        val bandStore = FakeBandSelectionStore(storedBand)
         val circleStore = FakeCircleSelectionStore(storedView)
         val clock = FakeClock(t0)
         val ticks = MutableSharedFlow<Unit>()
@@ -434,5 +435,46 @@ class TrackViewModelCircleTest {
     @Test
     fun `the stored key is a hash, not the account id`() {
         assertFalse(ContactPromptPrefs.keyFor("uid-secret").contains("uid-secret"))
+    }
+
+    // ── A band chosen outside Track (a tapped notification, 2026-12-06) ───────
+
+    @Test
+    fun `a band chosen from a notification switches Track to its view and remembers it`() = runTest {
+        val s = setUp()
+
+        s.bandStore.select("band-ana")
+        advanceUntilIdle()
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals(guarded.id, s.circleStore.selected.value)
+        assertEquals("band-ana", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `a band no view has is refused and Track's band written back`() = runTest {
+        val s = setUp()
+
+        s.bandStore.select("band-left-behind")
+        advanceUntilIdle()
+
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `a band chosen before Track opened wins over the stored view`() = runTest {
+        val s = setUp(storedView = com.example.guardband.data.repository.CircleSelectionStore.PERSONAL_MODE_ID, storedBand = "band-ana")
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals(guarded.id, s.circleStore.selected.value)
+    }
+
+    @Test
+    fun `a stored band no view has leaves the stored view in charge`() = runTest {
+        val s = setUp(storedView = guarded.id, storedBand = "band-gone")
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals("band-ana", s.bandStore.selected.value)
     }
 }

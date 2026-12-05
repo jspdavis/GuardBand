@@ -210,6 +210,58 @@ class AlertNotifierTest {
         assertTrue(posted().flags and Notification.FLAG_AUTO_CANCEL != 0)
     }
 
+    private fun Notification.tapBand(): String? =
+        shadowOf(checkNotNull(contentIntent)).savedIntent.getStringExtra(HomeActivity.EXTRA_LAUNCH_BAND)
+
+    /** 2026-12-06: Alert history opens on the band that alerted, not Track's last one. */
+    @Test
+    fun `a tap carries the band the alert was read from`() {
+        notifier.post(alert(AlertType.PANIC).copy(deviceId = "spoofed"), bandId = "band-ana", circleName = "Ana's Circle")
+
+        assertEquals("band-ana", posted(deviceId = "band-ana").tapBand())
+    }
+
+    @Test
+    fun `two bands' alerts open their own band`() {
+        notifier.post(alert(AlertType.PANIC, seq = 1))
+        notifier.post(alert(AlertType.PANIC, seq = 2), bandId = "band-ana", circleName = "Ana's Circle")
+
+        val own = posted(1)
+        val ana = posted(2, deviceId = "band-ana")
+        assertEquals("guardband-001", own.tapBand())
+        assertEquals("band-ana", ana.tapBand())
+        assertTrue(own.contentIntent != ana.contentIntent)
+        assertTrue(shadowOf(ana.contentIntent).flags and PendingIntent.FLAG_IMMUTABLE != 0)
+    }
+
+    @Test
+    fun `a summary opens its own band`() {
+        notifier.postSummary(2, "band-ana")
+
+        val n = checkNotNull(
+            shadowOf(system).getNotification(AlertNotifier.summaryTag("band-ana"), AlertNotifier.SUMMARY_ID)
+        )
+        assertEquals("band-ana", n.tapBand())
+    }
+
+    @Test
+    fun `the watch notification's tap is not an alert's`() {
+        notifier.post(alert(AlertType.PANIC))
+        val watch = checkNotNull(notifier.watchNotification().contentIntent)
+
+        assertTrue(watch != posted().contentIntent)
+        assertNull(shadowOf(watch).savedIntent.getStringExtra(HomeActivity.EXTRA_LAUNCH_BAND))
+    }
+
+    @Test
+    fun `the band id is never in the words`() {
+        notifier.post(alert(AlertType.PANIC), bandId = "band-ana", circleName = "Ana's Circle")
+        val n = posted(deviceId = "band-ana")
+
+        assertFalse(n.words().contains("band-ana"))
+        assertFalse(checkNotNull(n.publicVersion).words().contains("band-ana"))
+    }
+
     // ── Summary and watch ─────────────────────────────────────────────────────
 
     @Test
