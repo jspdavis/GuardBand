@@ -134,12 +134,13 @@ these rules are live.
 **Enabling Anonymous sign-in lets anyone create anonymous accounts** in the
 project, with no app and no Google account. What the rules let such an
 account do: under `devices/`, write only its own `devices/<its uid>/latest`
-and `history`, with the same payload validation as a band (history
-append-only). It can't claim a band, so it can't create a circle or an
-invite. Outside `devices/` it is like any signed-in account: it can write its
-own `users/<uid>` and, **holding a live code**, join that circle as a
-guardian. Turning the provider off again stops new anonymous sign-ins, and
-the mock band with them.
+and `history`, checked against SCHEMA.md v1.0 (history append-only, nothing
+deleted). It can't claim a band, so it can't create a circle or an invite.
+Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a
+join, even holding a live code. Like any signed-in account it can still read
+a circle's member count and, with a code, that invite.
+[database-rules.md](database-rules.md) §12. Turning the provider off again
+stops new anonymous sign-ins, and the mock band with them.
 
 1. **A: sign up as the wearer.**
    1. Sign in, then Agree on the consent screen.

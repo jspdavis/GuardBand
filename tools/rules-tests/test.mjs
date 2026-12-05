@@ -86,6 +86,36 @@ await deny('unsigned writes a band', 'PUT', 'devices/bandW0001/history/3', alert
 await deny('bad type refused', 'PUT', 'devices/bandW0001/history/4', { ...alert(4), type: 'NOPE' }, U.B);
 await allow('band reads own history (shallow)', 'GET', 'devices/bandW0001/history', undefined, U.B, '&shallow=true');
 
+console.log('\n# devices: the payload (SCHEMA.md v1.0, as the Mock Sender and the firmware send it)');
+const bad = (n, seq, change) => deny(n, 'PUT', `devices/bandW0001/history/${seq}`, change(alert(seq)), U.B);
+const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+await allow('timestamp with milliseconds (both senders)', 'PUT', 'devices/bandW0001/history/10', { ...alert(10), timestamp: '2026-12-06T08:15:30.123Z' }, U.B);
+await allow('no location (firmware with no fix)', 'PUT', 'devices/bandW0001/history/11', without(alert(11), 'location'), U.B);
+await allow('latest with milliseconds and no location', 'PUT', 'devices/bandW0001/latest', without({ ...alert(11), timestamp: '2026-12-06T08:15:30.123Z' }, 'location'), U.B);
+await deny('latest naming another band', 'PUT', 'devices/bandW0001/latest', alert(12, 'bandW0002'), U.B);
+await bad('history naming another band', 12, (a) => ({ ...a, deviceId: 'bandW0002' }));
+await bad('deviceId missing', 13, (a) => without(a, 'deviceId'));
+await bad('timestamp without Z', 14, (a) => ({ ...a, timestamp: '2026-12-06T08:15:30' }));
+await bad('timestamp with an offset', 15, (a) => ({ ...a, timestamp: '2026-12-06T16:15:30+08:00' }));
+await bad('timestamp date only', 16, (a) => ({ ...a, timestamp: '2026-12-06' }));
+await bad('timestamp as a number', 17, (a) => ({ ...a, timestamp: 1765000000000 }));
+await bad('timestamp month 13', 18, (a) => ({ ...a, timestamp: '2026-13-06T08:15:30Z' }));
+await bad('timestamp missing', 19, (a) => without(a, 'timestamp'));
+await bad('location without lng', 20, (a) => ({ ...a, location: { lat: 10.3, accuracyMeters: 5 } }));
+await bad('location lat 91', 21, (a) => ({ ...a, location: { lat: 91, lng: 123.9, accuracyMeters: 5 } }));
+await bad('location lng 181', 22, (a) => ({ ...a, location: { lat: 10.3, lng: 181, accuracyMeters: 5 } }));
+await bad('location lng as a string', 23, (a) => ({ ...a, location: { lat: 10.3, lng: '123.9', accuracyMeters: 5 } }));
+await bad('location accuracy below 0', 24, (a) => ({ ...a, location: { lat: 10.3, lng: 123.9, accuracyMeters: -1 } }));
+await bad('location with an extra field', 25, (a) => ({ ...a, location: { ...a.location, altitude: 12 } }));
+await bad('an extra top-level field', 26, (a) => ({ ...a, note: 'hi' }));
+await bad('battery with an extra field', 27, (a) => ({ ...a, battery: { ...a.battery, volts: 3.7 } }));
+await bad('battery without isCharging', 28, (a) => ({ ...a, battery: { percent: 80 } }));
+await bad('schemaVersion as a number', 29, (a) => ({ ...a, schemaVersion: 1 }));
+await deny('latest with an extra field', 'PUT', 'devices/bandW0001/latest', { ...alert(30), note: 'hi' }, U.B);
+await deny('latest with a bad timestamp', 'PUT', 'devices/bandW0001/latest', { ...alert(30), timestamp: 'yesterday' }, U.B);
+await deny('band deletes its own latest', 'DELETE', 'devices/bandW0001/latest', undefined, U.B);
+await deny('band deletes its own history', 'DELETE', 'devices/bandW0001/history', undefined, U.B);
+
 console.log('\n# guardband-001 retired');
 await deny('unsigned writes guardband-001', 'PUT', 'devices/guardband-001/latest', alert(1, 'guardband-001'), null);
 await deny('signed-in band writes guardband-001', 'PUT', 'devices/guardband-001/history/1', alert(1, 'guardband-001'), U.B);
@@ -267,6 +297,76 @@ console.log('\n# users/ is owner-only');
 await allow('owner writes contacts', 'PUT', 'users/wearerW/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.W);
 await deny('stranger reads a profile', 'GET', 'users/wearerW', undefined, U.S);
 await allow('owner writes the deletion marker', 'PUT', 'users/wearerW', { deletion_pending: true }, U.W);
+
+console.log('\n# anonymous accounts outside devices/ (a band, or anyone once Anonymous sign-in is on)');
+// W2 owns bandW0002 (claimed above). C3 is its Circle, with a live code.
+await allow('W2 creates C3 for its band', 'PATCH', '', {
+  'circles/c3': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/c3': true }, U.W2);
+await allow('W2 invites to C3', 'PATCH', '', {
+  'invites/FFFFFFFF': invite('c3', 'bandW0002', 'wearerW2'), 'circles/c3/activeInvite': 'FFFFFFFF' }, U.W2);
+await deny('anonymous writes its own users/ name', 'PUT', 'users/bandXXXX1/name', 'Band', U.BX);
+await deny('anonymous writes its own users/ record', 'PUT', 'users/bandXXXX1', { name: 'Band', email: 'b@x.example' }, U.BX);
+await deny('anonymous writes an emergency contact', 'PUT', 'users/bandXXXX1/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.BX);
+await deny('anonymous writes a deletion marker', 'PUT', 'users/bandXXXX1', { deletion_pending: true }, U.BX);
+await deny('anonymous joins C3 with the live code', 'PATCH', '', join('c3', 'bandXXXX1', 'FFFFFFFF', 2, 'bandW0002'), U.BX);
+await deny('anonymous adds C3 to its own list', 'PUT', 'userCircles/bandXXXX1/c3', true, U.BX);
+await deny('anonymous gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0002/bandXXXX1/c3', true, U.BX);
+await deny('the band sets a panic status on itself', 'PUT', 'incidentStatus/bandW0002/1', { status: 'RESOLVED', updatedAt: TS }, U.B2);
+await deny('anonymous refreshes a member record', 'PATCH', 'circles/c3/members/bandXXXX1', { name: 'X' }, U.BX);
+await allow('a Google account still writes its own users/ name', 'PUT', 'users/guardG3/name', 'Gia', U.G3);
+await allow('G3 (Google) joins C3 with the same code', 'PATCH', '', join('c3', 'guardG3', 'FFFFFFFF', 2, 'bandW0002'), U.G3);
+await allow('G2 (Google) joins C3', 'PATCH', '', join('c3', 'guardG2', 'FFFFFFFF', 3, 'bandW0002'), U.G2);
+
+console.log('\n# Delete account: the band\'s reports (approved 2026-12-06) and the writes it already made');
+await allow('bandW0002 writes latest', 'PUT', 'devices/bandW0002/latest', alert(2, 'bandW0002'), U.B2);
+await allow('bandW0002 writes history 1', 'PUT', 'devices/bandW0002/history/1', alert(1, 'bandW0002'), U.B2);
+await allow('bandW0002 writes history 2', 'PUT', 'devices/bandW0002/history/2', alert(2, 'bandW0002'), U.B2);
+await allow('G3 sets a panic status on bandW0002', 'PUT', 'incidentStatus/bandW0002/1', { status: 'ACKNOWLEDGED', updatedAt: TS }, U.G3);
+await deny('owner without the marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.W2);
+await deny('owner without the marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.W2);
+await deny('owner without the marker deletes one history row', 'DELETE', 'devices/bandW0002/history/1', undefined, U.W2);
+await deny('the band deletes its latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.B2);
+await deny('the band deletes its history', 'DELETE', 'devices/bandW0002/history', undefined, U.B2);
+await deny('a guardian deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
+await deny('a guardian deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
+// A guardian's Delete account: leave (as leaveCircle writes it), then the marker.
+await allow('guardian G3 leaves C3 (Delete account)', 'PATCH', '', {
+  'circles/c3/members/guardG3': null, 'circles/c3/memberCount': 2,
+  'userCircles/guardG3/c3': null, 'deviceViewers/bandW0002/guardG3/c3': null }, U.G3);
+await allow('guardian G3 writes its marker', 'PUT', 'users/guardG3', { deletion_pending: true }, U.G3);
+await deny('a guardian with a marker deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
+await deny('a guardian with a marker deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
+await allow('stranger writes its own marker', 'PUT', 'users/strangerS', { deletion_pending: true }, U.S);
+await deny('a non-owner with a marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.S);
+await deny('a non-owner with a marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.S);
+await deny('a non-owner with a marker wipes in the app\'s shape', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null }, U.S);
+// The wearer's Delete account, step by step as the app writes it.
+await ownerSet('deviceViewers/bandW0002/guardG/cOld', true);
+await allow('W2 deletes C3 (circleDeletion: Circle, lists, viewers, invite)', 'PATCH', '', {
+  'circles/c3': null, 'userCircles/wearerW2/c3': null, 'userCircles/guardG2/c3': null,
+  'deviceViewers/bandW0002/guardG2/c3': null, 'invites/FFFFFFFF': null }, U.W2);
+await allow('W2 removes its band\'s statuses and leftover grants (removeOwnBandRecords)', 'PATCH', '', {
+  'incidentStatus/bandW0002/1': null, 'deviceViewers/bandW0002/guardG/cOld': null }, U.W2);
+await deny('a guardian removes the band\'s statuses', 'PATCH', '', { 'incidentStatus/bandW0002/1': null }, U.G2);
+await allow('W2 writes the marker, keeping the band link', 'PUT', 'users/wearerW2', { deletion_pending: true, band: 'bandW0002' }, U.W2);
+await deny('owner with the marker overwrites latest', 'PUT', 'devices/bandW0002/latest', alert(3, 'bandW0002'), U.W2);
+await deny('owner with the marker adds a history row', 'PUT', 'devices/bandW0002/history/3', alert(3, 'bandW0002'), U.W2);
+await deny('owner with the marker clears ownerUid', 'DELETE', 'devices/bandW0002/ownerUid', undefined, U.W2);
+await allow('owner with the marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.W2);
+await allow('owner with the marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.W2);
+await allow('bandW0002 keeps reporting afterwards', 'PUT', 'devices/bandW0002/history/3', alert(3, 'bandW0002'), U.B2);
+await allow('bandW0002 writes latest again', 'PUT', 'devices/bandW0002/latest', alert(3, 'bandW0002'), U.B2);
+await allow('W2 wipes in the app\'s shape (latest, history, band link)', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+await allow('the wipe again is harmless (Retry)', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+let left = await call('GET', 'devices/bandW0002', undefined, 'owner');
+if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ ownerUid: 'wearerW2' })) { pass++; console.log('ok    only ownerUid is left under the band'); }
+else { fail++; console.log(`FAIL  band after the wipe: ${left.text.slice(0, 160)}`); }
+left = await call('GET', 'users/wearerW2', undefined, 'owner');
+if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ deletion_pending: true })) { pass++; console.log('ok    only the marker is left under the account'); }
+else { fail++; console.log(`FAIL  account after the wipe: ${left.text.slice(0, 160)}`); }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

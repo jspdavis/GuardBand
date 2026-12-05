@@ -55,13 +55,18 @@
           "DELETE their whole record (Delete account's marker write). RTDB",
           "does not evaluate .validate rules when newData is null.",
           "",
+          "Never by an anonymous account (2026-12-06): a band signs in",
+          "anonymously and has no profile; anyone can make an anonymous",
+          "account once Anonymous sign-in is on. Same on every write below",
+          "that an app account makes: a band only reports.",
+          "",
           "Nobody else reads any of it: Circle members see each other's name",
           "and photo through the copy each member keeps in its own member",
           "record (circles/{c}/members/{uid}), so no cross-account read is",
           "needed here."
         ],
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
         "name": {
           ".validate": "newData.isString() && newData.val().length <= 100"
         },
@@ -90,7 +95,7 @@
               "repository's job (there is no upper cap). These rules only",
               "police the shape of one contact."
             ],
-            ".write": "auth != null && auth.uid == $uid",
+            ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
             ".validate": "newData.hasChildren(['name','phone'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
@@ -199,48 +204,140 @@
           ".validate": "newData.isString()"
         },
         "latest": {
+          "//": [
+            "Written by the band itself, never deleted by it. Deleted only by",
+            "the band's owner while the account carries the deletion marker",
+            "(Delete account, after its marker write and before the Auth",
+            "delete). The owner can set that marker at any time, so this is",
+            "'the owner may wipe after starting a deletion', not a",
+            "server-checked deletion: docs/database-rules.md section 12."
+          ],
           ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
-          ".write": "auth != null && auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous'",
+          ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && newData.exists()) || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))",
           ".validate": "newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+          "schemaVersion": {
+            ".validate": "newData.isString()"
+          },
+          "deviceId": {
+            "//": "The band's own id, the same as the path (SCHEMA.md v1.0; both senders do).",
+            ".validate": "newData.val() === $deviceId"
+          },
           "type": {
             ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+          },
+          "timestamp": {
+            "//": "ISO 8601 UTC, with or without milliseconds: SCHEMA.md's example has none, the Mock Sender and the firmware send three.",
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$/)"
+          },
+          "location": {
+            "//": [
+              "Optional here, although SCHEMA.md lists it as required: the",
+              "firmware leaves it out when it has no GPS fix and",
+              "SIMULATE_WITHOUT_FIX is false, and the app reads a report",
+              "without one. When present it is complete and in range."
+            ],
+            ".validate": "newData.hasChildren(['lat','lng','accuracyMeters'])",
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "accuracyMeters": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "sequenceId": {
             ".validate": "newData.isNumber()"
           },
           "battery": {
+            ".validate": "newData.hasChildren(['percent','isCharging'])",
             "percent": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
             },
             "isCharging": {
               ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
             }
+          },
+          "$other": {
+            "//": "SCHEMA.md v1.0 defines no other field, and neither sender writes one.",
+            ".validate": false
           }
         },
         "history": {
           "//": [
             "The .read HERE, on history itself, is load-bearing: a child's",
             ".read never grants the list, and the alert screens and the mock",
-            "sender both read the list."
+            "sender both read the list.",
+            "",
+            "Append-only for the band. The .write here is only the owner's",
+            "wipe, under the same deletion-marker condition as latest."
           ],
           ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+          ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true",
           "$sequenceId": {
             "//": "Append-only: a new entry may be written, never overwritten or deleted.",
             ".write": "!data.exists() && auth != null && auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous'",
             ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+            "schemaVersion": {
+              ".validate": "newData.isString()"
+            },
+            "deviceId": {
+              "//": "The band's own id, the same as the path (SCHEMA.md v1.0; both senders do).",
+              ".validate": "newData.val() === $deviceId"
+            },
             "type": {
               ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+            },
+            "timestamp": {
+              "//": "ISO 8601 UTC, with or without milliseconds: SCHEMA.md's example has none, the Mock Sender and the firmware send three.",
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$/)"
+            },
+            "location": {
+              "//": [
+                "Optional here, although SCHEMA.md lists it as required: the",
+                "firmware leaves it out when it has no GPS fix and",
+                "SIMULATE_WITHOUT_FIX is false, and the app reads a report",
+                "without one. When present it is complete and in range."
+              ],
+              ".validate": "newData.hasChildren(['lat','lng','accuracyMeters'])",
+              "lat": {
+                ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+              },
+              "lng": {
+                ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+              },
+              "accuracyMeters": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "$other": {
+                ".validate": false
+              }
             },
             "sequenceId": {
               ".validate": "newData.isNumber()"
             },
             "battery": {
+              ".validate": "newData.hasChildren(['percent','isCharging'])",
               "percent": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
               },
               "isCharging": {
                 ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
               }
+            },
+            "$other": {
+              "//": "SCHEMA.md v1.0 defines no other field, and neither sender writes one.",
+              ".validate": false
             }
           }
         },
@@ -267,7 +364,7 @@
       "$deviceId": {
         ".read": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
         "$sequenceId": {
-          ".write": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
           ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['status','updatedAt'])",
           "status": {
             ".validate": "newData.val() === 'ACTIVE' || newData.val() === 'ACKNOWLEDGED' || newData.val() === 'RESOLVED'"
@@ -347,7 +444,7 @@
               "band. (Deleting the whole Circle is the owner's write at",
               "circles/$circleId and is not held to this.)"
             ],
-            ".write": "auth != null && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
             ".validate": "newData.hasChildren(['role','joinedAt']) && (data.exists() || $uid === auth.uid)",
             "role": {
               ".validate": "newData.val() === 'wearer' || newData.val() === 'guardian'"
@@ -380,7 +477,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$circleId": {
-          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists())) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists())) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
           ".validate": "newData.val() === true"
         }
       }
@@ -436,7 +533,7 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           "$circleId": {
-            ".write": "auth != null && ((newData.exists() && (auth.uid === $uid || newData.parent().parent().parent().parent().child('circles').child($circleId).child('ownerUid').val() === auth.uid) && newData.parent().parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists() && newData.parent().parent().parent().parent().child('circles').child($circleId).child('bandId').val() === $deviceId) || (!newData.exists() && (auth.uid === $uid || root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && (auth.uid === $uid || newData.parent().parent().parent().parent().child('circles').child($circleId).child('ownerUid').val() === auth.uid) && newData.parent().parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists() && newData.parent().parent().parent().parent().child('circles').child($circleId).child('bandId').val() === $deviceId) || (!newData.exists() && (auth.uid === $uid || root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
             ".validate": "newData.val() === true"
           }
         }

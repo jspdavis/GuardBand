@@ -767,16 +767,16 @@ have, so on those builds Circles, watching and claiming stop working.
 
 | Path | Who may |
 |---|---|
-| `users/{uid}` (`name`, `email`, `photoUrl`, `role`, `band`, `emergency_contacts`, `consent`) | **The owner only.** No cross-user reads. Circle members see a name and photo copied into the member record. `role` must be `guardian` or `wearer`. `band` must be a band whose `ownerUid` is this account. |
+| `users/{uid}` (`name`, `email`, `photoUrl`, `role`, `band`, `emergency_contacts`, `consent`) | **The owner only, and never an anonymous account** (2026-12-06). No cross-user reads. Circle members see a name and photo copied into the member record. `role` must be `guardian` or `wearer`. `band` must be a band whose `ownerUid` is this account. |
 | `devices/{id}/ownerUid` | Written once, by a Google account, and never for `guardband-001` or for the account's own uid. Readable while absent or by the owner. |
-| `devices/{id}/latest`, `history` | **Written only by the band itself** (`auth.uid == $deviceId`, anonymous sign-in). History is append-only and the payload validation is unchanged. Readable by the band, its owner, and anyone with a `deviceViewers` entry. |
+| `devices/{id}/latest`, `history` | **Written only by the band itself** (`auth.uid == $deviceId`, anonymous sign-in), never deleted by it. History is append-only. **Deleted only by the band's owner while the account carries the deletion marker** (Delete account, 2026-12-06). The payload is checked against SCHEMA.md v1.0 (below). Readable by the band, its owner, and anyone with a `deviceViewers` entry. |
 | `devices/{id}/command` | The owner writes it and the band reads it. |
-| `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
+| `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers, never an anonymous account. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
 | `circles/{id}` `{ name, ownerUid, bandId, memberCount, activeInvite, activeInviteExpiresAt, createdAt, members/{uid} }` | Members read it. `memberCount` is readable by anyone signed in, so a joiner can write +1; it is the **only** child of a circle a non-member can read. The id is a `push()` id (8 time characters, 12 random), hard to guess but not a cryptographic secret, and `circles/` cannot be listed. A wearer can create a circle only for a band they own: role `wearer`, `memberCount` 1. The owner renames it, re-points it and deletes it. |
-| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is under 24 h old by its server `createdAt`. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
-| `userCircles/{uid}/{circleId}` | Read by that user. Written by that user while they are a member. The circle owner may delete it. |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Never an anonymous account. Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is under 24 h old by its server `createdAt`. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
+| `userCircles/{uid}/{circleId}` | Read by that user. Written by that user while they are a member, never by an anonymous account. The circle owner may delete it. |
 | `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | Anyone signed in **who holds a code** may read that invite, but nobody can list them. So a non-member with a live code reads the circle id, the band id, the creator's uid and both times; the join needs them to be one write. **The code is the secret** (8 characters from 34, so 34^8). Created only by the circle's owner, with the circle's own `bandId`, and only for codes matching `^[A-Z2-9]{8}$`. Deleted by its creator or the owner. |
-| `deviceViewers/{band}/{uid}/{circleId}` = `true` | Grants read access to the band. There is one entry per circle, so leaving one of two circles with the same band keeps access. It is set by yourself or the circle owner, while you are a member and the circle's `bandId` is this band. It is deleted by yourself, the circle owner or the band's owner. |
+| `deviceViewers/{band}/{uid}/{circleId}` = `true` | Grants read access to the band. Never written by an anonymous account. There is one entry per circle, so leaving one of two circles with the same band keeps access. It is set by yourself or the circle owner, while you are a member and the circle's `bandId` is this band. It is deleted by yourself, the circle owner or the band's owner. |
 
 **The rules enforce these, not just the app:**
 
@@ -790,49 +790,70 @@ have, so on those builds Circles, watching and claiming stop working.
 
 - **`ownerUid` goes to whoever claims a band id first.** Proof that you hold the band is pairing stage 2 ([device-pairing.md](device-pairing.md)).
 - **`ownerUid` is write-once, on purpose:** a new owner must never read the previous wearer's history. So a band whose owner deleted their account can't be paired again, and a re-provisioned physical band gets a **new identity** (a new anonymous uid) rather than a cleared owner.
-- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload validation above. Outside `devices/` the rules treat it like any signed-in account: it can write its own `users/<uid>`, and with a live code it can join a circle as a guardian. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite.
+- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design, and anyone can make an anonymous account once Anonymous sign-in is on. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload checks below, and never delete them. Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a member record, `userCircles`, `deviceViewers` or `incidentStatus`. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite. It **can still read** a circle's `memberCount` and, with a code, that invite (circle id, band id, creator uid, times), like any signed-in account; closing those too is one more condition each if wanted.
 - **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
 
-**Proposed, not applied (2026-12-06, waiting for James's approval).** Neither
-is in `RTDBS-RULES.md`; each needs emulator cases before it goes in.
+**Applied 2026-12-06 (approved by James), in the files, not published.**
 
 1. **The owner may wipe its band's reports, only while deleting the
-   account.** Today Delete account cannot remove `devices/<band>/latest` or
-   `history` (location history included): only the band writes them, and
-   history is append-only ([circles.md](circles.md) §12). The change, on
-   `devices/$deviceId/latest` (replacing its `.write`) and a new `.write` on
-   `devices/$deviceId/history`:
+   account.** On `devices/$deviceId/latest` (its `.write`) and a new `.write`
+   on `devices/$deviceId/history`:
 
    ```
    "latest": {
-     ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))"
+     ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && newData.exists()) || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))"
    },
    "history": {
      ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true"
    }
    ```
 
-   Only a delete (`!newData.exists()`; `.validate` does not run on a
-   delete), only by the band's owner, and only once the account carries the
-   deletion marker, so Delete account would wipe after step 2 and before the
-   Auth delete. `ownerUid` stays write-once. **Limits:** the owner can write
-   the marker themselves at any time, so this is "the owner may wipe, after
-   starting a deletion", not a server-checked deletion; history stops being
-   append-only for its owner in that state; a band that keeps running writes
-   new reports afterwards, readable by nobody but the band and the Console.
-   The variant without the marker condition is simpler and lets an owner
-   wipe at any time; not recommended, since it ends append-only for owners.
+   This is the proposal as written, plus `&& newData.exists()` on the band's
+   branch of `latest`: the old rule let a band delete its own `latest`, and
+   the brief was that the band itself cannot. Only a delete
+   (`!newData.exists()`; `.validate` does not run on a delete), only by the
+   band's owner, and only once `users/{uid}` carries the deletion marker, so
+   Delete account wipes after its marker write and before the Auth delete.
+   The marker keeps the `band` link until the wipe has used it
+   ([circles.md](circles.md) §12). `ownerUid` stays write-once.
 
-2. **Anonymous accounts outside `devices/`.** Add
-   `&& auth.token.firebase.sign_in_provider !== 'anonymous'` to the `.write`
-   of `users/$uid`, the member join under `circles/$id/members/$uid`,
+   **Limits, and the residual risk.** The owner can write the marker
+   themselves at any time, so this is "the owner may wipe, after starting a
+   deletion", not a server-checked deletion: **a person holding the wearer's
+   unlocked phone could erase the band's history** (Delete account's Google
+   re-sign-in is usually one tap on the wearer's own phone). History stops
+   being append-only for its owner in that state, and only then. A band that
+   keeps running writes new reports afterwards, readable by nobody but the
+   band and the Console.
+
+2. **Anonymous accounts outside `devices/`.**
+   `&& auth.token.firebase.sign_in_provider !== 'anonymous'` is on the
+   `.write` of `users/$uid` (and of `emergency_contacts/$contactId`, which
+   grants on its own), `circles/$id/members/$uid` (join, refresh, leave),
    `userCircles/$uid/$circleId`, `deviceViewers/$band/$uid/$circleId` and
-   `incidentStatus/$band/$seq`. A band then can do nothing but report; a
-   stranger with an anonymous account and a leaked code could no longer join
-   a circle. No app path writes those as an anonymous user (the Mock Sender
-   only writes `devices/`).
+   `incidentStatus/$band/$seq`. A band can do nothing but report. No app path
+   writes those as an anonymous user (the Mock Sender only writes `devices/`).
 
-**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-06, **125 of 125 passed** against the stripped `RTDBS-RULES.md`. The cases cover:
+3. **The band's payload, as far as SCHEMA.md v1.0 allows.** Checked first
+   against the Mock Sender (`AlertSender.buildPayload`) and the Wi-Fi
+   prototype (`buildPayload` in `guardband_band.ino`); both send exactly the
+   v1.0 fields, the path's band id as `deviceId`, and a timestamp with
+   milliseconds. On `latest` and every `history` entry:
+   - `deviceId === $deviceId`;
+   - `timestamp`: ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SS` with optional `.s`,
+     `.ss` or `.sss`, then `Z` (no offset, month 01-12, day 01-31);
+   - `location`, **when present**: `lat` (-90..90), `lng` (-180..180) and
+     `accuracyMeters` (>= 0), all numbers, nothing else. **Not required**,
+     although SCHEMA.md lists it: the firmware leaves it out when it has no
+     GPS fix and `SIMULATE_WITHOUT_FIX` is false, and the app reads a report
+     without one. Requiring it would break that firmware;
+   - `battery` must have both `percent` and `isCharging`, nothing else;
+   - `schemaVersion` must be a string;
+   - **no field outside v1.0**, at the top level, in `location` or in
+     `battery` (`$other: false`): v1.0 defines none and neither sender writes
+     one.
+
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-06, **199 of 199 passed** against the stripped `RTDBS-RULES.md` (125 before the changes above). Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.
 - The retired demo band.
@@ -848,6 +869,10 @@ is in `RTDBS-RULES.md`; each needs emulator cases before it goes in.
 - Re-pairing to a new band, which moves the viewers.
 - The owner deleting the circle.
 - `users/` reads by the owner only.
+- The payload: milliseconds and a missing location allowed; another band's `deviceId`, five bad timestamps, an incomplete or out-of-range location, extra fields at each level, an incomplete battery and a numeric `schemaVersion` refused, on `latest` and `history`.
+- Anonymous accounts: refused on `users/`, contacts, the marker, a join with a live code, `userCircles`, `deviceViewers`, `incidentStatus` and a member record; the same writes still allowed for Google accounts.
+- Delete account as the app writes it: a guardian leaving, the owner deleting its Circle, the band's statuses and a leftover grant, the marker with the `band` link, then the wipe (`latest`, `history`, the link), twice; afterwards only `ownerUid` is under the band and only the marker under the account.
+- The wipe's refusals: the owner without the marker, the band itself, a guardian (with and without its own marker) and a stranger with its own marker; the owner with the marker overwriting `latest`, adding a history row or clearing `ownerUid`.
 
 To run them:
 
