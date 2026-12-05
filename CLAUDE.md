@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1041 JVM unit tests (2026-11-24), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lint` passes with no errors (warnings only).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1055 JVM `@Test` annotations (counted 2026-12-05; no run recorded since the 3 Dec Circle commit), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lint` last passed with no errors (warnings only) on 2026-11-24.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -60,6 +60,8 @@ com/example/guardband/
 │   │                     WatchedBandAlertRepository (the AlertRepository that follows them)
 │   │                     WearerConnectionRepository (invite codes, account-to-account watchers);
 │   │                     see docs/device-pairing.md §9
+│   │                     CircleRepository → FirebaseCircleRepository (+ CircleError),
+│   │                     CircleSelectionStore (Track's Circle choice, per phone; see "Circles")
 │   │                     UserProfileRepository (reads/writes users/{uid}, incl. the atomic finalize)
 │   │                     AuthError + FirebaseAuthErrorMapper (typed auth failures)
 │   │                     ContactError + AlertError + FirebaseDatabaseErrorMapper (typed RTDB failures)
@@ -94,8 +96,10 @@ com/example/guardband/
 │   │                 layers button (MapLayer: Auto / Street / Satellite / Outdoor / Topo), Check-in pill, and the recent-alerts bottom sheet (RecentAlertsPanel; See all → Alert history)
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
-│   │                 The wearer switcher pill (2026-11-10): the name only (2026-12-05): a Circle, My Band or a connected wearer
-│   ├── contacts/       Contacts tab: search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
+│   │                 The switcher pill (2026-11-10): the name only (2026-12-05): a Circle, "You" or a connected wearer;
+│   │                 Circle mode (member markers, Members / Alerts sheet; see "Circles")
+│   ├── circle/         CircleManagementActivity: rename, invite code, members, leave
+│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
 │   │                 add/edit dialog, the Emergency star, delete (trash icon or long-press the row);
 │   │                 the Assigned guardian card on top (first starred contact; Call opens the dialer).
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
@@ -146,7 +150,7 @@ Conventions (copy `ui/login/*` as the reference):
 ### Home host (Fragments)
 
 - **No Navigation Component.** `HomeActivity` drives a `BottomNavigationView` (`menu_home_bottom_nav.xml`) with a manual `FragmentManager`: each Fragment is added once by tag, then shown or hidden, so tab state survives switches. Don't add `replace()`, a back stack, or a nav graph. The tags, and how a saved one is read back, are `HomeDestinations`. **The one exception is the Incident view** (`HomeDestinations.INCIDENT`, 2026-10-27): `HomeActivity.showIncident` adds a new `IncidentFragment` (panic number in its arguments) each time one opens, and `show()` **removes** it whenever anything else is shown, so its live RTDB listener ends with it. Back from it returns to the screen that opened it (`incidentReturnTag`: Track or Alert history), not to the last tab. Don't make it added-once-and-hidden: its listener would then run until Log Out.
-- **Tabs (three, icon-only):** Track (default), Contacts, Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
+- **Tabs (three, icon-only):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
 - **Auth gate (two checks):** `SplashViewModel` routes on `isLoggedIn()`, and `HomeViewModel` re-checks in `init` and emits `NavigateToLogin`. The second check used to be the load-bearing one, because the in-memory session died with the process; now that the session is `FirebaseAuth.currentUser` it rarely fires, and it is kept for a restore after the account was signed out or disabled elsewhere. Settings, Notifications and Alert history are inside the host, so they're covered too. Since 2026-10-14 the host also keeps the tabs covered until the account's record has been read (see "Consent gate").
 - **Fragments follow the Activity conventions,** with these differences:
   - Use `Fragment(R.layout.x)`, and bind views in `onViewCreated` with `view.findViewById`.
@@ -339,7 +343,10 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 /users/{uid}/email
 /users/{uid}/emergency_contacts/{pushId}/{name, phone, relationship}
 /users/{uid}/consent/{accepted, acceptedAt, version}
+/users/{uid}/photoUrl          (2026-12-03: the Google photo link, https only)
 ```
+
+`photoUrl` is not yet covered by the Privacy Notice (see "Circles").
 
 - **There is no `location`.** It was a city or region typed at sign-up, and it was dropped with the sign-up revamp: the band's GPS is the real location, and a stale self-reported city on the Track chip was worse than nothing. The field, its sign-up step and its Profile/Track rows are gone — don't reintroduce it without deciding what reads it.
 - **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. `relationship` is optional and stored as `""` when blank.
@@ -995,6 +1002,31 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
 - **Three round elements on the concept** are labelled an HR/SpO2 sensor
   array. Showing one as a sensor would imply health data the app does not
   collect: a notice change first (handoff §3, item 14).
+
+## Circles
+
+Group watching, built 2026-12-03 (jspdavis). No design doc yet; the open
+problems are [docs/handoff.md](docs/handoff.md) §3 "Next steps" A to F.
+
+- **A Circle is a group of accounts, not of bands.** Each member's band is
+  resolved from `users/{uid}/bands`, so replacing a band keeps the membership.
+- **Nodes:** `circles/{id}` (name, owner, invite code and expiry,
+  `members/{uid}`), `user_circles/{uid}/{circleId}`, `circle_invites/{code}`,
+  `user_peers/{uid}/{peerUid}` (read authorisation), `device_owners/{deviceId}`.
+- **Invite codes** are 6 characters and last 24 hours. They are separate from
+  the 10 Nov watcher codes (1 hour).
+- **Code:** `CircleRepository` / `FirebaseCircleRepository`,
+  `CircleSelectionStore`, `ui/circle/`, `ui/track/Circle*`. Tests use
+  `FakeCircleRepository`; the Firebase repository has none.
+- **Viewing a Circle writes `BandSelectionStore`** (the selected member's band,
+  else the first member with one), so the alert screens follow that band. Going
+  back to "You" restores the earlier choice. The alert watch and the Device tab
+  ignore the selection.
+- **Not safe to rely on yet:** knowing a band id is enough to read it; any
+  account can make an invite for any Circle; the Privacy Notice and
+  `CONSENT_VERSION` do not cover Circles; Delete account leaves Circle data
+  behind; no publish of the rules is recorded. Don't treat any of these as a
+  precedent.
 
 ## Check-in status
 

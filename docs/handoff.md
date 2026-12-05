@@ -1,12 +1,12 @@
 # Handoff
 
-**As of 2026-12-05 · `mvvm-main` is at `74bf7dc`: Circle Monitoring and a
-profile monitoring fix (jspdavis, 2026-12-03), pushed straight to
-`mvvm-main`, over the 28 Nov Mock Sender move (`af7567e`) · the source holds
-1055 `@Test` annotations; **neither the tests nor lint have been run on
-`74bf7dc`** (last run: 1044 passing on 2026-11-28, lint clean on 11-24) ·
-plus the Wi-Fi band prototype in `firmware/`. `main` is at `fb057d6`, 17
-commits behind; it is James's to move.**
+**As of 2026-12-05 · `origin/mvvm-main` is at `7186d3d`; the local branch is
+two commits ahead, not pushed: `5a4d8a4` (Track switcher and map tidy-up,
+Contacts tab renamed **Safety**) and `0a2871d` (Changelog) · the source holds
+1055 `@Test` annotations; **no test or lint run is recorded since the 3 Dec
+Circle commit `74bf7dc`** (last run: 1044 passing on 2026-11-28, lint clean on
+11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at `fb057d6`,
+18 commits behind `origin/mvvm-main`; it is James's to move.**
 
 **Open now. The first five came in with Circles (3 Dec); they were found by
 reading the code and rules, not tested in an emulator. Details and suggested
@@ -82,12 +82,12 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 |---|---|
 | **Accounts** | Email/password sign-up wizard (Account → Name → Contacts → Consent), Google sign-in, login, in-app password reset via the email link (App Link), email verification with a gate that locks unverified password accounts out, Change password, Delete account (re-auth, then a resumable two-step delete), Log Out. |
 | **Consent and privacy** | A recorded consent (`accepted`, timestamp, version `1.4`) for every account; a gate that sends any account without one to the consent screen. Hosted Privacy Notice and delete-account page, published as final - **1.4 in the repo, still 1.3 on the live site** until Hosting is redeployed (see the header). No analytics. |
-| **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 3 Dec** **Circles** (see the Circles row). **Since 10 Nov** a **wearer switcher** at the top: "My Band" or a connected wearer, with Safe / Panic Alert / Offline ([`device-pairing.md`](device-pairing.md) §9); **decided 27 Nov, not built:** those three words come off and the dot alone carries the status ([`device-pairing.md`](device-pairing.md) §10, §3 item 15). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
+| **Track tab** (default) | A MapTiler map (five layers: Auto/Street/Satellite/Outdoor/Topo, dark map in dark mode, choice remembered) with the band's last known position as a face marker (Google photo or initials); small pins under it for the newest ten panics, check-ins and low-battery alerts (one per spot, a panic always keeping its spot; colour-coded; a panic pin opens its Incident view, the others show "Check-in, 5 min ago"); the face's bubble offers "View incident" after a panic; a re-centre button; a "Last check-in: 5 min ago" status card; a draggable bottom sheet with the newest three alerts and "See all". **Since 3 Dec** **Circles** (see the Circles row). **Since 10 Nov** a **switcher** pill at the top ([`device-pairing.md`](device-pairing.md) §9); since 5 Dec it shows only the name of the Circle or person viewed ("You" for your own band) and opens a drop-down ([`device-pairing.md`](device-pairing.md) §10). **Since 24 Nov** the map keeps its camera across a tab switch and a theme change, redraws only the pin or marker that changed, and holds a tile cache sized to the phone rather than osmdroid's 600 MB ([`map-performance.md`](map-performance.md)). |
 | **Alerts** | Alert history (pushed screen): latest alert card plus the list by day (Today, Yesterday, then each date), colour-coded by type (panic, check-in, low battery, unknown), with place names instead of coordinates (Android Geocoder), battery level and "5 min ago" times. Tracking updates are hidden from lists. **Incident view** (pushed screen): a panic row, a panic pin or the face's "View incident" opens the panic on a map with the tracking updates after it drawn as a path, plus its time, place, latest battery and update count. **Since 10 Nov** every panic has a **status chip** (Active / Acknowledged / Resolved), changeable from Alert history and the Incident view. **Since 5 Nov** Alert history has a **Clear history** button, which the rules refuse ([`alert-data.md`](alert-data.md) §13). |
 | **Notifications** | The bell opens an inbox of the band's alerts by day. Opt-in **alert notifications** (Settings): a foreground service keeps the listener open and posts each new alert as a system notification, panic silent for the wearer's discretion, nothing identifying on the lock screen. |
-| **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member (the re-centre button frames them all; the separate "fit all" button was removed on 5 Dec), a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
-| **Contacts tab** | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. At least one contact always; phone numbers stored as E.164. |
-| **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Contacts); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. It shows the claimed band, else the shared demo band ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
+| **Circles** (3 Dec) | Groups of accounts that watch each other's bands on one map. Create one, or join with a 6-character invite code; a Circle switcher on Track (or "My Band (Personal)"), a marker per member (the re-centre button frames them all), a Members / Alerts sheet, and a Circle management screen (rename, copy, share or regenerate the code, remove a member, leave; ownership passes on when the admin leaves). **No design doc yet**; the code is `ui/circle/`, `CircleRepository` and `ui/track/Circle*`. Open problems: the header. |
+| **Safety tab** (Contacts until 5 Dec) | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. At least one contact always; phone numbers stored as E.164. |
+| **Device tab** (was Profile) | A compact header (photo or initials, name, email); the band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Safety); "Pair a band", which since 10 Nov opens **Connect** (share an invite code, or redeem one to watch someone); how the band works. It shows the claimed band, else the shared demo band ([`device-tab.md`](device-tab.md) §5). At the top, a **band viewer**: the band on a turntable to drag round, built to play rendered frames, **showing a still placeholder** until the frames exist (§3, item 14). [`band-viewer.md`](band-viewer.md). |
 | **Settings** | Account information (details, verification status, Change password, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
 | **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, hold 5 s during a panic = cancel (sends a check-in). A battery slider sets the level reported and sends a low-battery alert at 20%. **Since 28 Nov** it is one screen of the app, at **Settings → Mock Sender**, with a back arrow; its own launcher icon is gone, so the phone that plays the band now needs a signed-in, verified, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2, and the header's open item). |
 
@@ -215,9 +215,10 @@ on these rules.
   ([`database-rules.md`](database-rules.md) §10). There are still no screens to
   remove a watcher or stop watching.
 
-**F. Document Circles and decide how it fits.** A doc for the data model, rules
-and screens; whether Circles replaces the 10 Nov watchers or sits beside them
-(two invite systems today); and the CLAUDE.md sections it changes.
+**F. Document Circles and decide how it fits.** CLAUDE.md "Circles" now says how
+they work (5 Dec). Still wanted: a doc for the data model, rules and screens; whether Circles replaces the 10 Nov watchers or sits beside them
+(two invite systems today); and whether viewing a Circle should change which
+band the alert screens show, as it does now (CLAUDE.md "Circles").
 
 **G. Team process (everyone).** The 3 Dec commit went straight to `mvvm-main`
 with no Changelog entry (added 5 Dec), no doc and no publish record. Before
@@ -440,7 +441,7 @@ list; the step-by-step checklists live in each doc:
 - 5 and 10 Nov changes: day headings by date; the
   status chips (all three places they show, and a second phone seeing the
   change); Connect (share, redeem, expired, your own code, wrong code); the
-  switcher (My Band, a friend, the "Now watching" switch on first load).
+  switcher ("You", a friend, the "Now watching" switch on first load).
   [`incident-view.md`](incident-view.md) §6, [`device-pairing.md`](device-pairing.md) §9.
 - 22–27 Oct changes: Contacts (search, chips, star, tap to edit, hold to
   delete, the new dialog), the inbox, the re-centre button, the five map
@@ -535,6 +536,11 @@ The full, user-facing record is `Changelog.entries`
 (`app/src/main/java/com/example/guardband/ui/changelog/Changelog.kt`), shown
 in the app under Settings → Changelog. Headlines:
 
+- **2026-12-05 (`5a4d8a4`, Changelog `0a2871d`, not pushed):** the switcher pill
+  shows only the Circle or person viewed, lines up with the gear and bell and
+  opens a drop-down instead of a bottom sheet; the "fit all" map button is gone;
+  "My Band" reads "You"; the Contacts tab and heading are renamed **Safety**,
+  with a shield icon. Class, layout and tag names still say "contacts".
 - **2026-12-03 (jspdavis, `74bf7dc`):** Circle Monitoring (see §1) and a
   profile monitoring fix: the Google photo link is stored at
   `users/{uid}/photoUrl` so watched wearers and members show their picture, and
