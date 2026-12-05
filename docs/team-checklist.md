@@ -193,10 +193,10 @@ mock sender (Settings → Mock Sender) to produce alerts.
     check-in, and offline; TalkBack reads "Last check-in" and the time as one.
   - Contacts: tap a card to edit it (no pencil any more); the add and edit
     dialogs, in Contacts and in sign-up, Cancel and Save.
-  - Account information: a password account sees Change password; a Google
-    account sees "Managed by Google".
-  - Sign out of a Google account, sign in with an email one: initials, never
-    the old photo.
+  - Account information: a Google account sees "Managed by Google"; Change
+    password was removed with Google-only sign-in (5 Dec).
+  - Sign out of a Google account, sign in with another that has no photo:
+    initials, never the old photo.
 
 - [ ] 📱 **Dark mode**
   Settings → Display → Dark. Walk every screen, sign-up and login included,

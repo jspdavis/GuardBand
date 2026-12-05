@@ -5,7 +5,10 @@ import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
 
 /**
- * Authentication, password reset and session.
+ * Authentication and session. Sign-in is Google only (2026-12-05): the
+ * password calls that remain serve existing password accounts (Delete account's
+ * re-authentication, email verification) and the reset link Firebase can still
+ * send, plus the full sign-up branch of the Contacts / Consent screens.
  *
  * Failures are returned as [Result.failure] carrying an [AuthError]. The
  * exception has no message: each screen words its own errors, so ViewModels
@@ -14,13 +17,8 @@ import com.example.guardband.data.model.User
  *
  * Suspend functions may be called from the main thread (e.g. viewModelScope);
  * implementations switch threads themselves if they need to.
- *
- * Password reset is Firebase's own hosted flow: [sendPasswordReset] emails a
- * link and the user finishes in a browser. There is deliberately no verify-code
- * or set-new-password call — the app never sees a reset code.
  */
 interface AuthRepository {
-    suspend fun login(email: String, password: String): Result<User>
 
     /**
      * Creates the account and stores [name] as the Firebase display name.
@@ -57,14 +55,6 @@ interface AuthRepository {
      * address already has an account made with another provider.
      */
     suspend fun signInWithGoogle(idToken: String): Result<GoogleSignInOutcome>
-
-    /**
-     * Asks Firebase to email a password-reset link.
-     *
-     * Callers must treat [AuthError.NoSuchUser] as success: surfacing it would
-     * let the screen be used to test which emails have accounts.
-     */
-    suspend fun sendPasswordReset(email: String): Result<Unit>
 
     /**
      * Checks a password-reset code from an email link and returns the address
@@ -160,18 +150,6 @@ interface AuthRepository {
     suspend fun reauthenticateWithGoogle(idToken: String): Result<Unit>
 
     /**
-     * Sets a new password on the signed-in password account (Change password).
-     *
-     * Callers re-authenticate first with [reauthenticateWithPassword]; Firebase
-     * refuses this on a stale session with [AuthError.RequiresRecentLogin].
-     * Also fails with [AuthError.WeakPassword] below Firebase's own minimum and
-     * [AuthError.NotSignedIn] when the session has gone.
-     *
-     * Does not sign the user out. [newPassword] is never logged or stored.
-     */
-    suspend fun updatePassword(newPassword: String): Result<Unit>
-
-    /**
      * Deletes the Firebase Auth user, ending the account.
      *
      * **Deletes nothing from the database.** The `users/{uid}` subtree is
@@ -202,10 +180,10 @@ interface AuthRepository {
     /**
      * Asks Firebase to email the signed-in account a verification link.
      *
-     * The plain call with **no `ActionCodeSettings`**, exactly like
-     * [sendPasswordReset], so the link is Firebase's own default handler on
-     * `firebaseapp.com` - the one the App Link claims - and no Dynamic Links
-     * machinery is involved (`docs/forgot-password.md` §11).
+     * The plain call with **no `ActionCodeSettings`**, so the link is
+     * Firebase's own default handler on `firebaseapp.com` - the one the App
+     * Link claims - and no Dynamic Links machinery is involved
+     * (`docs/auth.md` §2).
      *
      * Fails with [AuthError.TooManyRequests] when Firebase's own rate limit is
      * hit, and [AuthError.NotSignedIn] with no session.

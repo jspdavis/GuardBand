@@ -19,8 +19,8 @@ import org.junit.Test
  * complete-profile mode.
  *
  * This logic used to live on the contacts step; it moved here when Consent
- * became the last screen. Credential *shape* is no longer checked here —
- * [SignUpAccountViewModelTest] owns that, because step 1 is where it is typed.
+ * became the last screen. Credential *shape* is not checked here: the Account
+ * step that typed it was removed with Google-only sign-in (2026-12-05).
  *
  * No Robolectric: nothing here reaches `android.util.Patterns` any more.
  */

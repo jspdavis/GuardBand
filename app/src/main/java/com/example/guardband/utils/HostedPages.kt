@@ -10,7 +10,7 @@ import com.example.guardband.BuildConfig
  * a different host, Firebase's own `firebaseapp.com` handler, so it is not
  * built here. The host and paths are declared once in `app/build.gradle.kts`;
  * nothing else in the app may spell out a URL on that domain. See
- * `docs/privacy-and-consent.md` and `docs/forgot-password.md`.
+ * `docs/privacy-and-consent.md` and `docs/auth.md`.
  *
  * Both pages are deliberately **outside** the app. Someone who has uninstalled
  * GuardBand, or who never had it, still needs to be able to read the notice and

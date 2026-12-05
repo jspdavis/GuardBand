@@ -8,8 +8,8 @@ import org.junit.Test
 class PasswordOptionTest {
 
     @Test
-    fun `a password account can change its password`() {
-        assertEquals(PasswordOption.CHANGE, PasswordOption.of(setOf(SignInProvider.PASSWORD)))
+    fun `a password account has no section`() {
+        assertEquals(PasswordOption.NONE, PasswordOption.of(setOf(SignInProvider.PASSWORD)))
     }
 
     @Test
@@ -20,11 +20,11 @@ class PasswordOptionTest {
         )
     }
 
-    /** The password is still there to change, as Delete account's tie-break says. */
+    /** It has a password, so "managed by Google" would be false. */
     @Test
-    fun `a mixed account can change its password`() {
+    fun `a mixed account has no section`() {
         assertEquals(
-            PasswordOption.CHANGE,
+            PasswordOption.NONE,
             PasswordOption.of(setOf(SignInProvider.GOOGLE, SignInProvider.PASSWORD))
         )
     }

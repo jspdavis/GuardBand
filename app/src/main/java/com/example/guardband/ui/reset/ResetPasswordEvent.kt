@@ -16,8 +16,9 @@ sealed interface ResetPasswordEvent {
     object NavigateToSuccess : ResetPasswordEvent
 
     /**
-     * The link is unusable. Go back to the request screen so a new email can
-     * be sent.
+     * The link is unusable. Go to Login with the back stack cleared. The app
+     * no longer requests reset emails (Google-only sign-in, 2026-12-05), so
+     * there is no request screen to send the user back to.
      */
-    object NavigateToRequest : ResetPasswordEvent
+    object NavigateToLogin : ResetPasswordEvent
 }

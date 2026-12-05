@@ -13,8 +13,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
- * [AuthRepository] on Firebase Authentication: email + password, plus
- * Google via [signInWithGoogle].
+ * [AuthRepository] on Firebase Authentication. Sign-in is Google only
+ * ([signInWithGoogle]); the password calls left serve existing password
+ * accounts.
  *
  * The session is [FirebaseAuth.getCurrentUser], which the SDK persists, so it
  * survives process death — unlike the in-memory session this replaces. That
@@ -34,27 +35,6 @@ class FirebaseAuthRepository(
     private val auth: FirebaseAuth,
     private val userProfileRepository: UserProfileRepository
 ) : AuthRepository {
-
-    /**
-     * Signs in and makes sure a profile record exists, the same way
-     * [signInWithGoogle] does.
-     *
-     * An email account can legitimately have no `users/{uid}` record: one made
-     * in the Console has never had one, and one whose sign-up write failed lost
-     * the race to it. Those users used to sign in to a Profile tab with no name
-     * and no email at all. The write is conditional and its failure is ignored
-     * - see [ProfileProvisioning].
-     */
-    override suspend fun login(email: String, password: String): Result<User> = authResult {
-        val signedIn = auth.signInWithEmailAndPassword(email.trim(), password).await()
-        val user = (signedIn.user ?: throw AuthError.NotSignedIn).toUser()
-
-        // Result deliberately ignored - see ProfileProvisioning.ensureProfile.
-        ProfileProvisioning.ensureProfile(userProfileRepository, user, isNewUser = false)
-        syncGooglePhotoBestEffort(user)
-
-        user
-    }
 
     /**
      * Creates the account and stores [name] as the Firebase display name, so
@@ -104,10 +84,6 @@ class FirebaseAuthRepository(
         syncGooglePhotoBestEffort(user)
 
         GoogleSignInOutcome(user = user, isNewUser = isNewUser)
-    }
-
-    override suspend fun sendPasswordReset(email: String): Result<Unit> = authResult {
-        auth.sendPasswordResetEmail(email.trim()).await()
     }
 
     /**
@@ -163,16 +139,6 @@ class FirebaseAuthRepository(
     override suspend fun reauthenticateWithGoogle(idToken: String): Result<Unit> = authResult {
         val user = auth.currentUser ?: throw AuthError.NotSignedIn
         user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
-    }
-
-    /**
-     * Sets a new password on the signed-in user. Callers re-authenticate first;
-     * Firebase answers `ERROR_REQUIRES_RECENT_LOGIN` on a stale session, which
-     * the mapper turns into [AuthError.RequiresRecentLogin].
-     */
-    override suspend fun updatePassword(newPassword: String): Result<Unit> = authResult {
-        val user = auth.currentUser ?: throw AuthError.NotSignedIn
-        user.updatePassword(newPassword).await()
     }
 
     /**

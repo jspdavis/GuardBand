@@ -242,9 +242,9 @@ class ResetPasswordViewModel(
         _events.trySend(ResetPasswordEvent.ShowMessage(submitFailureMessageFor(error)))
     }
 
-    /** The user is done with this link; only a new email moves them on. */
-    fun onRequestNewLinkClicked() {
-        _events.trySend(ResetPasswordEvent.NavigateToRequest)
+    /** The user is done with this link. */
+    fun onBackToLoginClicked() {
+        _events.trySend(ResetPasswordEvent.NavigateToLogin)
     }
 
     private fun linkDead(message: String) {
@@ -282,11 +282,11 @@ class ResetPasswordViewModel(
 
     companion object {
         const val MSG_LINK_EXPIRED =
-            "This reset link has expired. Request a new one to continue."
+            "This reset link has expired."
         const val MSG_LINK_USED =
-            "This reset link has already been used. Request a new one to continue."
+            "This reset link has already been used."
         const val MSG_LINK_UNUSABLE =
-            "This reset link isn't valid. Request a new one to continue."
+            "This reset link isn't valid."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
         const val MSG_TOO_MANY_ATTEMPTS = "Too many attempts. Try again in a few minutes."
         const val MSG_ACCOUNT_UNAVAILABLE = "This account is no longer available."

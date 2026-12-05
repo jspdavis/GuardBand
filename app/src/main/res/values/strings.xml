@@ -15,7 +15,6 @@
     <!-- Login -->
     <string name="label_login_welcome">Welcome to GuardBand!</string>
     <string name="label_login_subtitle">Know they\'re safe, wherever they go</string>
-    <string name="hint_email">Email address</string>
     <string name="hint_password">Password</string>
 
     <!-- Google sign-in. Wording only; Google's button branding is Jul's. -->
@@ -26,19 +25,9 @@
     <string name="btn_continue">Continue</string>
 
     <!-- Sign Up – Step 1, Account -->
-    <string name="label_signup_account_title">Create your account</string>
-    <string name="label_signup_account_subtitle">You\'ll use this to sign in.</string>
-    <string name="label_field_email">Email</string>
-    <string name="label_field_password">Password</string>
-    <string name="label_field_confirm_password">Confirm Password</string>
     <string name="hint_confirm_password">Confirm password</string>
 
     <!-- Sign Up – Step 2, Name -->
-    <string name="label_signup_name_subtitle">This will be used to address you.</string>
-    <string name="label_field_first_name">First Name</string>
-    <string name="label_field_last_name">Last Name</string>
-    <string name="hint_first_name">First name</string>
-    <string name="hint_last_name">Last name</string>
 
     <!-- Sign Up – Step 3, Emergency contacts -->
     <string name="label_signup_contacts_subtitle">These are the people your band texts when you need help.</string>
@@ -63,7 +52,6 @@
     <string name="btn_get_started">Get started</string>
 
     <!-- Sign Up – Name -->
-    <string name="label_signup_name_title">What\'s your name?</string>
     <string name="hint_full_name">Full name</string>
     <string name="btn_next">Next</string>
     <string name="btn_okay">Okay</string>
@@ -77,13 +65,6 @@
     <string name="btn_submit">Submit</string>
 
     <!-- Forgot – Request -->
-    <string name="label_forgot_request_title">Reset your password</string>
-    <string name="label_forgot_request_subtitle">Enter the email linked to your account.</string>
-    <string name="label_forgot_sent_subtitle">If an account exists for that address, we\'ve sent it a link to reset your password. Open it on this phone.</string>
-    <string name="btn_request_reset_link">Request Password Reset Link</string>
-    <string name="btn_resend_link">Resend link</string>
-    <string name="btn_resend_link_in">Resend link in %1$ds</string>
-    <string name="cd_forgot_request_progress">Sending the reset link</string>
 
     <!-- New Credentials (the in-app password reset) -->
     <string name="label_reset_title">New credentials</string>
@@ -92,7 +73,6 @@
     <string name="label_password_rule_length">be at least 8 characters</string>
     <string name="label_password_rule_match">match the confirmation</string>
     <string name="hint_new_password">New password</string>
-    <string name="btn_reset_request_new">Request a new link</string>
     <string name="cd_reset_progress">Checking your reset link</string>
     <string name="btn_send_link">Send reset link</string>
 
@@ -301,7 +281,6 @@
     <!-- Settings -->
     <string name="label_settings_title">Settings</string>
     <string name="label_settings_account">Account Information</string>
-    <string name="label_settings_change_password">Change password</string>
     <string name="label_settings_alert_notifications">Notifications</string>
     <string name="label_settings_alert_notifications_help">Shows your band\'s alerts on this phone, even when GuardBand is closed. Keeps a small notification while it\'s on. After the phone restarts, open GuardBand once to start watching again.</string>
     <string name="label_settings_alert_notifications_blocked">Notifications are blocked for GuardBand on this phone. Allow them in the phone\'s settings to use alert notifications.</string>
@@ -417,10 +396,6 @@
     <string name="error_passwords_mismatch">Passwords do not match.</string>
     <string name="error_invalid_email">Enter a valid email address.</string>
 
-    <string name="label_change_password_title">Change password</string>
-    <string name="dialog_change_password_title">Confirm it\'s you</string>
-    <string name="dialog_change_password_message">Enter your current password to set a new one.</string>
-    <string name="btn_change_password">Change password</string>
 
     <!-- Incident view (2026-10-27): one panic and the tracking after it. -->
     <string name="label_incident_title">Incident</string>
@@ -450,8 +425,6 @@
 
     <!-- Own phone, and the parked panic SMS -->
     <string name="sms_panic_body">[GuardBand Alert] EMERGENCY: Panic button activated! Track live location here: %1$s (Lat: %2$f, Lng: %3$f)</string>
-    <string name="label_field_own_phone">Your phone number</string>
-    <string name="hint_own_phone">+63 9XX XXX XXXX</string>
     <!-- Contacts tab: the assigned guardian, the first starred contact. -->
     <string name="label_contacts_guardian_title">Assigned guardian</string>
     <string name="label_contacts_guardian_empty">Star a contact to make them your guardian.</string>

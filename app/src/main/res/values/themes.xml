@@ -227,19 +227,6 @@
         <item name="android:textColor">@color/text_primary</item>
     </style>
 
-    <!-- Standalone label above a field, the pattern the step layouts use
-         instead of a floating hint. -->
-    <style name="TextAppearance.GuardBand.SignUpFieldLabel" parent="TextAppearance.GuardBand.BodySmall">
-        <item name="android:textColor">@color/text_secondary</item>
-    </style>
-
-    <style name="Widget.GuardBand.SignUpInput" parent="Widget.GuardBand.TextInputLayout">
-        <item name="hintEnabled">false</item>
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">8dp</item>
-    </style>
-
     <style name="Widget.GuardBand.SignUpContinue" parent="Widget.GuardBand.Button">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>

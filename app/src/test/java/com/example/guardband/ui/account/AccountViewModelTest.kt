@@ -23,7 +23,7 @@ import org.junit.Test
  * Account information: the session's details, its own auth gate, the
  * verification status and the Resend cooldown.
  *
- * The clock and the ticker are injected, as on the forgot-password screen, so
+ * The clock and the ticker are injected, as on the verification gate, so
  * nothing waits on real time: [now] is moved by hand and [ticks] emitted by
  * hand.
  */
@@ -74,15 +74,8 @@ class AccountViewModelTest {
     // ── Password ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `a password account sees Change password, and the row opens it`() = runTest {
-        val vm = open()
-
-        assertEquals(PasswordOption.CHANGE, vm.uiState.value.password)
-
-        vm.onChangePasswordClicked()
-        advanceUntilIdle()
-
-        assertEquals(listOf<AccountEvent>(AccountEvent.OpenChangePassword), events)
+    fun `a password account has no Password section`() = runTest {
+        assertEquals(PasswordOption.NONE, open().uiState.value.password)
     }
 
     @Test
@@ -90,18 +83,6 @@ class AccountViewModelTest {
         auth.providers = setOf(SignInProvider.GOOGLE)
 
         assertEquals(PasswordOption.MANAGED_BY_GOOGLE, open().uiState.value.password)
-    }
-
-    /** The live session decides, not whatever the screen last showed. */
-    @Test
-    fun `Change password never opens for an account with no password`() = runTest {
-        auth.providers = setOf(SignInProvider.GOOGLE)
-        val vm = open()
-
-        vm.onChangePasswordClicked()
-        advanceUntilIdle()
-
-        assertTrue(events.isEmpty())
     }
 
     // ── Verification status ───────────────────────────────────────────────────
