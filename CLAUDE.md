@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1046 JVM unit tests (all passing on 2026-12-05), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lint` last passed with no errors (warnings only) on 2026-11-24.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1010 JVM unit tests (all passing on 2026-12-05), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lint` last passed with no errors (warnings only) on 2026-11-24.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -80,12 +80,13 @@ com/example/guardband/
 │   ├── avatar/         AvatarPhoto (pure: which Google photo, if any) + AvatarImage (the Coil binder);
 │   │                 the Device tab's avatar, photo or initials (Track's avatar was removed 2026-10-19)
 │   ├── login/          Google only since 2026-12-05: picture on a green hero, bottom sheet with the Google button
-│   ├── signup/         Account → Name → Contacts → Consent; Contacts → Consent in complete-profile mode;
-│   │                 then Welcome, once per account (its only route is Consent's success)
+│   ├── signup/         Contacts → Consent in complete-profile mode, after a first Google sign-in;
+│   │                 then Welcome, once per account (its only route is Consent's success).
+│   │                 The Account and Name steps were removed 2026-12-05 (docs/signup-flow.md)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
 │   │                 no consent record to (sign-up's layout, relabelled); ConsentGate (pure) decides
-│   ├── forgot/         one screen: email → "check your email" + Resend (60 s cooldown)
-│   ├── reset/          New Credentials, opened by the App Link in the reset email;
+│   ├── reset/          New Credentials, opened by the App Link in a reset email (no request screen
+│   │                 since 2026-12-05: a dead link leads back to Login);
 │   │                 EmailActionLink routes the other email links (verifyEmail) away first
 │   ├── verify/         VerifyEmailActivity: applies the code from the verification email;
 │   │                 VerifyRequiredActivity: the gate an unverified password account meets instead of Home
@@ -117,8 +118,8 @@ com/example/guardband/
 │   ├── about/          AboutActivity, opened from Settings: version and the Privacy Notice row
 │   │                 (a web page, so no chevron)
 │   ├── account/        AccountActivity (Account information), opened from Settings;
-│   │                 its Password section (PasswordOption) opens ChangePasswordActivity, or shows a
-│   │                 Google account a "Managed by Google" empty state; Delete account sits in its
+│   │                 its Password section (PasswordOption) shows a Google account a "Managed by Google"
+│   │                 empty state (Change password was removed 2026-12-05); Delete account sits in its
 │   │                 danger zone (DeleteAccountViewModel)
 │   ├── changelog/      ChangelogActivity, opened from Settings; Changelog.entries is the progress log
 │   └── notifications/  pushed from Track's bell: the inbox, the band's non-tracking alerts by day with place
@@ -141,11 +142,11 @@ com/example/guardband/
 
 Conventions (copy `ui/login/*` as the reference):
 - **State:** one `XUiState` data class per screen, held in a `MutableStateFlow` and exposed as a `StateFlow`. Update it only with `_uiState.update { it.copy(...) }`.
-- **Events:** one-shot events (navigate, toast) go in a sealed `XEvent` sent through `Channel(Channel.BUFFERED)` and exposed with `receiveAsFlow()`. Never encode navigation as state. A screen with no state of its own (Splash, Loading, Sign-up Name) has events only.
+- **Events:** one-shot events (navigate, toast) go in a sealed `XEvent` sent through `Channel(Channel.BUFFERED)` and exposed with `receiveAsFlow()`. Never encode navigation as state. A screen with no state of its own (Splash, Loading) has events only.
 - **ViewModels** take repositories through the constructor and hold no `Context` or View. They expose `companion object { val Factory = viewModelFactory { initializer { XViewModel(RepositoryProvider.…) } } }`, and Activities use `by viewModels { XViewModel.Factory }`; plain `by viewModels()` is fine when there are no dependencies. User-facing messages are `MSG_*` constants in the ViewModel — including the wording for every `AuthError`, which each screen maps itself in a private `messageFor(error)`. Those messages stay in Kotlin rather than `strings.xml` precisely because a ViewModel holds no `Context`.
 - **Activities** bind views with `findViewById`, forward raw input and clicks, render state, and execute events (Toast, `startActivity`, `finish`). They collect each flow in its own `lifecycleScope.launch { repeatOnLifecycle(STARTED) { … } }`. Building `Intent`s stays in the Activity.
 - **Wizard data** moves between screens as Intent extras. The Activity passes the extras into the ViewModel's click handler, and the navigation event carries the data back.
-- **Exception:** `ui/reset/ResetSuccessActivity`, `ui/signup/WelcomeActivity` and `ui/changelog/ChangelogActivity` have no ViewModel. Each is a static screen whose only action is navigation. (`ForgotSuccessActivity` was another, and it is gone - see "Forgot password". `NotificationsFragment` was another until the inbox got real data.)
+- **Exception:** `ui/reset/ResetSuccessActivity`, `ui/signup/WelcomeActivity` and `ui/changelog/ChangelogActivity` have no ViewModel. Each is a static screen whose only action is navigation. (`ForgotSuccessActivity` was another; it and the whole Forgot Password flow are gone. `NotificationsFragment` was another until the inbox got real data.)
 
 ### Home host (Fragments)
 
@@ -164,13 +165,13 @@ Declared dependencies: AppCompat, Material, ConstraintLayout, CardView (the rede
 
 ## Firebase
 
-Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cloud Functions). Auth is **email + password** and **Google** (see "Google sign-in" below). Since 2026-12-05 the login screen offers **Google only**; password code elsewhere is still in the tree, and the sign-up Account and Name screens are unreachable.
+Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cloud Functions). Sign-in is **Google only** since 2026-12-05 (see "Google sign-in" below). Email sign-up, Forgot Password and Change Password were removed; what remains of password code serves accounts made before then, until the Email/Password provider is disabled in the Console (see "Email links and password accounts").
 
 - **Firebase calls live only in repository classes.** No Firebase import belongs in an Activity, Fragment or ViewModel. `FirebaseProvider` owns the single `FirebaseAuth` and `FirebaseDatabase`; `FirebaseDatabase.getInstance()` takes the URL from `google-services.json`, so never hardcode it.
 - **The session is `FirebaseAuth.currentUser`,** which the SDK persists, so it survives process death. `currentUser()` is synchronous and safe in a ViewModel's constructor, but it fills `id`, `name` (the Firebase display name, set at sign-up) and `email`, which is the whole of `User`. The Device tab's header still reads `users/{uid}` because the stored record is authoritative, but the screen is never blank while it waits.
 - **Failures are typed.** Repositories return `Result.failure(AuthError)`, and `FirebaseAuthErrorMapper` maps `FirebaseAuthException.errorCode`, never the exception message — messages are localised and change between SDK versions. `AuthError` carries no message and suppresses its stack trace, so Firebase text cannot reach a log or a Toast.
-- **Login must not distinguish a wrong password from an unknown account,** and forgot-password must confirm identically for an unregistered email. With email-enumeration protection on, Firebase returns the same code for both anyway; the UI must not undo that.
-- **Password reset happens in the app, not in a browser.** `sendPasswordResetEmail` still sends Firebase's own email, but the link in it is an Android App Link onto `ResetPasswordActivity`, so the new password is set inside GuardBand. Nothing like `otpPlain` or `pendingPassword` is ever written, and there is still **no typed verification code** — see "Forgot password" below.
+- **No screen may tell an unknown account from a known one.** Email-enumeration protection stays on in the Console; nothing in the app may undo it (see "Error wording stays neutral" under "Google sign-in").
+- **A reset email's link opens in the app, not a browser,** and there is **no typed verification code** — see "Email links and password accounts" below. Nothing like `otpPlain` or `pendingPassword` is ever written.
 - **No PII in logs.** Never log a uid, an email, a token or Firebase error text.
 - **Never overwrite `app/google-services.json` from another branch,** and don't touch it, `.firebaserc` or any signing config as a side effect of other work.
 - **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-11-10 that is uncertain:** `5f0b254` added watcher reads on `users/$uid` and the `invite_codes`, `wearer_watchers` and `watcher_wearers` nodes, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and nobody recorded a publish (database-rules.md §10 and §11). The two match since 2026-12-05: keep **one** source, change the `.md`, then regenerate the JSON. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. Its `devices/` block is deliberately world-readable and world-writable; closing it needs device pairing. **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
@@ -195,7 +196,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 
 **Routing:** `isNewUser` decides. A returning user goes to Home. A first-time user goes through the remaining sign-up step (emergency contacts) in **complete-profile mode** — `SignUpContactsActivity` carries `EXTRA_COMPLETE_PROFILE`, the credential fields are hidden, nothing is validated against them, and `saveProfile` finishes `users/{uid}` instead of `register` creating an account. In that mode the uid and email come from the **live session**, never from the Intent extras, so a stale extra cannot write to the wrong record.
 
-**The profile write is conditional.** A sign-in has no location to offer, so writing the profile on every sign-in would put an empty one over whatever the user had already set. `ProfileProvisioning` writes only when the account was just created or the record is confirmed absent; a *failed* existence read writes nothing, because it cannot tell "absent" from "unreachable". A failed write does **not** fail the sign-in — the session already exists by then. It serves **both** sign-in paths: email login provisions the same way, so a session always has a `users/{uid}` record behind it. (It was `GoogleProfileProvisioning` until the Alert-tab pass renamed it.)
+**The profile write is conditional.** A sign-in has no location to offer, so writing the profile on every sign-in would put an empty one over whatever the user had already set. `ProfileProvisioning` writes only when the account was just created or the record is confirmed absent; a *failed* existence read writes nothing, because it cannot tell "absent" from "unreachable". A failed write does **not** fail the sign-in — the session already exists by then. It ran on the email login too until that was removed (2026-12-05), so every session has a `users/{uid}` record behind it. (It was `GoogleProfileProvisioning` until the Alert-tab pass renamed it.)
 
 **Error wording stays neutral.** `ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL` maps to its own `AuthError.AccountExistsWithDifferentCredential`, shown as "This email uses a different sign-in method." It must not name the other provider: saying "that address uses a password" confirms the account exists, which is the whole thing the shared invalid-credentials message exists to prevent.
 
@@ -205,134 +206,69 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 
 **Not covered by tests:** the Firebase exchange inside `signInWithGoogle` and `GoogleIdTokenProvider` itself. Both need a real `FirebaseAuth` / Credential Manager, and the project declares no mocking library. The testable logic was extracted instead — `ProfileProvisioning` for the write rule, `GoogleIdTokenFailure` for telling the failures apart, the ViewModels for routing and wording.
 
-## Forgot password
+## Email links and password accounts
 
-> The whole flow, the one-place host/path constant, the hosting files and the
-> manual steps: [docs/forgot-password.md](docs/forgot-password.md).
+> What was removed, what remains and why, the App Link, hosting and the
+> fingerprints: [docs/auth.md](docs/auth.md). It replaced `forgot-password.md`
+> and `email-verification.md` on 2026-12-05.
 
-**No typed-code reset without a server. Ever.** A six-digit code has to be
-generated somewhere trusted, kept somewhere the user can neither read nor
-write, compared server-side, and exchanged for a password change through the
-Admin SDK. The Spark plan has no Cloud Function to do any of it. A client-only
-version - the code minted in the app, or held in RTDB - puts the thing that
-authorises a password change exactly where an attacker already is. **Do not
-build the wireframe's five-box "Code Verification" screen**, and treat the
-world-readable `password_resets` node still sitting in the `RTDBS-RULES.md`
-draft as the leftover of an earlier attempt at this, not as a design.
+**Nothing in the app can create a password account, sign in with one or ask
+for a reset email any more.** What is left serves password accounts made
+before 2026-12-05 that may still hold a session on a phone: the reset and
+verification link screens, the verification gate, `reauthenticateWithPassword`
+for Delete account, and a dormant `createAccount` branch in the sign-up
+Contacts and Consent screens. **Once the Email/Password provider is disabled
+in the Console, all of it goes in one pass** (docs/auth.md §1).
 
-**What happens instead.** Firebase sends its own reset email, which proves the
-user controls the inbox. The link is an **Android App Link** onto
-`ui/reset/ResetPasswordActivity`, not Firebase's hosted page, so the password
-is set in the app with `verifyPasswordResetCode` then `confirmPasswordReset`.
-Neither call needs a signed-in user, and if one happens to be signed in the
-flow neither reads nor disturbs that session.
+**No typed-code reset without a server. Ever.** The Spark plan has nowhere
+trusted to mint, store and compare a code, and a client-only version puts the
+thing that authorises a password change exactly where an attacker already is.
+**Do not build the wireframe's five-box "Code Verification" screen**; the
+`password_resets` node in the `RTDBS-RULES.md` draft is a leftover, not a
+design.
 
-**The link is Firebase's own default handler**, `https://guardband-aae65.firebaseapp.com/__/auth/action`,
-because **the project cannot change the Console's action URL**: Firebase
-refuses it with `EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`, from the Console and from
-the API alike. So the app claims the link Firebase already sends rather than
-moving it. `firebaseapp.com` serves the same Hosting site as `web.app`, so the
-one deployed `assetlinks.json` verifies both. Without the app, the link opens
-Firebase's own reset page, which completes the reset in the browser.
+**Every Firebase email link is Firebase's own default handler**,
+`https://guardband-aae65.firebaseapp.com/__/auth/action`, claimed by an Android
+App Link onto `ui/reset/ResetPasswordActivity`. The project cannot move it
+(`EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`). Without the app, the link completes in
+Firebase's page in the browser.
 
-**The host and path are declared once**, as `resetLinkHost` / `resetLinkPath`
-in `app/build.gradle.kts`, and pushed out as a `manifestPlaceholders` pair for
-the intent filter and a `buildConfigField` pair for the parser. Three files
-have to agree on them, the third being `hosting/public/.well-known/assetlinks.json`,
-which is served rather than built.
+- **The host and path are declared once**, as `resetLinkHost` /
+  `resetLinkPath` in `app/build.gradle.kts` (manifest placeholders and
+  `BuildConfig`). The third copy, `hosting/public/.well-known/assetlinks.json`,
+  is served, not built, and is kept in step by hand.
+- **An exact `android:path`, never `pathPrefix`**: `/__/auth/handler`, the
+  OAuth redirect, is on the same host. **Never host a page of your own under
+  `/__/`**: Firebase serves that prefix itself.
+- **`ResetPasswordActivity` is the one `exported="true"` Activity in the
+  app.** `ui/reset/EmailActionLink.routeOf` runs first and hands `verifyEmail`
+  (and any mode the app does not handle) to the non-exported
+  `ui/verify/VerifyEmailActivity`, which applies the code only after
+  `checkActionCode` says `VERIFY_EMAIL`.
+- **The parser is the trust boundary**, because an intent filter is a router,
+  not a validator. `ResetLinkParser` re-checks scheme, host, path, `mode` and
+  a non-blank `oobCode`, keeps the **first** occurrence of a repeated
+  parameter, and fails with a bare `null`, since the URL holds the code.
+- **The `oobCode` lives only in the ViewModel**: never an Intent extra, saved
+  state, a log or analytics.
+- **No `ActionCodeSettings`.** Handle-in-app links needed Dynamic Links, which
+  shut down on 25 August 2025.
+- **Password rules are `PasswordCriteria`'s, which are `InputValidator`'s**,
+  so the reset screen can never refuse a password it just ticked green.
 
-**Never host a page of your own under `/__/`.** Firebase serves that prefix
-itself, so a file deployed there is shadowed and never reached. Claiming
-Firebase's own `/__/auth/action` is the one exception, and it is **an exact
-`android:path`, never `pathPrefix`**: `/__/auth/handler`, the OAuth redirect
-handler, is on the same host. Every Firebase email action (`verifyEmail`,
-`recoverEmail`, ...) arrives at that one path, so the parser's
-`mode=resetPassword` check is what keeps the others out. Since 2026-10-14
-`ui/reset/EmailActionLink.routeOf` runs first in `ResetPasswordActivity` and
-hands `verifyEmail` (and any mode the app does not handle) to
-`VerifyEmailActivity`; every reset link, and every malformed one, still takes
-exactly the old path. See "Email verification".
+**The verification gate (2026-10-14).** `HomeViewModel` sends an unverified
+**password** account to `ui/verify/VerifyRequiredActivity` (task cleared)
+before the tabs (`EmailVerification.requiredBeforeUse`). Google accounts, and
+accounts with no known provider, are never gated. It offers "I've verified my
+email", Resend (60 s cooldown on an injected `Clock` and ticker), Log Out and
+"Wrong email? Delete this account". **It is a product gate, not a security
+boundary**: the Security Rules do not check `email_verified`, and must not on
+`users/$uid`, because sign-up wrote the profile before anyone could verify.
 
-**`ResetPasswordActivity` is the one `exported="true"` Activity in the app**,
-because an external click has to reach it. `ui/reset/ResetLinkParser` is
-therefore the trust boundary: it re-checks scheme, host, path, `mode` and a
-non-blank `oobCode`, because **an intent filter is a router, not a validator**.
-It takes a `String` and uses `java.net.URI` rather than `android.net.Uri` so it
-is a plain JVM test, takes the **first** occurrence of a repeated query
-parameter so an appended `mode=` cannot override Firebase's, and returns a bare
-null rather than a reason - the URL contains the code, so no reject path may
-describe what it saw.
-
-**The `oobCode` lives only in `ResetPasswordViewModel`** - never an Intent
-extra, saved instance state, a log or analytics. The cost is that it does not
-survive process death, and the user re-opens the email link.
-
-**The request screen is one screen with two faces.** `ForgotSuccessActivity` is
-gone: resending needs the address, so the confirmation became
-`ForgotRequestUiState.sent` on the screen that still has it. Resend is on a 60 s
-cooldown, recomputed from an injected `Clock` on each tick of an injected
-`Flow<Unit>` - the same pattern as `TrackViewModel`'s staleness ticker, and for
-the same reason, so a test never waits and is never left holding an endless
-`delay`.
-
-**The enumeration property survives, and must keep surviving.**
-`AuthError.NoSuchUser` and `AuthError.InvalidEmail` are reported as success.
-The sent wording, the cooldown and the resend confirmation are identical for a
-registered and an unregistered address, and a test compares the two states
-field for field.
-
-**Password rules are `PasswordCriteria`'s, which are `InputValidator`'s.** The
-criteria list the user reads and the gate on Submit are the same value, so the
-screen can never refuse a password it just ticked green.
-`ui/auth/PasswordCriteriaList` binds `view_password_criteria.xml` and does the
-tinting - an `<include>` plus a binder object, the same shape as
-`SignUpStepHeader`. Sign-up and a future change-password screen are the other
-candidates for it; adding a rule means a predicate in `InputValidator`, a field
-on `PasswordCriteria` and a row in that layout, never a length comparison
-written out again.
-
-**Hosting is deployed** (first 2026-10-11; last 2026-10-27, notice 1.3) with **four**
-debug SHA-256s in `assetlinks.json`: James's and three teammates'. Any other
-developer's debug SHA-256, and a release one, still has to be added and
-Hosting redeployed. The doc's §1 is the checklist.
-
-## Email verification
-
-> The flow, the link routing, the traps and the manual pass:
-> [docs/email-verification.md](docs/email-verification.md).
-
-- **Sent once, best effort,** by `SignUpConsentViewModel` right after
-  `createAccount` succeeds, in its own coroutine so it can neither delay nor
-  fail sign-up. Not on a Retry, never for a Google account. Plain
-  `sendEmailVerification()` with **no `ActionCodeSettings`**, like the reset.
-- **The link reuses the reset App Link.** No manifest change: `ResetPasswordActivity`
-  routes `mode=verifyEmail` to the non-exported `ui/verify/VerifyEmailActivity`,
-  which re-checks the link and calls `AuthRepository.applyEmailVerification`.
-  That checks the code's kind first (`checkActionCode` must say
-  `VERIFY_EMAIL`), so it never applies another action. Other modes get "isn't
-  supported", never "invalid reset link", and never a crash.
-- **Status lives in Account information**: Verified / Not verified, from
-  `EmailVerification.of(providers, isEmailVerified)`. Google accounts are
-  always Verified and never see Resend. The user is **reloaded every time the
-  screen comes to the front**, so a link opened elsewhere shows up without a
-  sign-out.
-- **Resend has a 60 s cooldown** on the forgot-password pattern (injected
-  `Clock` + ticker). `AuthError.TooManyRequests` is worded kindly and starts
-  the cooldown; offline does not.
-- **The app is locked until it is verified (2026-10-14).** `HomeViewModel`'s
-  gate sends an unverified **password** account to `ui/verify/VerifyRequiredActivity`
-  (task cleared) instead of the tabs - `EmailVerification.requiredBeforeUse`.
-  Google accounts, and accounts with no known provider, are never gated. The
-  gate screen reloads on every `onStart` and lets them straight through once
-  verified; it also offers "I've verified my email", Resend (same cooldown),
-  Log Out, and "Wrong email? Delete this account" (Account information), so a
-  mistyped address is never a dead end. Every route in - Splash, login, Google,
-  sign-up via Welcome - ends at Home, which is why the gate lives there.
-- **It is a product gate, not a security boundary.** The Security Rules do not
-  check `email_verified`, and must not on `users/$uid`: sign-up's
-  `finalizeSignUp` writes the profile **before** the user can have verified,
-  so such a rule would fail every sign-up. `devices/` is open to everyone
-  anyway until pairing.
+**Hosting is deployed** (last 2026-10-27, notice 1.3) with **four** debug
+SHA-256s in `assetlinks.json`: James's and three teammates'. Any other
+developer's, and a release one, still has to be added and Hosting redeployed
+(docs/auth.md §3).
 
 ## Contacts and profile data
 
@@ -353,9 +289,9 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 - **Minimum 1, no upper cap** (cap was 3 until 2026-10-13, then raised to 10, then removed). `InputValidator.MIN_CONTACTS` / `MAX_CONTACTS` (now `Int.MAX_VALUE`; kept only so existing callers compile). Enforced in the **repository**, not just the dialog: deleting the last contact fails with `ContactError.MinimumContacts`; there is no add cap. Editing is always allowed — it is the way out of a wrong number. Security Rules **cannot** enforce counts, because RTDB rules cannot count children, so the repository is the last line. Sign-up requires the same minimum (`SignUpContactsViewModel.MIN_AT_SIGNUP` *is* `MIN_CONTACTS`).
 - **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. The `emergency` flag (2026-10-23) does not change that: it only sorts the contact to the top and badges it, and notice 1.2 says exactly that. If it ever decides who the band texts, the notice changes with it.
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child. The bounds are counts over siblings, so a check-then-write would let two devices both pass the cap or both delete below the minimum.
-- **The sign-up wizard collects; only Consent writes.** Account → Name → Contacts → Consent. Steps 1–3 stage everything in memory and pass it on as Intent extras (contacts as `Parcelable`), so abandoning the wizard leaves nothing behind and never occupies an email address. The cost is that a taken address is not discovered until the final submit — deliberately, because checking earlier is the question Firebase's email-enumeration protection exists to refuse, and Login and forgot-password both already decline to answer it.
+- **The sign-up step collects; only Consent writes.** After a first Google sign-in, Contacts stages the list in memory and passes it to Consent as Intent extras (contacts as `Parcelable`), so abandoning the step leaves no contacts and no consent behind (the account itself already exists). Details: [docs/signup-flow.md](docs/signup-flow.md).
 - **Consent is recorded, not just collected.** `finalizeSignUp` writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in the same atomic commit as the profile and contacts, so a profile can never exist without one. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to.
-- **Sign-up finalization is one atomic write.** `UserProfileRepository.finalizeSignUp` puts the profile and every contact into a single multi-path `updateChildren`, so sign-up cannot half-succeed. That is what makes the Retry safe: there is no partial state to reconcile. Registration is deliberately **two** calls — `AuthRepository.createAccount` then `finalizeSignUp` — and the `accountCreated` guard in `SignUpContactsViewModel` means a retry resumes at the write. When they were one call, a failed write left the account created and the only retry went back through account creation, which then failed as "email already in use", so that address could never finish registering.
+- **Sign-up finalization is one atomic write.** `UserProfileRepository.finalizeSignUp` puts the profile and every contact into a single multi-path `updateChildren`, so sign-up cannot half-succeed. That is what makes the Retry safe: there is no partial state to reconcile. (The removed email sign-up made it two calls, `createAccount` then `finalizeSignUp`, with an `accountCreated` retry guard; that branch is dormant until the password code goes.)
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
 - **Failures are typed and mapped by code.** `ContactError` + `FirebaseDatabaseErrorMapper`, on `DatabaseError.getCode()`, never on a message. That code is only reachable through the SDK's completion-listener and `ValueEventListener` callbacks — an awaited `Task` fails with a bare `DatabaseException` carrying localised prose — which is why these repositories wrap the listener forms in `suspendCancellableCoroutine` instead of using `.await()`.
@@ -423,7 +359,7 @@ with it — and the modal says so, rather than implying everything is gone.
   only on `ABSENT`. A marker is never re-provisioned; that used to bring the
   account back with a name and email but no contacts and no consent.
 - **`HomeViewModel`'s gate reads it.** Every way in — a restored session from
-  Splash, an email login, a Google sign-in — lands on Home, which sends a
+  Splash, a Google sign-in — lands on Home, which sends a
   pending account to Account information with the task cleared
   (`HomeEvent.ResumeDeletion`) instead of into tabs that would write a contact
   under a deleted account. A failed read used to let them in; since the
@@ -478,8 +414,8 @@ task cleared).
 - **Order:** no session → Login; unverified password account → the
   verification gate; `deletion_pending` → Account information; **then**
   consent. A pending deletion always wins. Provisioning has already finished
-  on every sign-in path by then: it runs inside `login` and
-  `signInWithGoogle`, before they return.
+  on every sign-in path by then: it runs inside
+  `signInWithGoogle`, before it returns.
 - **Only a missing record triggers it.** `ConsentGate.needsConsent(record)` is
   `record == null`, so `1.0` stays `1.0` and is let in. A re-consent flow
   would add its version rule there, not in the gate. A node without
@@ -552,7 +488,7 @@ Nothing there runs a script.
 `privacyPath`, `deleteAccountPath`. They reach the code as `buildConfigField`s.
 `utils/HostedPages` is the **only** place a URL on that domain is built;
 nothing else may spell one out. The reset link has its own
-`resetLinkHost` (`firebaseapp.com`) - see "Forgot password".
+`resetLinkHost` (`firebaseapp.com`) - see "Email links and password accounts".
 
 **The notice's version and `CONSENT_VERSION` move together.** Bumping
 `UserProfileRepository.CONSENT_VERSION` means editing
@@ -1203,7 +1139,7 @@ about the user.
 ## Gotchas
 
 - `README.md` is UTF-8 since 2026-10-29 (it was UTF-16 LE before, so older commits of it diff as binary). It holds the firmware docs and the demo day checklist too; there is no `firmware/README.md` or `docs/demo-checklist.md` any more.
-- Layouts use plain `findViewById` with snake_case IDs prefixed by screen (`et_login_email`, `btn_login`). There is no ViewBinding or Compose.
+- Layouts use plain `findViewById` with snake_case IDs prefixed by screen (`tv_login_title`, `login_google_button`). There is no ViewBinding or Compose.
 - Every Activity is locked to portrait in the manifest. New Activities must be added there.
 - **An unescaped apostrophe in a string resource** fails `mergeDebugResources` with `Can not extract resource from ParsedResource`, naming neither the string nor the line. Write it `\'`.
 - **A `--` inside an XML comment** fails `mergeDebugResources` with a `SAXParseException` — "The string “--” is not permitted within comments". Unlike the apostrophe it does name the file and line. Don’t rule off a comment with a row of dashes.
