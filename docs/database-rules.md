@@ -793,6 +793,45 @@ have, so on those builds Circles, watching and claiming stop working.
 - **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload validation above. Outside `devices/` the rules treat it like any signed-in account: it can write its own `users/<uid>`, and with a live code it can join a circle as a guardian. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite.
 - **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
 
+**Proposed, not applied (2026-12-06, waiting for James's approval).** Neither
+is in `RTDBS-RULES.md`; each needs emulator cases before it goes in.
+
+1. **The owner may wipe its band's reports, only while deleting the
+   account.** Today Delete account cannot remove `devices/<band>/latest` or
+   `history` (location history included): only the band writes them, and
+   history is append-only ([circles.md](circles.md) §12). The change, on
+   `devices/$deviceId/latest` (replacing its `.write`) and a new `.write` on
+   `devices/$deviceId/history`:
+
+   ```
+   "latest": {
+     ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))"
+   },
+   "history": {
+     ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true"
+   }
+   ```
+
+   Only a delete (`!newData.exists()`; `.validate` does not run on a
+   delete), only by the band's owner, and only once the account carries the
+   deletion marker, so Delete account would wipe after step 2 and before the
+   Auth delete. `ownerUid` stays write-once. **Limits:** the owner can write
+   the marker themselves at any time, so this is "the owner may wipe, after
+   starting a deletion", not a server-checked deletion; history stops being
+   append-only for its owner in that state; a band that keeps running writes
+   new reports afterwards, readable by nobody but the band and the Console.
+   The variant without the marker condition is simpler and lets an owner
+   wipe at any time; not recommended, since it ends append-only for owners.
+
+2. **Anonymous accounts outside `devices/`.** Add
+   `&& auth.token.firebase.sign_in_provider !== 'anonymous'` to the `.write`
+   of `users/$uid`, the member join under `circles/$id/members/$uid`,
+   `userCircles/$uid/$circleId`, `deviceViewers/$band/$uid/$circleId` and
+   `incidentStatus/$band/$seq`. A band then can do nothing but report; a
+   stranger with an anonymous account and a leaked code could no longer join
+   a circle. No app path writes those as an anonymous user (the Mock Sender
+   only writes `devices/`).
+
 **Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-06, **125 of 125 passed** against the stripped `RTDBS-RULES.md`. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.

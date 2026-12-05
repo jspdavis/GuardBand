@@ -1,10 +1,9 @@
 # Circles and roles
 
 > Branch `feature/circles-roles` (2026-12-06). **Not merged and the rules are
-> not published.** Batches 1 and 2 are in; batch 3 (Track's circle UI, alert
-> watch per Circle, Delete account) and batch 4 (watcher removal, docs) are
-> still to come. Rules and their emulator cases are in
-> [database-rules.md](database-rules.md) §12.
+> not published.** Batches 1 to 3 are in (§10 to §14 are batch 3); batch 4
+> (watcher removal, dead sign-up code, docs) is still to come. Rules and
+> their emulator cases are in [database-rules.md](database-rules.md) §12.
 
 ## 1. Circles and contacts are different things
 
@@ -23,7 +22,7 @@ this work.
 
 **Contacts are no longer a sign-up step.** A new account meets consent, then
 onboarding, and adds contacts later from the Safety tab. A wearer with none
-gets a dismissible prompt (batch 3), never a gate. A guardian has no band to
+gets a dismissible prompt on Track (§14), never a gate. A guardian has no band to
 send texts, so contacts are optional for them.
 
 ## 2. Roles
@@ -181,7 +180,104 @@ the mock band with them.
 8. **Expiry (optional).** In the Console, set `invites/<code>/createdAt` to
    more than 24 hours ago. A join with that code says it has expired.
 
-## 9. Not safe to rely on yet
+### Batch 3 checks (same two phones)
+
+1. **Status first.** B's Track opens on A's Circle (B wears no band): the
+   status card reads "Band is reporting" or "Band is quiet", with A's name,
+   last seen and battery, and the map is covered. A's Track opens on "You".
+2. **Panic opens the map.** A holds the band button 1.5 s. On B, the card
+   turns to "Panic alert" with View incident, and the map shows the tracking
+   path. 30 minutes after the last tracking update the map is covered again.
+3. **Switcher.** On a phone that both wears a band and guards a Circle, the
+   pill's dropdown lists "You" and the Circle; picking one changes the card,
+   the sheet's alerts and Alert history together, and Track reopens on it.
+4. **Notification names the Circle.** With Alert notifications on B, A's
+   panic posts "Panic alert from <Circle name> at …". With the lock screen set
+   to hide sensitive content, it reads "New band alert" and no name.
+5. **Contact prompt.** A, with no emergency contacts: the card says the band
+   has no one to text. Add opens Safety; the close button hides it for good on
+   that phone. B (guardian) never sees it.
+6. **Delete account (A).** See §12 for what goes and what stays.
+
+## 10. Track: one band, status first
+
+Track always shows **one band** (`TrackView`, chosen by `TrackViews`): the
+account's own, or the wearer's band in a Circle it guards. The top pill's
+dropdown lists them ("You" first, then each Circle guarded), plus Join a
+Circle and, when the view has a Circle, Manage. The choice is kept per phone
+(`CircleSelectionStore`) and written to `BandSelectionStore`, so the recent
+alerts, Alert history and the Device tab's alert reads follow it. A Circle the
+account owns is not a separate view: its members are listed under "You".
+
+**Status first.** The headline is the status card (`WearerStatus`): no band,
+checking, panic, never reported, reporting, quiet. Under it, the members of
+the Circle behind the view (avatar strip; a tap opens Manage) and the recent
+alerts. **The map shows only during a panic or a tracking session**: a panic,
+or a `TRACKING_UPDATE` in `latest`, under 30 minutes old (FR-09's span,
+`TrackViewModel.ACTIVE_WINDOW_MS`), recomputed on the 30 s ticker. Otherwise
+`track_status_idle` covers it and the map is paused, so it fetches no tiles.
+A panic older than that still offers its incident from the face's bubble and
+the sheet, but no longer leads. The layout is a skeleton (DESIGN: Jul).
+
+Removed with this: the many-member map (one marker per member, fit-all, the
+selected-member card), Track's own create and join dialogs (join goes to the
+onboarding join step), and the "Individual wearers" switcher of the 10 Nov
+watcher model.
+
+## 11. Alert notifications per Circle
+
+The opt-in watch (`AlertWatchService`) follows **every band Track offers**
+(`AlertWatchTargets`): the own band and each guarded Circle's, one history
+listener each with its own high-water mark, whatever the switcher shows. A
+guarded band's notification names **the Circle** in its private text ("Panic
+alert from Ana's Circle at 14:05"); the public, lock-screen version says only
+"New band alert". Never a person's name, a place or the band id: each band's
+notifications have their own tag, a hash of the id. A tap still opens Alert
+history, which shows the band Track was last on, not necessarily the one that
+alerted. See [notifications.md](notifications.md).
+
+## 12. Delete account
+
+Before the deletion marker and the Auth delete (CLAUDE.md, "Account
+deletion"), Delete account now also, while still signed in:
+
+- **Circles:** deletes each Circle the account owns (members, invites, the
+  members' `userCircles` and `deviceViewers` grants) and leaves every Circle
+  it is a member of (`CircleRepository.removeAccountFromCircles`).
+- **Its band's shared records:** every `incidentStatus/<band>/*` and every
+  `deviceViewers/<band>/*` grant (`BandRepository.removeOwnBandRecords`).
+- Then, as before, `users/{uid}` is replaced by the marker: profile (with the
+  photo link and role), contacts, consent and the `band` link go.
+
+A failure there stops before anything else is touched, and Retry runs only
+what has not landed (`DeleteAccountUiState.sharesRemoved`).
+
+**What stays, and why.** `devices/<band>/latest` and `devices/<band>/history`
+(the band's reports, location history included) and `devices/<band>/ownerUid`.
+The rules let only the band write its reports, and keep history append-only
+and the owner write-once (§5), so no account can delete them. The Privacy
+Notice and `/delete-account` say so, and that the team deletes them from the
+Console on request. Nobody can read them afterwards except through the
+Console: the viewer grants are gone and the owner account no longer exists.
+A narrow rule letting the owner wipe them is **proposed, not applied**
+([database-rules.md](database-rules.md) §12, "Proposed").
+
+## 13. Re-consent at 1.5
+
+Notice 1.5 lets other people see an account's name and Google photo (Circle
+members). Any account whose stored consent is older than 1.5 meets the consent
+screen once, before onboarding or Track (`ConsentGate.MINIMUM_VERSION`); Agree
+stores 1.5. No extra read: the Home gate already reads the record.
+
+## 14. The contact prompt
+
+On the own band's view, while the emergency contact list has loaded empty,
+the status card adds "Your band has no one to text yet" with Add (opens
+Safety) and a close button. Dismissing it is kept per account on this phone
+(`ContactPromptPrefs`, a hash of the uid as the key). A failed contacts read
+does not show it, and guarded Circles never do: only a wearer's band texts.
+
+## 15. Not safe to rely on yet
 
 - **No proof of possession.** The first account to pair a band id owns it,
   and `ownerUid` is write-once, so a deleted account's band cannot be paired

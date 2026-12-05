@@ -25,7 +25,14 @@ has the design, the rollout and the two-phone test. Decided there:
 `devices/{id}/ownerUid` **stays write-once**, so a new owner can never read
 the previous wearer's history. A band whose owner deleted their account, or
 that changes hands, is **re-provisioned with a new identity** (a new
-anonymous uid) and paired again; it is never released.
+anonymous uid) and paired again; it is never released. Batch 3 (uncommitted
+as of 2026-12-06): Track is one band at a time and status first, the map
+only during a panic or tracking (circles.md §10); the alert watch covers
+each guarded Circle's band (§11); Delete account removes Circles and the
+band's shared records, but **not** the band's `latest`/`history`, for which
+a rule change is proposed and waits for approval (§12,
+database-rules.md §12); accounts on consent older than 1.5 agree again
+(§13); Clear history is gone. The rows below still describe `mvvm-main`.
 
 Also still open from before:
 - **Hosting:** notice 1.4 was written on 18 Nov and no deploy is recorded, so
