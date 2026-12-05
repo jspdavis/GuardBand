@@ -163,8 +163,15 @@ interface UserProfileRepository {
      *
      * Idempotent: writing the marker over the marker is a success, which is
      * what a retry after a half-finished delete relies on.
+     *
+     * **[keepBand] stays in the marker** (2026-12-06), as `band`, when the
+     * account wears one: the wipe of the band's reports
+     * ([BandRepository.wipeOwnBandReports]) runs after the marker, because the
+     * rules allow it only while the marker is there, and needs to know which
+     * band. The wipe removes it again, so a finished deletion leaves only
+     * `deletion_pending: true`. The rules accept it: the band is still owned.
      */
-    suspend fun markDeletionPending(uid: String): Result<Unit>
+    suspend fun markDeletionPending(uid: String, keepBand: String? = null): Result<Unit>
 
     companion object {
         /**

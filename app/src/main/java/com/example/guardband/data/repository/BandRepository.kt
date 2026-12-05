@@ -44,14 +44,26 @@ interface BandRepository {
      * panic status (`incidentStatus/{band}`) and every read grant
      * (`deviceViewers/{band}`) left over after its Circles are gone.
      *
-     * **It cannot touch `devices/{band}`.** The rules let only the band write
-     * `latest` and `history`, and `ownerUid` is write-once, so the band's
-     * reports and its owner record stay (docs/circles.md, "Delete account").
+     * The band's own reports go later, in [wipeOwnBandReports]; its
+     * `ownerUid` is write-once and stays (docs/circles.md, "Delete account").
      *
      * No band is a success. Safe to run again. Fails with the same
      * [BandError]s as [claimBand].
      */
     suspend fun removeOwnBandRecords(): Result<Unit>
+
+    /**
+     * For Delete account, **after** the deletion marker and before the Auth
+     * user is deleted (2026-12-06): deletes the account's band's `latest` and
+     * `history`, location history included, and the `band` link the marker
+     * kept ([UserProfileRepository.markDeletionPending]), in one write. The
+     * rules allow it only to the band's owner while `users/{uid}` carries the
+     * marker (docs/database-rules.md §12). `ownerUid` stays.
+     *
+     * A band that keeps running writes new reports afterwards, which nobody
+     * but the band can read. No band is a success. Safe to run again.
+     */
+    suspend fun wipeOwnBandReports(): Result<Unit>
 }
 
 /** Why a band write failed. Carries no message, like [AlertError]. */

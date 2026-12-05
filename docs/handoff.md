@@ -28,10 +28,11 @@ that changes hands, is **re-provisioned with a new identity** (a new
 anonymous uid) and paired again; it is never released. Batch 3 (uncommitted
 as of 2026-12-06): Track is one band at a time and status first, the map
 only during a panic or tracking (circles.md §10); the alert watch covers
-each guarded Circle's band (§11); Delete account removes Circles and the
-band's shared records, but **not** the band's `latest`/`history`, for which
-a rule change is proposed and waits for approval (§12,
-database-rules.md §12); accounts on consent older than 1.5 agree again
+each guarded Circle's band (§11); Delete account removes Circles, the
+band's shared records and, after the marker, the band's `latest`/`history`
+(§12; the owner-wipe rule and the anonymous and payload tightening are in
+the rules files, emulator-tested, not published: database-rules.md §12);
+accounts on consent older than 1.5 agree again
 (§13); Clear history is gone. A tapped alert notification opens Alert
 history on the band that alerted (§11). **Known limitation:** while Track
 shows a guarded band, the Device tab's own-band card keeps its last values

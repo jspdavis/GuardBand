@@ -167,9 +167,13 @@ class FakeUserProfileRepository(
      *
      * Marking twice still succeeds, which the retry path relies on.
      */
-    override suspend fun markDeletionPending(uid: String): Result<Unit> {
+    /** uid → the band kept in its marker ([markDeletionPending]'s keepBand). */
+    val keptBands = mutableMapOf<String, String?>()
+
+    override suspend fun markDeletionPending(uid: String, keepBand: String?): Result<Unit> {
         markDeletionPendingCalls++
         markedUids += uid
+        keptBands[uid] = keepBand
         if (markDeletionPendingResult.isSuccess) {
             saved.remove(uid)
             finalizedContacts.remove(uid)

@@ -148,7 +148,7 @@ class ProfileProvisioningTest {
                 consentVersion: String
             ): Result<Unit> = Result.success(Unit)
 
-            override suspend fun markDeletionPending(uid: String): Result<Unit> =
+            override suspend fun markDeletionPending(uid: String, keepBand: String?): Result<Unit> =
                 Result.success(Unit)
 
             override suspend fun consentRecord(uid: String): Result<ConsentRecord?> =

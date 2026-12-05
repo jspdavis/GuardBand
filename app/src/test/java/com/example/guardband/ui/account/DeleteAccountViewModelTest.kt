@@ -471,6 +471,116 @@ class DeleteAccountViewModelTest {
         assertEquals(DeleteAccountViewModel.MSG_CIRCLES_DELETE_FAILED, state.errorMessage)
     }
 
+    // ── The band's reports (2026-12-06) ───────────────────────────────────────
+
+    @Test
+    fun `the band's reports are wiped after the marker and before the sign-in`() = runTest {
+        collectEvents()
+        profiles.bands[uid] = "band-me"
+        val order = mutableListOf<String>()
+        bands.onRemoveRecords = { order += "records" }
+        bands.onWipeReports = {
+            order += if (uid in profiles.pendingDeletion) "wipe after marker" else "wipe before marker"
+        }
+
+        submitPassword()
+
+        assertEquals(listOf("records", "wipe after marker"), order)
+        assertEquals("band-me", profiles.keptBands[uid])
+        assertEquals(1, bands.wipeReportsCalls)
+        assertTrue(state.reportsWiped)
+        assertEquals(1, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    @Test
+    fun `a guardian's marker keeps no band and the wipe finds nothing`() = runTest {
+        collectEvents()
+
+        submitPassword()
+
+        assertTrue(profiles.keptBands.containsKey(uid))
+        assertEquals(null, profiles.keptBands[uid])
+        assertEquals(1, bands.wipeReportsCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    @Test
+    fun `a failed band read writes no marker`() = runTest {
+        collectEvents()
+        profiles.ownBandResult = Result.failure(AuthError.Network)
+
+        submitPassword()
+
+        assertEquals(0, profiles.markDeletionPendingCalls)
+        assertEquals(0, bands.wipeReportsCalls)
+        assertEquals(0, auth.deleteAccountCalls)
+        assertFalse(state.profileDeleted)
+        assertEquals(DeleteAccountViewModel.MSG_NO_CONNECTION, state.errorMessage)
+    }
+
+    @Test
+    fun `a failed wipe keeps the sign-in and says what is left`() = runTest {
+        collectEvents()
+        bands.wipeReportsResult = Result.failure(BandError.Network)
+
+        submitPassword()
+
+        assertEquals(DeleteAccountStep.FAILED, state.step)
+        assertEquals(DeleteAccountViewModel.MSG_REPORTS_DELETE_FAILED, state.errorMessage)
+        assertTrue(state.profileDeleted)
+        assertFalse(state.reportsWiped)
+        assertTrue(state.isUnfinished)
+        assertEquals(0, auth.deleteAccountCalls)
+    }
+
+    @Test
+    fun `retry after a failed wipe wipes again without a second marker`() = runTest {
+        collectEvents()
+        bands.wipeReportsResult = Result.failure(BandError.Network)
+        submitPassword()
+
+        bands.wipeReportsResult = Result.success(Unit)
+        viewModel.onRetryClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, profiles.markDeletionPendingCalls)
+        assertEquals(2, bands.wipeReportsCalls)
+        assertEquals(1, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    @Test
+    fun `retry after a failed account delete does not wipe again`() = runTest {
+        collectEvents()
+        auth.deleteAccountResult = Result.failure(AuthError.Unknown(null))
+        submitPassword()
+
+        auth.deleteAccountResult = Result.success(Unit)
+        viewModel.onRetryClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, bands.wipeReportsCalls)
+        assertEquals(DeleteAccountStep.DONE, state.step)
+    }
+
+    @Test
+    fun `resuming a pending deletion wipes the band before the sign-in`() = runTest {
+        profiles.pendingDeletion += uid
+        val (vm, _) = revisit()
+        val order = mutableListOf<String>()
+        bands.onWipeReports = { order += "wipe" }
+
+        vm.onRetryClicked()
+        advanceUntilIdle()
+        vm.onPasswordSubmitted("password123")
+        advanceUntilIdle()
+
+        assertEquals(listOf("wipe"), order)
+        assertEquals(1, auth.deleteAccountCalls)
+        assertEquals(DeleteAccountStep.DONE, vm.uiState.value.step)
+    }
+
     @Test
     fun `retry after a failed circle removal runs every step`() = runTest {
         collectEvents()

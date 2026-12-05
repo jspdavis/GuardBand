@@ -141,6 +141,30 @@ class FirebaseBandRepository(
         }
     }
 
+    override suspend fun wipeOwnBandReports(): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
+        return try {
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                val band = root.child(NODE_USERS).child(uid).child(FIELD_BAND).readOnce().value as? String
+                    ?: return@withTimeoutOrNull Result.success(Unit)
+                root.updatePaths(
+                    mapOf(
+                        "$NODE_DEVICES/$band/$FIELD_LATEST" to null,
+                        "$NODE_DEVICES/$band/$FIELD_HISTORY" to null,
+                        "$NODE_USERS/$uid/$FIELD_BAND" to null
+                    )
+                )
+                Result.success(Unit)
+            } ?: Result.failure(BandError.Network)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BandError) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(BandError.Network)
+        }
+    }
+
     /**
      * Each Circle the account owns follows it to [newBand]: the Circle's
      * `bandId`, a `deviceViewers` entry on the new band for every guardian
@@ -214,6 +238,8 @@ class FirebaseBandRepository(
         const val FIELD_LEGACY_BANDS = "bands"
         const val FIELD_ROLE = "role"
         const val FIELD_OWNER_UID = "ownerUid"
+        const val FIELD_LATEST = "latest"
+        const val FIELD_HISTORY = "history"
         const val FIELD_BAND_ID = "bandId"
         const val FIELD_ACTIVE_INVITE = "activeInvite"
         const val FIELD_ACTIVE_INVITE_EXPIRES_AT = "activeInviteExpiresAt"

@@ -58,6 +58,20 @@ class FakeBandRepository(bands: List<PairedBand> = listOf(wearer(BAND_ID))) : Ba
         return removeRecordsResult
     }
 
+    var wipeReportsResult: Result<Unit> = Result.success(Unit)
+
+    var wipeReportsCalls = 0
+        private set
+
+    /** Runs on each [wipeOwnBandReports] call, for a test to record the order of steps. */
+    var onWipeReports: () -> Unit = {}
+
+    override suspend fun wipeOwnBandReports(): Result<Unit> {
+        wipeReportsCalls++
+        onWipeReports()
+        return wipeReportsResult
+    }
+
     companion object {
         const val BAND_ID = "guardband-001"
 

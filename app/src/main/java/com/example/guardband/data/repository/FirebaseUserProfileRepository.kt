@@ -164,8 +164,10 @@ class FirebaseUserProfileRepository(
      * A `setValue` on `users/{uid}`, deliberately: the one place a replace of
      * the whole record is wanted. Everywhere else writes merge.
      */
-    override suspend fun markDeletionPending(uid: String): Result<Unit> = profileResult {
-        userRef(uid).replace(mapOf(FIELD_DELETION_PENDING to true))
+    override suspend fun markDeletionPending(uid: String, keepBand: String?): Result<Unit> = profileResult {
+        val marker = mutableMapOf<String, Any?>(FIELD_DELETION_PENDING to true)
+        keepBand?.let { marker[FIELD_BAND] = it }
+        userRef(uid).replace(marker)
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────

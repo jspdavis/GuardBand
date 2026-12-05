@@ -47,16 +47,18 @@ import kotlinx.coroutines.launch
  *    statuses and any read grant left over go
  *    ([BandRepository.removeOwnBandRecords]). Before the marker, because the
  *    band lookup reads `users/{uid}/band`, and all of it needs the session.
- *    The band's own reports (`devices/{band}/latest`, `history`) and its
- *    `ownerUid` **stay**: the rules let only the band write them
- *    (docs/circles.md, "Delete account").
  * 3. **Replace `users/{uid}` with the deletion marker** - profile, every
  *    emergency contact and the consent record go, and `deletion_pending: true`
  *    lands, in one write - **while still signed in**. The rules authorise it
  *    with `auth.uid`, so after step 3 there is no session left that could do
- *    it and the data would be orphaned for good.
- * 4. **Delete the Auth user.**
- * 5. **Go to Login** with the back stack cleared. The Fragment also forgets the
+ *    it and the data would be orphaned for good. The marker keeps the `band`
+ *    link for step 4.
+ * 4. **Wipe the band's reports** (2026-12-06): `devices/{band}/latest` and
+ *    `history`, location history included, and the kept link
+ *    ([BandRepository.wipeOwnBandReports]). The rules allow it only to the
+ *    band's owner while the marker is there. `ownerUid` stays (write-once).
+ * 5. **Delete the Auth user.**
+ * 6. **Go to Login** with the back stack cleared. The Fragment also forgets the
  *    Google account, exactly as Log Out does.
  *
  * **A half-finished delete resumes, here or on the next sign-in.** The marker
@@ -75,8 +77,8 @@ import kotlinx.coroutines.launch
  * state never returns to [DeleteAccountStep.IDLE], because that would leave an
  * account with nothing behind it and no visible way to finish.
  *
- * **`devices/` is never written.** The rules let only the band write its
- * reports, and its owner record is write-once.
+ * **Under `devices/` only step 4 writes**, and only deletes: the band's
+ * `ownerUid` is never touched.
  *
  * Nothing here logs. The password is passed straight to the repository and
  * held nowhere; no uid, email or Firebase text reaches a message.
@@ -344,7 +346,12 @@ class DeleteAccountViewModel(
                 _uiState.update { it.copy(sharesRemoved = true) }
             }
             if (!_uiState.value.profileDeleted) {
-                val error = userProfileRepository.markDeletionPending(user.id).exceptionOrNull()
+                // The band link outlives the marker until step 4 has used it.
+                val band = userProfileRepository.ownBand(user.id).getOrElse { error ->
+                    fail(dataMessageFor(error))
+                    return@launch
+                }
+                val error = userProfileRepository.markDeletionPending(user.id, keepBand = band).exceptionOrNull()
                 if (error != null) {
                     // Nothing is gone yet, and the account is untouched too, so
                     // Retry is the honest offer rather than starting over.
@@ -352,6 +359,13 @@ class DeleteAccountViewModel(
                     return@launch
                 }
                 _uiState.update { it.copy(profileDeleted = true) }
+            }
+            if (!_uiState.value.reportsWiped) {
+                if (bandRepository.wipeOwnBandReports().isFailure) {
+                    fail(MSG_REPORTS_DELETE_FAILED)
+                    return@launch
+                }
+                _uiState.update { it.copy(reportsWiped = true) }
             }
 
             authRepository.deleteAccount()
@@ -488,6 +502,10 @@ class DeleteAccountViewModel(
         /** Some Circles may be gone already; Retry picks up the rest. */
         const val MSG_CIRCLES_DELETE_FAILED =
             "Could not remove you from your Circles. Check your connection and tap Retry."
+
+        /** The profile is gone; the band's reports and the sign-in are not yet. */
+        const val MSG_REPORTS_DELETE_FAILED =
+            "Your profile is deleted, but your band's reports are not yet. Check your connection and tap Retry to finish."
 
         /** The data is gone and the sign-in is not, so Retry finishes rather than restarts. */
         const val MSG_ACCOUNT_DELETE_FAILED =

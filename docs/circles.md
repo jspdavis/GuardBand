@@ -242,29 +242,44 @@ Track keeps its own view. See [notifications.md](notifications.md).
 
 ## 12. Delete account
 
-Before the deletion marker and the Auth delete (CLAUDE.md, "Account
-deletion"), Delete account now also, while still signed in:
+Before the Auth delete (CLAUDE.md, "Account deletion"), Delete account now
+also, while still signed in:
 
-- **Circles:** deletes each Circle the account owns (members, invites, the
-  members' `userCircles` and `deviceViewers` grants) and leaves every Circle
-  it is a member of (`CircleRepository.removeAccountFromCircles`).
-- **Its band's shared records:** every `incidentStatus/<band>/*` and every
-  `deviceViewers/<band>/*` grant (`BandRepository.removeOwnBandRecords`).
-- Then, as before, `users/{uid}` is replaced by the marker: profile (with the
-  photo link and role), contacts, consent and the `band` link go.
+1. **Circles:** deletes each Circle the account owns (members, invites, the
+   members' `userCircles` and `deviceViewers` grants) and leaves every Circle
+   it is a member of (`CircleRepository.removeAccountFromCircles`).
+2. **Its band's shared records:** every `incidentStatus/<band>/*` and every
+   `deviceViewers/<band>/*` grant (`BandRepository.removeOwnBandRecords`).
+3. **The marker:** `users/{uid}` is replaced by `{ deletion_pending: true,
+   band: <band> }`. Profile (with the photo link and role), contacts and
+   consent go; the `band` link is kept for step 4 only
+   (`UserProfileRepository.markDeletionPending(uid, keepBand)`).
+4. **The band's reports** (approved 2026-12-06): `devices/<band>/latest`,
+   `devices/<band>/history` (location history included) and the kept `band`
+   link, in one write (`BandRepository.wipeOwnBandReports`). The rules allow
+   it only to the band's owner while the account carries the marker
+   ([database-rules.md](database-rules.md) §12).
 
-A failure there stops before anything else is touched, and Retry runs only
-what has not landed (`DeleteAccountUiState.sharesRemoved`).
+A failure stops there, and Retry runs only what has not landed
+(`DeleteAccountUiState.sharesRemoved`, `profileDeleted`, `reportsWiped`). A
+deletion resumed on a later sign-in wipes the reports before the sign-in goes,
+reading the band from the marker. A guardian has no band: the marker keeps no
+link and step 4 finds nothing.
 
-**What stays, and why.** `devices/<band>/latest` and `devices/<band>/history`
-(the band's reports, location history included) and `devices/<band>/ownerUid`.
-The rules let only the band write its reports, and keep history append-only
-and the owner write-once (§5), so no account can delete them. The Privacy
-Notice and `/delete-account` say so, and that the team deletes them from the
-Console on request. Nobody can read them afterwards except through the
-Console: the viewer grants are gone and the owner account no longer exists.
-A narrow rule letting the owner wipe them is **proposed, not applied**
-([database-rules.md](database-rules.md) §12, "Proposed").
+**What stays, and why.** `devices/<band>/ownerUid`, which is write-once so
+that no later owner can read the history (§5); the band needs a new identity
+to be paired again. And anything the band sends **after** the wipe, if it is
+still switched on: stored under its id, readable by nobody but the band and
+the Console. The in-app dialog, the Privacy Notice and `/delete-account` say
+exactly this; the old promise that the team would delete reports from the
+Console on request is gone.
+
+**Residual risk.** An owner can write the deletion marker themselves at any
+time, so the rules check "the owner, after starting a deletion", not a
+finished one. Someone holding the wearer's unlocked phone could start Delete
+account (its Google re-sign-in is usually one tap on the wearer's own phone)
+and erase the band's history. History stays append-only for everyone else,
+the band included.
 
 ## 13. Re-consent at 1.5
 

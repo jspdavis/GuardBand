@@ -82,6 +82,15 @@ data class DeleteAccountUiState(
      */
     val profileDeleted: Boolean = false,
 
+    /**
+     * True once the band's `latest` and `history` are deleted
+     * ([com.example.guardband.data.repository.BandRepository.wipeOwnBandReports],
+     * 2026-12-06). After [profileDeleted], because the rules allow it only
+     * while the marker is there; false on a resumed deletion, so Retry wipes
+     * before it removes the sign-in.
+     */
+    val reportsWiped: Boolean = false,
+
     /** What to show while [step] is [DeleteAccountStep.FAILED]. Never Firebase's own text. */
     val errorMessage: String? = null
 ) {
