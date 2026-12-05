@@ -202,121 +202,105 @@
             app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
             app:tint="@color/white" />
 
-        <!-- Selected Circle member detail card (visible when tapping a member
-             marker, avatar, or list item in Circle mode). Keeps all other
-             wearer markers visible on the map. -->
+        <!-- The wearer's status (2026-12-06): the screen's headline, always
+             shown, under the top bar. Title: the status; detail: whose band,
+             last seen, battery. View incident shows during a panic; Join a
+             Circle when there is no band to show. DESIGN: Jul -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_track_selected_member"
+            android:id="@+id/card_track_status"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginEnd="12dp"
-            android:layout_marginBottom="8dp"
-            android:visibility="gone"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="16dp"
             app:cardBackgroundColor="@color/surface_elevated"
             app:cardCornerRadius="16dp"
-            app:cardElevation="6dp"
-            app:layout_constraintBottom_toTopOf="@id/card_track_checkin"
-            app:layout_constraintEnd_toStartOf="@id/track_navigate_button"
+            app:cardElevation="4dp"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ib_track_settings"
             app:strokeColor="@color/divider"
-            app:strokeWidth="1dp"
-            tools:visibility="visible">
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:orientation="vertical"
+                android:padding="14dp">
 
-                <FrameLayout
-                    android:layout_width="40dp"
-                    android:layout_height="40dp">
+                <TextView
+                    android:id="@+id/tv_track_status_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:fontFamily="@font/poppins_semibold"
+                    android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
+                    android:textColor="@color/text_primary"
+                    tools:text="@string/label_track_status_reporting" />
 
-                    <ImageView
-                        android:id="@+id/iv_selected_member_avatar"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@drawable/bg_avatar_icon"
-                        android:contentDescription="@string/cd_circle_member_avatar"
-                        android:padding="9dp"
-                        android:src="@drawable/ic_profile"
-                        app:tint="@color/text_secondary" />
+                <TextView
+                    android:id="@+id/tv_track_status_detail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                    android:textColor="@color/text_secondary"
+                    tools:text="Alex · Last seen 2 min ago · 84%" />
 
-                    <TextView
-                        android:id="@+id/tv_selected_member_initials"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@drawable/bg_avatar_initials"
-                        android:fontFamily="@font/poppins_semibold"
-                        android:gravity="center"
-                        android:importantForAccessibility="no"
-                        android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-                        android:textColor="@color/white"
-                        android:visibility="gone" />
-                </FrameLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_track_status_action"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:visibility="gone"
+                    tools:text="@string/btn_track_status_view_incident"
+                    tools:visibility="visible" />
 
+                <!-- "Add an emergency contact" (2026-12-06): the own band
+                     only, while there are no contacts, until dismissed.
+                     Never a gate. DESIGN: Jul -->
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:id="@+id/ll_track_contact_prompt"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
 
                     <TextView
-                        android:id="@+id/tv_selected_member_name"
-                        android:layout_width="match_parent"
+                        android:id="@+id/tv_track_contact_prompt"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:fontFamily="@font/poppins_semibold"
-                        android:maxLines="1"
-                        android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                        android:textColor="@color/text_primary"
-                        tools:text="Alex Rivera" />
-
-                    <TextView
-                        android:id="@+id/tv_selected_member_details"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="2"
+                        android:layout_weight="1"
+                        android:text="@string/label_track_contact_prompt"
                         android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                        android:textColor="@color/text_secondary"
-                        tools:text="Live · Band: guardband-001 · 84%" />
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_track_contact_prompt_add"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:text="@string/btn_track_contact_prompt_add" />
+
+                    <ImageButton
+                        android:id="@+id/ib_track_contact_prompt_dismiss"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/cd_track_contact_prompt_dismiss"
+                        android:padding="14dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close"
+                        app:tint="@color/text_secondary" />
                 </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_selected_member_incident"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:paddingStart="6dp"
-                    android:paddingEnd="6dp"
-                    android:text="@string/btn_circle_view_incident"
-                    android:textColor="@color/alert_panic"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_selected_member_focus"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:paddingStart="6dp"
-                    android:paddingEnd="6dp"
-                    android:text="@string/btn_circle_focus"
-                    android:textColor="@color/brand_primary" />
-
-                <ImageButton
-                    android:id="@+id/ib_selected_member_close"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/cd_circle_close_selection"
-                    android:src="@drawable/ic_close"
-                    app:tint="@color/text_secondary" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -491,6 +475,31 @@
             app:layout_constraintBottom_toBottomOf="@id/track_map_logo"
             app:layout_constraintEnd_toEndOf="parent"
             app:tint="@color/map_attribution_text" />
+
+        <!-- Status first (2026-12-06): covers the map, its credits, its logo
+             and the empty overlay whenever there is no panic and no tracking
+             session (TrackUiState.showMap). Last, so it draws over every
+             flat view; the cards and buttons have elevation and stay above
+             it (the map's two round buttons are hidden by the Fragment).
+             Clickable so a touch never pans the hidden map. DESIGN: Jul -->
+        <TextView
+            android:id="@+id/track_status_idle"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@color/surface_bg"
+            android:clickable="true"
+            android:focusable="false"
+            android:gravity="center"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:text="@string/label_track_map_idle"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+            android:textColor="@color/text_secondary"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

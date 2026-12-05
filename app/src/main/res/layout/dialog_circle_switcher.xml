@@ -35,28 +35,12 @@
                 android:layout_marginBottom="12dp"
                 android:background="@color/divider" />
 
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_switcher_join_circle"
+                style="@style/Widget.GuardBand.Button.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_switcher_create_circle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="@string/action_create_circle" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_switcher_join_circle"
-                    style="@style/Widget.GuardBand.Button.Outlined"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="@string/action_join_circle" />
-            </LinearLayout>
+                android:text="@string/action_join_circle" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_switcher_manage_circle"
@@ -68,14 +52,6 @@
                 android:visibility="gone"
                 tools:visibility="visible" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_switcher_individual_wearers"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/action_switch_wearer_mode"
-                android:textColor="@color/brand_primary" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </com.google.android.material.card.MaterialCardView>

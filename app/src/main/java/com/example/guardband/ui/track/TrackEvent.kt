@@ -20,12 +20,9 @@ sealed interface TrackEvent {
      */
     data class OpenIncident(val panic: Alert) : TrackEvent
 
-    /** Focus the map camera on a specific Circle member's location. */
-    data class FocusLocation(val location: Alert.Location) : TrackEvent
-
-    /** Circle created or joined successfully — close the input dialog. */
-    data class CircleDialogSucceeded(val circleName: String) : TrackEvent
-
     /** Open the Circle Management screen for [circleId]. */
     data class OpenCircleManagement(val circleId: String) : TrackEvent
+
+    /** Open the onboarding screen's join step, the one place a code is typed. */
+    object OpenJoinCircle : TrackEvent
 }

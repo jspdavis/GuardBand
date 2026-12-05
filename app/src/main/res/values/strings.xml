@@ -442,7 +442,6 @@
     <string name="toast_connected_success">Successfully connected! You are now watching this wearer.</string>
     <string name="hint_tap_to_copy">Tap code to copy</string>
     <string name="label_track_wearer_unknown">Wearer</string>
-    <string name="label_track_wearer_no_band">%1$s · no band yet</string>
 
     <!-- Claiming your own band, pairing stage 1 (Connect dialog, third tab) -->
     <string name="btn_invite_tab_claim">My band</string>
@@ -453,38 +452,38 @@
 
     <!-- Wearer switcher strings -->
     <string name="label_track_my_band">You</string>
-    <string name="action_connect_new_wearer">+ Connect New Wearer</string>
-    <string name="title_wearer_switcher">Switch Wearer</string>
+
+    <!-- Track, status first (2026-12-06): the status card and the panel
+         over the hidden map. DESIGN: Jul -->
+    <string name="label_track_status_no_band">No band to show yet</string>
+    <string name="label_track_status_no_band_detail">Pair your band from the Device tab, or join the Circle of someone you look out for.</string>
+    <string name="label_track_status_loading">Checking the band…</string>
+    <string name="label_track_status_panic">Panic alert</string>
+    <string name="label_track_status_no_reports">The band hasn\'t reported yet</string>
+    <string name="label_track_status_reporting">Band is reporting</string>
+    <string name="label_track_status_quiet">Band is quiet</string>
+    <string name="btn_track_status_view_incident">View incident</string>
+    <string name="label_track_contact_prompt">Your band has no one to text yet. Add an emergency contact.</string>
+    <string name="btn_track_contact_prompt_add">Add</string>
+    <string name="cd_track_contact_prompt_dismiss">Dismiss the emergency contact reminder</string>
+    <string name="label_track_map_idle">The map opens during a panic or while the band is tracking.</string>
 
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>
     <string name="cd_circle_remove_member">Remove member from Circle</string>
-    <string name="cd_circle_close_selection">Clear member selection</string>
-    <string name="subtitle_circle_members_count">%1$d members</string>
     <plurals name="label_circle_members_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
     <string name="label_circle_personal_mode">You</string>
-    <string name="label_circle_personal_subtitle">Monitor your own band or individual connected wearers</string>
-    <string name="action_create_circle">Create Circle</string>
+    <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
-    <string name="action_switch_wearer_mode">Individual Wearers</string>
-    <string name="title_create_circle">Create a Circle</string>
     <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
-    <string name="btn_create_circle">Create</string>
-    <string name="toast_circle_created">Created \"%1$s\"</string>
-    <string name="title_join_circle">Join a Circle</string>
     <string name="hint_circle_invite_code">8-character invitation code</string>
     <string name="btn_join_circle">Join</string>
-    <string name="toast_circle_joined">Joined \"%1$s\"</string>
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
-    <string name="label_circle_tab_members">Members</string>
-    <string name="label_circle_tab_alerts">Alerts</string>
     <string name="btn_circle_manage">Manage</string>
-    <string name="label_circle_empty_members">No members in this Circle yet.</string>
-    <string name="label_circle_empty_locations">No member locations available yet.</string>
     <string name="label_circle_member_you">You</string>
     <string name="label_circle_member_admin">Admin</string>
     <string name="label_circle_member_band">Band: %1$s</string>
@@ -496,8 +495,6 @@
     <string name="label_circle_status_no_data">No location data</string>
     <string name="label_circle_location_moving">Live tracking active</string>
     <string name="label_circle_location_unknown">Location unavailable</string>
-    <string name="btn_circle_focus">Center</string>
-    <string name="btn_circle_view_incident">Incident</string>
 
     <!-- Circle Management -->
     <string name="title_circle_management">Circle Management</string>

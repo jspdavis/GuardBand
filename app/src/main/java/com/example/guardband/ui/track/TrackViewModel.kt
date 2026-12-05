@@ -10,21 +10,18 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
-import com.example.guardband.data.model.ConnectedWearer
+import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.repository.AlertError
 import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.BandRepository
+import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.CircleSelectionStore
-import com.example.guardband.data.repository.GeocoderPlaceRepository
-import com.example.guardband.data.repository.InviteCode
-import com.example.guardband.data.repository.PlaceLookup
-import com.example.guardband.data.repository.PlaceRepository
-import com.example.guardband.data.repository.WearerConnectionRepository
-import com.example.guardband.ui.alert.AlertPlaces
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -75,6 +72,14 @@ import kotlinx.coroutines.launch
  * ([onViewIncidentClicked]). Both send [TrackEvent.OpenIncident], which the
  * Fragment hands to the host's one incident opener.
  *
+ * **One band at a time, status first (2026-12-06, docs/circles.md).** Track
+ * shows the account's own band or one Circle it guards ([TrackViews]); picking
+ * one points [BandSelectionStore] at that band, so this screen, the sheet and
+ * Alert history all follow it. The members listed are that Circle's (the own
+ * band's: the Circle the account owns). The screen leads with the wearer's
+ * status ([TrackUiState.wearerStatus]); the map shows only during a panic or a
+ * tracking session ([TrackUiState.showMap]).
+ *
  * Nothing here logs. The state holds the wearer's coordinates, and the face a
  * photo link.
  *
@@ -90,16 +95,20 @@ class TrackViewModel(
     private val layerPrefs: MapLayerPrefs,
     private val clock: Clock = Clock.SYSTEM,
     private val staleTicks: Flow<Unit> = defaultStaleTicks(),
-    private val wearerConnectionRepository: WearerConnectionRepository? = null,
     private val bandSelectionStore: BandSelectionStore? = null,
     private val circleRepository: CircleRepository? = null,
     private val circleSelectionStore: CircleSelectionStore? = null,
-    private val alertRepositoryForBand: ((String) -> AlertRepository)? = null,
-    private val placeRepository: PlaceRepository = PlaceRepository.NONE
+    private val bandRepository: BandRepository? = null,
+    private val contactPromptPrefs: ContactPromptPrefs? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        TrackUiState(markerFace = markerFace(), selectedLayer = layerPrefs.layer)
+        TrackUiState(
+            markerFace = markerFace(),
+            selectedLayer = layerPrefs.layer,
+            contactPromptDismissed = authRepository.currentUser()?.id
+                ?.let { contactPromptPrefs?.isDismissed(it) } ?: false
+        )
     )
     val uiState: StateFlow<TrackUiState> = _uiState.asStateFlow()
 
@@ -113,6 +122,9 @@ class TrackViewModel(
      * state shows, not something the screen renders.
      */
     private var band: BandReport = BandReport.NONE
+
+    /** The newest report from `latest`, for [TrackUiState.trackingActive]. */
+    private var latestAlert: Alert? = null
 
     /** The live subscription, cancelled and replaced on retry. */
     private var observeJob: Job? = null
@@ -134,19 +146,15 @@ class TrackViewModel(
      */
     private var pinSource: List<Alert> = emptyList()
 
-    /** Remembers the single-band mode device selection while browsing a Circle. */
-    private var personalSelectedDeviceId: String? = bandSelectionStore?.selected?.value
+    // ── Inputs to TrackViews ─────────────────────────────────────────────────
+    private var ownBand: String? = null
+    private var circles: List<Circle> = emptyList()
+    private var bandsRead = bandRepository == null
+    private var circlesRead = circleRepository == null
 
-    // ── Circle mode tracking state ────────────────────────────────────────────
-    private var circleMembersJob: Job? = null
-    private val circleDeviceJobs = mutableMapOf<String, Job>()
-    private var rawCircleMembers: List<CircleMember> = emptyList()
-    private val circleBandReports = mutableMapOf<String, BandReport>()
-    private val circleLatestAlerts = mutableMapOf<String, Alert?>()
-    private val circleDeviceLoading = mutableMapOf<String, Boolean>()
-    private val circleDeviceErrors = mutableMapOf<String, Boolean>()
-    private val circlePlaceNames = mutableMapOf<String, String>()
-    private val circlePlaceRequested = mutableSetOf<String>()
+    /** The members subscription and the Circle it is for. */
+    private var membersJob: Job? = null
+    private var membersCircleId: String? = null
 
     init {
         observeLatest()
@@ -154,126 +162,115 @@ class TrackViewModel(
         viewModelScope.launch {
             staleTicks.collect { recomputeStaleness() }
         }
-        observeConnectedWearers()
-        observeCircles()
+        observeViews()
     }
 
-    private fun observeConnectedWearers() {
-        wearerConnectionRepository?.let { repo ->
+    /**
+     * The account's own band and its Circles, both live: a band paired, a
+     * Circle joined or a removal on another phone changes what Track offers
+     * straight away. Without either repository (older tests) there is no view
+     * at all and the band shown is whatever [alertRepository] follows.
+     */
+    private fun observeViews() {
+        if (bandRepository == null && circleRepository == null) return
+        _uiState.update { it.copy(isViewsLoading = true) }
+        bandRepository?.let { repo ->
             viewModelScope.launch {
-                repo.observeConnectedWearers().collect { result ->
-                    // Surface permission errors so the user knows rules aren't published.
-                    if (result.isFailure) {
-                        val err = result.exceptionOrNull()
-                        if (err is com.example.guardband.data.repository.WearerConnectionError.PermissionDenied) {
-                            _events.trySend(TrackEvent.ShowMessage(
-                                "Couldn't load connected wearers. Have the Firebase Rules been published?"
-                            ))
+                repo.observeBands().collect { bands ->
+                    ownBand = BandSelection.ownBandOf(bands)
+                    bandsRead = true
+                    refreshViews()
+                }
+            }
+        }
+        circleRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeMyCircles().collect { result ->
+                    result
+                        .onSuccess { list ->
+                            circles = list
+                            _uiState.update { it.copy(circlesError = null) }
                         }
-                        return@collect
-                    }
-                    val wearers = result.getOrElse { emptyList() }
-                    val currentWearers = _uiState.value.connectedWearers
-                    val currentSelected = _uiState.value.selectedWearerUid
-                    // Only a wearer who has claimed a band can be shown; one
-                    // who has not is listed, but never picked (2026-11-11).
-                    val withBand = wearers.filter { it.deviceId != null }
-
-                    // Detect newly added wearers (live connection during this session).
-                    val newlyAdded = withBand.firstOrNull { w ->
-                        currentWearers.none { it.wearerUid == w.wearerUid }
-                    }
-                    // Detect first load: we had no wearers yet and now we do.
-                    val firstLoad = currentWearers.isEmpty() && withBand.isNotEmpty()
-
-                    // Decide who to show in the pill:
-                    // 1. Keep the explicit selection if still valid.
-                    // 2. Switch to a newly added wearer (live pairing).
-                    // 3. Auto-select the first wearer on startup (first load).
-                    // 4. Otherwise show My Band (null = default rule).
-                    val targetWearer = when {
-                        currentSelected != null && withBand.any { it.wearerUid == currentSelected } ->
-                            withBand.first { it.wearerUid == currentSelected }
-                        newlyAdded != null -> newlyAdded
-                        firstLoad -> withBand.first()
-                        else -> null
-                    }
-
-                    val targetUid = targetWearer?.wearerUid
-                    val switched = targetUid != currentSelected
-                    val nextFace = faceForSelectedWearer(wearers, targetUid)
-
-                    // If the target changed, reset single-band state immediately so stale
-                    // profile/location data from the previous user is never shown.
-                    if (targetWearer != null && switched) {
-                        personalSelectedDeviceId = targetWearer.deviceId
-                        if (!_uiState.value.isCircleMode) {
-                            resetSingleBandTracking(nextFace)
-                            bandSelectionStore?.select(targetWearer.deviceId)
+                        .onFailure { err ->
+                            _uiState.update { it.copy(circlesError = circleMessageFor(err)) }
                         }
-                        if (newlyAdded != null || firstLoad) {
-                            val name = targetWearer.displayName.ifEmpty { "connected wearer" }
-                            _events.trySend(TrackEvent.ShowMessage("Now watching: $name"))
-                        }
-                    } else if (switched) {
-                        personalSelectedDeviceId = null
-                        if (!_uiState.value.isCircleMode) {
-                            resetSingleBandTracking(nextFace)
-                            bandSelectionStore?.select(null)
-                        }
-                    }
-
-                    _uiState.update { state ->
-                        state.copy(
-                            connectedWearers = wearers,
-                            selectedWearerUid = targetUid,
-                            markerFace = if (state.isCircleMode) state.markerFace else nextFace
-                        )
-                    }
+                    circlesRead = true
+                    refreshViews()
                 }
             }
         }
     }
 
-    private fun observeCircles() {
+    /** Works out [TrackUiState.views] again and keeps the selection on a view still offered. */
+    private fun refreshViews() {
+        if (!bandsRead || !circlesRead) return
+        val myUid = authRepository.currentUser()?.id
+        val views = TrackViews.of(ownBand, circles, myUid)
+        val current = _uiState.value.selectedView
+        val target = TrackViews.choose(views, circleSelectionStore?.selected?.value ?: current?.key)
+        _uiState.update {
+            it.copy(
+                views = views,
+                isViewsLoading = false,
+                viewsResolved = true,
+                ownedCircleId = TrackViews.ownedCircleOf(circles, myUid)?.id
+            )
+        }
+        select(target)
+    }
+
+    /**
+     * The switcher: show [key]'s view ([TrackView.key]). Remembered per phone,
+     * so Track reopens on it.
+     */
+    fun onViewSelected(key: String) {
+        val view = _uiState.value.views.firstOrNull { it.key == key } ?: return
+        circleSelectionStore?.select(view.key)
+        select(view)
+    }
+
+    private fun select(view: TrackView?) {
+        val previous = _uiState.value.selectedView
+        val bandChanged = view?.bandId != previous?.bandId || (view == null) != (previous == null)
+        if (view != previous) _uiState.update { it.copy(selectedView = view) }
+        if (bandChanged) {
+            resetSingleBandTracking(faceFor(view, emptyList()))
+            bandSelectionStore?.select(view?.bandId)
+            // The alert repository follows the store; re-subscribing as well
+            // covers two views on one band, where it would not re-emit.
+            observeLatest()
+            observeCheckIns()
+        }
+        syncMembers()
+    }
+
+    /** Follows the members of [TrackUiState.membersCircleId], and only that Circle. */
+    private fun syncMembers() {
+        val circleId = _uiState.value.membersCircleId
+        if (circleId == membersCircleId) return
+        membersJob?.cancel()
+        membersJob = null
+        membersCircleId = circleId
+        _uiState.update { it.copy(circleMembers = emptyList(), circleMembersError = null) }
         val repo = circleRepository ?: return
-        _uiState.update { it.copy(isCirclesLoading = true, circlesError = null) }
-        viewModelScope.launch {
-            repo.observeMyCircles().collect { result ->
-                result.onFailure { err ->
-                    _uiState.update {
-                        it.copy(isCirclesLoading = false, circlesError = circleMessageFor(err))
+        if (circleId == null) return
+        membersJob = viewModelScope.launch {
+            repo.observeCircleMembers(circleId).collect { result ->
+                result
+                    .onSuccess { members ->
+                        _uiState.update {
+                            it.copy(
+                                circleMembers = members,
+                                circleMembersError = null,
+                                markerFace = faceFor(it.selectedView, members)
+                            )
+                        }
                     }
-                }.onSuccess { circles ->
-                    val storedChoice = circleSelectionStore?.selected?.value
-                    val currentCircleId = _uiState.value.selectedCircleId
-                    val targetCircleId = when {
-                        storedChoice == CircleSelectionStore.PERSONAL_MODE_ID -> null
-                        storedChoice != null && circles.any { it.id == storedChoice } -> storedChoice
-                        currentCircleId != null && circles.any { it.id == currentCircleId } -> currentCircleId
-                        storedChoice == null && circles.isNotEmpty() -> circles.first().id
-                        else -> null
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(circleMembers = emptyList(), circleMembersError = circleMessageFor(err))
+                        }
                     }
-                    // If the user was removed from the stored Circle, clear the stale choice.
-                    if (storedChoice != null &&
-                        storedChoice != CircleSelectionStore.PERSONAL_MODE_ID &&
-                        circles.none { it.id == storedChoice }
-                    ) {
-                        circleSelectionStore?.select(targetCircleId)
-                    }
-
-                    _uiState.update {
-                        it.copy(
-                            circles = circles,
-                            isCirclesLoading = false,
-                            circlesError = null
-                        )
-                    }
-
-                    if (targetCircleId != currentCircleId) {
-                        switchToCircle(targetCircleId)
-                    }
-                }
             }
         }
     }
@@ -286,184 +283,36 @@ class TrackViewModel(
      * listener rather than stacking a second one on top of it.
      */
     fun onRetryClicked() {
-        val activeCircleId = _uiState.value.selectedCircleId
-        if (activeCircleId != null) {
-            switchToCircle(activeCircleId)
-            return
-        }
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         observeLatest()
         observeCheckIns()
     }
 
-    /**
-     * Called when the user taps a wearer chip in the Track-tab switcher.
-     * Persists the selection via [BandSelectionStore] so the alert and map
-     * reads switch to that wearer's band.
-     *
-     * A wearer who has not claimed a band yet has nothing to show: the
-     * selection stays where it was and a toast says why.
-     *
-     * @param wearerUid the uid of the selected wearer, or null to go back to
-     *   the default rule (the account's own band first).
-     */
-    fun onWearerSelected(wearerUid: String?) {
-        if (wearerUid == _uiState.value.selectedWearerUid && !_uiState.value.isCircleMode) return
-        val wearers = _uiState.value.connectedWearers
-        val deviceId = if (wearerUid == null) {
-            null
-        } else {
-            val wearer = wearers.firstOrNull { it.wearerUid == wearerUid } ?: return
-            wearer.deviceId ?: run {
-                _events.trySend(TrackEvent.ShowMessage(MSG_WEARER_NO_BAND))
-                return
-            }
-        }
-        val nextFace = faceForSelectedWearer(wearers, wearerUid)
-        personalSelectedDeviceId = deviceId
-
-        if (_uiState.value.isCircleMode) {
-            circleSelectionStore?.select(CircleSelectionStore.PERSONAL_MODE_ID)
-            switchToCircle(null)
-        }
-
-        val previousDeviceId = bandSelectionStore?.selected?.value
-        resetSingleBandTracking(nextFace)
-        bandSelectionStore?.select(deviceId)
-        _uiState.update {
-            it.copy(
-                selectedWearerUid = wearerUid,
-                markerFace = nextFace
-            )
-        }
-        // If two wearers happen to share the same device id (e.g. demo band),
-        // WatchedBandAlertRepository's distinctUntilChanged would not re-emit.
-        if (deviceId == previousDeviceId) {
-            observeLatest()
-            observeCheckIns()
-        }
-    }
-
-    /**
-     * Switches Track between a shared Circle overview ([circleId] != null) and
-     * Personal "My Band" mode ([circleId] == null).
-     */
-    fun onCircleSelected(circleId: String?) {
-        if (circleId == _uiState.value.selectedCircleId) return
-        if (circleId == null) {
-            circleSelectionStore?.select(CircleSelectionStore.PERSONAL_MODE_ID)
-            switchToCircle(null)
-            val face = faceForSelectedWearer(_uiState.value.connectedWearers, _uiState.value.selectedWearerUid)
-            resetSingleBandTracking(face)
-            bandSelectionStore?.select(personalSelectedDeviceId)
-            observeLatest()
-            observeCheckIns()
-        } else {
-            if (_uiState.value.circles.none { it.id == circleId }) return
-            circleSelectionStore?.select(circleId)
-            switchToCircle(circleId)
-        }
-    }
-
-    /**
-     * Selects or highlights a member inside the active Circle without removing
-     * any other member's marker from the shared map.
-     */
-    fun onCircleMemberSelected(uid: String?, focusCamera: Boolean = true) {
-        if (uid == null) {
-            _uiState.update { it.copy(selectedCircleMemberUid = null) }
-            return
-        }
-        val member = _uiState.value.circleMembers.firstOrNull { it.uid == uid } ?: return
-        _uiState.update { it.copy(selectedCircleMemberUid = uid) }
-        member.deviceId?.let { bandSelectionStore?.select(it) }
-        if (focusCamera) {
-            val loc = member.location
-            if (loc != null && AlertPinSelector.isUsable(loc)) {
-                _events.trySend(TrackEvent.FocusLocation(loc))
-            } else {
-                _events.trySend(TrackEvent.ShowMessage(MSG_MEMBER_NO_LOCATION))
-            }
-        }
-    }
-
-    fun onViewMemberIncidentClicked(memberUid: String) {
-        val member = _uiState.value.circleMembers.firstOrNull { it.uid == memberUid } ?: return
-        val alert = member.latestAlert ?: return
-        if (alert.alertType() == AlertType.PANIC) {
-            _events.trySend(TrackEvent.OpenIncident(alert))
-        }
-    }
-
+    /** Manage Circle: the guarded Circle, or the one the account owns. */
     fun onManageCircleClicked() {
-        val circleId = _uiState.value.selectedCircleId ?: return
+        val circleId = _uiState.value.membersCircleId ?: return
         _events.trySend(TrackEvent.OpenCircleManagement(circleId))
     }
 
-    fun clearCircleDialogState() {
-        _uiState.update { it.copy(circleDialogBusy = false, circleDialogError = null) }
+    /**
+     * The host-scoped contacts list, handed over by the Fragment (no listener
+     * of its own). Only a list that loaded counts: a failed read says nothing
+     * about whether there are contacts.
+     */
+    fun onContactsChanged(loaded: Boolean, count: Int) {
+        val missing = loaded && count == 0
+        if (_uiState.value.contactsMissing != missing) _uiState.update { it.copy(contactsMissing = missing) }
     }
 
-    fun createCircle(name: String) {
-        val repo = circleRepository ?: return
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) {
-            _uiState.update { it.copy(circleDialogError = MSG_CIRCLE_NAME_REQUIRED) }
-            return
-        }
-        _uiState.update { it.copy(circleDialogBusy = true, circleDialogError = null) }
-        viewModelScope.launch {
-            repo.createCircle(trimmed).fold(
-                onSuccess = { circle ->
-                    circleSelectionStore?.select(circle.id)
-                    _uiState.update {
-                        it.copy(
-                            circleDialogBusy = false,
-                            circleDialogError = null,
-                            circles = (it.circles.filterNot { c -> c.id == circle.id } + circle)
-                        )
-                    }
-                    switchToCircle(circle.id)
-                    _events.trySend(TrackEvent.CircleDialogSucceeded(circle.name))
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(circleDialogBusy = false, circleDialogError = circleMessageFor(err))
-                    }
-                }
-            )
-        }
+    /** The prompt's close button: gone for this account on this phone. */
+    fun onContactPromptDismissed() {
+        authRepository.currentUser()?.id?.let { contactPromptPrefs?.dismiss(it) }
+        _uiState.update { it.copy(contactPromptDismissed = true) }
     }
 
-    fun joinCircle(code: String) {
-        val repo = circleRepository ?: return
-        val normalized = InviteCode.normalize(code)
-        if (normalized == null) {
-            _uiState.update { it.copy(circleDialogError = MSG_CIRCLE_CODE_INVALID_FORMAT) }
-            return
-        }
-        _uiState.update { it.copy(circleDialogBusy = true, circleDialogError = null) }
-        viewModelScope.launch {
-            repo.joinCircleByCode(normalized).fold(
-                onSuccess = { circle ->
-                    circleSelectionStore?.select(circle.id)
-                    _uiState.update {
-                        it.copy(
-                            circleDialogBusy = false,
-                            circleDialogError = null,
-                            circles = (it.circles.filterNot { c -> c.id == circle.id } + circle)
-                        )
-                    }
-                    switchToCircle(circle.id)
-                    _events.trySend(TrackEvent.CircleDialogSucceeded(circle.name))
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(circleDialogBusy = false, circleDialogError = circleMessageFor(err))
-                    }
-                }
-            )
-        }
+    /** Join a Circle, from the switcher or the "nothing to show" card. */
+    fun onJoinCircleClicked() {
+        _events.trySend(TrackEvent.OpenJoinCircle)
     }
 
     /**
@@ -544,21 +393,21 @@ class TrackViewModel(
         providers = authRepository.currentUserProviders()
     )
 
-    private fun faceForSelectedWearer(
-        wearers: List<ConnectedWearer>,
-        wearerUid: String?
-    ): BandMarkerFace {
-        if (wearerUid == null) return markerFace()
-        val wearer = wearers.firstOrNull { it.wearerUid == wearerUid }
-        return if (wearer != null) {
-            BandMarkerFace.ofMember(name = wearer.displayName, photoUrl = wearer.photoUrl)
-        } else {
-            BandMarkerFace(photoUrl = null, initials = "")
-        }
+    /**
+     * Whose face marks the band: the session's for the own band, the wearer's
+     * (from their member record) in a guarded Circle, and initials-free blank
+     * until the members arrive.
+     */
+    private fun faceFor(view: TrackView?, members: List<CircleMember>): BandMarkerFace = when (view) {
+        is TrackView.Guarding -> members.firstOrNull { it.role == CircleRole.WEARER }
+            ?.let { BandMarkerFace.ofMember(name = it.displayName, photoUrl = it.photoUrl) }
+            ?: BandMarkerFace(photoUrl = null, initials = "")
+        else -> markerFace()
     }
 
     private fun resetSingleBandTracking(nextFace: BandMarkerFace) {
         band = BandReport.NONE
+        latestAlert = null
         lastCheckInMillis = null
         pinSource = emptyList()
         _uiState.update {
@@ -574,192 +423,9 @@ class TrackViewModel(
                 markerFace = nextFace,
                 alertPins = emptyList(),
                 pinLabel = null,
-                bandPanic = null
-            )
-        }
-    }
-
-    private fun switchToCircle(circleId: String?) {
-        circleMembersJob?.cancel()
-        circleMembersJob = null
-        circleDeviceJobs.values.forEach { it.cancel() }
-        circleDeviceJobs.clear()
-        rawCircleMembers = emptyList()
-        circleBandReports.clear()
-        circleLatestAlerts.clear()
-        circleDeviceLoading.clear()
-        circleDeviceErrors.clear()
-
-        if (circleId == null) {
-            _uiState.update {
-                it.copy(
-                    selectedCircleId = null,
-                    circleMembers = emptyList(),
-                    isCircleMembersLoading = false,
-                    circleMembersError = null,
-                    selectedCircleMemberUid = null
-                )
-            }
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                selectedCircleId = circleId,
-                circleMembers = emptyList(),
-                isCircleMembersLoading = true,
-                circleMembersError = null,
-                selectedCircleMemberUid = null
-            )
-        }
-
-        val repo = circleRepository ?: return
-        circleMembersJob = viewModelScope.launch {
-            repo.observeCircleMembers(circleId).collect { result ->
-                result.onFailure { err ->
-                    circleDeviceJobs.values.forEach { it.cancel() }
-                    circleDeviceJobs.clear()
-                    rawCircleMembers = emptyList()
-                    _uiState.update {
-                        it.copy(
-                            circleMembers = emptyList(),
-                            isCircleMembersLoading = false,
-                            circleMembersError = circleMessageFor(err),
-                            selectedCircleMemberUid = null
-                        )
-                    }
-                }.onSuccess { members ->
-                    rawCircleMembers = members
-                    val activeDeviceIds = members.mapNotNull { it.deviceId }.toSet()
-                    syncCircleDeviceListeners(activeDeviceIds)
-
-                    val selectedUid = _uiState.value.selectedCircleMemberUid
-                        ?.takeIf { uid -> members.any { it.uid == uid } }
-                    val focusedDeviceId = (selectedUid?.let { uid ->
-                        members.firstOrNull { it.uid == uid }?.deviceId
-                    }) ?: members.firstOrNull { it.deviceId != null }?.deviceId
-                    if (focusedDeviceId != null) {
-                        bandSelectionStore?.select(focusedDeviceId)
-                    }
-                    _uiState.update { it.copy(selectedCircleMemberUid = selectedUid) }
-                    rebuildCircleMembersUi()
-                }
-            }
-        }
-    }
-
-    private fun syncCircleDeviceListeners(wantedDeviceIds: Set<String>) {
-        val existing = circleDeviceJobs.iterator()
-        while (existing.hasNext()) {
-            val (deviceId, job) = existing.next()
-            if (deviceId !in wantedDeviceIds) {
-                job.cancel()
-                existing.remove()
-                circleBandReports.remove(deviceId)
-                circleLatestAlerts.remove(deviceId)
-                circleDeviceLoading.remove(deviceId)
-                circleDeviceErrors.remove(deviceId)
-            }
-        }
-
-        val factory = alertRepositoryForBand ?: return
-        for (deviceId in wantedDeviceIds) {
-            if (deviceId in circleDeviceJobs) continue
-            circleDeviceLoading[deviceId] = true
-            circleDeviceJobs[deviceId] = viewModelScope.launch {
-                factory(deviceId).observeLatestAlert().collect { result ->
-                    circleDeviceLoading[deviceId] = false
-                    result.onSuccess { alert ->
-                        val prev = circleBandReports[deviceId] ?: BandReport.NONE
-                        circleBandReports[deviceId] = prev.after(alert)
-                        circleLatestAlerts[deviceId] = alert
-                        circleDeviceErrors[deviceId] = false
-                        lookUpCirclePlaceIfNeeded(alert)
-                    }.onFailure {
-                        circleDeviceErrors[deviceId] = true
-                    }
-                    rebuildCircleMembersUi()
-                }
-            }
-        }
-    }
-
-    private fun lookUpCirclePlaceIfNeeded(alert: Alert?) {
-        val loc = alert?.location ?: return
-        if (!AlertPinSelector.isUsable(loc)) return
-        if (alert.alertType() == AlertType.TRACKING_UPDATE) return
-        val key = AlertPlaces.keyOf(loc)
-        if (!circlePlaceRequested.add(key)) return
-        viewModelScope.launch {
-            val lookup = placeRepository.placeAt(
-                AlertPlaces.rounded(loc.lat),
-                AlertPlaces.rounded(loc.lng)
-            )
-            if (lookup is PlaceLookup.Found) {
-                AlertPlaces.label(lookup.place)?.let { name ->
-                    circlePlaceNames[key] = name
-                    rebuildCircleMembersUi()
-                }
-            }
-        }
-    }
-
-    private fun rebuildCircleMembersUi() {
-        if (_uiState.value.selectedCircleId == null) return
-        val now = clock.nowMillis()
-        val currentUser = authRepository.currentUser()
-        val currentProviders = authRepository.currentUserProviders()
-
-        val uiList = rawCircleMembers.map { member ->
-            val face = if (member.isCurrentUser) {
-                if (!member.photoUrl.isNullOrBlank()) {
-                    BandMarkerFace.ofMember(member.displayName, currentUser?.email, member.photoUrl)
-                } else if (currentUser != null) {
-                    val merged = currentUser.copy(
-                        name = member.displayName.ifBlank { currentUser.name }
-                    )
-                    BandMarkerFace.of(merged, currentProviders)
-                } else {
-                    BandMarkerFace.ofMember(member.displayName, null, null)
-                }
-            } else {
-                BandMarkerFace.ofMember(member.displayName, null, member.photoUrl)
-            }
-
-            val deviceId = member.deviceId
-            val report = deviceId?.let { circleBandReports[it] } ?: BandReport.NONE
-            val latest = deviceId?.let { circleLatestAlerts[it] }
-            val loading = deviceId != null && (circleDeviceLoading[deviceId] == true) && !report.hasReported
-            val error = deviceId != null && (circleDeviceErrors[deviceId] == true)
-            val place = report.location?.takeIf { !report.locationFromTracking }
-                ?.let { circlePlaceNames[AlertPlaces.keyOf(it)] }
-
-            CircleMemberUi(
-                uid = member.uid,
-                displayName = member.displayName,
-                photoUrl = face.photoUrl,
-                role = member.role,
-                deviceId = deviceId,
-                isCurrentUser = member.isCurrentUser,
-                face = face,
-                isLoading = loading,
-                hasError = error,
-                hasReported = report.hasReported,
-                location = report.location,
-                battery = report.battery,
-                isOnline = report.isReporting(now),
-                elapsed = report.elapsed(now),
-                locationFromTracking = report.locationFromTracking,
-                latestAlert = latest,
-                placeName = place
-            )
-        }
-
-        _uiState.update {
-            it.copy(
-                circleMembers = uiList,
-                isCircleMembersLoading = false,
-                circleMembersError = null
+                bandPanic = null,
+                trackingActive = false,
+                panicActive = false
             )
         }
     }
@@ -820,6 +486,7 @@ class TrackViewModel(
      */
     private fun render(alert: Alert?) {
         band = band.after(alert)
+        latestAlert = alert
         if (alert == null) {
             _uiState.update {
                 it.copy(
@@ -866,7 +533,13 @@ class TrackViewModel(
                 pins.firstOrNull { it.alert.sequenceId == open.pin.alert.sequenceId }
                     ?.let { pin -> AlertPinLabel(pin, elapsedOf(pin.alert)) }
             }
-            state.copy(alertPins = pins, pinLabel = label, bandPanic = latestPanic())
+            val panic = latestPanic()
+            state.copy(
+                alertPins = pins,
+                pinLabel = label,
+                bandPanic = panic,
+                panicActive = isRecent(panic, clock.nowMillis())
+            )
         }
     }
 
@@ -906,12 +579,24 @@ class TrackViewModel(
                     it.checkIn
                 },
                 // An open pin label ages on the same tick.
-                pinLabel = it.pinLabel?.let { open -> open.copy(elapsed = elapsedOf(open.pin.alert)) }
+                pinLabel = it.pinLabel?.let { open -> open.copy(elapsed = elapsedOf(open.pin.alert)) },
+                // The map closes on its own once a panic or a tracking
+                // session is over.
+                trackingActive = latestAlert?.alertType() == AlertType.TRACKING_UPDATE &&
+                    isRecent(latestAlert, now),
+                panicActive = isRecent(it.bandPanic, now)
             )
         }
-        if (_uiState.value.isCircleMode) {
-            rebuildCircleMembersUi()
-        }
+    }
+
+    /**
+     * Whether [alert] is under [ACTIVE_WINDOW_MS] old. A time ahead of the
+     * phone's counts as recent (the band's clock can run ahead); an unreadable
+     * one does not.
+     */
+    private fun isRecent(alert: Alert?, now: Long): Boolean {
+        val at = alert?.let { BandStatus.parseIsoUtcMillis(it.timestamp) } ?: return false
+        return now - at < ACTIVE_WINDOW_MS
     }
 
     /**
@@ -952,16 +637,7 @@ class TrackViewModel(
 
     private fun circleMessageFor(error: Throwable): String = when (error) {
         CircleError.NotSignedIn -> MSG_NOT_SIGNED_IN
-        CircleError.InvalidName -> MSG_CIRCLE_NAME_REQUIRED
-        CircleError.CodeNotFound -> MSG_CIRCLE_CODE_NOT_FOUND
-        CircleError.CodeExpired -> MSG_CIRCLE_CODE_EXPIRED
-        CircleError.AlreadyMember -> MSG_CIRCLE_ALREADY_MEMBER
-        CircleError.CircleFull -> MSG_CIRCLE_FULL
-        CircleError.NoBand -> MSG_CIRCLE_NEEDS_BAND
-        CircleError.NotMember -> MSG_CIRCLE_NOT_MEMBER
-        CircleError.OwnerCannotLeave -> MSG_CIRCLE_OWNER_CANNOT_LEAVE
-        CircleError.NotAuthorized,
-        CircleError.PermissionDenied -> MSG_CIRCLE_PERMISSION_DENIED
+        CircleError.NotMember, CircleError.PermissionDenied -> MSG_CIRCLE_NOT_MEMBER
         else -> MSG_CIRCLE_NETWORK
     }
 
@@ -979,22 +655,17 @@ class TrackViewModel(
         const val MSG_PERMISSION_DENIED = "You don't have access to this band's location."
         const val MSG_NOT_SIGNED_IN = "Please sign in again to see your band's location."
         const val MSG_UNREADABLE = "Your band sent a position we couldn't read."
-        /** Unreachable until pairing exists: every account wears the one band. */
-        const val MSG_NO_BAND = "No band is linked to your account yet."
-        const val MSG_WEARER_NO_BAND = "They haven't set up their band yet."
-        const val MSG_MEMBER_NO_LOCATION = "No location available for this member yet."
+        /** No own band and no Circle guarded, so there is no band to read. */
+        const val MSG_NO_BAND = "No band to show yet. Pair your band, or join the Circle of someone you look out for."
 
-        const val MSG_CIRCLE_NAME_REQUIRED = "Enter a Circle name (1–60 characters)."
-        const val MSG_CIRCLE_CODE_INVALID_FORMAT = "Enter the 8-character invitation code."
-        const val MSG_CIRCLE_CODE_NOT_FOUND = "Invalid invitation code. Check and try again."
-        const val MSG_CIRCLE_CODE_EXPIRED = "This invitation code has expired. Ask the wearer for a new one."
-        const val MSG_CIRCLE_ALREADY_MEMBER = "You're already a member of this Circle."
-        const val MSG_CIRCLE_FULL = "This Circle is full (10 members)."
-        const val MSG_CIRCLE_NEEDS_BAND = "Pair a band first: a Circle watches its wearer's band."
         const val MSG_CIRCLE_NOT_MEMBER = "You are no longer a member of this Circle."
-        const val MSG_CIRCLE_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
-        const val MSG_CIRCLE_PERMISSION_DENIED = "You can't do that in this Circle."
         const val MSG_CIRCLE_NETWORK = "Couldn't reach Circle service. Check your connection."
+
+        /**
+         * How long a panic or a tracking update keeps the map open: FR-09's
+         * 30 minutes of post-alert tracking.
+         */
+        const val ACTIVE_WINDOW_MS = 30 * 60 * 1000L
 
         /** The real ticker. A plain loop, so nothing schedules work when unused. */
         private fun defaultStaleTicks(): Flow<Unit> = flow {
@@ -1010,12 +681,11 @@ class TrackViewModel(
                     RepositoryProvider.alertRepository,
                     RepositoryProvider.authRepository,
                     MapLayerPrefs.from(checkNotNull(this[APPLICATION_KEY])),
-                    wearerConnectionRepository = RepositoryProvider.wearerConnectionRepository,
                     bandSelectionStore = RepositoryProvider.bandSelectionStore,
                     circleRepository = RepositoryProvider.circleRepository,
                     circleSelectionStore = RepositoryProvider.circleSelectionStore,
-                    alertRepositoryForBand = RepositoryProvider::alertRepositoryFor,
-                    placeRepository = GeocoderPlaceRepository(checkNotNull(this[APPLICATION_KEY]))
+                    bandRepository = RepositoryProvider.bandRepository,
+                    contactPromptPrefs = ContactPromptPrefs.from(checkNotNull(this[APPLICATION_KEY]))
                 )
             }
         }
