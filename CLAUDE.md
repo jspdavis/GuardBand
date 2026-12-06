@@ -102,13 +102,13 @@ com/example/guardband/
 │   ├── loading/        1.8 s transition → Home (Back blocked)
 │   ├── home/           HomeActivity: bottom-nav host + second auth gate and the account gate (HomeViewModel:
 │   │                 deletion, consent, onboarding); a tapped alert notification's band
-│   ├── track/          Track tab (default): one band at a time, status first (2026-12-06): the status card
-│   │                 (WearerStatus, and on My band the Circles its alerts go to), the switcher pill
+│   ├── track/          Track tab (default): one band at a time: the signal stub (TrackSignal, 2026-12-07:
+│   │                 the band's latest check-in or alert; a tap shows it on the map), the switcher pill
 │   │                 (TrackViews: "My band", then each Circle guarded, plus Join, New Circle and Manage),
 │   │                 the emergency-contact prompt (ContactPromptPrefs), and the map, always shown but
 │   │                 with the band on it only during a panic or tracking (2026-12-07); gear + bell,
 │   │                 round re-centre (target) button, layers button
-│   │                 (MapLayer: Auto / Street / Satellite / Outdoor / Topo), Check-in pill, and the recent-alerts
+│   │                 (MapLayer: Auto / Street / Satellite / Outdoor / Topo), and the recent-alerts
 │   │                 bottom sheet (RecentAlertsPanel, with the Circle's members; See all → Alert history)
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
@@ -609,7 +609,7 @@ The band (or the mock sender) PUTs to the RTDB REST API, and Security Rules vali
 
 `data/model/Alert.kt` mirrors it and `data/repository/AlertParser.kt` reads it — see "Alert data" below for how. Check the field names against the deployed Security Rules before relying on them.
 
-**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Check-in status" below. The app's only writes there are pairing's `ownerUid` (once) and Delete account's deletion of its own band's `latest` and `history` ("Account deletion"). **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
+**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once) and Delete account's deletion of its own band's `latest` and `history` ("Account deletion"). **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
 
 ## Alert data
 
@@ -769,16 +769,22 @@ commit.
 
 **Status first, one band at a time (2026-12-06, [docs/circles.md](docs/circles.md) §10).**
 Track shows one band (`TrackView`: "My band", or a Circle the account guards,
-from `TrackViews`), chosen in the top pill and kept per phone. The status
-card leads (`WearerStatus`: no band, checking, panic, never reported,
-reporting, quiet) with whose band, last seen and battery, and on My band
-which Circles its alerts go to (`alertAudience`). **The map is always shown
+from `TrackViews`), chosen in the top pill and kept per phone. **The status
+card is gone (2026-12-07)**: the signal stub over the map says what the
+band last sent (see "Signal stub"). `WearerStatus` and `alertAudience` are
+still computed (the empty map's label; the no-Circle prompt to come) but
+nothing shows last seen or battery on Track any more; the Device tab does.
+**The map is always shown
 (2026-12-07), but the band is on it only during a panic or a tracking
 session** (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes
 old, `ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`).
 Only then do the face, the pins and the re-centre button show
 (`mapLocation`, `mapPins`, `mapPinLabel`; draw from those, never from
-`location` or `alertPins`). Otherwise the map is empty on the default Cebu
+`location` or `alertPins`). **The one exception is a tapped signal**
+(`focusedSignal`, `bandOnMap`): the face alone, at that alert's place (or
+where the band is, during a panic or tracking), until a newer signal, a
+band switch or leaving Track. Alert places are already on the sheet's rows,
+so it shows nothing new. Otherwise the map is empty on the default Cebu
 view with "No active alert", and the camera returns there each time the map
 stops being active, so it never sits over a quiet wearer's last position.
 This is deliberate: it matches what the wearer agreed to and keeps Track
@@ -1042,28 +1048,27 @@ Circles and the 10 Nov watchers.
   (no proof of holding the band); `ownerUid` is never released, so a band
   that changes hands needs a new identity. Don't treat either as a precedent.
 
-## Check-in status
+## Signal stub
 
-The Track tab's Check-in pill (`track_checkin_pill`) shows the wearer's latest
-check-in (FR-10): "Last check-in: 5 minutes ago", or "No recent check-ins".
-**It is a status, never an action.** It is a `TextView`, not a `Button`, so it
-has no click, no ripple and TalkBack reads it as text. The app never sends a
+The card over the map, just above the recent-alerts sheet (`card_track_checkin`, the Check-in pill until
+2026-12-07, which kept its ids) shows the **band's latest check-in or
+alert** (`TrackUiState.signal`, a `TrackSignal`): "Last check-in · 5 min
+ago", "Panic alert · just now", "Low battery · 2 hr ago", in the type's
+colour and symbol. It replaced the status card. The app never sends a
 check-in; only the band does (see "Firebase data contract").
 
-- **Read from history, not `latest`.** `AlertRepository.observeLatestCheckIn()`
-  is the newest `CHECKIN` in the same 100-entry history window the alert
-  screens read, picked by `CheckInSelector` from what `AlertParser` already parsed.
-  `AlertParser` stays the one reader of the payload; there is no second
-  check-in parser, because there is no second payload.
-- **"None" means none recently.** A check-in older than the window drops out,
-  which is why the wording is "No recent check-ins" and not "never".
-- **It ages on the existing ticker.** `TrackViewModel.recomputeStaleness`
-  recomputes the check-in's `Elapsed` on the same injected `staleTicks` as the
-  band status, and the Fragment words it with the same plurals pattern.
-- **Independent of the map.** A failed check-in read never touches the map,
-  and a failed `latest` read never touches the pill. A failure keeps whatever
-  the pill already says; only a pill with nothing yet becomes "Check-ins
-  unavailable".
+- **No listener of its own.** It is the newest non-tracking alert of the
+  history `AlertViewModel` already reads, handed over with the pins
+  (`onAlertsChanged(alerts, loaded, failed)`), for the band on screen only.
+  `observeLatestCheckIn` is no longer read by the app (kept, tested).
+- **Loading, None ("Nothing recent": the window holds no alert),
+  Unavailable** (a failed read with nothing to show), **NoBand** (it reads
+  "Join Circle" and a tap opens the join step).
+- **A tap shows it on the map** (`onSignalClicked` → `TrackEvent.ShowBandOnMap`):
+  the Fragment centres on the face and opens its bubble, which offers
+  **View incident** when the latest alert is a panic (`bandPanic`). A
+  signal with no location says so in a toast instead.
+- **It ages on the existing ticker**, worded with the alert rows' plurals.
 
 ## Alert notifications
 

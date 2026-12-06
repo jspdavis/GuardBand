@@ -37,11 +37,11 @@ same write as the claim.
 anyone else's.** Being a guardian in Ana's Circle lets you see Ana's band;
 it sends Ana nothing of yours. **Two people who look out for each other need
 two Circles**: each pairs a band, creates a Circle and invites the other.
-Track says so on the own band (2026-12-07): its switcher entry is **My
-band**, and its status card has one line, "Alerts from your band go to:
-<the Circles you own>", or "No circle yet. Create one to share your alerts
-with guardians." (`TrackUiState.alertAudience`). The Circles you only guard
-never appear in that line.
+Track's switcher calls the own band **My band** (2026-12-07). Which Circles
+its alerts go to is computed (`TrackUiState.alertAudience`: the Circles the
+account owns, never the ones it only guards) but is not shown since the
+status card was removed the same day; the no-Circle prompt comes back in a
+later pass.
 
 ## 3. The flow
 
@@ -62,8 +62,7 @@ After pairing, during setup, the create step follows in a line: the name
 starts empty (Create with no name says "Give your Circle a name…"), and
 **Skip for now** goes on to the contacts step with nothing made. Pair a band
 from the Device tab (`OnboardingMode.PAIR`) says "Band paired." and returns
-to the tabs; it never shows the create step. A wearer with no Circle sees
-**Create a Circle** on Track's status card, and every wearer has **New
+to the tabs; it never shows the create step. Every wearer has **New
 Circle** in Track's switcher (`OnboardingMode.CREATE`: create, invite, back
 to the tabs, or **Not now**). Guardians with no band are offered neither;
 the rules would refuse them anyway. A wearer may own several Circles, all
@@ -80,7 +79,7 @@ one at every launch.
 Circle** to the owner (confirmation: every member loses the band's alerts
 and location at once, the code stops working, the band and its history are
 kept) and **Leave Circle** to everyone else. Deleting the last Circle lands
-on Track's own band with Create a Circle, not in onboarding.
+on Track's own band, not in onboarding.
 
 **The contacts step (2026-12-06) is linear, not a gate.** Done on the invite,
 or Skip for now on the create step, leads a wearer, in the gate mode only, to "Emergency contacts": the numbers
@@ -321,32 +320,39 @@ Run these after step 8, with the same rules and build. Phone A is the wearer
 with the mock band, Phone B the guardian in A's Circle. "Console" is the
 Realtime Database data view.
 
-1. **Track status card, every state.**
-   The map is always shown (2026-12-07). With no panic and no tracking
-   session it is **empty**: the default Cebu view, no face, no pins, no
+1. **Track's signal stub, every state** (2026-12-07: the status card is
+   gone; the stub over the map, just above the sheet, took its place).
+   The map is always shown. With no panic, no tracking session and nothing
+   tapped it is **empty**: the default Cebu view, no face, no pins, no
    re-centre button, and "No active alert" over it. It never shows a quiet
-   wearer's last position.
+   wearer's last position by itself.
    1. *No band:* a third Google account. Sign in, Agree, choose **I look out
-      for someone**, then **Not now** on the join step. Track's card says "No
-      band to show yet", with Join Circle, over the empty map (no "No active
-      alert" label in this case).
-   2. *Never reported:* A, right after pairing and before the mock band sends
-      anything. The card says "The band hasn't reported yet". Empty map.
-   3. *Reporting:* A sends a check-in (Mock Sender, double-press). On A and on
-      B (viewing A's Circle) the card says "Band is reporting", with whose
-      band, last seen and battery. The map stays empty on Cebu, with "No
-      active alert"; pan it, then switch tabs and back: it is paused while
-      hidden and still empty.
-   4. *Quiet:* wait more than 3 minutes with nothing sent. The card turns to
-      "Band is quiet" within 30 seconds, without reopening the app.
-   5. *Panic:* A holds the band button 1.5 s. On both phones the card turns
-      red, "Panic alert", with View incident, and the map zooms in on the
-      band, its face and pins appear, and it follows the tracking path. Hold
-      5 s to cancel: the band sends a check-in, the card turns to "Band is
-      reporting", and the map goes back to empty Cebu with "No active alert".
-      Without a cancel, the band stays on the map until the last tracking
-      update is 30 minutes old.
-   6. *TalkBack (optional):* on an alert row in Alert history, the location
+      for someone**, then **Not now** on the join step. The stub says "No
+      band to show yet / Join Circle"; tapping it opens the join step. The
+      map is empty, without the "No active alert" label.
+   2. *Nothing yet:* A, right after pairing and before the mock band sends
+      anything. The stub says "Latest from the band / Nothing recent".
+   3. *Check-in:* A sends a check-in (Mock Sender, double-press). On A and on
+      B (viewing A's Circle) the stub turns green, "Last check-in / Just
+      now", and ages ("1 min ago", …) within 30 seconds of each minute,
+      without reopening the app. The map stays empty.
+   4. *Tap the check-in:* the map centres on the band's face at the
+      check-in's place and opens its bubble (no View incident). Switch tabs
+      and back: the map is empty again. The stub's place matches the
+      check-in row's place in the sheet.
+   5. *Panic:* A holds the band button 1.5 s. On both phones the stub turns
+      red, "Panic alert / Just now"; the map zooms in on the band, its face
+      and pins appear, and it follows the tracking path. Tap the stub: the
+      map centres on the face where the band is now and its bubble offers
+      **View incident**, which opens the Incident view. Hold 5 s to cancel:
+      the band sends a check-in, the stub turns back to "Last check-in",
+      and the map goes back to empty Cebu with "No active alert". Without a
+      cancel, the band stays on the map until the last tracking update is
+      30 minutes old.
+   6. *Low battery:* drop the Mock Sender's slider to 20%. The stub turns
+      orange, "Low battery / Just now"; a tap shows its place as in 1.4.
+   7. *TalkBack (optional):* the stub is read as one control, "Last
+      check-in, 5 min ago". On an alert row in Alert history, the location
       line is read as "Place: …", or "Coordinates: …" before a place name
       arrives. Only a panic row opens a map (the Incident view); check-in and
       low-battery rows do nothing when tapped.
@@ -354,10 +360,9 @@ Realtime Database data view.
    band → Use this phone's mock band, so B wears a band and guards A's
    Circle. Expect "Band paired." and the Device tab: **no** create step, and
    in the Console no new `circles/` entry for B. B's Track pill now lists
-   "My band" and A's Circle. On "My band" the card reads "No circle yet.
-   Create one to share your alerts with guardians." with **Create a
-   Circle**: being in A's Circle shares nothing of B's band.
-   1. Pick each in turn: the card, the members strip, the sheet's alerts and
+   "My band" and A's Circle. Being in A's Circle shares nothing of B's
+   band (the no-Circle prompt is not on Track for now).
+   1. Pick each in turn: the stub, the members strip, the sheet's alerts and
       Alert history all change together.
    2. Leave and reopen the app: Track opens on the last choice.
    3. While B shows A's Circle, B's Device tab keeps B's own band card at its
@@ -378,7 +383,7 @@ Realtime Database data view.
 4. **Emergency-contact prompt.**
    1. A skipped the contacts step, so the prompt is hidden. On A's Safety
       tab add a contact, then delete it (the last one can be deleted):
-      Track's card now shows "Your band has no one to text yet". Add opens
+      Track now shows "Your band has no one to text yet". Add opens
       the Safety tab. (A wearer who closed the app on the contacts step,
       without Skip or Continue, sees the prompt straight away.)
    2. Tap the close button: the prompt goes and does not come back after
@@ -426,29 +431,28 @@ Realtime Database data view.
 ### Checks for the 2026-12-07 fixes (same session)
 
 1. **Create and delete.**
-   1. B (wearing its own band, no Circle): Track → Create a Circle. The
-      create step has an empty name and **Not now**; Not now returns to
-      Track with nothing made. Again, type "B's Circle", Create: the
-      invite, then Done returns to Track. The card now reads "Alerts from
-      your band go to: B's Circle".
-   2. B: switcher → **New Circle**, make a second one, "Family". The line
-      reads "Alerts from your band go to: B's Circle, Family", and the
+   1. B (wearing its own band, no Circle): Track → switcher → **New
+      Circle**. The create step has an empty name and **Not now**; Not now
+      returns to Track with nothing made. Again, type "B's Circle", Create:
+      the invite, then Done returns to Track.
+   2. B: switcher → **New Circle**, make a second one, "Family". The
       switcher shows a Manage button for each.
    3. A third, guardian-only account (no band): the switcher has no New
-      Circle and the card no Create a Circle.
+      Circle.
    4. B: Manage "Family" → only **Delete Circle** shows (no Leave). The
       confirmation says every member loses the band's alerts and location
-      at once. Delete: back on Track, the line names only B's Circle.
+      at once. Delete: back on Track, the switcher has only B's Circle's
+      Manage.
    5. A (guardian in B's Circle, if A joined it): Manage Circle shows only
       **Leave Circle**.
-   6. B: delete the last Circle. Track stays on "My band" with "No circle
-      yet…" and Create a Circle. Close and reopen the app: the tabs open, no
+   6. B: delete the last Circle. Track stays on "My band", with New Circle
+      in the switcher. Close and reopen the app: the tabs open, no
       onboarding.
 2. **Setup's optional create step.** A fresh wearer account: after pairing,
    **Skip for now** on the create step goes to Emergency contacts, then
    Track, with no Circle in the Console. Reopen the app: no onboarding.
 
-## 10. Track: one band, status first
+## 10. Track: one band, its latest signal first
 
 Track always shows **one band** (`TrackView`, chosen by `TrackViews`): the
 account's own, or the wearer's band in a Circle it guards. The top pill's
@@ -459,8 +463,7 @@ that Circle's. The choice is kept per phone
 (`CircleSelectionStore`) and written to `BandSelectionStore`, so the recent
 alerts, Alert history and the Device tab's alert reads follow it. A Circle the
 account owns is not a separate view: its members (the first one's) are
-listed under "My band", and the status card names every Circle the band's
-alerts go to (§2).
+listed under "My band".
 
 **Losing a Circle ends its band at once (2026-12-07).** When the account is
 removed from a Circle, or it is deleted, the members read fails with
@@ -472,18 +475,36 @@ Incident view clear what they had (`AlertError.endsAccess`), and the pins
 Track is handed are only ever the shown band's. A failure that is not about
 access (offline) still keeps what is on screen.
 
-**Status first.** The headline is the status card (`WearerStatus`): no band,
-checking, panic, never reported, reporting, quiet. Under it, the members of
-the Circle behind the view (avatar strip; a tap opens Manage) and the recent
-alerts. **The map is always shown (2026-12-07), but the band is on it only
+**The signal stub (2026-12-07).** The status card (`WearerStatus`, whose
+band, last seen, battery) is gone. In its place, over the map just above the
+sheet, the old check-in pill shows the band's **latest check-in or alert**
+(`TrackSignal`): its type's colour and symbol and how long ago, or "Nothing
+recent", or, with no band, "Join Circle". A tap puts the band's face on the
+map at that alert's place (where the band is now, during a panic or
+tracking) and opens its bubble, which offers **View incident** for a panic
+(`focusedSignal`; cleared by a newer signal, a band switch or leaving
+Track). Alert places are already on the sheet's rows, so this shows nothing
+new.
+
+**When the stub says "Nothing recent".** There is no age limit. The stub
+reads the same history window as the sheet: the newest **100** raw entries
+of `devices/{band}/history` (`AlertRepository.DEFAULT_HISTORY_WINDOW`),
+tracking updates included. It shows the newest entry in that window that
+is not a `TRACKING_UPDATE`, however old ("3 days ago"); "Nothing recent"
+means none of the 100 is a check-in, panic, low-battery or unknown alert.
+So it depends on how much tracking came after the last alert, not on time:
+at the firmware's 60 s interval an alert stays in the window for 100
+minutes of tracking, at the Mock Sender's 5 s for about 8 (handoff.md,
+"Open on `feature/circles-roles`"). In the sheet, the members of the Circle behind the view (avatar strip;
+a tap opens Manage) and the recent alerts. **The map is always shown (2026-12-07), but the band is on it only
 during a panic or a tracking session**: a panic, or a `TRACKING_UPDATE` in
 `latest`, under 30 minutes old (FR-09's span,
 `TrackViewModel.ACTIVE_WINDOW_MS`), recomputed on the 30 s ticker
-(`TrackUiState.mapActive`). Only then do the face, the pins, a pin's label
-and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
+(`TrackUiState.mapActive`). Only then (or at a tapped signal, the face
+alone) do the face, the pins, a pin's label and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
 the camera centres on the band. Otherwise the map is empty on the default
 Cebu view with "No active alert" (`track_empty_view`); with no band at all,
-just the empty map and the card's Join Circle. The camera goes back to Cebu
+just the empty map and the stub's Join Circle. The camera goes back to Cebu
 each time the map stops being active, so an empty map never sits over the
 wearer's last position. No location permission; the map is paused while the
 tab is hidden, and tile caching is unchanged. (Until 2026-12-07 a cover,
@@ -562,7 +583,7 @@ stores 1.5. No extra read: the Home gate already reads the record.
 ## 14. The contact prompt
 
 On the own band's view, while the emergency contact list has loaded empty,
-the status card adds "Your band has no one to text yet" with Add (opens
+a small card under the top bar says "Your band has no one to text yet" with Add (opens
 Safety) and a close button. Dismissing it is kept per account on this phone
 (`ContactPromptPrefs`, a hash of the uid as the key) while the list stays
 empty; once the account has a contact the dismissal is cleared, so deleting
