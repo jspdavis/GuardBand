@@ -1,7 +1,6 @@
 package com.example.guardband.ui.contacts
 
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.utils.InputValidator
 
 /**
  * Which relationship category the chip row is filtering by.
@@ -140,10 +139,6 @@ data class ContactsUiState(
         get() = !isLoading &&
             query.isBlank() &&
             selectedRelationship == ContactRelationshipFilter.All
-
-    /** Drives the "n of MIN minimum" notice; hidden once the user is at or above it. */
-    val showMinimumNotice: Boolean
-        get() = !isLoading && contacts.size < InputValidator.MIN_CONTACTS
 
     /**
      * Non-null when the filtered list is empty and we should show an empty

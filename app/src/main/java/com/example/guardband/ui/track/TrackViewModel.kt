@@ -327,14 +327,19 @@ class TrackViewModel(
     /**
      * The host-scoped contacts list, handed over by the Fragment (no listener
      * of its own). Only a list that loaded counts: a failed read says nothing
-     * about whether there are contacts.
+     * about whether there are contacts. A loaded list with a contact in it
+     * clears a dismissal, so the prompt returns if the list goes back to none.
      */
     fun onContactsChanged(loaded: Boolean, count: Int) {
         val missing = loaded && count == 0
         if (_uiState.value.contactsMissing != missing) _uiState.update { it.copy(contactsMissing = missing) }
+        if (loaded && count > 0 && _uiState.value.contactPromptDismissed) {
+            authRepository.currentUser()?.id?.let { contactPromptPrefs?.clear(it) }
+            _uiState.update { it.copy(contactPromptDismissed = false) }
+        }
     }
 
-    /** The prompt's close button: gone for this account on this phone. */
+    /** The prompt's close button: gone for this account on this phone while it has no contacts. */
     fun onContactPromptDismissed() {
         authRepository.currentUser()?.id?.let { contactPromptPrefs?.dismiss(it) }
         _uiState.update { it.copy(contactPromptDismissed = true) }

@@ -25,7 +25,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.ui.home.HomeViewModel
-import com.example.guardband.utils.InputValidator
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -59,7 +58,7 @@ import kotlinx.coroutines.launch
  * et_contacts_search, ib_contacts_search_clear, contacts_chip_group,
  * cv_contacts_guardian, tv_contacts_guardian_title, tv_contacts_guardian_name,
  * tv_contacts_guardian_relationship, tv_contacts_guardian_phone,
- * tv_contacts_guardian_empty, btn_contacts_guardian_call, contacts_min_notice, progress_contacts, ll_contacts_empty, tv_contacts_empty,
+ * tv_contacts_guardian_empty, btn_contacts_guardian_call, progress_contacts, ll_contacts_empty, tv_contacts_empty,
  * rv_contacts, contacts_add_button.
  */
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
@@ -70,7 +69,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var progressBar: ProgressBar
     private lateinit var llEmpty: LinearLayout
     private lateinit var tvEmpty: TextView
-    private lateinit var tvMinNotice: TextView
     private lateinit var btnAdd: FloatingActionButton
     private lateinit var cvGuardian: MaterialCardView
     private lateinit var tvGuardianName: TextView
@@ -108,7 +106,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         progressBar   = view.findViewById(R.id.progress_contacts)
         llEmpty       = view.findViewById(R.id.ll_contacts_empty)
         tvEmpty       = view.findViewById(R.id.tv_contacts_empty)
-        tvMinNotice   = view.findViewById(R.id.contacts_min_notice)
         btnAdd        = view.findViewById(R.id.contacts_add_button)
 
         cvGuardian             = view.findViewById(R.id.cv_contacts_guardian)
@@ -211,15 +208,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         progressBar.visibility =
             if (state.isLoading || state.isMutating) View.VISIBLE else View.GONE
         btnAdd.isEnabled = !state.isMutating
-
-        tvMinNotice.visibility = if (state.showMinimumNotice) View.VISIBLE else View.GONE
-        if (state.showMinimumNotice) {
-            tvMinNotice.text = getString(
-                R.string.label_contacts_min_notice,
-                state.contacts.size,
-                InputValidator.MIN_CONTACTS
-            )
-        }
 
         renderGuardian(state)
         syncChipSelection(state.selectedRelationship)

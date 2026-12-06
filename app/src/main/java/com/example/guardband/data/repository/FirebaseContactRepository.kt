@@ -1,7 +1,6 @@
 package com.example.guardband.data.repository
 
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.utils.InputValidator
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -26,10 +25,9 @@ import kotlin.coroutines.resumeWithException
  * no caller can write into another user's record.
  *
  * **Every mutation is a transaction** on the `emergency_contacts` node, not a
- * plain write to one child. The bounds in D2 are counts over siblings, and
- * Security Rules cannot count children, so a check-then-write would let two
- * devices both pass the cap, or both delete down below the minimum. A
- * transaction makes the count and the mutation commit together.
+ * plain write to one child. There are no count bounds any more (the minimum
+ * was removed on 2026-12-06), but a transaction still makes each check, such
+ * as "this contact still exists", commit together with its mutation.
  *
  * Failures are mapped by [DatabaseError.getCode] through
  * [FirebaseDatabaseErrorMapper] - see its KDoc for why the listener forms are
@@ -119,12 +117,7 @@ class FirebaseContactRepository(
 
         ref.mutate { data ->
             when {
-                // Checked before the minimum, so deleting an id that is already
-                // gone reports that, not a bound the user has not hit.
                 data.child(contactId).value == null -> ContactError.NotFound
-
-                !InputValidator.canDeleteContact(data.childrenCount.toInt()) ->
-                    ContactError.MinimumContacts
 
                 else -> {
                     data.child(contactId).value = null
@@ -195,7 +188,7 @@ class FirebaseContactRepository(
 
                 val failure = when {
                     // Our own verdict first: an abort also arrives as
-                    // committed == false, and MinimumContacts tells the user
+                    // committed == false, and NotFound tells the user
                     // far more than "unknown" would.
                     rejection != null -> rejection
                     error != null -> FirebaseDatabaseErrorMapper.map(error)

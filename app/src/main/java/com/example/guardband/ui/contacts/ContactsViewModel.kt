@@ -212,7 +212,6 @@ class ContactsViewModel(
 
     /** Wording for a [ContactError]. Never shows the exception text. */
     private fun messageFor(error: Throwable): String = when (error) {
-        ContactError.MinimumContacts -> MSG_AT_MINIMUM
         ContactError.MaximumContacts -> MSG_GENERIC_FAILURE
         ContactError.Validation -> MSG_PHONE_INVALID
         ContactError.NotFound -> MSG_CONTACT_GONE
@@ -230,10 +229,6 @@ class ContactsViewModel(
         const val MSG_NAME_INVALID = "Enter the contact's name."
         const val MSG_PHONE_INVALID = "Enter a valid mobile number, like 09171234567."
         const val MSG_RELATIONSHIP_INVALID = "That relationship is too long."
-
-        const val MSG_AT_MINIMUM =
-            "The list can't go below ${InputValidator.MIN_CONTACTS}, because the band " +
-                "needs someone to text. Add another contact first."
 
         const val MSG_CONTACT_GONE = "That contact no longer exists."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."

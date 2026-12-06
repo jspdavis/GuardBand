@@ -10,11 +10,11 @@ import kotlinx.coroutines.flow.Flow
  * has no message: each screen words its own errors. Suspend functions may be
  * called from the main thread (e.g. viewModelScope).
  *
- * The bounds from [com.example.guardband.utils.InputValidator] - a minimum of
- * [MIN_CONTACTS][com.example.guardband.utils.InputValidator.MIN_CONTACTS] and a
- * cap of [MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS]
- * - are enforced **here**, not only in the dialog. Security Rules cannot count
- * children, so this interface is the last line that can.
+ * There is no lower bound (2026-12-06: contacts are optional, so the last one
+ * can be deleted) and no upper one
+ * ([MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS] is
+ * `Int.MAX_VALUE`). Security Rules cannot count children, so any bound added
+ * again has to be enforced here, not only in the dialog.
  */
 interface ContactRepository {
 
@@ -50,9 +50,8 @@ interface ContactRepository {
     /**
      * Removes the contact with [contactId].
      *
-     * Fails with [ContactError.MinimumContacts] when the delete would leave
-     * fewer than the minimum, and [ContactError.NotFound] when there is no such
-     * contact.
+     * Fails with [ContactError.NotFound] when there is no such contact. The
+     * last contact may be deleted: the list can be empty.
      */
     suspend fun deleteContact(contactId: String): Result<Unit>
 

@@ -225,11 +225,16 @@ Realtime Database data view.
    4. *Two bands:* both bands alert within a minute; both notifications stay
       in the shade, neither replaces the other.
 4. **Emergency-contact prompt.**
-   1. A wearer with no emergency contacts (a new wearer who has never added
-      one; the Safety tab will not delete the last contact): Track's card
-      shows "Your band has no one to text yet". Add opens the Safety tab.
+   1. A wearer with no emergency contacts (delete them all on the Safety tab,
+      or use a new wearer): Track's card shows "Your band has no one to text
+      yet". Add opens the Safety tab.
    2. Tap the close button: the prompt goes and does not come back after
-      leaving and reopening the app. Adding a contact also hides it.
+      leaving and reopening the app.
+   3. Add a contact: the prompt stays hidden. Delete it again (the last one
+      can be deleted): the prompt comes back, because the dismissal ends once
+      the wearer has a contact.
+   4. The Safety tab with no contacts shows its empty state ("No contacts
+      added yet.") and no "0 of 1 minimum" line.
    3. B, viewing A's Circle, never sees it. Nor does a guardian with no band.
 5. **Re-consent below 1.5.** In the Console, set
    `users/<A>/consent/version` to `"1.4"`. On A, close the app fully and
@@ -358,8 +363,12 @@ stores 1.5. No extra read: the Home gate already reads the record.
 On the own band's view, while the emergency contact list has loaded empty,
 the status card adds "Your band has no one to text yet" with Add (opens
 Safety) and a close button. Dismissing it is kept per account on this phone
-(`ContactPromptPrefs`, a hash of the uid as the key). A failed contacts read
-does not show it, and guarded Circles never do: only a wearer's band texts.
+(`ContactPromptPrefs`, a hash of the uid as the key) while the list stays
+empty; once the account has a contact the dismissal is cleared, so deleting
+back down to none shows the prompt again. A failed contacts read neither shows
+it nor clears a dismissal, and guarded Circles never show it: only a wearer's
+band texts. Contacts have no minimum (2026-12-06), so the last one can be
+deleted.
 
 ## 15. Not safe to rely on yet
 

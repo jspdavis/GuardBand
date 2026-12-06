@@ -68,6 +68,7 @@ class TrackViewModelCircleTest {
     private class FakePrompt(val dismissed: MutableSet<String> = mutableSetOf()) : ContactPromptPrefs {
         override fun isDismissed(uid: String) = uid in dismissed
         override fun dismiss(uid: String) { dismissed += uid }
+        override fun clear(uid: String) { dismissed -= uid }
     }
 
     /** The account's own Circle, for its own band. */
@@ -430,6 +431,30 @@ class TrackViewModelCircleTest {
         val again = setUp(promptPrefs = prefs)
         again.vm.onContactsChanged(loaded = true, count = 0)
         assertFalse(again.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `a dismissal lasts until a contact is added, then deleting down to none brings it back`() = runTest {
+        val prefs = FakePrompt()
+        val s = setUp(promptPrefs = prefs)
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        s.vm.onContactPromptDismissed()
+
+        s.vm.onContactsChanged(loaded = true, count = 1)
+        assertTrue(prefs.dismissed.isEmpty())
+
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertTrue(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `a failed contacts read keeps a dismissal`() = runTest {
+        val prefs = FakePrompt(mutableSetOf(me))
+        val s = setUp(promptPrefs = prefs)
+
+        s.vm.onContactsChanged(loaded = false, count = 0)
+
+        assertEquals(setOf(me), prefs.dismissed)
     }
 
     @Test

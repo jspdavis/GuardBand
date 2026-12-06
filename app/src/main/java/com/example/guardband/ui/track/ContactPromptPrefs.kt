@@ -6,12 +6,14 @@ import android.content.SharedPreferences
 /**
  * Whether the "Add an emergency contact" prompt on Track was dismissed, per
  * account on this phone (2026-12-06). The prompt is a nudge, never a gate:
- * dismissing it is final for that account here. The key is a hash of the
- * account id, not the id itself; nothing else is stored.
+ * a dismissal holds while the list stays empty, and is cleared once the
+ * account has a contact again, so deleting down to none brings it back. The
+ * key is a hash of the account id, not the id itself; nothing else is stored.
  */
 interface ContactPromptPrefs {
     fun isDismissed(uid: String): Boolean
     fun dismiss(uid: String)
+    fun clear(uid: String)
 
     companion object {
         /** The live store. `RepositoryProvider` holds no Context, so callers that have one build it. */
@@ -36,5 +38,9 @@ class SharedPreferencesContactPromptPrefs(
 
     override fun dismiss(uid: String) {
         prefs.edit().putBoolean(ContactPromptPrefs.keyFor(uid), true).apply()
+    }
+
+    override fun clear(uid: String) {
+        prefs.edit().remove(ContactPromptPrefs.keyFor(uid)).apply()
     }
 }

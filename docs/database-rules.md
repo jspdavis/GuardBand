@@ -124,7 +124,7 @@ no `$other` at that level (CLAUDE.md, "Account deletion").
 | 6 | `users/{uid}` accepts any extra child from its owner (no `$other`); `name` may be an empty string; `email` has no format check. | Not changed: owner-only, so the owner can only clutter their own record. **Adding a `$other` at `users/$uid` needs a rule for `deletion_pending` first**, or Delete account fails at step 2. |
 | 7 | `emergency_contacts/$contactId` repeats its parent's `.read` and `.write`. | Not changed. Redundant and harmless; RTDB grants cascade down. |
 
-**Things the rules cannot enforce:** the contact minimum (1) and maximum (3).
+**Things the rules cannot enforce:** the contact minimum (1) and maximum (3), both since removed from the app (the minimum on 2026-12-06).
 RTDB rules cannot count children, so a 4th contact (test 16) and the last
 contact's deletion (test 21) are both allowed. The repository's transaction
 is the last line (CLAUDE.md, "Contacts and profile data").

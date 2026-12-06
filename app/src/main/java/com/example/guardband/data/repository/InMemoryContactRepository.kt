@@ -1,7 +1,6 @@
 package com.example.guardband.data.repository
 
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.utils.InputValidator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -40,13 +39,8 @@ class InMemoryContactRepository : ContactRepository {
 
     override suspend fun deleteContact(contactId: String): Result<Unit> = contactResult {
         if (contactId.isBlank()) throw ContactError.NotFound
-        // Same order as the Firebase implementation: a missing contact reports
-        // that rather than a bound the user has not hit.
         if (InMemoryStore.getContacts().none { it.id == contactId }) {
             throw ContactError.NotFound
-        }
-        if (!InputValidator.canDeleteContact(InMemoryStore.getContacts().size)) {
-            throw ContactError.MinimumContacts
         }
         if (!InMemoryStore.removeContact(contactId)) throw ContactError.NotFound
     }

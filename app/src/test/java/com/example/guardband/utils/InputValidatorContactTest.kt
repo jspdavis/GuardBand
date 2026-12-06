@@ -63,26 +63,9 @@ class InputValidatorContactTest {
     // ── Counts ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `the minimum is one`() {
-        assertEquals(1, InputValidator.MIN_CONTACTS)
-    }
-
-    @Test
     fun `adding is always allowed regardless of count`() {
         assertTrue(InputValidator.canAddContact(0))
         assertTrue(InputValidator.canAddContact(10))
         assertTrue(InputValidator.canAddContact(100))
-    }
-
-    @Test
-    fun `deleting is refused while it would leave fewer than the minimum`() {
-        assertFalse(InputValidator.canDeleteContact(0))
-        assertFalse(InputValidator.canDeleteContact(InputValidator.MIN_CONTACTS))
-    }
-
-    @Test
-    fun `deleting is allowed once one above the minimum`() {
-        assertTrue(InputValidator.canDeleteContact(InputValidator.MIN_CONTACTS + 1))
-        assertTrue(InputValidator.canDeleteContact(50))
     }
 }

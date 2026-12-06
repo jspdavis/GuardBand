@@ -144,7 +144,6 @@
     <string name="btn_cancel">Cancel</string>
     <string name="btn_save">Save</string>
     <string name="btn_retry">Retry</string>
-    <string name="label_contacts_min_notice">%1$d of %2$d minimum</string>
     <string name="dialog_contact_add_title">Add contact</string>
     <string name="dialog_contact_edit_title">Edit contact</string>
 

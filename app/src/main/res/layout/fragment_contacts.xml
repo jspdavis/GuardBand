@@ -8,7 +8,7 @@
     contacts_chip_group, cv_contacts_guardian, tv_contacts_guardian_title,
     tv_contacts_guardian_name, tv_contacts_guardian_relationship,
     tv_contacts_guardian_phone, tv_contacts_guardian_empty,
-    btn_contacts_guardian_call, contacts_min_notice, progress_contacts,
+    btn_contacts_guardian_call, progress_contacts,
     tv_contacts_empty, rv_contacts, contacts_add_button.
     DESIGN: Jul (spacing, chip colours, search-bar styling)
 -->
@@ -284,18 +284,6 @@
                         app:cornerRadius="24dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-
-            <!-- "n of 1 minimum" notice, shown until the user reaches the floor. -->
-            <TextView
-                android:id="@+id/contacts_min_notice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary"
-                android:visibility="gone"
-                tools:text="1 of 1 minimum"
-                tools:visibility="visible" />
 
             <!-- Loading spinner during the initial read or a mutation. -->
             <ProgressBar

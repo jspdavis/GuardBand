@@ -147,7 +147,8 @@ data class TrackUiState(
     /**
      * "Add an emergency contact" (2026-12-06): on the account's own band
      * only, since only a wearer's band texts anyone, while it has no
-     * contacts, until dismissed. A nudge, never a gate.
+     * contacts, until dismissed (a dismissal lasts until the account has a
+     * contact again). A nudge, never a gate.
      */
     val showContactPrompt: Boolean
         get() = selectedView is TrackView.Own && contactsMissing && !contactPromptDismissed
