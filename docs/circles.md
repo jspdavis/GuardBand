@@ -241,7 +241,7 @@ Realtime Database data view.
       the wearer has a contact.
    4. The Safety tab with no contacts shows its empty state ("No contacts
       added yet.") and no "0 of 1 minimum" line.
-   3. B, viewing A's Circle, never sees it. Nor does a guardian with no band.
+   5. B, viewing A's Circle, never sees it. Nor does a guardian with no band.
 5. **Re-consent below 1.5.** In the Console, set
    `users/<A>/consent/version` to `"1.4"`. On A, close the app fully and
    reopen it.
