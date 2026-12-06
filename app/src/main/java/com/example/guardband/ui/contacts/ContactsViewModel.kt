@@ -7,9 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.ContactRepository
-import com.example.guardband.utils.InputValidator
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,12 +88,7 @@ class ContactsViewModel(
     ) {
         if (_uiState.value.isMutating) return
 
-        val message = when {
-            !InputValidator.isValidContactName(name) -> MSG_NAME_INVALID
-            !InputValidator.isValidPhone(phone) -> MSG_PHONE_INVALID
-            !InputValidator.isValidContactRelationship(relationship) -> MSG_RELATIONSHIP_INVALID
-            else -> null
-        }
+        val message = ContactInput.problemWith(name, phone, relationship)
         if (message != null) {
             _events.trySend(ContactsEvent.ShowMessage(message))
             return
@@ -210,16 +203,8 @@ class ContactsViewModel(
 
     // ── Errors ────────────────────────────────────────────────────────────────
 
-    /** Wording for a [ContactError]. Never shows the exception text. */
-    private fun messageFor(error: Throwable): String = when (error) {
-        ContactError.MaximumContacts -> MSG_GENERIC_FAILURE
-        ContactError.Validation -> MSG_PHONE_INVALID
-        ContactError.NotFound -> MSG_CONTACT_GONE
-        ContactError.Network -> MSG_NO_CONNECTION
-        ContactError.PermissionDenied -> MSG_REFUSED
-        ContactError.NotSignedIn -> MSG_SESSION_EXPIRED
-        else -> MSG_GENERIC_FAILURE
-    }
+    /** Wording for a [ContactError], shared with onboarding ([ContactInput]). */
+    private fun messageFor(error: Throwable): String = ContactInput.messageFor(error)
 
     companion object {
         const val MSG_CONTACT_ADDED = "Contact added."

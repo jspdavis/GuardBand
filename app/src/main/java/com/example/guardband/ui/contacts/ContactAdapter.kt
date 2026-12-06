@@ -24,11 +24,15 @@ import com.google.android.material.chip.Chip
  *
  * Tapping the star calls [onEmergencyClicked]; the ViewModel flips the value
  * and the repository persists it via a single RTDB field write.
+ *
+ * Onboarding's emergency contacts step (2026-12-06) shows the same rows with
+ * remove only: a null [onEditClicked] makes the row inert, and a null
+ * [onEmergencyClicked] hides the star (the Emergency badge still shows).
  */
 class ContactAdapter(
-    private val onEditClicked: (EmergencyContact) -> Unit,
+    private val onEditClicked: ((EmergencyContact) -> Unit)?,
     private val onDeleteClicked: (EmergencyContact) -> Unit,
-    private val onEmergencyClicked: (EmergencyContact) -> Unit,
+    private val onEmergencyClicked: ((EmergencyContact) -> Unit)?,
     private val onItemLongClicked: ((EmergencyContact) -> Unit)? = null,
 ) : ListAdapter<EmergencyContact, ContactAdapter.ContactViewHolder>(ContactDiff) {
 
@@ -74,11 +78,17 @@ class ContactAdapter(
                 )
             }
 
-            ibEmergency.setOnClickListener { onEmergencyClicked(contact) }
+            ibEmergency.visibility = if (onEmergencyClicked == null) View.GONE else View.VISIBLE
+            ibEmergency.setOnClickListener { onEmergencyClicked?.invoke(contact) }
             ibDelete.setOnClickListener    { onDeleteClicked(contact) }
 
             // Clicking anywhere on the contact card triggers the edit action
-            itemView.setOnClickListener { onEditClicked(contact) }
+            if (onEditClicked != null) {
+                itemView.setOnClickListener { onEditClicked.invoke(contact) }
+            } else {
+                itemView.setOnClickListener(null)
+                itemView.isClickable = false
+            }
 
             // Hold/long-click on the row triggers quick deletion dialog
             itemView.setOnLongClickListener {
