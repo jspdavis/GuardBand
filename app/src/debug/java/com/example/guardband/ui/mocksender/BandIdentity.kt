@@ -42,7 +42,16 @@ class BandIdentity(
 
     /** No sign-in is tried again before this, after a failure. */
     private var failedUntil = 0L
-    private var lastFailure: String? = null
+
+    /** Thrown again as it is during the back-off, so its [BandAuthException.code] survives. */
+    private var lastFailure: IOException? = null
+
+    /**
+     * The band id the cached token and back-off belong to. The Mock Sender
+     * and onboarding each hold a [BandIdentity] over the same preferences, so
+     * either may replace the id under the other: a different id starts clean.
+     */
+    private var stateFor: String? = null
 
     /** This band's own id (its anonymous uid), or null before the first sign-up. */
     val bandId: String? get() = prefs.getString(KEY_UID, null)
@@ -54,15 +63,17 @@ class BandIdentity(
      * the same failure is thrown at once, so a project with anonymous sign-in
      * off does not slow every alert to the shared band down.
      *
-     * @throws IOException when Firebase refuses or cannot be reached
+     * @throws BandAuthException when Firebase refuses, with its error code
+     * @throws IOException when Firebase cannot be reached
      */
     @Synchronized
     fun idToken(): String {
         val now = clock()
+        if (stateFor != bandId) clearSession()
         idToken?.let { token ->
             if (!BandAuthReplies.needsRefresh(idTokenExpiresAt, now)) return token
         }
-        if (now < failedUntil) throw IOException(lastFailure ?: "Not signed in")
+        if (now < failedUntil) throw lastFailure ?: IOException("Not signed in")
 
         val refresh = prefs.getString(KEY_REFRESH, null)
         return try {
@@ -74,11 +85,13 @@ class BandIdentity(
             idToken = session.idToken
             idTokenExpiresAt = now + session.expiresInSeconds * 1_000L
             lastFailure = null
+            stateFor = bandId
             session.idToken
         } catch (e: IOException) {
             idToken = null
-            lastFailure = e.message
+            lastFailure = e
             failedUntil = now + BandAuthReplies.BACKOFF_MS
+            stateFor = bandId
             throw e
         }
     }
@@ -96,10 +109,15 @@ class BandIdentity(
     @Synchronized
     fun forget() {
         prefs.edit().remove(KEY_UID).remove(KEY_REFRESH).apply()
+        clearSession()
+    }
+
+    private fun clearSession() {
         idToken = null
         idTokenExpiresAt = 0L
         failedUntil = 0L
         lastFailure = null
+        stateFor = null
     }
 
     private fun signUp(): BandAuthReplies.Session {
@@ -109,7 +127,7 @@ class BandIdentity(
             .build()
         val body = call(request, "Creating the band id")
         return BandAuthReplies.fromSignUp(body)
-            ?: throw IOException("Creating the band id: unexpected reply")
+            ?: throw BandAuthException("Creating the band id: unexpected reply")
     }
 
     private fun refresh(refreshToken: String): BandAuthReplies.Session {
@@ -124,12 +142,12 @@ class BandIdentity(
             .build()
         val body = call(request, "Signing the band in")
         return BandAuthReplies.fromRefresh(body)
-            ?: throw IOException("Signing the band in: unexpected reply")
+            ?: throw BandAuthException("Signing the band in: unexpected reply")
     }
 
     /**
-     * The reply's body, or an [IOException] naming Firebase's error code and,
-     * where there is one, what to do. Never the URL: it carries the key.
+     * The reply's body, or a [BandAuthException] naming Firebase's error code
+     * and, where there is one, what to do. Never the URL: it carries the key.
      */
     private fun call(request: Request, what: String): String =
         client.newCall(request).execute().use { response ->
@@ -137,7 +155,7 @@ class BandIdentity(
             if (!response.isSuccessful) {
                 val code = BandAuthReplies.errorCode(body)
                 val hint = BandAuthReplies.hintFor(code)?.let { " ($it)" }.orEmpty()
-                throw IOException("$what: HTTP ${response.code} ${code.orEmpty()}$hint".trim())
+                throw BandAuthException("$what: HTTP ${response.code} ${code.orEmpty()}$hint".trim(), code)
             }
             body
         }
@@ -154,6 +172,14 @@ class BandIdentity(
         private val JSON = "application/json".toMediaType()
     }
 }
+
+/**
+ * Firebase Auth answered, and refused. [code] is its error code
+ * (`USER_NOT_FOUND`, `OPERATION_NOT_ALLOWED`), when the reply had one. The
+ * message is what the Mock Sender's status line shows: the step, the HTTP
+ * status, the code and a hint. Never a token or a URL.
+ */
+class BandAuthException(message: String, val code: String? = null) : IOException(message)
 
 /**
  * Reading the Auth REST API's replies: pure, so it is a plain test
@@ -213,6 +239,17 @@ object BandAuthReplies {
             "this band id no longer works: tap New band id"
         else -> null
     }
+
+    /**
+     * Whether [code] says Firebase no longer knows this band's identity, so
+     * only a new one can sign in: the user was deleted (a Console cleanup),
+     * or its refresh token was revoked. Not `USER_DISABLED`: someone turned
+     * that user off on purpose, and a new identity would walk round it.
+     */
+    fun isIdentityGone(code: String?): Boolean = code != null && (
+        code.startsWith("USER_NOT_FOUND") || code.startsWith("INVALID_REFRESH_TOKEN") ||
+            code.startsWith("TOKEN_EXPIRED")
+        )
 
     /** Whether a token running out at [expiresAt] should be renewed at [now]. */
     fun needsRefresh(expiresAt: Long, now: Long): Boolean = now >= expiresAt - REFRESH_MARGIN_MS
