@@ -49,12 +49,6 @@ class FakeCircleRepository(
 
     override fun observeMyCircles(): Flow<Result<List<Circle>>> = circlesFlow
 
-    /** Pins [countMyCircles]'s answer, e.g. a failed read; otherwise the size of [circlesFlow]. */
-    var countResult: Result<Int>? = null
-
-    override suspend fun countMyCircles(): Result<Int> =
-        countResult ?: Result.success(circlesFlow.value.getOrNull().orEmpty().size)
-
     /** The codes [joinCircleByCode] was called with, in order. */
     val joinedCodes = mutableListOf<String>()
 

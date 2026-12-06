@@ -2,7 +2,6 @@ package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.UserRole
-import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 
@@ -11,16 +10,15 @@ import com.example.guardband.ui.onboarding.OnboardingGate.Step
  * the onboarding screen, so both decide from the same reads in the same order.
  *
  * Reads only what the answer depends on: a guardian, or an account with no
- * role yet, needs no band and no Circle count; a wearer with no band needs
- * no count.
+ * role yet, needs no band read. No Circle is read at all: a Circle is never
+ * a step ([OnboardingGate]).
  *
  * **Three outcomes, like the consent read:** a step, or a failure. A failed
  * read is never guessed into a step, or a bad network would send a set-up
  * account back through onboarding.
  */
 class OnboardingReader(
-    private val profiles: UserProfileRepository,
-    private val circles: CircleRepository
+    private val profiles: UserProfileRepository
 ) {
 
     /** The next step for [uid], whose consent record is [consent] (already read). */
@@ -31,11 +29,6 @@ class OnboardingReader(
         } else {
             null
         }
-        val circleCount = if (role == UserRole.WEARER && band != null) {
-            circles.countMyCircles().getOrElse { return Result.failure(it) }
-        } else {
-            0
-        }
-        return Result.success(OnboardingGate.nextStep(consent, role, band, circleCount))
+        return Result.success(OnboardingGate.nextStep(consent, role, band))
     }
 }

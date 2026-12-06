@@ -81,7 +81,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * before they got here - no flag is passed in, so none can go stale.
  *
  * **Fifth check: onboarding (2026-12-06).** An account with consent but no
- * role, or a wearer with no band or no Circle ([OnboardingGate]), is sent to
+ * role, or a wearer with no band ([OnboardingGate]), is sent to
  * the onboarding screen ([HomeEvent.RequireOnboarding]). Read after consent,
  * under the same timeout and with the same rule: a failed read is a Retry,
  * never onboarding and never the tabs.
@@ -111,7 +111,7 @@ class HomeViewModel(
     private val bandSelectionStore: BandSelectionStore? = null
 ) : ViewModel() {
 
-    private val onboarding = OnboardingReader(userProfileRepository, circleRepository)
+    private val onboarding = OnboardingReader(userProfileRepository)
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()

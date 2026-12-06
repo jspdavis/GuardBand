@@ -38,14 +38,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Setting an account up after consent (2026-12-06): pick a role, then a
- * wearer pairs a band and creates a Circle with an invite to share, then may
- * add emergency contacts (optional, skippable, no minimum); a guardian may
- * join a Circle with a code, or skip.
+ * wearer pairs a band, may create a Circle with an invite to share ("Skip for
+ * now"), then may add emergency contacts (optional, skippable, no minimum); a
+ * guardian may join a Circle with a code, or skip.
  *
- * **What comes next is always [OnboardingGate]'s answer**, read through
- * [OnboardingReader], never a step counter of its own: after a pairing, for
- * instance, a wearer already in somebody's Circle is done rather than made to
- * create one. So a screen left half-way resumes where the stored data says.
+ * **Where it starts is [OnboardingGate]'s answer**, read through
+ * [OnboardingReader], so a screen left half-way resumes where the stored data
+ * says. After the pair step it is linear (2026-12-07): create, its invite,
+ * contacts, none of them a gate step, so closing the app there lands on
+ * Track, which offers "Create a Circle".
  *
  * The role is a starting point, not a permission: guardians cannot create a
  * Circle because they have no band, which the rules check, not because of the
@@ -67,7 +68,7 @@ class OnboardingViewModel(
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
-    private val reader = OnboardingReader(userProfileRepository, circleRepository)
+    private val reader = OnboardingReader(userProfileRepository)
 
     private val _uiState = MutableStateFlow(
         OnboardingUiState(
@@ -112,7 +113,6 @@ class OnboardingViewModel(
                 Step.CONSENT, Step.DONE -> finish()
                 Step.ROLE -> show(OnboardingScreen.ROLE)
                 Step.PAIR_BAND -> show(OnboardingScreen.PAIR_BAND)
-                Step.CREATE_CIRCLE -> show(OnboardingScreen.CREATE_CIRCLE)
             }
         }
     }
@@ -229,7 +229,7 @@ class OnboardingViewModel(
             if (claimed.isFailure) return mockBandFailed()
         }
         claimed
-            .onSuccess { evaluate() }
+            .onSuccess { paired() }
             .onFailure { error -> fail(bandMessageFor(error)) }
     }
 
@@ -243,8 +243,22 @@ class OnboardingViewModel(
         busy()
         viewModelScope.launch {
             bandRepository.claimBand(deviceId)
-                .onSuccess { evaluate() }
+                .onSuccess { paired() }
                 .onFailure { error -> fail(bandMessageFor(error)) }
+        }
+    }
+
+    /**
+     * A band is paired. In the gate mode the optional create step follows;
+     * from the Device tab ([OnboardingMode.PAIR]) the screen leaves for the
+     * tabs and makes nothing.
+     */
+    private fun paired() {
+        if (mode == OnboardingMode.GATE) {
+            show(OnboardingScreen.CREATE_CIRCLE)
+        } else {
+            _events.trySend(OnboardingEvent.ShowMessage(MSG_PAIRED))
+            finish()
         }
     }
 
@@ -256,9 +270,11 @@ class OnboardingViewModel(
 
     fun onCreateCircleClicked() {
         if (_uiState.value.isBusy) return
+        val name = _uiState.value.circleName.trim()
+        if (name.isEmpty()) return fail(MSG_CIRCLE_NAME_INVALID)
         busy()
         viewModelScope.launch {
-            circleRepository.createCircle(_uiState.value.circleName)
+            circleRepository.createCircle(name)
                 .onSuccess { circle ->
                     createdCircleId = circle.id
                     makeInvite(circle.id)
@@ -268,12 +284,13 @@ class OnboardingViewModel(
     }
 
     /**
-     * "Not now" on the create step, from Track: back to the tabs, nothing
-     * made. Only the [OnboardingMode.CREATE] mode offers it.
+     * Leaves the create step with nothing made: "Skip for now" in the gate
+     * mode goes on to the optional contacts step; "Not now" from Track goes
+     * back to the tabs.
      */
     fun onSkipCreateClicked() {
         if (_uiState.value.screen != OnboardingScreen.CREATE_CIRCLE || _uiState.value.isBusy) return
-        if (mode == OnboardingMode.CREATE) finish()
+        if (mode == OnboardingMode.GATE) showContacts() else finish()
     }
 
     /** The invite panel's Try again, after the Circle was made but its code was not. */
@@ -314,7 +331,7 @@ class OnboardingViewModel(
 
     /**
      * Done on the invite: in the gate mode, a wearer's setup ends with the
-     * optional emergency contacts step; from the Device tab it simply leaves.
+     * optional emergency contacts step; from Track it simply leaves.
      */
     fun onInviteDoneClicked() {
         if (_uiState.value.isBusy) return
@@ -325,7 +342,7 @@ class OnboardingViewModel(
 
     /**
      * The wearer's last step: the numbers the band texts. Linear from the
-     * invite and **never a gate**: nothing is stored to say it was reached or
+     * invite or a skipped create step, and **never a gate**: nothing is stored to say it was reached or
      * finished, so closing the app here lands on Track, whose prompt covers
      * it. The list is the stored one ([ContactRepository.observeContacts]),
      * never edited locally, like the Safety tab's.
@@ -483,6 +500,7 @@ class OnboardingViewModel(
         const val MSG_BAND_REFUSED = "The band couldn't be paired. Check the id and try again."
         const val MSG_MOCK_BAND_FAILED = "Couldn't set up the mock band. Check your connection and try again."
         const val MSG_CIRCLE_NAME_INVALID = "Give your Circle a name of up to 60 characters."
+        const val MSG_PAIRED = "Band paired."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
         const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."
         const val MSG_CHECK_CLOCK =

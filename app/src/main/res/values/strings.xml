@@ -513,7 +513,7 @@
     <string name="btn_onboarding_reset_mock_band">Reset mock band</string>
     <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
     <string name="title_onboarding_create">Make your Circle</string>
-    <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included.</string>
+    <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included. Optional: you can make one later from Track.</string>
     <string name="btn_onboarding_create">Create Circle</string>
     <string name="title_onboarding_invite">Invite your guardians</string>
     <string name="subtitle_onboarding_invite">Send them this code or link. Anyone who has it can join for 24 hours.</string>

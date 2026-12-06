@@ -137,10 +137,6 @@ class FirebaseCircleRepository(
         }.distinctUntilChanged()
     }
 
-    override suspend fun countMyCircles(): Result<Int> = circleResult {
-        myCircleIds(requireUid()).size
-    }
-
     override fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>> {
         val myUid = auth.currentUser?.uid ?: return flowOf(Result.failure(CircleError.NotSignedIn))
         if (circleId.isBlank()) return flowOf(Result.success(emptyList()))

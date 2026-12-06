@@ -134,8 +134,11 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_join_skip, viewModel::onSkipJoinClicked)
         )
 
-        // From Track, the create step can be left without making anything.
-        findViewById<View>(R.id.btn_onboarding_create_skip).isVisible = mode == OnboardingMode.CREATE
+        // The create step can always be left without making anything: "Skip
+        // for now" during setup, "Not now" from Track.
+        findViewById<MaterialButton>(R.id.btn_onboarding_create_skip).setText(
+            if (mode == OnboardingMode.GATE) R.string.btn_onboarding_contacts_skip else R.string.btn_onboarding_not_now
+        )
 
         // Seeded once from state, then the fields are the source of what is typed.
         val initial = viewModel.uiState.value

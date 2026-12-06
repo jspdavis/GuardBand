@@ -227,8 +227,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_not_now"
-                android:visibility="gone" />
+                android:text="@string/btn_onboarding_not_now" />
         </LinearLayout>
 
         <!-- The new Circle's invite -->

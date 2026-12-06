@@ -17,38 +17,41 @@ import com.example.guardband.ui.consent.ConsentGate
  * 1. [CONSENT] first, because everything after it stores data the notice
  *    covers (the role first of all).
  * 2. [ROLE]: guardian or wearer.
- * 3. A wearer must have a band ([PAIR_BAND]), and then at least one Circle
- *    ([CREATE_CIRCLE]). A guardian needs neither: with no Circle, Track shows
- *    "Join a circle".
+ * 3. A wearer must have a band ([PAIR_BAND]). A guardian needs none: with no
+ *    Circle, Track shows "Join a circle".
  *
- * Emergency contacts are **not** a step here, deliberately: onboarding offers
- * them right after a wearer's invite (`OnboardingScreen.CONTACTS`, optional),
- * but nothing stored says whether that was reached, so no account is ever
- * sent back to it. They stay on the Safety tab and Track's prompt.
+ * **A Circle is never a step (2026-12-07).** Creating one is optional: the
+ * onboarding screen offers it straight after pairing, with "Skip for now",
+ * and Track offers "Create a Circle" to a wearer who has none. Until then the
+ * gate sent a wearer with a band and no Circle to a create step with a
+ * prefilled name, so pairing from the Device tab after a removal made a
+ * Circle with one tap. Nothing here counts Circles any more.
+ *
+ * Emergency contacts are **not** a step here either: onboarding offers them
+ * after the create step (`OnboardingScreen.CONTACTS`, optional), but nothing
+ * stored says whether that was reached, so no account is ever sent back to
+ * it. They stay on the Safety tab and Track's prompt.
  *
  * Takes what was read, never a failed read: the caller turns "could not tell"
  * into a Retry, as the consent gate always has.
  */
 object OnboardingGate {
 
-    enum class Step { CONSENT, ROLE, PAIR_BAND, CREATE_CIRCLE, DONE }
+    enum class Step { CONSENT, ROLE, PAIR_BAND, DONE }
 
     /**
      * @param consent the stored consent record, or null when there is none.
      * @param role the stored role, or null when none was chosen yet.
      * @param ownBand the band this account wears, or null.
-     * @param circleCount how many Circles the account is in, owned or joined.
      */
     fun nextStep(
         consent: ConsentRecord?,
         role: UserRole?,
-        ownBand: String?,
-        circleCount: Int
+        ownBand: String?
     ): Step = when {
         ConsentGate.needsConsent(consent) -> Step.CONSENT
         role == null -> Step.ROLE
         role == UserRole.WEARER && ownBand == null -> Step.PAIR_BAND
-        role == UserRole.WEARER && circleCount == 0 -> Step.CREATE_CIRCLE
         else -> Step.DONE
     }
 }

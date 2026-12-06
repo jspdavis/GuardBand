@@ -1,11 +1,8 @@
 package com.example.guardband.ui.onboarding
 
-import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
-import com.example.guardband.data.repository.CircleError
-import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import kotlinx.coroutines.test.runTest
@@ -19,31 +16,27 @@ class OnboardingReaderTest {
     private val uid = "u1"
     private val consent = ConsentRecord(version = "1.5")
     private val profiles = FakeUserProfileRepository()
-    private val circles = FakeCircleRepository(currentUid = uid)
-    private val reader = OnboardingReader(profiles, circles)
+    private val reader = OnboardingReader(profiles)
 
     @Test
-    fun `a guardian needs neither the band nor the count read`() = runTest {
+    fun `a guardian needs no band read`() = runTest {
         profiles.roles[uid] = UserRole.GUARDIAN
         profiles.ownBandResult = Result.failure(AuthError.Network)
-        circles.countResult = Result.failure(CircleError.Network)
 
         assertEquals(Result.success(Step.DONE), reader.nextStep(uid, consent))
     }
 
     @Test
-    fun `a wearer with no band is not asked for a count`() = runTest {
+    fun `a wearer with no band pairs one`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
-        circles.countResult = Result.failure(CircleError.Network)
 
         assertEquals(Result.success(Step.PAIR_BAND), reader.nextStep(uid, consent))
     }
 
     @Test
-    fun `a wearer with a band and a Circle is done`() = runTest {
+    fun `a wearer with a band is done, with no Circle read`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
-        circles.circlesFlow.value = Result.success(listOf(Circle(id = "c1")))
 
         assertEquals(Result.success(Step.DONE), reader.nextStep(uid, consent))
     }
@@ -56,11 +49,6 @@ class OnboardingReaderTest {
         profiles.roleResult = null
         profiles.roles[uid] = UserRole.WEARER
         profiles.ownBandResult = Result.failure(AuthError.Network)
-        assertTrue(reader.nextStep(uid, consent).isFailure)
-
-        profiles.ownBandResult = null
-        profiles.bands[uid] = "bandA"
-        circles.countResult = Result.failure(CircleError.Network)
         assertTrue(reader.nextStep(uid, consent).isFailure)
     }
 }

@@ -111,10 +111,12 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `a wearer with a band and no Circle starts on create`() = runTest {
+    fun `a wearer with a band and no Circle is done, never sent to create one`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, open().state.screen)
+        val opened = open()
+        assertTrue(opened.finished)
+        assertTrue(circles.createdNames.isEmpty())
     }
 
     @Test
@@ -241,7 +243,7 @@ class OnboardingViewModelTest {
     // ── Pair ─────────────────────────────────────────────────────────────────
 
     @Test
-    fun `pairing a typed id claims it and moves on to the Circle`() = runTest {
+    fun `pairing a typed id claims it and offers the optional Circle`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         val opened = open()
         opened.vm.onBandIdChanged("  BandAbc123  ")
@@ -299,6 +301,21 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `pairing from the Device tab ends at the tabs and makes no Circle, even with none`() = runTest {
+        // The two-phone test's path: removed from A's Circle, B pairs its own band.
+        profiles.roles[uid] = UserRole.GUARDIAN
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertTrue(opened.finished)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+        assertTrue(circles.createdNames.isEmpty())
+        assertTrue(OnboardingEvent.ShowMessage(OnboardingViewModel.MSG_PAIRED) in opened.events)
     }
 
     // ── The debug mock band ──────────────────────────────────────────────────
@@ -491,12 +508,21 @@ class OnboardingViewModelTest {
 
     // ── Create and invite ────────────────────────────────────────────────────
 
+    /** A wearer who just paired, in the gate mode: the optional create step. */
+    private fun TestScope.atCreate(): Opened {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandIdChanged("bandA")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        return opened
+    }
+
     @Test
     fun `creating a Circle makes its invite and shows the code`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
         circles.regenerateResult = Result.success("ABCD2345")
-        val opened = open()
+        val opened = atCreate()
         opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
@@ -508,16 +534,35 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `the default name is offered`() = runTest {
-        assertEquals(Circle.DEFAULT_NAME, open().state.circleName)
+    fun `the name starts empty, so one tap on Create makes nothing`() = runTest {
+        val opened = atCreate()
+        assertEquals("", opened.state.circleName)
+
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_CIRCLE_NAME_INVALID, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `Skip for now on the create step makes nothing and goes on to contacts`() = runTest {
+        val opened = atCreate()
+        opened.vm.onSkipCreateClicked()
+        advanceUntilIdle()
+
+        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertFalse(opened.finished)
     }
 
     @Test
     fun `a Circle whose invite fails stays made, with Try again`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
         circles.regenerateResult = Result.failure(CircleError.Network)
-        val opened = open()
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
@@ -534,10 +579,9 @@ class OnboardingViewModelTest {
 
     @Test
     fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
         circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
-        val opened = open()
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
@@ -549,9 +593,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun `a bad name is worded and nothing moves on`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
-        val opened = open()
+        val opened = atCreate()
         opened.vm.onCircleNameChanged("   ")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
@@ -562,10 +604,9 @@ class OnboardingViewModelTest {
 
     @Test
     fun `sharing sends the link and the readable code`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
         circles.regenerateResult = Result.success("ABCD2345")
-        val opened = open()
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
         opened.vm.onShareInviteClicked()
@@ -586,23 +627,7 @@ class OnboardingViewModelTest {
         assertTrue(opened.state.contactsButtonSkips)
     }
 
-    @Test
-    fun `Done on the invite opened from the Device tab just leaves`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
-        val opened = open(mode = OnboardingMode.PAIR)
-        opened.vm.onBandIdChanged("bandA")
-        opened.vm.onPairClicked()
-        advanceUntilIdle()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
 
-        opened.vm.onInviteDoneClicked()
-
-        assertTrue(opened.finished)
-        assertTrue(prompt.dismissed.isEmpty())
-    }
 
     @Test
     fun `the create mode starts on the create step without reading, and Done on its invite leaves`() = runTest {
@@ -645,9 +670,8 @@ class OnboardingViewModelTest {
 
     /** A wearer on the invite step, in the gate mode. */
     private fun TestScope.atInvite(): Opened {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
-        val opened = open()
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
         assertEquals(OnboardingScreen.INVITE, opened.state.screen)
@@ -799,7 +823,7 @@ class OnboardingViewModelTest {
         assertTrue(contacts.stored.isEmpty())
         assertEquals(
             OnboardingGate.Step.DONE,
-            OnboardingGate.nextStep(ConsentRecord("1.5"), UserRole.WEARER, "bandA", circleCount = 1)
+            OnboardingGate.nextStep(ConsentRecord("1.5"), UserRole.WEARER, "bandA")
         )
     }
 

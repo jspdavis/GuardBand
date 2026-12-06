@@ -4,7 +4,6 @@ import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
-import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeCircleRepository
@@ -77,10 +76,12 @@ class HomeViewModelOnboardingTest {
     }
 
     @Test
-    fun `a wearer with a band and no Circle goes to onboarding`() = runTest {
+    fun `a wearer with a band and no Circle is let in, never sent to create one`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
-        assertEquals(listOf(HomeEvent.RequireOnboarding), open().events)
+        val opened = open()
+        assertEquals(HomeGateState.OPEN, opened.gate)
+        assertTrue(opened.events.none { it == HomeEvent.RequireOnboarding })
     }
 
     @Test
@@ -105,14 +106,6 @@ class HomeViewModelOnboardingTest {
         val opened = open()
         assertEquals(HomeGateState.FAILED, opened.gate)
         assertTrue(opened.events.isEmpty())
-    }
-
-    @Test
-    fun `a failed Circle count is a Retry too`() = runTest {
-        profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
-        circles.countResult = Result.failure(CircleError.Network)
-        assertEquals(HomeGateState.FAILED, open().gate)
     }
 
     @Test

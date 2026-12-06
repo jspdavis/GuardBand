@@ -22,14 +22,6 @@ interface CircleRepository {
     fun observeMyCircles(): Flow<Result<List<Circle>>>
 
     /**
-     * How many Circles the signed-in account is in, owned or joined, from its
-     * own `userCircles` list: one read, for the onboarding gate. A stale entry
-     * (a Circle deleted while the account was away) still counts until
-     * [refreshMyMemberships] tidies it.
-     */
-    suspend fun countMyCircles(): Result<Int>
-
-    /**
      * The members of [circleId], from the Circle record alone (each member keeps
      * its own name and photo there). Fails with [CircleError.NotMember] once the
      * account is no longer in it.

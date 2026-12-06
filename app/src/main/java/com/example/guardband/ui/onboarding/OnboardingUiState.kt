@@ -1,6 +1,5 @@
 package com.example.guardband.ui.onboarding
 
-import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.repository.InviteCode
 
@@ -9,7 +8,10 @@ enum class OnboardingMode {
     /** From the Home gate: start wherever [OnboardingGate] says, end on Home. */
     GATE,
 
-    /** From the Device tab's Pair a band: start on the pair step, end back on the tab. */
+    /**
+     * From the Device tab's Pair a band: the pair step only, then back to the
+     * tab. It never makes a Circle (2026-12-07).
+     */
     PAIR,
 
     /** From a waiting `/join` link once the tabs are open: the join step, then back. */
@@ -35,7 +37,8 @@ data class OnboardingUiState(
     /** A write or read is in flight: every button is disabled. */
     val isBusy: Boolean = false,
     val bandIdText: String = "",
-    val circleName: String = Circle.DEFAULT_NAME,
+    /** Empty to start, so no Circle is made by one tap on Create (2026-12-07). */
+    val circleName: String = "",
     /** The new Circle's code, once made; null before, or when making it failed. */
     val inviteCode: String? = null,
     val joinCode: String = "",
