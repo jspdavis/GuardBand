@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
+import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.track.CircleMemberAdapter
 import com.example.guardband.ui.track.CircleMemberUi
@@ -126,7 +127,8 @@ class CircleManagementActivity : AppCompatActivity() {
         btnLeave.isEnabled = !state.isMutating
 
         val code = circle?.inviteCode.orEmpty()
-        tvCode.text = code
+        // XXXX-XXXX, as on the invite step and in the share message.
+        tvCode.text = InviteCode.display(code)
         btnCopy.isEnabled = code.isNotEmpty()
         btnShare.isEnabled = code.isNotEmpty()
 
@@ -160,7 +162,8 @@ class CircleManagementActivity : AppCompatActivity() {
         val code = viewModel.uiState.value.circle?.inviteCode.orEmpty()
         if (code.isEmpty()) return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Circle Invite Code", code))
+        // Copied as shown; the join field takes it with or without the hyphen.
+        clipboard.setPrimaryClip(ClipData.newPlainText("Circle Invite Code", InviteCode.display(code)))
         Toast.makeText(this, R.string.toast_code_copied, Toast.LENGTH_SHORT).show()
     }
 

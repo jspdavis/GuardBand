@@ -138,7 +138,7 @@
                         android:letterSpacing="0.15"
                         android:textAppearance="@style/TextAppearance.GuardBand.HeadlineMedium"
                         android:textColor="@color/brand_primary"
-                        tools:text="FAM49K" />
+                        tools:text="ABCD-2345" />
 
                     <TextView
                         android:id="@+id/tv_circle_mgmt_code_expiry"

@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
+import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.home.HomeActivity
@@ -139,7 +140,18 @@ class OnboardingActivity : AppCompatActivity() {
         joinCode.setText(initial.joinCode)
         bandId.doAfterTextChanged { viewModel.onBandIdChanged(it?.toString().orEmpty()) }
         circleName.doAfterTextChanged { viewModel.onCircleNameChanged(it?.toString().orEmpty()) }
-        joinCode.doAfterTextChanged { viewModel.onJoinCodeChanged(it?.toString().orEmpty()) }
+        // Shown as XXXX-XXXX while it is typed (InviteCode.asTyped). Setting the
+        // tidied text runs this once more, with nothing left to change.
+        joinCode.doAfterTextChanged { editable ->
+            val typed = editable?.toString().orEmpty()
+            val shown = InviteCode.asTyped(typed)
+            if (shown != typed) {
+                joinCode.setText(shown)
+                joinCode.setSelection(shown.length)
+            } else {
+                viewModel.onJoinCodeChanged(shown)
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

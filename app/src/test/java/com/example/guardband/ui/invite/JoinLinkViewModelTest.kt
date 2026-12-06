@@ -76,6 +76,18 @@ class JoinLinkViewModelTest {
     }
 
     @Test
+    fun `the share text shows the code as the screens do, and the full link with the bare code`() {
+        val link = com.example.guardband.utils.HostedPages.joinUrl("guardband-aae65.web.app", "/join", "ABCD2345")
+        val text = InviteShareText.forCode(link, "ABCD2345")
+
+        assertTrue(text, text.contains("https://guardband-aae65.web.app/join?c=ABCD2345"))
+        // The code as the invite step and Manage Circle show it...
+        assertTrue(text, text.contains("enter the code ${InviteCode.display("ABCD2345")}."))
+        // ...and no talk of a hyphen: it is simply shown.
+        assertFalse(text, text.contains("hyphen", ignoreCase = true))
+    }
+
+    @Test
     fun `the display form types back to the same code`() {
         assertEquals("ABCD-2345", InviteCode.display("ABCD2345"))
         assertEquals("ABCD2345", InviteCode.normalize(InviteCode.display("ABCD2345")))
