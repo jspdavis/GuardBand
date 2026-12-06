@@ -73,6 +73,9 @@ the app together. Pairing comes first: SMS depends on it.
   - [~] Watchers (10 Nov, jspdavis): **built in a different shape from the
     plan.** A wearer shares a 6-character code; a friend enters it and is
     linked to the wearer's *account*. Circles (3 Dec) added group watching.
+    **On `feature/circles-roles` (2026-12-06) Circles and roles replace the
+    watchers, and the watcher code and the Connect dialog are deleted
+    ([circles.md](circles.md)); the items below apply to `mvvm-main` only.**
     - [x] 🔧 Rules: a watcher needs a live code and no longer reads emergency
       contacts (5 Dec, in the files, emulator-tested).
     - [ ] 🗳️ **Publish those rules**, with every phone on a build from 5 Dec or

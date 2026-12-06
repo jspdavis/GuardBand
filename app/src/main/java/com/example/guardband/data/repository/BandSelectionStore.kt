@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Persists and broadcasts the watcher's explicit Track-tab band selection.
+ * Persists and broadcasts the band Track shows, chosen in its switcher (or by
+ * a tapped alert notification).
  *
  * The Track switcher calls [select] with the device id the user selected;
  * [WatchedBandAlertRepository] reads [selected] to override

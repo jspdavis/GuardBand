@@ -8,7 +8,7 @@ proposal. Each open point says who decides it.
 
 | | |
 |---|---|
-| **State** | 2026-11-02: step 1 (app groundwork) and step 2 (band identity) built (§8). Its rules were published on 2026-11-04 (Jul); it still waits on Anonymous sign-in being turned on in the Console. **2026-11-10 (jspdavis, `5f0b254`): account-to-account watchers by invite code, a Track switcher, and `FirebaseBandRepository` in place of the fixed one (§9).** From then until 2026-11-11 an account read `devices/<its own uid>` by default, so the app showed an empty band. **2026-11-11 (`feature/band-claim`): the demo band is back by default, and "My band" claims your own band by its id (stage 1 of step 3, §9).** No Privacy Notice change yet; the branch waits on it. **2026-11-27: the switcher pill's Safe / Panic Alert / Offline wording is decided away - the dot alone carries the status (§10). Not built yet.** |
+| **State** | 2026-11-02: step 1 (app groundwork) and step 2 (band identity) built (§8). Its rules were published on 2026-11-04 (Jul); it still waits on Anonymous sign-in being turned on in the Console. **2026-11-10 (jspdavis, `5f0b254`): account-to-account watchers by invite code, a Track switcher, and `FirebaseBandRepository` in place of the fixed one (§9).** From then until 2026-11-11 an account read `devices/<its own uid>` by default, so the app showed an empty band. **2026-11-11 (`feature/band-claim`): the demo band is back by default, and "My band" claims your own band by its id (stage 1 of step 3, §9).** No Privacy Notice change yet; the branch waits on it. **2026-11-27: the switcher pill's Safe / Panic Alert / Offline wording is decided away - the dot alone carries the status (§10). Not built yet.** **2026-12-06 (`feature/circles-roles`): watchers and the Connect dialog are replaced by Circles and roles and deleted ([circles.md](circles.md)); the Code and Tests rows below describe `mvvm-main`.** |
 | **Code** | App: `data/model/PairedBand.kt`, `ConnectedWearer.kt`, `data/repository/BandRepository.kt` (`FirebaseBandRepository`; `FixedBandRepository` kept, unwired), `BandSelection.kt`, `BandSelectionStore.kt`, `WatchedBandAlertRepository.kt`, `WearerConnectionRepository.kt` (+ `Firebase…`), `RepositoryProvider`, `ui/device/InviteCode*`, the switcher in `ui/track/`. Mock sender: `BandIdentity.kt`, `AlertSender.kt`. Firmware: `guardband_band.ino`, `gts_roots.h`. Rules: `RTDBS-RULES.md`'s `devices/` writes and its three watcher nodes |
 | **Tests** | `BandSelectionTest`, `WatchedBandAlertRepositoryTest`, `DeviceViewModelTest` (pairing cases), `InviteCodeViewModelTest`, `BandAuthRepliesTest` (testDebug); the rules: 18 emulator cases (§6), none yet for the watcher nodes. `FirebaseBandRepository`, `FirebaseWearerConnectionRepository` and the switcher's selection logic in `TrackViewModel` have no tests |
 | **Related** | [database-rules.md](database-rules.md) §4 (the `devices/` options), [team-checklist.md](team-checklist.md) (SMS), [device-tab.md](device-tab.md) §5, [`../SCHEMA.md`](../SCHEMA.md), [`../README.md`](../README.md#band-firmware-prototype) (the prototype firmware) |
@@ -277,6 +277,14 @@ their account.
 
 What `5f0b254` (jspdavis) added, how it reads the database, where it departs
 from §3 to §5, and what is open. Read from the code on 2026-11-11.
+
+> **Replaced on `feature/circles-roles` (2026-12-06).** Circles and roles
+> ([circles.md](circles.md)) replace the watchers, and their code is gone:
+> `WearerConnectionRepository`, `FirebaseWearerConnectionRepository`,
+> `ConnectedWearer`, the Connect dialog (`InviteCodeDialogFragment`,
+> `InviteCodeViewModel`, `dialog_invite_code.xml`) and
+> `InviteCodeViewModelTest`. Pairing is onboarding's pair step. This section
+> is kept as the record of what `mvvm-main` still has.
 
 ### What a user sees
 

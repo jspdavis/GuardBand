@@ -41,6 +41,14 @@ repository methods behind them; refreshed 2026-11-11 for `653f29f` and
 record.** The device id is no longer always `guardband-001` either; see
 [device-pairing.md](device-pairing.md) §9.
 
+> **On `feature/circles-roles` this inventory is history.** The branch has
+> no `invite_codes`, `wearer_watchers`, `watcher_wearers`, `users/{uid}/bands`
+> or `devices/{id}/status` reader or writer: the watcher classes
+> (`WearerConnectionRepository`, `FirebaseWearerConnectionRepository`,
+> `ConnectedWearer`) and the Connect dialog were deleted on 2026-12-06, Clear
+> history was removed, and `guardband-001` is retired. The branch's paths and
+> who may touch them are §12.
+
 | Path | Read by | Written by | Auth | Class, screen |
 |---|---|---|---|---|
 | `users/{uid}` (whole record) | `FirebaseUserProfileRepository.fetchProfile` (Device tab's header; Profile tab until 2026-10-27); `.profileState` (`ProfileProvisioning` on every email or Google sign-in, `HomeViewModel`'s gate, `DeleteAccountViewModel` on start) | `.markDeletionPending`: one `setValue` replacing the record with `{ "deletion_pending": true }` (Delete account, step 2) | owner | Profile, Home gate, Account information |

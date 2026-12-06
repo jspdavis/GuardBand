@@ -14,11 +14,9 @@ import com.example.guardband.data.repository.FirebaseBandRepository
 import com.example.guardband.data.repository.FirebaseCircleRepository
 import com.example.guardband.data.repository.FirebaseContactRepository
 import com.example.guardband.data.repository.FirebaseUserProfileRepository
-import com.example.guardband.data.repository.FirebaseWearerConnectionRepository
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.data.repository.WatchedBandAlertRepository
-import com.example.guardband.data.repository.WearerConnectionRepository
 
 /**
  * Manual wiring for repositories (no DI framework).
@@ -88,18 +86,13 @@ object RepositoryProvider {
         FirebaseBandRepository(FirebaseProvider.database, FirebaseProvider.auth, circleRepository)
     }
 
-    /** The watcher's explicit Track-tab band choice, persisted across restarts. */
+    /** The band Track shows, persisted across restarts. */
     val bandSelectionStore: BandSelectionStore
         get() = _bandSelectionStore
 
     /** The user's active Circle choice on Track, persisted per phone. */
     val circleSelectionStore: CircleSelectionStore
         get() = _circleSelectionStore
-
-    /** Invite-code pairing between wearer and watcher accounts. */
-    val wearerConnectionRepository: WearerConnectionRepository by lazy {
-        FirebaseWearerConnectionRepository(FirebaseProvider.database, FirebaseProvider.auth)
-    }
 
     /** Circles: the only way one account watches another's band. */
     val circleRepository: CircleRepository by lazy {

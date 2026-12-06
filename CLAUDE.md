@@ -49,8 +49,8 @@ com/example/guardband/
 ├── data/
 │   ├── model/            User, UserRole, EmergencyContact, Alert (+ AlertType), AlertStatus, CheckIn,
 │   │                     ConsentRecord, ProfileState, SignInProvider, GoogleSignInOutcome, Place,
-│   │                     PairedBand (+ BandRelation), Circle (+ CircleMember, CircleRole),
-│   │                     ConnectedWearer (plain data classes; no passwords)
+│   │                     PairedBand (+ BandRelation), Circle (+ CircleMember, CircleRole)
+│   │                     (plain data classes; no passwords)
 │   ├── repository/       AuthRepository (suspend, Result<T>)
 │   │                     ContactRepository (observe = Flow<Result<T>>; CRUD = suspend)
 │   │                     AlertRepository (Flow<Result<T>>, live reads)
@@ -61,8 +61,6 @@ com/example/guardband/
 │   │                     (pure: which band is shown), BandSelectionStore (the band Track shows, per
 │   │                     phone; a tapped notification writes it too), WatchedBandAlertRepository (the
 │   │                     AlertRepository that follows them)
-│   │                     WearerConnectionRepository (invite codes, account-to-account watchers);
-│   │                     see docs/device-pairing.md §9
 │   │                     CircleRepository → FirebaseCircleRepository (+ CircleError),
 │   │                     CircleSelectionStore (Track's view choice, per phone; see "Circles"),
 │   │                     InviteCode (8 characters), PendingInviteStore (a /join link waiting for
@@ -122,7 +120,7 @@ com/example/guardband/
 │   │                 was removed 2026-12-06
 │   ├── device/         Device tab (the Profile tab until 2026-10-27): account header, band card,
 │   │                 contacts count, Pair a band → onboarding's pair step (OnboardingMode.PAIR).
-│   │                 InviteCodeDialogFragment (the old Connect dialog) is dead code: nothing opens it
+│   │                 (The Connect dialog and the watcher classes were deleted 2026-12-06.)
 │   ├── bandviewer/     BandViewer (the interface the Device tab knows) + TurntableBandView: the band
 │   │                 on a turntable of frames from assets/band_turntable/; TurntableMotion (pure maths)
 │   ├── settings/       pushed from Track's gear; holds Log Out, the Account information row and, on debug builds only, the Mock Sender row (utils/MockSenderLink).
