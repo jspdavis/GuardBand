@@ -63,10 +63,9 @@ import org.osmdroid.views.overlay.Overlay
  * from the top pill's dropdown.
  *
  * View IDs, so the layout can be restyled without touching this file:
- * `track_root`, `track_map_view`, `card_track_status`
- * (`tv_track_status_title`, `tv_track_status_detail`, `tv_track_status_audience`,
- * `btn_track_status_action`), the contact prompt `card_track_contact_prompt`
- * (`ll_track_contact_prompt`: `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
+ * `track_root`, `track_map_view`, the contact prompt
+ * `card_track_contact_prompt` (`ll_track_contact_prompt`:
+ * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
  * `ib_track_contact_prompt_dismiss`), `track_wearer_switcher` (`tv_wearer_name`),
  * `track_empty_view`, `track_navigate_button`,
  * `track_layers_button`, `track_checkin_pill` (a read-only status, not a
@@ -138,11 +137,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var mapLogo: ImageView
     private lateinit var markerIcon: BandMarkerIcon
 
-    // The wearer's status card (status first)
-    private lateinit var tvStatusTitle: TextView
-    private lateinit var tvStatusDetail: TextView
-    private lateinit var tvStatusAudience: TextView
-    private lateinit var btnStatusAction: Button
+    // The emergency-contact prompt's card
     private lateinit var contactPrompt: View
     private lateinit var btnLayers: FloatingActionButton
 
@@ -244,21 +239,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             lastState?.let { showSwitcherDropdown(it) }
         }
 
-        // The wearer's status card. Its one button is View incident during a
-        // panic, Join a Circle when there is no band to show, and Create a
-        // circle on the own band while it has no Circle.
-        tvStatusTitle = view.findViewById(R.id.tv_track_status_title)
-        tvStatusDetail = view.findViewById(R.id.tv_track_status_detail)
-        tvStatusAudience = view.findViewById(R.id.tv_track_status_audience)
-        btnStatusAction = view.findViewById(R.id.btn_track_status_action)
-        btnStatusAction.setOnClickListener {
-            when (lastState?.wearerStatus) {
-                WearerStatus.PANIC -> viewModel.onViewIncidentClicked()
-                WearerStatus.NO_BAND -> viewModel.onJoinCircleClicked()
-                else -> if (lastState?.showCreateCircle == true) viewModel.onNewCircleClicked()
-            }
-        }
-        // The emergency-contact prompt, its own small card (2026-12-07).
+        // The emergency-contact prompt, its own small card since the status
+        // card went (2026-12-07).
         contactPrompt = view.findViewById(R.id.card_track_contact_prompt)
         view.findViewById<View>(R.id.btn_track_contact_prompt_add)
             .setOnClickListener { homeViewModel.onContactsSummaryClicked() }
@@ -676,7 +658,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private fun render(state: TrackUiState) {
         lastState = state
         renderWearerSwitcher(state)
-        renderStatus(state)
+        contactPrompt.isVisible = state.showContactPrompt
         renderMapActive(state.bandOnMap)
         // D7: a layer change swaps the tile source. Done before markers so they
         // redraw on the new base map; applied only on change so a position-only
@@ -701,79 +683,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         bandBubble?.setIncidentAvailable(state.bandPanic != null)
         // After showFix, so the face exists to centre on and open.
         applyBandFocus()
-    }
-
-    /**
-     * The headline: the wearer's status, then whose band it is, when it last
-     * reported and its battery. The action is View incident during a panic
-     * and Join a Circle when there is no band. Words are chosen here, because
-     * [Elapsed] needs a `plurals`.
-     */
-    private fun renderStatus(state: TrackUiState) {
-        val status = state.wearerStatus
-        tvStatusTitle.setText(
-            when (status) {
-                WearerStatus.NO_BAND -> R.string.label_track_status_no_band
-                WearerStatus.LOADING -> R.string.label_track_status_loading
-                WearerStatus.PANIC -> R.string.label_track_status_panic
-                WearerStatus.NO_REPORTS -> R.string.label_track_status_no_reports
-                WearerStatus.REPORTING -> R.string.label_track_status_reporting
-                WearerStatus.QUIET -> R.string.label_track_status_quiet
-            }
-        )
-        tvStatusTitle.setTextColor(
-            requireContext().getColor(
-                if (status == WearerStatus.PANIC) R.color.alert_panic else R.color.text_primary
-            )
-        )
-
-        tvStatusDetail.text = if (status == WearerStatus.NO_BAND) {
-            getString(R.string.label_track_status_no_band_detail)
-        } else {
-            listOfNotNull(
-                whoseBand(state),
-                state.elapsed?.let { getString(R.string.label_device_status_last_seen, elapsedText(it)) }
-                    .takeIf { state.hasReported },
-                state.battery?.let { getString(R.string.label_alert_battery, it.percent) },
-                state.circlesError
-            ).joinToString(" · ")
-        }
-
-        val action = when {
-            status == WearerStatus.PANIC -> R.string.btn_track_status_view_incident
-            status == WearerStatus.NO_BAND -> R.string.action_join_circle
-            state.showCreateCircle -> R.string.action_create_circle
-            else -> null
-        }
-        // My band only: which Circles its alerts reach, so it is never
-        // mistaken for the Circles this account guards.
-        val audience = state.alertAudience
-        tvStatusAudience.isVisible = audience != null
-        if (audience != null) {
-            tvStatusAudience.text = if (audience.isEmpty()) {
-                getString(R.string.label_track_alerts_no_circle)
-            } else {
-                getString(R.string.label_track_alerts_go_to, audience.joinToString(", "))
-            }
-        }
-
-        btnStatusAction.isVisible = action != null && (status != WearerStatus.PANIC || state.bandPanic != null)
-        if (action != null) btnStatusAction.setText(action)
-        contactPrompt.isVisible = state.showContactPrompt
-    }
-
-    /** "My band", the wearer's name, or the Circle's name while the members load. */
-    private fun whoseBand(state: TrackUiState): String? = when (val view = state.selectedView) {
-        is TrackView.Own -> getString(R.string.label_track_my_band)
-        is TrackView.Guarding -> state.wearerName ?: view.circle.name
-        null -> null
-    }
-
-    private fun elapsedText(elapsed: Elapsed): String = when (elapsed) {
-        is Elapsed.Seconds -> getString(R.string.label_device_just_now)
-        is Elapsed.Minutes -> quantity(R.plurals.label_alert_minutes_ago, elapsed.value)
-        is Elapsed.Hours -> quantity(R.plurals.label_alert_hours_ago, elapsed.value)
-        is Elapsed.Days -> quantity(R.plurals.label_device_days_ago, elapsed.value)
     }
 
     /**
@@ -1069,7 +978,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val message = when {
             // A build without a MapTiler key: no tiles will ever load.
             !MapTilerTileSource.hasApiKey -> getString(R.string.label_track_map_unavailable)
-            // Nothing to show at all: the status card says so and offers Join.
+            // Nothing to show at all: the signal stub says so and offers Join.
             state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage

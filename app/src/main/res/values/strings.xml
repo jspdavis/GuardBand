@@ -416,19 +416,8 @@
 
     <!-- Wearer switcher strings -->
     <string name="label_track_my_band">My band</string>
-    <string name="label_track_alerts_go_to">Alerts from your band go to: %1$s</string>
-    <string name="label_track_alerts_no_circle">No circle yet. Create one to share your alerts with guardians.</string>
 
-    <!-- Track, status first (2026-12-06): the status card and the panel
-         over the hidden map. DESIGN: Jul -->
-    <string name="label_track_status_no_band">No band to show yet</string>
-    <string name="label_track_status_no_band_detail">Pair your band from the Device tab, or join the Circle of someone you look out for.</string>
-    <string name="label_track_status_loading">Checking the band…</string>
-    <string name="label_track_status_panic">Panic alert</string>
-    <string name="label_track_status_no_reports">The band hasn\'t reported yet</string>
-    <string name="label_track_status_reporting">Band is reporting</string>
-    <string name="label_track_status_quiet">Band is quiet</string>
-    <string name="btn_track_status_view_incident">View incident</string>
+    <!-- Track: the contact prompt and the empty map. DESIGN: Jul -->
     <string name="label_track_contact_prompt">Your band has no one to text yet. Add an emergency contact.</string>
     <string name="btn_track_contact_prompt_add">Add</string>
     <string name="cd_track_contact_prompt_dismiss">Dismiss the emergency contact reminder</string>

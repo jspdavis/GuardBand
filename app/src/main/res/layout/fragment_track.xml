@@ -202,90 +202,16 @@
             app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
             app:tint="@color/white" />
 
-        <!-- The wearer's status (2026-12-06): the screen's headline, always
-             shown, under the top bar. Title: the status; detail: whose band,
-             last seen, battery. View incident shows during a panic; Join a
-             Circle when there is no band to show. DESIGN: Jul -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_track_status"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="12dp"
-            android:layout_marginEnd="16dp"
-            app:cardBackgroundColor="@color/surface_elevated"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="4dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/ib_track_settings"
-            app:strokeColor="@color/divider"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="14dp">
-
-                <TextView
-                    android:id="@+id/tv_track_status_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:fontFamily="@font/poppins_semibold"
-                    android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
-                    android:textColor="@color/text_primary"
-                    tools:text="@string/label_track_status_reporting" />
-
-                <TextView
-                    android:id="@+id/tv_track_status_detail"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                    android:textColor="@color/text_secondary"
-                    tools:text="Alex · Last seen 2 min ago · 84%" />
-
-                <!-- My band only (2026-12-07): which Circles its alerts go
-                     to, or that there is none yet. DESIGN: Jul -->
-                <TextView
-                    android:id="@+id/tv_track_status_audience"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone"
-                    tools:text="@string/label_track_alerts_no_circle"
-                    tools:visibility="visible" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_track_status_action"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp"
-                    android:visibility="gone"
-                    tools:text="@string/btn_track_status_view_incident"
-                    tools:visibility="visible" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
         <!-- "Add an emergency contact" (2026-12-06): its own small card
-             under the status card (2026-12-07). The own band only, while
-             there are no contacts, until dismissed. Never a gate.
-             DESIGN: Jul -->
+             since the status card was removed (2026-12-07). The own band
+             only, while there are no contacts, until dismissed. Never a
+             gate. DESIGN: Jul -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_track_contact_prompt"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
             android:layout_marginEnd="16dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/surface_elevated"
@@ -293,7 +219,7 @@
             app:cardElevation="4dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/card_track_status"
+            app:layout_constraintTop_toBottomOf="@id/ib_track_settings"
             app:strokeColor="@color/divider"
             app:strokeWidth="1dp"
             tools:visibility="visible">
