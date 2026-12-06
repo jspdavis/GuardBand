@@ -65,8 +65,8 @@ import org.osmdroid.views.overlay.Overlay
  * View IDs, so the layout can be restyled without touching this file:
  * `track_root`, `track_map_view`, `card_track_status`
  * (`tv_track_status_title`, `tv_track_status_detail`, `tv_track_status_audience`,
- * `btn_track_status_action`, and the contact prompt `ll_track_contact_prompt`:
- * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
+ * `btn_track_status_action`), the contact prompt `card_track_contact_prompt`
+ * (`ll_track_contact_prompt`: `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
  * `ib_track_contact_prompt_dismiss`), `track_wearer_switcher` (`tv_wearer_name`),
  * `track_empty_view`, `track_navigate_button`,
  * `track_layers_button`, `track_checkin_pill` (a read-only status, not a
@@ -258,7 +258,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 else -> if (lastState?.showCreateCircle == true) viewModel.onNewCircleClicked()
             }
         }
-        contactPrompt = view.findViewById(R.id.ll_track_contact_prompt)
+        // The emergency-contact prompt, its own small card (2026-12-07).
+        contactPrompt = view.findViewById(R.id.card_track_contact_prompt)
         view.findViewById<View>(R.id.btn_track_contact_prompt_add)
             .setOnClickListener { homeViewModel.onContactsSummaryClicked() }
         view.findViewById<View>(R.id.ib_track_contact_prompt_dismiss)
