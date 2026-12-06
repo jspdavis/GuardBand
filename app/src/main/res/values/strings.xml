@@ -192,6 +192,9 @@
     <string name="label_alert_battery_level">%1$d%%</string>
     <string name="label_alert_battery_level_charging">%1$d%% · charging</string>
     <string name="label_alert_location">%1$.5f, %2$.5f</string>
+    <!-- TalkBack, on an alert row's place line: the pin beside it is silent. -->
+    <string name="cd_alert_place">Place: %1$s</string>
+    <string name="cd_alert_coordinates">Coordinates: %1$s</string>
     <string name="label_alert_just_now">Just now</string>
     <plurals name="label_alert_minutes_ago">
         <item quantity="one">%1$d min ago</item>
