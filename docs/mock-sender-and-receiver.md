@@ -23,10 +23,13 @@ any way to reach it. OkHttp is `debugImplementation` for the same reason.
 | Screen | Opens | What it is | In a release build? |
 |---|---|---|---|
 | **GuardBand** (the launcher icon) | `ui.splash.SplashActivity` | The real app. The receiver. | Yes |
-| **Mock Sender** (Settings' last row) | `ui.mocksender.MockSenderActivity` | Stand-in for the ESP32 firmware. Writes alerts. | **No** |
+| **Mock Sender** (Settings' last row, or the pair step's Open Mock Sender) | `ui.mocksender.MockSenderActivity` | Stand-in for the ESP32 firmware. Writes alerts. | **No** |
 
 **The way in is Track → gear → Settings → Mock Sender**, the last row, under
-About. A back arrow at the top left returns to Settings.
+About, or, during onboarding, **Open Mock Sender** under "Use this phone's
+mock band" on the Pair your band step (2026-12-06, debug builds only, through
+the same `MockSenderLink`). A back arrow at the top left returns to whichever
+opened it.
 
 **It had its own launcher icon until 2026-11-27, and that icon mattered
 (2026-11-27).** The harness signs in as its own band over REST and never
@@ -61,6 +64,20 @@ starts over as a new band. **Copy band id** puts the bare id on the
 clipboard, to paste into My band on the same phone. This band identity is
 **separate from the account you signed in with** to reach the screen: the
 harness never touches that session.
+
+**After a Console cleanup (2026-12-06).** The band identity is kept on the
+phone, so deleting test users or wiping the database can leave it dead. The
+pair step's **Use this phone's mock band** recovers on its own, once per tap
+and without a message: an identity Firebase no longer knows (`USER_NOT_FOUND`,
+a revoked refresh token) is replaced by a new one, and an id another account
+already owns is swapped for a new one (never taken over). Only if that fails
+too does a brief Snackbar say "Couldn't set up the mock band. Check your
+connection and try again."; the reason is in `adb logcat -s MockBand` and in
+this screen's band id line. **Reset mock band**, on the same step, makes a
+new identity by hand (like **New band id** here) and puts its id in the field
+to pair. The sender itself does not heal: opened on a dead identity it still
+says `… this band id no longer works: tap New band id`. Details:
+[circles.md](circles.md) §5.
 
 ---
 
@@ -454,7 +471,8 @@ payloads, missing fields and unknown types — see §9.
 | `✗ Failed: HTTP 401 reading the history keys` | The rules require sign-in to read `devices/` (Option B or C) and the band is not signed in (see "Band id: Not signed in" above the status). |
 | `Not signed in: … OPERATION_NOT_ALLOWED (turn on Anonymous sign-in …)` | Anonymous sign-in is off in the Firebase Console (Authentication → Sign-in method → Anonymous). Sends to `guardband-001` still go out, unsigned; the own-id switch cannot send. |
 | `✗ Failed: HTTP 401 on PUT /devices/<band id>/…` with the own-id switch on | The rules in the Console are older than the band-identity ones and refuse writes to a new band id, or the sign-in was refused. Turn the switch off for the demo. |
-| `… this band id no longer works: tap New band id` | The anonymous user behind the band id was deleted or disabled. **New band id** makes a new one. |
+| `… this band id no longer works: tap New band id` | The anonymous user behind the band id was deleted or disabled. **New band id** makes a new one. On the pair step, Use this phone's mock band replaces a deleted one by itself (§1), and **Reset mock band** does it by hand. |
+| Pair step: "Couldn't set up the mock band. Check your connection and try again." fades away | The mock band could not sign in even after its one silent recovery: offline, Anonymous sign-in off, or a disabled identity. **Open Mock Sender** on the same step, or `adb logcat -s MockBand`, shows the code. |
 | `✗ Failed: HTTP 400 …` | A `.validate` rejected the payload — check the enum name, `percent` 0–100, and all six required children. |
 | `✗ Failed:` a network error | No connectivity, or the database URL from `google-services.json` is wrong. |
 | **GPS badge stuck on "Acquiring…"** | Indoors or no satellite view. Sends fall back to Cebu City automatically — there is nothing to fix. |
@@ -472,7 +490,7 @@ payloads, missing fields and unknown types — see §9.
 | Receiver shows nothing at all | Wrong Firebase project, no network, or you are looking at a different `deviceId`. There is only one: `guardband-001`. |
 | Sequence ids restarted at 1 | The history node was cleared. |
 | No Mock Sender row in Settings | You installed a release build. The row is `GONE` unless `BuildConfig.DEBUG` (§1). |
-| Looking for a Mock Sender launcher icon | It was removed on 2026-11-27; Settings' row is the only way in (§1). |
+| Looking for a Mock Sender launcher icon | It was removed on 2026-11-27; Settings' row and the pair step's Open Mock Sender are the ways in (§1). |
 | Settings is unreachable: the app keeps asking you to verify or consent | The sender is behind those gates now that the icon is gone (§1). Finish them, or put the launcher filter back (§1). |
 
 ---

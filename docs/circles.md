@@ -92,6 +92,30 @@ The Mock Sender always writes to its own id now; `guardband-001` is retired.
 "New band id" in the Mock Sender makes a new anonymous user, so a new band
 that has to be paired again.
 
+**A stale mock identity heals itself (2026-12-06).** The identity lives on
+the phone, so a Console cleanup (deleted test users, a wiped database) can
+leave it dead. "Use this phone's mock band" then recovers **once per tap,
+with no message** (`OnboardingViewModel.pairMockBand`):
+- Firebase no longer knows the stored identity (`USER_NOT_FOUND`, a revoked
+  or invalid refresh token): a new anonymous identity, then the claim.
+- Another account already owns the id (the database kept, the band paired
+  to another test account): a new identity and one more claim. The owned id
+  is never taken over; `ownerUid` stays write-once and the rules refuse it.
+
+If that one recovery fails too, or the band cannot sign in at all (offline,
+Anonymous sign-in off, a disabled identity), a Snackbar says "Couldn't set up
+the mock band. Check your connection and try again." and fades. No reason or
+code is shown there: `adb logcat -s MockBand` has it, and the Mock Sender's
+status line shows it when it signs in. A claim the rules refuse reads as it
+does for a typed id ("The band couldn't be paired…").
+
+The pair step also offers, on debug builds only, **Reset mock band** (a new
+identity; its id lands in the field, and pairing it is still a tap) and
+**Open Mock Sender** (through `MockSenderLink`, the same way as Settings'
+row), so a new wearer never needs another account to see why. None of this
+is in a release build: its `MockBandSources` returns null, and the buttons
+show only when there is a mock band.
+
 **A band's owner is written once and never cleared.** `devices/{id}/ownerUid`
 is write-once on purpose, so a new owner can never read the previous wearer's
 history. A physical band that changes hands, or whose owner deleted their
@@ -147,6 +171,12 @@ stops new anonymous sign-ins, and the mock band with them.
       contacts you add later, in the Safety tab, are stored with your account
       so the band can text them." Agree.
    2. Choose **I wear a GuardBand**, then **Use this phone's mock band**.
+      If the Console was cleaned since this phone last used its mock band,
+      this still goes straight on, with no message: the dead identity is
+      replaced silently (§5). If a brief "Couldn't set up the mock band"
+      message appears instead, check Anonymous sign-in and the connection;
+      **Open Mock Sender** on the same step shows the reason (no guardian
+      account needed), and **Reset mock band** makes a new identity.
    3. Expect the Create Circle step. Create it with the default name.
    4. Expect an `XXXX-XXXX` code and Share invite.
    5. Console: `devices/<band>/ownerUid` is A's uid, `users/A/band` is the
