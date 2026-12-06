@@ -259,7 +259,16 @@ await deny('owner leaves its own Circle', 'PATCH', '', {
 
 console.log('\n# expiry and the cap');
 await ownerSet('invites/OLDOLDOL', { circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', createdAt: now() - 86400000 - 1000, expiresAt: now() + 86400000 });
-await deny('join with an invite older than 24 h (even if expiresAt says otherwise)', 'PATCH', '', join('c1', 'guardG', 'OLDOLDOL', 3), U.G);await ownerSet('circles/c1/memberCount', 10);
+await deny('join with an invite older than 24 h (even if expiresAt says otherwise)', 'PATCH', '', join('c1', 'guardG', 'OLDOLDOL', 3), U.G);
+// The rule reads createdAt (server-stamped, `=== now` on write), never expiresAt
+// (written by the phone). An expiresAt edited into the past in the Console
+// therefore changes nothing: this documents the rule as it is (2026-12-07).
+await ownerSet('invites/PASTPAST', { circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', createdAt: now() - 60000, expiresAt: now() - 60000 });
+await allow('join with expiresAt in the past but createdAt under 24 h (the rule reads createdAt only)', 'PATCH', '', join('c1', 'guardG3', 'PASTPAST', 3), U.G3);
+await allow('G3 leaves again', 'PATCH', '', {
+  'circles/c1/members/guardG3': null, 'circles/c1/memberCount': 2,
+  'userCircles/guardG3/c1': null, 'deviceViewers/bandW0001/guardG3/c1': null }, U.G3);
+await ownerSet('invites/PASTPAST', null);await ownerSet('circles/c1/memberCount', 10);
 await deny('join an 11th member', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 11), U.G);
 await ownerSet('circles/c1/memberCount', 2);
 

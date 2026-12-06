@@ -234,8 +234,19 @@ stops new anonymous sign-ins, and the mock band with them.
       for this build. Turn on the link in Settings → Apps → GuardBand → Open
       by default, or run
       `adb shell am start -a android.intent.action.VIEW -d "https://guardband-aae65.web.app/join?c=CODE"`.
-8. **Expiry (optional).** In the Console, set `invites/<code>/createdAt` to
-   more than 24 hours ago. A join with that code says it has expired.
+8. **Expiry (optional).** The rule checks the invite's **`createdAt`** (the
+   server's time when the code was made, in milliseconds since 1970), never
+   `expiresAt`: `expiresAt` is written by the phone and only shown on Manage
+   Circle, so editing it in the Console changes nothing, and a join still
+   works (emulator case, 2026-12-07).
+   1. A: Manage Circle → Regenerate. Note the code.
+   2. Console: open `invites/<code>` (the code without its hyphen), and set
+      `createdAt` to the number `1700000000000` (14 Nov 2023; any number
+      more than 86400000 below the current value works). Keep it a number, not
+      text.
+   3. B (not in the Circle): Join with that code. Expect "That code has
+      expired. Ask for a new one." and no change under `circles/<id>/members`.
+   4. A: Regenerate again for the remaining checks.
 
 ### Batch 3 checks (same session, same two phones)
 

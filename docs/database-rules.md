@@ -806,7 +806,12 @@ have, so on those builds Circles, watching and claiming stop working.
 
 - **A guardian cannot create a circle:** creating one needs a band the account owns.
 - **The 10-member cap:** every join and leave moves `memberCount` by one in the same write.
-- **Expiry:** comes from the server clock.
+- **Expiry:** comes from the server clock. The join checks the invite's
+  `createdAt` (written as the server's `now`, so the phone cannot back-date
+  it) plus 24 hours; it **never reads `expiresAt`**, which the phone writes
+  (capped at now + 25 h) for display on Manage Circle. Editing `expiresAt`
+  in the Console therefore changes nothing; to test expiry, edit
+  `createdAt` ([circles.md](circles.md) §8, step 8).
 - **Revoking an invite:** removing a member deletes the invite.
 - **`guardband-001` is retired:** it can't be claimed or written, and its reads are closed.
 
@@ -885,7 +890,7 @@ have, so on those builds Circles, watching and claiming stop working.
 - `command`.
 - Creating a circle as a wearer, and the refusal for a guardian.
 - Invites: the owner only, and the matching `bandId`.
-- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count.
+- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry is `createdAt` only (2026-12-07): a code over 24 h old is refused even with a future `expiresAt`, and one under 24 h old is still allowed with a past `expiresAt`.
 - Incident status.
 - Leaving, which must decrement the count and drop the viewer entry.
 - Owner removal, which revokes the code.
