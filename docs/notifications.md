@@ -140,9 +140,12 @@ high-water mark, the newest `sequenceId` it has handled, per device id.
   foreground" only. Never an alert, a uid or a coordinate.
 
 **Stored on the phone** (`AlertNotificationPrefs`, private SharedPreferences
-file `alert_notifications`): whether the switch is on, and the high-water
-mark. No alert content. It is per phone, not per account, because the band
-is shared until pairing exists.
+file `alert_notifications`): whether the switch is on, and one high-water
+mark per band, keyed by the band id. No alert content. The switch is per
+phone, not per account; the marks are per band, so two accounts signed in
+one after the other on the same phone, guarding the same band, share its
+mark (neither is re-notified of what the other already saw), and a band
+neither guards any more keeps a stale mark that nothing reads.
 
 ## 5. Permissions
 

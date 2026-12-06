@@ -37,6 +37,23 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-06",
+            title = "Circles and roles: wearers and guardians",
+            changes = listOf(
+                "A Circle now belongs to one wearer and their band. The wearer pairs a band and creates the Circle; everyone else joins as a guardian with an 8-character invite code (XXXX-XXXX, valid 24 hours) or an invite link.",
+                "After the first sign-in and consent, a new account chooses a role: \"I wear a GuardBand\" (pair a band, create a Circle, share its code) or \"I look out for someone\" (join a Circle).",
+                "Emergency contacts are no longer a sign-up step. A wearer with none sees a prompt on Track that can be dismissed.",
+                "Track shows one band at a time, picked from the pill at the top: You, then each Circle you guard. A status card leads (panic, reporting, quiet, never reported), and the map appears only during a panic or a tracking session.",
+                "Alert notifications follow every band you guard. A guarded band's alert names its Circle, never a person or a place, and tapping one opens Alert history on that band.",
+                "Panic status chips are stored per band and can be changed only by the wearer and their guardians. Clear history is gone.",
+                "Delete account also removes your Circles, your place in other Circles, and your band's alerts and location history.",
+                "Accounts that agreed to an older Privacy Notice are asked to agree to version 1.5, which covers Circles, roles and the stored photo link.",
+                "The old watcher connections, the unused Connect dialog and the old sign-up screens were removed.",
+                "This work is on the feature/circles-roles branch. It is not merged into mvvm-main yet, and its database rules are not published."
+            ),
+            commit = "eca281d"
+        ),
+        ChangelogEntry(
             date = "2026-12-05",
             title = "Google-only sign-in, a simpler Track selector, the Safety tab and tighter sharing rules",
             changes = listOf(
