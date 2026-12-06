@@ -1,6 +1,7 @@
 package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.repository.InviteCode
 
 /** Why the onboarding screen was opened; decides where it starts and where Done goes. */
@@ -15,8 +16,12 @@ enum class OnboardingMode {
     JOIN
 }
 
-/** Which panel of the onboarding screen is showing. */
-enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, CREATE_CIRCLE, INVITE, JOIN }
+/**
+ * Which panel of the onboarding screen is showing. [CONTACTS] is the wearer's
+ * optional last step, reached only from [INVITE] in [OnboardingMode.GATE]:
+ * never an [OnboardingGate] step, so nothing stored can send anyone to it.
+ */
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, CREATE_CIRCLE, INVITE, CONTACTS, JOIN }
 
 data class OnboardingUiState(
     val screen: OnboardingScreen = OnboardingScreen.CHECKING,
@@ -33,8 +38,16 @@ data class OnboardingUiState(
      * Debug builds only: "Use this phone's mock band", "Reset mock band" and
      * the Mock Sender link are offered.
      */
-    val isMockBandAvailable: Boolean = false
+    val isMockBandAvailable: Boolean = false,
+    /** The contacts step's list, as stored; empty until the first read lands. */
+    val contacts: List<EmergencyContact> = emptyList()
 ) {
+    /**
+     * The contacts step's one button: "Skip for now" with none, "Continue"
+     * with one or more. Both lead to Track; no minimum anywhere.
+     */
+    val contactsButtonSkips: Boolean get() = contacts.isEmpty()
+
     /** The code as people read it aloud: `ABCD-2345`. */
     val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
 }
@@ -55,4 +68,7 @@ sealed interface OnboardingEvent {
 
     /** Debug builds only: open the Mock Sender harness. */
     object OpenMockSender : OnboardingEvent
+
+    /** Open the shared contact editor (`ContactDialogs.showEditor`) for a new contact. */
+    object ShowContactEditor : OnboardingEvent
 }

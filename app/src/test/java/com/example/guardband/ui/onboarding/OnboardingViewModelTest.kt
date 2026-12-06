@@ -1,18 +1,23 @@
 package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.BandError
 import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakeContactPromptPrefs
+import com.example.guardband.testing.FakeContactRepository
 import com.example.guardband.testing.FakeMockBandSource
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
+import com.example.guardband.ui.contacts.ContactsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -44,6 +49,8 @@ class OnboardingViewModelTest {
     private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.5" }
     private val circles = FakeCircleRepository(currentUid = uid)
     private val invites = FakePendingInviteStore()
+    private val contacts = FakeContactRepository()
+    private val prompt = FakeContactPromptPrefs()
     private val bands = FakeBandRepository(emptyList()).apply {
         // What the real claim also stores, in the same write.
         onClaimed = { id ->
@@ -77,6 +84,8 @@ class OnboardingViewModelTest {
             circleRepository = circles,
             pendingInvites = invites,
             mockBand = mockBand,
+            contactRepository = contacts,
+            contactPrompt = prompt,
             clock = { now }
         )
         val seen = mutableListOf<OnboardingEvent>()
@@ -567,15 +576,194 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `Done on the invite leaves`() = runTest {
+    fun `Done on the invite leads a wearer to the optional contacts step`() = runTest {
+        val opened = atInvite()
+        opened.vm.onInviteDoneClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertFalse(opened.finished)
+        assertTrue(opened.state.contactsButtonSkips)
+    }
+
+    @Test
+    fun `Done on the invite opened from the Device tab just leaves`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("bandA")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+
+        opened.vm.onInviteDoneClicked()
+
+        assertTrue(opened.finished)
+        assertTrue(prompt.dismissed.isEmpty())
+    }
+
+    // ── Emergency contacts (optional) ────────────────────────────────────────
+
+    /** A wearer on the invite step, in the gate mode. */
+    private fun TestScope.atInvite(): Opened {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
         val opened = open()
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
-        opened.vm.onInviteDoneClicked()
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        return opened
+    }
+
+    private fun TestScope.atContacts(): Opened =
+        atInvite().also {
+            it.vm.onInviteDoneClicked()
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun `Skip for now with no contacts goes on to Track, with no error`() = runTest {
+        val opened = atContacts()
+        assertTrue(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactsDoneClicked()
+        advanceUntilIdle()
 
         assertTrue(opened.finished)
+        assertTrue(contacts.added.isEmpty())
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `Continue with a contact goes on to Track too`() = runTest {
+        val opened = atContacts()
+        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        advanceUntilIdle()
+        assertFalse(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactsDoneClicked()
+
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `adding one turns Skip for now into Continue, and removing it turns it back`() = runTest {
+        val opened = atContacts()
+        assertTrue(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        advanceUntilIdle()
+        assertFalse(opened.state.contactsButtonSkips)
+        assertEquals(listOf("Ana"), opened.state.contacts.map { it.name })
+
+        opened.vm.onContactSubmitted("Ben", "09181234567", "")
+        advanceUntilIdle()
+        assertEquals(2, opened.state.contacts.size)
+
+        for (contact in opened.state.contacts.toList()) opened.vm.onRemoveContactConfirmed(contact.id).also { advanceUntilIdle() }
+        assertTrue(opened.state.contacts.isEmpty())
+        assertTrue(opened.state.contactsButtonSkips)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `a contact goes to the repository as typed, through the Safety tab's checks`() = runTest {
+        val opened = atContacts()
+
+        opened.vm.onContactSubmitted("Ana", "0917 123 4567", "Parent")
+        advanceUntilIdle()
+        assertEquals("0917 123 4567", contacts.added.single().phone)
+
+        opened.vm.onContactSubmitted("Ben", "12", "")
+        advanceUntilIdle()
+        assertEquals(1, contacts.added.size)
+        assertEquals(
+            listOf(OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_PHONE_INVALID)),
+            opened.messages()
+        )
+    }
+
+    @Test
+    fun `Add a contact opens the shared editor`() = runTest {
+        val opened = atContacts()
+        opened.vm.onAddContactClicked()
+
+        assertTrue(OnboardingEvent.ShowContactEditor in opened.events)
+    }
+
+    @Test
+    fun `a failed save says so briefly and keeps the step`() = runTest {
+        contacts.addResult = Result.failure(ContactError.Network)
+        val opened = atContacts()
+
+        opened.vm.onContactSubmitted("Ana", "09171234567", "")
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertFalse(opened.state.isBusy)
+        assertEquals(
+            listOf(OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_NO_CONNECTION)),
+            opened.messages()
+        )
+    }
+
+    @Test
+    fun `leaving the step counts as having seen Track's prompt, either way`() = runTest {
+        val skipped = atContacts()
+        skipped.vm.onContactsDoneClicked()
+        assertEquals(setOf(uid), prompt.dismissed)
+
+        prompt.dismissed.clear()
+        val continued = atContacts()
+        continued.vm.onContactSubmitted("Ana", "09171234567", "")
+        advanceUntilIdle()
+        continued.vm.onContactsDoneClicked()
+        assertEquals(setOf(uid), prompt.dismissed)
+    }
+
+    @Test
+    fun `a guardian never meets the contacts step`() = runTest {
+        val joining = open()
+        joining.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.JOIN, joining.state.screen)
+        joining.vm.onSkipJoinClicked()
+        assertTrue(joining.finished)
+
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        val joined = open(mode = OnboardingMode.JOIN)
+        joined.vm.onJoinCodeChanged("ABCD2345")
+        joined.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertTrue(joined.finished)
+
+        for (opened in listOf(joining, joined)) {
+            assertTrue(opened.state.screen != OnboardingScreen.CONTACTS)
+            opened.vm.onContactsDoneClicked()
+            opened.vm.onAddContactClicked()
+            assertTrue(OnboardingEvent.ShowContactEditor !in opened.events)
+        }
+        assertTrue(prompt.dismissed.isEmpty())
+    }
+
+    @Test
+    fun `a wearer already set up is never sent to the contacts step, even with no contacts`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.circlesFlow.value = Result.success(listOf(aCircle()))
+
+        val opened = open()
+
+        assertTrue(opened.finished)
+        assertTrue(opened.state.screen != OnboardingScreen.CONTACTS)
+        assertTrue(contacts.stored.isEmpty())
+        assertEquals(
+            OnboardingGate.Step.DONE,
+            OnboardingGate.nextStep(ConsentRecord("1.5"), UserRole.WEARER, "bandA", circleCount = 1)
+        )
     }
 
     // ── Join ─────────────────────────────────────────────────────────────────

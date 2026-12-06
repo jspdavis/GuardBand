@@ -21,7 +21,10 @@ import com.example.guardband.ui.consent.ConsentGate
  *    ([CREATE_CIRCLE]). A guardian needs neither: with no Circle, Track shows
  *    "Join a circle".
  *
- * Emergency contacts are **not** a step: they are added from the Safety tab.
+ * Emergency contacts are **not** a step here, deliberately: onboarding offers
+ * them right after a wearer's invite (`OnboardingScreen.CONTACTS`, optional),
+ * but nothing stored says whether that was reached, so no account is ever
+ * sent back to it. They stay on the Safety tab and Track's prompt.
  *
  * Takes what was read, never a failed read: the caller turns "could not tell"
  * into a Retry, as the consent gate always has.

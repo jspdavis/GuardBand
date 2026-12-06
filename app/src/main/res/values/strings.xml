@@ -516,6 +516,13 @@
     <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
     <string name="btn_onboarding_share">Share invite</string>
     <string name="btn_onboarding_done">Done</string>
+    <string name="title_onboarding_contacts">Emergency contacts</string>
+    <string name="subtitle_onboarding_contacts">These are the numbers your band texts when you press panic. Add as many as you like, or none for now.</string>
+    <string name="label_onboarding_contacts_privacy">Type each number in yourself: GuardBand never reads your phone\'s contacts. You can add or change them any time in the Safety tab.</string>
+    <string name="label_onboarding_contacts_empty">No contacts added yet.</string>
+    <string name="btn_onboarding_contacts_add">Add a contact</string>
+    <string name="btn_onboarding_contacts_skip">Skip for now</string>
+    <string name="btn_onboarding_contacts_continue">Continue</string>
     <string name="title_onboarding_join">Join a Circle</string>
     <string name="subtitle_onboarding_join">Enter the code from the person you look out for.</string>
     <string name="btn_onboarding_not_now">Not now</string>

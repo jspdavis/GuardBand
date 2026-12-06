@@ -6,6 +6,7 @@ import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.model.User
 import com.example.guardband.data.repository.CircleError
+import com.example.guardband.testing.FakeContactPromptPrefs
 import com.example.guardband.testing.FakeAlertRepository
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
@@ -65,11 +66,6 @@ class TrackViewModelCircleTest {
         sequenceId = seq
     )
 
-    private class FakePrompt(val dismissed: MutableSet<String> = mutableSetOf()) : ContactPromptPrefs {
-        override fun isDismissed(uid: String) = uid in dismissed
-        override fun dismiss(uid: String) { dismissed += uid }
-        override fun clear(uid: String) { dismissed -= uid }
-    }
 
     /** The account's own Circle, for its own band. */
     private val owned = Circle(id = "c-own", name = "My Circle", ownerUid = me, memberCount = 2, bandId = "band-me")
@@ -98,7 +94,7 @@ class TrackViewModelCircleTest {
         storedView: String? = null,
         storedBand: String? = null,
         latest: Alert? = null,
-        promptPrefs: ContactPromptPrefs = FakePrompt()
+        promptPrefs: ContactPromptPrefs = FakeContactPromptPrefs()
     ): Setup {
         val alerts = FakeAlertRepository(latest = latest)
         val circleRepo = FakeCircleRepository(me, "User A")
@@ -420,7 +416,7 @@ class TrackViewModelCircleTest {
 
     @Test
     fun `dismissing it is remembered for this account`() = runTest {
-        val prefs = FakePrompt()
+        val prefs = FakeContactPromptPrefs()
         val s = setUp(promptPrefs = prefs)
         s.vm.onContactsChanged(loaded = true, count = 0)
 
@@ -435,7 +431,7 @@ class TrackViewModelCircleTest {
 
     @Test
     fun `a dismissal lasts until a contact is added, then deleting down to none brings it back`() = runTest {
-        val prefs = FakePrompt()
+        val prefs = FakeContactPromptPrefs()
         val s = setUp(promptPrefs = prefs)
         s.vm.onContactsChanged(loaded = true, count = 0)
         s.vm.onContactPromptDismissed()
@@ -448,8 +444,22 @@ class TrackViewModelCircleTest {
     }
 
     @Test
+    fun `after onboarding's contacts step the prompt waits, until a contact comes and goes`() = runTest {
+        // What Skip for now or Continue on onboarding's contacts step leaves behind.
+        val prefs = FakeContactPromptPrefs(mutableSetOf(me))
+        val s = setUp(promptPrefs = prefs)
+
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+
+        s.vm.onContactsChanged(loaded = true, count = 1)
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertTrue(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
     fun `a failed contacts read keeps a dismissal`() = runTest {
-        val prefs = FakePrompt(mutableSetOf(me))
+        val prefs = FakeContactPromptPrefs(mutableSetOf(me))
         val s = setUp(promptPrefs = prefs)
 
         s.vm.onContactsChanged(loaded = false, count = 0)

@@ -14,8 +14,12 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
+import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
+import com.example.guardband.ui.contacts.ContactAdapter
+import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.home.HomeActivity
 import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
@@ -38,7 +42,9 @@ import kotlinx.coroutines.launch
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_create, et_onboarding_circle_name,
  * btn_onboarding_create, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
- * btn_onboarding_invite_done, ll_onboarding_join, et_onboarding_join_code,
+ * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
+ * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_add,
+ * btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
  * btn_onboarding_join, btn_onboarding_join_skip, tv_onboarding_error,
  * progress_onboarding_busy.
  */
@@ -64,6 +70,9 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var inviteRetry: MaterialButton
     private lateinit var mockBandButton: MaterialButton
     private lateinit var mockTools: View
+    private lateinit var contactsEmpty: View
+    private lateinit var contactsDone: MaterialButton
+    private lateinit var contactAdapter: ContactAdapter
     private lateinit var buttons: List<View>
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,12 +92,22 @@ class OnboardingActivity : AppCompatActivity() {
         inviteRetry = findViewById(R.id.btn_onboarding_invite_retry)
         mockBandButton = findViewById(R.id.btn_onboarding_mock_band)
         mockTools = findViewById(R.id.ll_onboarding_mock_tools)
+        contactsEmpty = findViewById(R.id.tv_onboarding_contacts_empty)
+        contactsDone = findViewById(R.id.btn_onboarding_contacts_done)
+        // The Safety tab's rows, remove only; the confirmation is its dialog too.
+        contactAdapter = ContactAdapter(
+            onEditClicked = null,
+            onDeleteClicked = ::confirmRemove,
+            onEmergencyClicked = null
+        )
+        findViewById<RecyclerView>(R.id.rv_onboarding_contacts).adapter = contactAdapter
         panels = mapOf(
             OnboardingScreen.FAILED to findViewById(R.id.ll_onboarding_failed),
             OnboardingScreen.ROLE to findViewById(R.id.ll_onboarding_role),
             OnboardingScreen.PAIR_BAND to findViewById(R.id.ll_onboarding_pair),
             OnboardingScreen.CREATE_CIRCLE to findViewById(R.id.ll_onboarding_create),
             OnboardingScreen.INVITE to findViewById(R.id.ll_onboarding_invite),
+            OnboardingScreen.CONTACTS to findViewById(R.id.ll_onboarding_contacts),
             OnboardingScreen.JOIN to findViewById(R.id.ll_onboarding_join)
         )
 
@@ -107,6 +126,8 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
             click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
             click(R.id.btn_onboarding_invite_done, viewModel::onInviteDoneClicked),
+            click(R.id.btn_onboarding_contacts_add, viewModel::onAddContactClicked),
+            click(R.id.btn_onboarding_contacts_done, viewModel::onContactsDoneClicked),
             click(R.id.btn_onboarding_join, viewModel::onJoinClicked),
             click(R.id.btn_onboarding_join_skip, viewModel::onSkipJoinClicked)
         )
@@ -142,6 +163,7 @@ class OnboardingActivity : AppCompatActivity() {
             OnboardingScreen.PAIR_BAND -> R.string.title_onboarding_pair to R.string.subtitle_onboarding_pair
             OnboardingScreen.CREATE_CIRCLE -> R.string.title_onboarding_create to R.string.subtitle_onboarding_create
             OnboardingScreen.INVITE -> R.string.title_onboarding_invite to R.string.subtitle_onboarding_invite
+            OnboardingScreen.CONTACTS -> R.string.title_onboarding_contacts to R.string.subtitle_onboarding_contacts
             OnboardingScreen.JOIN -> R.string.title_onboarding_join to R.string.subtitle_onboarding_join
         }
         title.setText(titleRes)
@@ -159,6 +181,12 @@ class OnboardingActivity : AppCompatActivity() {
         inviteCode.text = state.inviteCodeDisplay.orEmpty()
         shareButton.isVisible = state.inviteCode != null
         inviteRetry.isVisible = state.screen == OnboardingScreen.INVITE && state.inviteCode == null
+        contactAdapter.submitList(state.contacts)
+        contactsEmpty.isVisible = state.contacts.isEmpty()
+        contactsDone.setText(
+            if (state.contactsButtonSkips) R.string.btn_onboarding_contacts_skip
+            else R.string.btn_onboarding_contacts_continue
+        )
         // The mock band's id lands in the field when it is used.
         if (bandId.text?.toString() != state.bandIdText && !bandId.hasFocus()) bandId.setText(state.bandIdText)
 
@@ -174,6 +202,8 @@ class OnboardingActivity : AppCompatActivity() {
                 Snackbar.make(findViewById(android.R.id.content), event.text, Snackbar.LENGTH_LONG).show()
             // Debug builds only: the ViewModel sends it only when there is a mock band.
             OnboardingEvent.OpenMockSender -> startActivity(MockSenderLink.intent(packageName))
+            OnboardingEvent.ShowContactEditor ->
+                ContactDialogs.showEditor(this, contact = null, onSave = viewModel::onContactSubmitted)
             is OnboardingEvent.ShareInvite -> {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -182,6 +212,10 @@ class OnboardingActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(send, getString(R.string.btn_onboarding_share)))
             }
         }
+    }
+
+    private fun confirmRemove(contact: EmergencyContact) {
+        ContactDialogs.confirmDelete(this, contact) { viewModel.onRemoveContactConfirmed(contact.id) }
     }
 
     /**

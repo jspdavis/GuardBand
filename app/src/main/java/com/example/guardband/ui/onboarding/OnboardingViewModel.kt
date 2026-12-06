@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
+import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandError
@@ -16,11 +17,15 @@ import com.example.guardband.data.repository.BandIdInput
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.ContactRepository
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
+import com.example.guardband.ui.contacts.ContactInput
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
+import com.example.guardband.ui.track.ContactPromptPrefs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +38,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Setting an account up after consent (2026-12-06): pick a role, then a
- * wearer pairs a band and creates a Circle with an invite to share; a
- * guardian may join a Circle with a code, or skip.
+ * wearer pairs a band and creates a Circle with an invite to share, then may
+ * add emergency contacts (optional, skippable, no minimum); a guardian may
+ * join a Circle with a code, or skip.
  *
  * **What comes next is always [OnboardingGate]'s answer**, read through
  * [OnboardingReader], never a step counter of its own: after a pairing, for
@@ -56,6 +62,8 @@ class OnboardingViewModel(
     private val circleRepository: CircleRepository,
     private val pendingInvites: PendingInviteStore,
     private val mockBand: MockBandSource?,
+    private val contactRepository: ContactRepository,
+    private val contactPrompt: ContactPromptPrefs,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -74,6 +82,9 @@ class OnboardingViewModel(
 
     /** The Circle made on this screen, so a failed invite can be made again. */
     private var createdCircleId: String? = null
+
+    /** The contacts step's listener, started once when the step first shows. */
+    private var contactsJob: Job? = null
 
     init {
         when (mode) {
@@ -291,8 +302,88 @@ class OnboardingViewModel(
         _events.trySend(OnboardingEvent.ShareInvite(InviteShareText.forCode(code)))
     }
 
+    /**
+     * Done on the invite: in the gate mode, a wearer's setup ends with the
+     * optional emergency contacts step; from the Device tab it simply leaves.
+     */
     fun onInviteDoneClicked() {
-        if (!_uiState.value.isBusy) finish()
+        if (_uiState.value.isBusy) return
+        if (mode == OnboardingMode.GATE) showContacts() else finish()
+    }
+
+    // ── Emergency contacts (optional, wearer only) ──────────────────────────
+
+    /**
+     * The wearer's last step: the numbers the band texts. Linear from the
+     * invite and **never a gate**: nothing is stored to say it was reached or
+     * finished, so closing the app here lands on Track, whose prompt covers
+     * it. The list is the stored one ([ContactRepository.observeContacts]),
+     * never edited locally, like the Safety tab's.
+     */
+    private fun showContacts() {
+        show(OnboardingScreen.CONTACTS)
+        if (contactsJob != null) return
+        contactsJob = viewModelScope.launch {
+            contactRepository.observeContacts().collect { result ->
+                result
+                    .onSuccess { contacts -> _uiState.update { it.copy(contacts = contacts) } }
+                    .onFailure { error -> brief(ContactInput.messageFor(error)) }
+            }
+        }
+    }
+
+    fun onAddContactClicked() {
+        if (_uiState.value.screen != OnboardingScreen.CONTACTS || _uiState.value.isBusy) return
+        _events.trySend(OnboardingEvent.ShowContactEditor)
+    }
+
+    /**
+     * The shared editor's Save: checked and worded exactly as on the Safety
+     * tab ([ContactInput]); the phone goes to the repository as typed, which
+     * normalises it. The new contact arrives through the list's flow.
+     */
+    fun onContactSubmitted(name: String, phone: String, relationship: String) {
+        if (_uiState.value.isBusy) return
+        ContactInput.problemWith(name, phone, relationship)?.let { return brief(it) }
+        busy()
+        viewModelScope.launch {
+            contactRepository.addContact(EmergencyContact(name = name, phone = phone, relationship = relationship))
+                .onSuccess { _uiState.update { it.copy(isBusy = false) } }
+                .onFailure { error -> contactWriteFailed(error) }
+        }
+    }
+
+    /** After the shared delete confirmation: removes one, a mistyped one say. */
+    fun onRemoveContactConfirmed(contactId: String) {
+        if (_uiState.value.isBusy) return
+        busy()
+        viewModelScope.launch {
+            contactRepository.deleteContact(contactId)
+                .onSuccess { _uiState.update { it.copy(isBusy = false) } }
+                .onFailure { error -> contactWriteFailed(error) }
+        }
+    }
+
+    /**
+     * "Skip for now" (none) or "Continue" (one or more): both go to Track,
+     * with no warning. Either counts as having seen Track's contact prompt,
+     * so it is not shown straight after; the prompt's own rule then holds (a
+     * dismissal lasts until the wearer has a contact, so deleting back down
+     * to none shows it again).
+     */
+    fun onContactsDoneClicked() {
+        if (_uiState.value.screen != OnboardingScreen.CONTACTS || _uiState.value.isBusy) return
+        authRepository.currentUser()?.id?.let(contactPrompt::dismiss)
+        finish()
+    }
+
+    private fun contactWriteFailed(error: Throwable) {
+        _uiState.update { it.copy(isBusy = false) }
+        brief(ContactInput.messageFor(error))
+    }
+
+    private fun brief(text: String) {
+        _events.trySend(OnboardingEvent.ShowBriefMessage(text))
     }
 
     // ── Join ─────────────────────────────────────────────────────────────────
@@ -406,7 +497,9 @@ class OnboardingViewModel(
                     bandRepository = RepositoryProvider.bandRepository,
                     circleRepository = RepositoryProvider.circleRepository,
                     pendingInvites = RepositoryProvider.pendingInviteStore,
-                    mockBand = MockBandSources.create(app)
+                    mockBand = MockBandSources.create(app),
+                    contactRepository = RepositoryProvider.contactRepository,
+                    contactPrompt = ContactPromptPrefs.from(app)
                 )
             }
         }
