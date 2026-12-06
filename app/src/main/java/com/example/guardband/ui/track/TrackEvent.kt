@@ -23,6 +23,13 @@ sealed interface TrackEvent {
     /** Open the Circle Management screen for [circleId]. */
     data class OpenCircleManagement(val circleId: String) : TrackEvent
 
+    /**
+     * The signal stub was tapped: centre the map on the band's face
+     * ([TrackUiState.mapLocation]) and open its bubble, which offers "View
+     * incident" after a panic. One-shot, so a second tap opens it again.
+     */
+    object ShowBandOnMap : TrackEvent
+
     /** Open the onboarding screen's join step, the one place a code is typed. */
     object OpenJoinCircle : TrackEvent
 

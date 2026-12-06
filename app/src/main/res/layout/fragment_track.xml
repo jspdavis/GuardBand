@@ -317,11 +317,17 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Dedicated tracker / last check-in status card container - styled by ishi -->
+        <!-- The signal stub (2026-12-07; the check-in pill before, styled by
+             ishi): the band's latest check-in or alert, in its type's colour,
+             with how long ago. It replaced the status card. A tap shows it on
+             the map (TrackViewModel.onSignalClicked); with no band, it opens
+             Join a Circle. The ids keep their check-in names. DESIGN: Jul -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_track_checkin"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
             android:layout_marginBottom="8dp"
             app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="20dp"
@@ -384,7 +390,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/poppins"
-                        android:text="@string/label_track_checkin_loading"
+                        android:text="@string/label_track_signal_loading"
                         android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />

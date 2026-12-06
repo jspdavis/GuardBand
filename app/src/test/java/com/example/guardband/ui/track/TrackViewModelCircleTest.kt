@@ -632,6 +632,122 @@ class TrackViewModelCircleTest {
         assertTrue(s.vm.uiState.value.alertPins.isEmpty())
     }
 
+    // ── The signal stub: a tap shows it on the map (2026-12-07) ───────────────
+
+    @Test
+    fun `no band and no Circle makes the stub the way to Join`() = runTest {
+        val s = setUp(ownBand = null, circles = emptyList())
+        assertEquals(TrackSignal.NoBand, s.vm.uiState.value.signal)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<TrackEvent>(TrackEvent.OpenJoinCircle), s.events)
+    }
+
+    @Test
+    fun `tapping a quiet wearer's check-in puts the face at its place`() = runTest {
+        val checkIn = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3))
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.mapLocation)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(checkIn, state.focusedSignal)
+        assertEquals(checkIn.location, state.mapLocation)
+        assertTrue(state.bandOnMap)
+        assertTrue(state.navigateEnabled)
+        // Only the face: a quiet band's pins stay off the map.
+        assertTrue(state.mapPins.isEmpty())
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
+    @Test
+    fun `tapping a panic during the panic follows the band and offers its incident`() = runTest {
+        val tracking = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9)
+            .copy(location = Alert.Location(10.5, 124.1, 5.0))
+        val panic = alertAt(t0 - 5 * 60_000L, "PANIC", 8)
+        val s = setUp(latest = tracking)
+        s.vm.onAlertsChanged(listOf(tracking, panic))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(TrackSignal.Latest(panic, Elapsed.Minutes(5)), state.signal)
+        // Where the band is now, not where the panic began.
+        assertEquals(tracking.location, state.mapLocation)
+        // The face's bubble offers View incident from this.
+        assertEquals(panic, state.bandPanic)
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
+    @Test
+    fun `a signal with no location says so and leaves the map empty`() = runTest {
+        val checkIn = alertAt(t0 - 60 * 60_000L, "CHECKIN", 3).copy(location = null)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+        assertEquals(
+            listOf<TrackEvent>(TrackEvent.ShowMessage(TrackViewModel.MSG_SIGNAL_NO_LOCATION)),
+            s.events
+        )
+    }
+
+    @Test
+    fun `a newer signal takes the tapped one off the map`() = runTest {
+        val old = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        val s = setUp(latest = old)
+        s.vm.onAlertsChanged(listOf(old))
+        s.vm.onSignalClicked()
+        assertTrue(s.vm.uiState.value.bandOnMap)
+
+        // The same list again (the 30 s tick) keeps it.
+        s.vm.onAlertsChanged(listOf(old))
+        assertEquals(old, s.vm.uiState.value.focusedSignal)
+
+        s.vm.onAlertsChanged(listOf(old, alertAt(t0 - 60_000L, "LOW_BATTERY", 4)))
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `leaving Track or switching band takes the tapped signal off the map`() = runTest {
+        val old = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        val s = setUp(latest = old)
+        s.vm.onAlertsChanged(listOf(old))
+        s.vm.onSignalClicked()
+
+        s.vm.onTrackHidden()
+        assertNull(s.vm.uiState.value.focusedSignal)
+
+        s.vm.onSignalClicked()
+        assertEquals(old, s.vm.uiState.value.focusedSignal)
+        s.vm.onViewSelected(guarded.id)
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertEquals(TrackSignal.Loading, s.vm.uiState.value.signal)
+    }
+
+    @Test
+    fun `the stub only ever shows the band on screen`() = runTest {
+        val s = setUp()
+
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        assertEquals(TrackSignal.None, s.vm.uiState.value.signal)
+    }
+
     // ── "Add an emergency contact" (never a gate) ─────────────────────────────
 
     @Test

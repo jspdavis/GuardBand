@@ -105,25 +105,17 @@
     <string name="label_track_no_fix">No location fix yet</string>
     <string name="label_track_map_unavailable">Map unavailable</string>
 
-    <!-- Check-in pill (FR-10): a status, never an action. -->
+    <!-- The signal stub (2026-12-07; the check-in pill before): the band's
+         latest check-in or alert. DESIGN: Jul -->
     <string name="label_track_checkin_header">Last check-in</string>
-    <string name="label_track_checkin_loading">Loading check-ins…</string>
-    <string name="label_track_checkin_none">No recent check-ins</string>
-    <string name="label_track_checkin_unavailable">Check-ins unavailable</string>
-    <string name="label_track_checkin_time_unknown">Checked in, time unknown</string>
-    <string name="label_track_checkin_just_now">Last check-in: just now</string>
-    <plurals name="label_track_checkin_minutes">
-        <item quantity="one">Last check-in: %d minute ago</item>
-        <item quantity="other">Last check-in: %d minutes ago</item>
-    </plurals>
-    <plurals name="label_track_checkin_hours">
-        <item quantity="one">Last check-in: %d hour ago</item>
-        <item quantity="other">Last check-in: %d hours ago</item>
-    </plurals>
-    <plurals name="label_track_checkin_days">
-        <item quantity="one">Last check-in: %d day ago</item>
-        <item quantity="other">Last check-in: %d days ago</item>
-    </plurals>
+    <string name="label_track_signal_header">Latest from the band</string>
+    <string name="label_track_signal_panic">Panic alert</string>
+    <string name="label_track_signal_no_band">No band to show yet</string>
+    <string name="label_track_signal_loading">Checking…</string>
+    <string name="label_track_signal_none">Nothing recent</string>
+    <string name="label_track_signal_unavailable">Unavailable</string>
+    <string name="label_track_signal_time_unknown">Time unknown</string>
+    <string name="cd_track_signal">%1$s, %2$s</string>
 
     <!-- Recent alerts panel over the map; See all opens the Alert history screen. -->
     <string name="label_track_recent_alerts">Recent alerts</string>

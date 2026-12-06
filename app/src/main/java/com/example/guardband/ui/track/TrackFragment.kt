@@ -220,6 +220,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     /** So a later fix does not keep yanking the zoom back. */
     private var hasZoomedToFix = false
 
+    /** The signal stub was tapped; [applyBandFocus] centres on the face once it is drawn. */
+    private var pendingBandFocus = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Before the layout inflates: the MapView is built in onCreateView, and
@@ -262,6 +265,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             .setOnClickListener { viewModel.onContactPromptDismissed() }
 
         cardCheckIn        = view.findViewById(R.id.card_track_checkin)
+        cardCheckIn?.setOnClickListener { viewModel.onSignalClicked() }
         tvCheckIn          = view.findViewById(R.id.track_checkin_pill)
         ivCheckInStatus    = view.findViewById(R.id.iv_track_checkin_status)
         flCheckInIndicator = view.findViewById(R.id.fl_track_checkin_indicator)
@@ -331,7 +335,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 alertViewModel.uiState.collect { state ->
                     recentAlerts.render(state)
                     // The pins come from the sheet's own list: no second listener.
-                    viewModel.onAlertsChanged(state.history)
+                    viewModel.onAlertsChanged(
+                        state.history,
+                        loaded = !state.isLoading,
+                        failed = state.errorMessage != null
+                    )
                 }
             }
         }
@@ -382,6 +390,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // There is no map yet if this arrives before the view is built - a
         // restore the host hides on its way to another tab.
         if (view == null) return
+        // Leaving Track takes a tapped signal off the map (TrackViewModel.onTrackHidden).
+        if (hidden) viewModel.onTrackHidden()
         if (hidden) mapView.onPause() else if (isResumed) mapView.onResume()
     }
 
@@ -666,20 +676,20 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         lastState = state
         renderWearerSwitcher(state)
         renderStatus(state)
-        renderMapActive(state.mapActive)
+        renderMapActive(state.bandOnMap)
         // D7: a layer change swaps the tile source. Done before markers so they
         // redraw on the new base map; applied only on change so a position-only
         // update never reloads the tiles.
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
-        renderCheckIn(state.checkIn)
+        renderSignal(state.signal)
         btnNavigate.isEnabled = state.navigateEnabled
 
         // Before showFix, so a marker created now gets the face. Draws nothing
         // when the face is the same as last time.
         markerIcon.bind(state.markerFace)
-        // Only while there is a panic or a tracking session: a quiet band's
-        // retained position is never drawn (TrackUiState.mapLocation).
+        // During a panic or a tracking session, or at a tapped signal; otherwise
+        // a quiet band's retained position is never drawn (TrackUiState.mapLocation).
         val location = state.mapLocation
         if (location != null) showFix(location) else removeMarker()
 
@@ -688,6 +698,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         renderPins(state.mapPins)
         renderPinLabel(state.mapPinLabel)
         bandBubble?.setIncidentAvailable(state.bandPanic != null)
+        // After showFix, so the face exists to centre on and open.
+        applyBandFocus()
     }
 
     /**
@@ -761,6 +773,24 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         is Elapsed.Minutes -> quantity(R.plurals.label_alert_minutes_ago, elapsed.value)
         is Elapsed.Hours -> quantity(R.plurals.label_alert_hours_ago, elapsed.value)
         is Elapsed.Days -> quantity(R.plurals.label_device_days_ago, elapsed.value)
+    }
+
+    /**
+     * The signal stub's tap ([TrackEvent.ShowBandOnMap]): centre on the
+     * band's face, zoomed to street level, and open its bubble ("View
+     * incident" after a panic). Waits for a render that has the face, since
+     * the event can arrive before the state that put it on the map.
+     */
+    private fun applyBandFocus() {
+        if (!pendingBandFocus) return
+        val location = lastState?.mapLocation ?: return
+        val face = marker ?: return
+        pendingBandFocus = false
+        followBand = true
+        val zoom = maxOf(mapView.zoomLevelDouble, FIX_ZOOM)
+        mapView.controller.animateTo(GeoPoint(location.lat, location.lng), zoom, RECENTER_ANIMATION_MS)
+        hasZoomedToFix = true
+        face.showInfoWindow()
     }
 
     /**
@@ -970,50 +1000,59 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
-     * Binds the dedicated last check-in status indicator, label, and timestamp.
+     * The signal stub (2026-12-07), in place of the status card and the
+     * check-in pill: the band's latest check-in or alert, in its type's colour
+     * and symbol, with how long ago it was. A tap puts it on the map
+     * ([TrackViewModel.onSignalClicked]); with no band, it opens the join step.
      */
-    private fun renderCheckIn(status: CheckInStatus) {
+    private fun renderSignal(signal: TrackSignal) {
         val context = context ?: return
-        tvCheckInLabel?.text = getString(R.string.label_track_checkin_header)
-        tvCheckIn.text = checkInText(status)
-
-        val (iconRes, colorRes) = when (status) {
-            is CheckInStatus.Received -> Pair(R.drawable.ic_check_circle, R.color.alert_checkin)
-            CheckInStatus.Loading -> Pair(R.drawable.ic_history, R.color.text_hint)
-            CheckInStatus.None -> Pair(R.drawable.ic_info, R.color.text_secondary)
-            CheckInStatus.Unavailable -> Pair(R.drawable.ic_warning, R.color.rule_unmet)
+        val (header, colorRes, iconRes) = when (signal) {
+            is TrackSignal.Latest -> {
+                val type = signal.type
+                Triple(
+                    when (type) {
+                        AlertType.CHECKIN -> getString(R.string.label_track_checkin_header)
+                        AlertType.PANIC -> getString(R.string.label_track_signal_panic)
+                        else -> getString(AlertFormatting.typeLabel(type))
+                    },
+                    AlertFormatting.typeColor(type),
+                    if (type == AlertType.CHECKIN) R.drawable.ic_check_circle else AlertFormatting.typeIcon(type)
+                )
+            }
+            TrackSignal.NoBand -> Triple(getString(R.string.label_track_signal_no_band), R.color.text_secondary, R.drawable.ic_info)
+            TrackSignal.Loading -> Triple(getString(R.string.label_track_signal_header), R.color.text_hint, R.drawable.ic_history)
+            TrackSignal.None -> Triple(getString(R.string.label_track_signal_header), R.color.text_secondary, R.drawable.ic_info)
+            TrackSignal.Unavailable -> Triple(getString(R.string.label_track_signal_header), R.color.rule_unmet, R.drawable.ic_warning)
         }
+        tvCheckInLabel?.text = header
+        tvCheckIn.text = signalText(signal)
 
+        val color = context.getColor(colorRes)
         ivCheckInStatus?.let { iv ->
             iv.setImageResource(iconRes)
-            iv.imageTintList = ColorStateList.valueOf(context.getColor(colorRes))
+            iv.imageTintList = ColorStateList.valueOf(color)
         }
+        flCheckInIndicator?.backgroundTintList =
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x29))
 
-        flCheckInIndicator?.let { fl ->
-            fl.backgroundTintList = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(context.getColor(colorRes), 0x29)
-            )
-        }
-
-        cardCheckIn?.contentDescription =
-            "${getString(R.string.label_track_checkin_header)}: ${tvCheckIn.text}"
+        val tappable = signal is TrackSignal.Latest || signal == TrackSignal.NoBand
+        cardCheckIn?.isClickable = tappable
+        cardCheckIn?.contentDescription = getString(R.string.cd_track_signal, header, tvCheckIn.text)
     }
 
-    /**
-     * The pill's text; a status, so there is no click to wire. [Elapsed] is
-     * turned into text here rather than in the ViewModel, which holds no
-     * Context and so cannot reach a `plurals`.
-     */
-    private fun checkInText(status: CheckInStatus): String = when (status) {
-        CheckInStatus.Loading -> getString(R.string.label_track_checkin_loading)
-        CheckInStatus.None -> getString(R.string.label_track_checkin_none)
-        CheckInStatus.Unavailable -> getString(R.string.label_track_checkin_unavailable)
-        is CheckInStatus.Received -> when (val elapsed = status.elapsed) {
-            null -> getString(R.string.label_track_checkin_time_unknown)
+    /** The stub's second line. [Elapsed] becomes text here, since a ViewModel cannot reach a `plurals`. */
+    private fun signalText(signal: TrackSignal): String = when (signal) {
+        TrackSignal.Loading -> getString(R.string.label_track_signal_loading)
+        TrackSignal.NoBand -> getString(R.string.action_join_circle)
+        TrackSignal.None -> getString(R.string.label_track_signal_none)
+        TrackSignal.Unavailable -> getString(R.string.label_track_signal_unavailable)
+        is TrackSignal.Latest -> when (val elapsed = signal.elapsed) {
+            null -> getString(R.string.label_track_signal_time_unknown)
             is Elapsed.Seconds -> getString(R.string.label_alert_just_now)
             is Elapsed.Minutes -> quantity(R.plurals.label_alert_minutes_ago, elapsed.value)
             is Elapsed.Hours -> quantity(R.plurals.label_alert_hours_ago, elapsed.value)
-            is Elapsed.Days -> quantity(R.plurals.label_track_checkin_days, elapsed.value)
+            is Elapsed.Days -> quantity(R.plurals.label_device_days_ago, elapsed.value)
         }
     }
 
@@ -1033,8 +1072,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
-            // The empty map's label: no panic, no tracking session.
-            !state.mapActive -> getString(R.string.label_track_no_active_alert)
+            // The empty map's label: no panic, no tracking session, nothing tapped.
+            !state.bandOnMap -> getString(R.string.label_track_no_active_alert)
             !state.hasReported -> getString(R.string.label_track_never_reported)
             !state.hasFix -> getString(R.string.label_track_no_fix)
             else -> null
@@ -1160,6 +1199,10 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
             // A panic pin, or "View incident" on the band's bubble.
             is TrackEvent.OpenIncident -> homeViewModel.onOpenIncident(event.panic)
+            is TrackEvent.ShowBandOnMap -> {
+                pendingBandFocus = true
+                applyBandFocus()
+            }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
             is TrackEvent.OpenCreateCircle ->

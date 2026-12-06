@@ -1,7 +1,7 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
-import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
 import com.example.guardband.data.repository.AlertError
@@ -29,7 +29,7 @@ import org.junit.Test
 
 /**
  * Track tab: the band's last known position, the staleness rules and the
- * check-in pill. (The avatar left Track on 2026-10-19, and its tests with it.)
+ * signal stub. (The avatar left Track on 2026-10-19, and its tests with it.)
  *
  * The clock and the staleness ticker are both injected. The ticker defaults to
  * [emptyFlow] here so nothing fires in the background and each test drives the
@@ -316,139 +316,131 @@ class TrackViewModelTest {
         assertFalse(state.navigateEnabled)
     }
 
-    // ── Check-in status (FR-10) ───────────────────────────────────────────────
+    // ── The signal stub (2026-12-07; the check-in pill before) ────────────────
 
     @Test
-    fun `the pill starts loading`() {
-        assertEquals(CheckInStatus.Loading, viewModel().uiState.value.checkIn)
+    fun `the stub starts loading`() {
+        assertEquals(TrackSignal.Loading, viewModel().uiState.value.signal)
     }
 
     @Test
-    fun `no check-in in the window reads as none`() = runTest {
-        val vm = viewModel(FakeAlertRepository(latestCheckIn = null))
+    fun `alerts still loading keep the stub loading`() {
+        val vm = viewModel()
 
-        assertEquals(CheckInStatus.None, vm.uiState.first { it.checkIn != CheckInStatus.Loading }.checkIn)
+        vm.onAlertsChanged(emptyList(), loaded = false)
+
+        assertEquals(TrackSignal.Loading, vm.uiState.value.signal)
     }
 
     @Test
-    fun `a check-in arriving live moves the pill from none to received`() = runTest {
-        val repository = FakeAlertRepository(latestCheckIn = null)
-        val vm = viewModel(repository, FakeClock(t0))
-        vm.uiState.first { it.checkIn == CheckInStatus.None }
+    fun `no alert in the window reads as none`() {
+        val vm = viewModel()
 
-        repository.emitCheckIn(CheckIn(7L, isoAt(t0 - 2 * 60_000L)))
+        vm.onAlertsChanged(emptyList())
 
-        assertEquals(
-            CheckInStatus.Received(Elapsed.Minutes(2)),
-            vm.uiState.first { it.checkIn is CheckInStatus.Received }.checkIn
-        )
+        assertEquals(TrackSignal.None, vm.uiState.value.signal)
     }
 
     @Test
-    fun `a check-in that just happened reads in seconds`() = runTest {
-        val vm = viewModel(FakeAlertRepository(latestCheckIn = CheckIn(1L, isoAt(t0))), FakeClock(t0))
+    fun `a failed read with nothing to show is unavailable`() {
+        val vm = viewModel()
 
-        assertEquals(
-            CheckInStatus.Received(Elapsed.Seconds(0)),
-            vm.uiState.first { it.checkIn is CheckInStatus.Received }.checkIn
-        )
+        vm.onAlertsChanged(emptyList(), failed = true)
+
+        assertEquals(TrackSignal.Unavailable, vm.uiState.value.signal)
     }
 
     @Test
-    fun `the check-in ages on the ticker, with no new data`() = runTest {
+    fun `the stub shows the newest alert that is not a tracking update`() {
+        val vm = viewModel(clock = FakeClock(t0))
+        val panic = reportAt(t0 - 2 * 60_000L, type = "PANIC").copy(sequenceId = 4)
+        val checkIn = reportAt(t0 - 10 * 60_000L, type = "CHECKIN").copy(sequenceId = 3)
+        val tracking = reportAt(t0 - 60_000L).copy(sequenceId = 5)
+
+        vm.onAlertsChanged(listOf(checkIn, tracking, panic))
+
+        assertEquals(TrackSignal.Latest(panic, Elapsed.Minutes(2)), vm.uiState.value.signal)
+    }
+
+    @Test
+    fun `a check-in after a panic takes the stub`() {
+        val vm = viewModel(clock = FakeClock(t0))
+        val panic = reportAt(t0 - 20 * 60_000L, type = "PANIC").copy(sequenceId = 3)
+        val checkIn = reportAt(t0, type = "CHECKIN").copy(sequenceId = 4)
+
+        vm.onAlertsChanged(listOf(panic, checkIn))
+
+        val signal = vm.uiState.value.signal as TrackSignal.Latest
+        assertEquals(checkIn, signal.alert)
+        assertEquals(AlertType.CHECKIN, signal.type)
+        assertEquals(Elapsed.Seconds(0), signal.elapsed)
+    }
+
+    @Test
+    fun `a failed read keeps showing the alerts it still has`() {
+        val vm = viewModel(clock = FakeClock(t0))
+        val checkIn = reportAt(t0, type = "CHECKIN")
+
+        vm.onAlertsChanged(listOf(checkIn), failed = true)
+
+        assertEquals(TrackSignal.Latest(checkIn, Elapsed.Seconds(0)), vm.uiState.value.signal)
+    }
+
+    @Test
+    fun `an unreadable timestamp is shown with no age`() {
+        val vm = viewModel()
+        val checkIn = reportAt(t0, type = "CHECKIN").copy(timestamp = "not a timestamp")
+
+        vm.onAlertsChanged(listOf(checkIn))
+
+        assertEquals(TrackSignal.Latest(checkIn, null), vm.uiState.value.signal)
+    }
+
+    @Test
+    fun `an unknown type still takes the stub, as Unknown alert`() {
+        val vm = viewModel(clock = FakeClock(t0))
+        val odd = reportAt(t0, type = "FALL_DETECTED")
+
+        vm.onAlertsChanged(listOf(odd))
+
+        val signal = vm.uiState.value.signal as TrackSignal.Latest
+        assertNull(signal.type)
+    }
+
+    @Test
+    fun `the stub ages on the ticker, with no new data`() = runTest {
         val clock = FakeClock(t0)
         val ticks = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
-        val vm = viewModel(FakeAlertRepository(latestCheckIn = CheckIn(1L, isoAt(t0))), clock, ticks)
-        vm.uiState.first { it.checkIn is CheckInStatus.Received }
+        val vm = viewModel(clock = clock, ticks = ticks)
+        val checkIn = reportAt(t0, type = "CHECKIN")
+        vm.onAlertsChanged(listOf(checkIn))
+        advanceUntilIdle()
 
         clock.millis = t0 + 5 * 60_000L
         ticks.emit(Unit)
         assertEquals(
-            CheckInStatus.Received(Elapsed.Minutes(5)),
-            vm.uiState.first { it.checkIn == CheckInStatus.Received(Elapsed.Minutes(5)) }.checkIn
+            TrackSignal.Latest(checkIn, Elapsed.Minutes(5)),
+            vm.uiState.first { it.signal == TrackSignal.Latest(checkIn, Elapsed.Minutes(5)) }.signal
         )
 
         clock.millis = t0 + 2 * 60 * 60_000L
         ticks.emit(Unit)
         assertEquals(
-            CheckInStatus.Received(Elapsed.Hours(2)),
-            vm.uiState.first { it.checkIn == CheckInStatus.Received(Elapsed.Hours(2)) }.checkIn
+            TrackSignal.Latest(checkIn, Elapsed.Hours(2)),
+            vm.uiState.first { it.signal == TrackSignal.Latest(checkIn, Elapsed.Hours(2)) }.signal
         )
     }
 
     @Test
-    fun `a newer check-in replaces the older one`() = runTest {
-        val repository = FakeAlertRepository(latestCheckIn = CheckIn(1L, isoAt(t0 - 60 * 60_000L)))
-        val vm = viewModel(repository, FakeClock(t0))
-        vm.uiState.first { it.checkIn == CheckInStatus.Received(Elapsed.Hours(1)) }
-
-        repository.emitCheckIn(CheckIn(2L, isoAt(t0)))
-
-        assertEquals(
-            CheckInStatus.Received(Elapsed.Seconds(0)),
-            vm.uiState.first { it.checkIn == CheckInStatus.Received(Elapsed.Seconds(0)) }.checkIn
-        )
-    }
-
-    @Test
-    fun `an unreadable check-in timestamp is received with no age`() = runTest {
-        val vm = viewModel(FakeAlertRepository(latestCheckIn = CheckIn(1L, "not a timestamp")))
-
-        assertEquals(
-            CheckInStatus.Received(null),
-            vm.uiState.first { it.checkIn is CheckInStatus.Received }.checkIn
-        )
-    }
-
-    @Test
-    fun `a failed first read makes the pill unavailable and leaves the map alone`() = runTest {
-        val repository = FakeAlertRepository(latest = reportAt(t0))
-        repository.failCheckIn(AlertError.Network)
+    fun `the stub does not touch the band status`() = runTest {
+        val repository = FakeAlertRepository(latest = null)
         val vm = viewModel(repository)
-
-        assertEquals(
-            CheckInStatus.Unavailable,
-            vm.uiState.first { it.checkIn != CheckInStatus.Loading }.checkIn
-        )
-        // The map is unaffected.
-        assertTrue(vm.uiState.value.hasFix)
-    }
-
-    @Test
-    fun `a failure after a check-in keeps the check-in`() = runTest {
-        val repository = FakeAlertRepository(latestCheckIn = CheckIn(1L, isoAt(t0)))
-        val vm = viewModel(repository, FakeClock(t0))
-        vm.uiState.first { it.checkIn is CheckInStatus.Received }
-
-        repository.failCheckIn(AlertError.Network)
-        advanceUntilIdle()
-
-        assertEquals(CheckInStatus.Received(Elapsed.Seconds(0)), vm.uiState.value.checkIn)
-    }
-
-    @Test
-    fun `a check-in does not touch the map or the band status`() = runTest {
-        val repository = FakeAlertRepository(latest = null, latestCheckIn = null)
-        val vm = viewModel(repository)
-        vm.uiState.first { !it.isLoading && it.checkIn == CheckInStatus.None }
-
-        repository.emitCheckIn(CheckIn(1L, isoAt(t0)))
-
-        val state = vm.uiState.first { it.checkIn is CheckInStatus.Received }
-        assertFalse(state.hasReported)
-        assertNull(state.location)
-    }
-
-    @Test
-    fun `retry re-subscribes the check-in status too`() = runTest {
-        val repository = FakeAlertRepository()
-        val vm = viewModel(repository)
-        vm.uiState.first { it.checkIn != CheckInStatus.Loading }
-
-        vm.onRetryClicked()
         vm.uiState.first { !it.isLoading }
 
-        assertEquals(2, repository.checkInSubscriptions)
+        vm.onAlertsChanged(listOf(reportAt(t0, type = "CHECKIN")))
+
+        assertFalse(vm.uiState.value.hasReported)
+        assertNull(vm.uiState.value.location)
     }
 
     // Recentring is deliberately not here: D4 makes it the map's own business,
@@ -469,11 +461,11 @@ class TrackViewModelTest {
         val after = vm.uiState.value
         assertEquals(MapLayer.SATELLITE, after.selectedLayer)
         // The choice is the only thing that changes: position, staleness, the
-        // check-in pill and the marker face all carry through.
+        // signal stub and the marker face all carry through.
         assertEquals(before.location, after.location)
         assertEquals(before.isOnline, after.isOnline)
         assertEquals(before.elapsed, after.elapsed)
-        assertEquals(before.checkIn, after.checkIn)
+        assertEquals(before.signal, after.signal)
         assertEquals(before.markerFace, after.markerFace)
     }
 

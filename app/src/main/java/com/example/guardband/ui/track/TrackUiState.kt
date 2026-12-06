@@ -54,12 +54,19 @@ data class TrackUiState(
     val errorMessage: String? = null,
 
     /**
-     * The Check-in pill: the wearer's latest check-in, from the history
-     * window rather than `latest`. Independent of everything above - a
-     * failed check-in read never touches the map, and a failed `latest`
-     * read never touches the pill.
+     * The signal stub over the map (2026-12-07): the band's latest check-in
+     * or alert, from the list the alert screens read. It replaced the status
+     * card and the check-in pill.
      */
-    val checkIn: CheckInStatus = CheckInStatus.Loading,
+    val signal: TrackSignal = TrackSignal.Loading,
+
+    /**
+     * The signal the stub's tap put on the map, or null. While set, the
+     * band's face is drawn at its place even with no panic or tracking
+     * session ([mapLocation]): the user asked to see where it was sent. It
+     * goes when a newer signal arrives, the band changes, or Track is left.
+     */
+    val focusedSignal: Alert? = null,
 
     /**
      * The selected base map (D7), kept here so it survives a theme change: the
@@ -208,10 +215,16 @@ data class TrackUiState(
 
     /**
      * The position the map may put the face on: [location] while
-     * [mapActive], else null. [location] itself is kept (D3) for the moment
-     * the map is active again; nothing draws it in between.
+     * [mapActive]; otherwise the place of the signal the user tapped
+     * ([focusedSignal]); otherwise null. [location] itself is kept (D3) for
+     * the moment the map is active again; nothing draws it in between, so an
+     * untouched empty map never shows a quiet wearer's last position.
      */
-    val mapLocation: Alert.Location? get() = location.takeIf { mapActive }
+    val mapLocation: Alert.Location?
+        get() = if (mapActive) location ?: focusedSignal?.location else focusedSignal?.location
+
+    /** The band's face is on the map: a panic or tracking session, or a tapped signal. */
+    val bandOnMap: Boolean get() = mapActive || focusedSignal != null
 
     /** The pins the map may draw: [alertPins] while [mapActive], else none. */
     val mapPins: List<AlertPin> get() = if (mapActive) alertPins else emptyList()

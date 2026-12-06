@@ -9,7 +9,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
-import com.example.guardband.data.model.CheckIn
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
@@ -130,15 +129,9 @@ class TrackViewModel(
     /** The live subscription, cancelled and replaced on retry. */
     private var observeJob: Job? = null
 
-    /**
-     * When the latest check-in happened, or null when there is none or its
-     * timestamp could not be read. An input to [TrackUiState.checkIn], kept
-     * out of the state for the same reason as [band].
-     */
-    private var lastCheckInMillis: Long? = null
-
-    /** The check-in subscription, cancelled and replaced on retry. */
-    private var checkInJob: Job? = null
+    /** Whether the alert list behind [pinSource] has loaded, and whether it failed. Inputs to [TrackUiState.signal]. */
+    private var alertsLoaded = false
+    private var alertsFailed = false
 
     /**
      * The alerts the pins are chosen from, as last handed over by
@@ -173,7 +166,6 @@ class TrackViewModel(
 
     init {
         observeLatest()
-        observeCheckIns()
         viewModelScope.launch {
             staleTicks.collect { recomputeStaleness() }
         }
@@ -306,9 +298,9 @@ class TrackViewModel(
             // The alert repository follows the store; re-subscribing as well
             // covers two views on one band, where it would not re-emit.
             observeLatest()
-            observeCheckIns()
         }
         syncMembers()
+        recomputeSignal()
     }
 
     /** Follows the members of [TrackUiState.membersCircleId], and only that Circle. */
@@ -353,7 +345,6 @@ class TrackViewModel(
     fun onRetryClicked() {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         observeLatest()
-        observeCheckIns()
     }
 
     /** Manage Circle: the guarded Circle, or the one the account owns. */
@@ -427,9 +418,44 @@ class TrackViewModel(
      * The pins are re-chosen ([AlertPinSelector]); an open label whose pin is
      * no longer among them closes.
      */
-    fun onAlertsChanged(alerts: List<Alert>) {
+    fun onAlertsChanged(alerts: List<Alert>, loaded: Boolean = true, failed: Boolean = false) {
         pinSource = forShownBand(alerts)
+        alertsLoaded = loaded
+        alertsFailed = failed
         recomputePins()
+    }
+
+    /**
+     * The signal stub was tapped (2026-12-07). With no band, it opens the
+     * join step. With a signal, it puts the band's face on the map at that
+     * signal's place, or where the band is during a panic or tracking
+     * session ([TrackUiState.mapLocation]), and asks the Fragment to centre
+     * on it and open its bubble ([TrackEvent.ShowBandOnMap]); a panic's
+     * bubble offers "View incident". A signal with no place to show says so.
+     */
+    fun onSignalClicked() {
+        val state = _uiState.value
+        when (val signal = state.signal) {
+            TrackSignal.NoBand -> _events.trySend(TrackEvent.OpenJoinCircle)
+            is TrackSignal.Latest -> {
+                if (state.copy(focusedSignal = signal.alert).mapLocation == null) {
+                    _events.trySend(TrackEvent.ShowMessage(MSG_SIGNAL_NO_LOCATION))
+                    return
+                }
+                _uiState.update { it.copy(focusedSignal = signal.alert, pinLabel = null) }
+                _events.trySend(TrackEvent.ShowBandOnMap)
+            }
+            else -> Unit
+        }
+    }
+
+    /**
+     * Track was left (a tab switch, a pushed screen): a tapped signal comes
+     * off the map, so the map is empty again on return unless a panic or a
+     * tracking session is on.
+     */
+    fun onTrackHidden() {
+        if (_uiState.value.focusedSignal != null) _uiState.update { it.copy(focusedSignal = null) }
     }
 
     /**
@@ -509,8 +535,9 @@ class TrackViewModel(
     private fun resetSingleBandTracking(nextFace: BandMarkerFace) {
         band = BandReport.NONE
         latestAlert = null
-        lastCheckInMillis = null
         pinSource = emptyList()
+        alertsLoaded = false
+        alertsFailed = false
         _uiState.update {
             it.copy(
                 isLoading = true,
@@ -520,7 +547,8 @@ class TrackViewModel(
                 isOnline = false,
                 elapsed = null,
                 errorMessage = null,
-                checkIn = CheckInStatus.Loading,
+                signal = TrackSignal.Loading,
+                focusedSignal = null,
                 markerFace = nextFace,
                 alertPins = emptyList(),
                 pinLabel = null,
@@ -541,49 +569,6 @@ class TrackViewModel(
             }
         }
     }
-
-    private fun observeCheckIns() {
-        checkInJob?.cancel()
-        checkInJob = viewModelScope.launch {
-            alertRepository.observeLatestCheckIn().collect { result ->
-                result
-                    .onSuccess { checkIn -> renderCheckIn(checkIn) }
-                    .onFailure { reportCheckInFailure(it) }
-            }
-        }
-    }
-
-    private fun renderCheckIn(checkIn: CheckIn?) {
-        lastCheckInMillis = checkIn?.let { BandStatus.parseIsoUtcMillis(it.timestamp) }
-        _uiState.update {
-            it.copy(
-                checkIn = if (checkIn == null) CheckInStatus.None
-                else CheckInStatus.Received(checkInElapsed())
-            )
-        }
-    }
-
-    /**
-     * A failed read keeps whatever the pill already says: a check-in shown a
-     * minute ago is still true, and aging it on the ticker stays honest. Only
-     * a pill with nothing to show yet becomes [CheckInStatus.Unavailable].
-     * No event either - the map's own failure already tells the user the
-     * connection is in trouble, and two notices for one outage is noise.
-     */
-    private fun reportCheckInFailure(error: Throwable) {
-        if (AlertError.endsAccess(error)) {
-            lastCheckInMillis = null
-            _uiState.update { it.copy(checkIn = CheckInStatus.Unavailable) }
-            return
-        }
-        _uiState.update {
-            if (it.checkIn == CheckInStatus.Loading) it.copy(checkIn = CheckInStatus.Unavailable)
-            else it
-        }
-    }
-
-    private fun checkInElapsed(): Elapsed? =
-        lastCheckInMillis?.let { BandStatus.elapsedSince(it, clock.nowMillis()) }
 
     /**
      * A null alert is the repository's explicit "the band has never reported",
@@ -647,6 +632,31 @@ class TrackViewModel(
                 panicActive = isRecent(panic, clock.nowMillis())
             )
         }
+        recomputeSignal()
+    }
+
+    /**
+     * [TrackUiState.signal] from [pinSource]'s newest non-tracking alert,
+     * aged by the clock. A tapped signal stays on the map only while it is
+     * still the newest: a newer one takes it off.
+     */
+    private fun recomputeSignal() {
+        val latest = pinSource
+            .filter { it.alertType() != AlertType.TRACKING_UPDATE }
+            .maxByOrNull { it.sequenceId }
+        _uiState.update { state ->
+            val signal = when {
+                state.viewsResolved && state.selectedView == null -> TrackSignal.NoBand
+                latest != null -> TrackSignal.Latest(latest, elapsedOf(latest))
+                !alertsLoaded -> TrackSignal.Loading
+                alertsFailed -> TrackSignal.Unavailable
+                else -> TrackSignal.None
+            }
+            val focus = state.focusedSignal?.takeIf {
+                latest != null && it.sequenceId == latest.sequenceId && it.deviceId == latest.deviceId
+            }
+            state.copy(signal = signal, focusedSignal = focus)
+        }
     }
 
     /** [pinSource]'s newest non-tracking alert, if it is a panic (see [TrackUiState.bandPanic]). */
@@ -662,8 +672,8 @@ class TrackViewModel(
             ?.let { BandStatus.elapsedSince(it, clock.nowMillis()) }
 
     /**
-     * Derives [TrackUiState.isOnline], [TrackUiState.elapsed] and the age of a
-     * received [TrackUiState.checkIn] from the clock.
+     * Derives [TrackUiState.isOnline], [TrackUiState.elapsed] and the age of
+     * [TrackUiState.signal] from the clock.
      *
      * A band with no readable report time - never reported, or a timestamp
      * that could not be parsed - clears both rather than leaving the previous
@@ -677,13 +687,6 @@ class TrackViewModel(
             it.copy(
                 isOnline = band.isReporting(now),
                 elapsed = band.elapsed(now),
-                // The pill ages on the same tick. Only a received check-in has
-                // an age; the other states have nothing to recompute.
-                checkIn = if (it.checkIn is CheckInStatus.Received) {
-                    CheckInStatus.Received(checkInElapsed())
-                } else {
-                    it.checkIn
-                },
                 // An open pin label ages on the same tick.
                 pinLabel = it.pinLabel?.let { open -> open.copy(elapsed = elapsedOf(open.pin.alert)) },
                 // The map closes on its own once a panic or a tracking
@@ -693,6 +696,8 @@ class TrackViewModel(
                 panicActive = isRecent(it.bandPanic, now)
             )
         }
+        // The stub ages on the same tick.
+        recomputeSignal()
     }
 
     /**
@@ -718,6 +723,7 @@ class TrackViewModel(
             band = BandReport.NONE
             latestAlert = null
             pinSource = emptyList()
+            alertsFailed = true
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -731,9 +737,11 @@ class TrackViewModel(
                     pinLabel = null,
                     bandPanic = null,
                     trackingActive = false,
-                    panicActive = false
+                    panicActive = false,
+                    focusedSignal = null
                 )
             }
+            recomputeSignal()
             return
         }
         val hasContent = _uiState.value.location != null
@@ -790,6 +798,9 @@ class TrackViewModel(
 
         const val MSG_CIRCLE_NOT_MEMBER = "You are no longer a member of this Circle."
         const val MSG_CIRCLE_NETWORK = "Couldn't reach Circle service. Check your connection."
+
+        /** The tapped signal carries no position (the band had no GPS fix). */
+        const val MSG_SIGNAL_NO_LOCATION = "The band sent no location with this one."
 
         /**
          * How long a panic or a tracking update keeps the map open: FR-09's
