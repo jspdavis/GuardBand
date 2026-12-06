@@ -739,6 +739,174 @@ class TrackViewModelCircleTest {
         assertEquals(TrackSignal.Loading, s.vm.uiState.value.signal)
     }
 
+    // ── A recent check-in is on the map without a tap (2026-12-07) ───────────
+
+    private val checkInPlace = Alert.Location(10.4, 124.0, 5.0)
+
+    private fun checkInAt(millis: Long, seq: Long, deviceId: String = "band-me") =
+        alertAt(millis, "CHECKIN", seq, deviceId).copy(location = checkInPlace)
+
+    @Test
+    fun `a check-in under 30 minutes old puts the face at its place without a tap`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(checkIn, state.checkInOnMap)
+        assertEquals(checkInPlace, state.mapLocation)
+        assertTrue(state.bandOnMap)
+        assertTrue(state.navigateEnabled)
+        // The face alone: no panic or tracking, so no pins and no "active" map.
+        assertFalse(state.mapActive)
+        assertTrue(state.mapPins.isEmpty())
+        assertNull(state.focusedSignal)
+        assertTrue(s.events.isEmpty())
+    }
+
+    @Test
+    fun `the check-in leaves the map at 30 minutes, and a tap still shows it`() = runTest {
+        val checkIn = checkInAt(t0 - 20 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        // 29 min 59 s old: still on.
+        s.clock.millis = t0 + 10 * 60_000L - 1_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        // Exactly 30 minutes old: off, by the ticker alone.
+        s.clock.millis = t0 + 10 * 60_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertNull(s.vm.uiState.value.mapLocation)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertEquals(checkIn, s.vm.uiState.value.focusedSignal)
+        assertEquals(checkInPlace, s.vm.uiState.value.mapLocation)
+    }
+
+    @Test
+    fun `a check-in exactly 30 minutes old is not put on the map`() = runTest {
+        val checkIn = checkInAt(t0 - 30 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `a newer alert takes the check-in off the map, and a low battery is never put on`() = runTest {
+        val checkIn = checkInAt(t0 - 10 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        val lowBattery = alertAt(t0 - 60_000L, "LOW_BATTERY", 4)
+        s.vm.onAlertsChanged(listOf(checkIn, lowBattery))
+
+        val state = s.vm.uiState.value
+        assertNull(state.checkInOnMap)
+        assertFalse(state.bandOnMap)
+        assertEquals(TrackSignal.Latest(lowBattery, Elapsed.Minutes(1)), state.signal)
+    }
+
+    @Test
+    fun `a newer check-in replaces the one on the map`() = runTest {
+        val first = checkInAt(t0 - 10 * 60_000L, 3)
+        val second = checkInAt(t0 - 60_000L, 4).copy(location = Alert.Location(10.5, 124.1, 5.0))
+        val s = setUp(latest = second)
+        s.vm.onAlertsChanged(listOf(first))
+
+        s.vm.onAlertsChanged(listOf(first, second))
+
+        assertEquals(second, s.vm.uiState.value.checkInOnMap)
+        assertEquals(second.location, s.vm.uiState.value.mapLocation)
+    }
+
+    @Test
+    fun `leaving Track takes the check-in off the map, and it stays off on return`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onTrackHidden()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+
+        // Back on Track: the same list again (and the tick) does not bring it back.
+        s.vm.onAlertsChanged(listOf(checkIn))
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        // A newer check-in does show.
+        val next = checkInAt(t0 - 60_000L, 4)
+        s.vm.onAlertsChanged(listOf(checkIn, next))
+        assertEquals(next, s.vm.uiState.value.checkInOnMap)
+    }
+
+    @Test
+    fun `switching band takes the check-in off the map, and switching back does not restore it`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        s.vm.onViewSelected(guarded.id)
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        // The guarded band's own recent check-in shows there.
+        val anaCheckIn = checkInAt(t0 - 2 * 60_000L, 9, deviceId = "band-ana")
+        s.vm.onAlertsChanged(listOf(anaCheckIn))
+        assertEquals(anaCheckIn, s.vm.uiState.value.checkInOnMap)
+
+        s.vm.onViewSelected(CircleSelectionStore.PERSONAL_MODE_ID)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `a check-in with no location puts nothing on the map, and its tap says so`() = runTest {
+        val checkIn = alertAt(t0 - 5 * 60_000L, "CHECKIN", 3).copy(location = null)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertEquals(
+            listOf<TrackEvent>(TrackEvent.ShowMessage(TrackViewModel.MSG_SIGNAL_NO_LOCATION)),
+            s.events
+        )
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `tapping the stub on a check-in already on the map opens its bubble there`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertEquals(checkIn, s.vm.uiState.value.focusedSignal)
+        assertEquals(checkInPlace, s.vm.uiState.value.mapLocation)
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
     @Test
     fun `the stub only ever shows the band on screen`() = runTest {
         val s = setUp()

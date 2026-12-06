@@ -591,7 +591,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      */
     private fun onRecenter() {
         followBand = true
-        val location = viewModel.uiState.value.location
+        // Where the face is (a tapped signal or a recent check-in included),
+        // not the band's last report, which may be somewhere else.
+        val location = viewModel.uiState.value.mapLocation
         if (location == null) {
             mapView.controller.animateTo(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
             mapView.controller.setZoom(DEFAULT_ZOOM)
@@ -984,6 +986,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.errorMessage != null -> state.errorMessage
             // The empty map's label: no panic, no tracking session, nothing tapped.
             !state.bandOnMap -> getString(R.string.label_track_no_active_alert)
+            // The face is on the map (a tapped signal, a recent check-in).
+            state.mapLocation != null -> null
             !state.hasReported -> getString(R.string.label_track_never_reported)
             !state.hasFix -> getString(R.string.label_track_no_fix)
             else -> null

@@ -160,6 +160,13 @@ class TrackViewModel(
     /** Whether Track picks its band from views (false only in older tests built without repositories). */
     private val usesViews = bandRepository != null || circleRepository != null
 
+    /**
+     * Check-ins already taken off the map by leaving Track or switching band
+     * ("band#sequenceId"), so they do not come back on their own; a tap on
+     * the stub still shows them. Memory only, and ids only.
+     */
+    private val dismissedCheckIns = mutableSetOf<String>()
+
     /** The members subscription and the Circle it is for. */
     private var membersJob: Job? = null
     private var membersCircleId: String? = null
@@ -293,6 +300,8 @@ class TrackViewModel(
         val bandChanged = view?.bandId != previous?.bandId || (view == null) != (previous == null)
         if (view != previous) _uiState.update { it.copy(selectedView = view) }
         if (bandChanged) {
+            // Switching band takes a recent check-in off the map for good.
+            dismissCheckInOnMap()
             resetSingleBandTracking(faceFor(view, emptyList()))
             bandSelectionStore?.select(view?.bandId)
             // The alert repository follows the store; re-subscribing as well
@@ -450,13 +459,24 @@ class TrackViewModel(
     }
 
     /**
-     * Track was left (a tab switch, a pushed screen): a tapped signal comes
-     * off the map, so the map is empty again on return unless a panic or a
-     * tracking session is on.
+     * Track was left (a tab switch, a pushed screen): a tapped signal and a
+     * recent check-in come off the map, so the map is empty again on return
+     * unless a panic or a tracking session is on. That check-in does not come
+     * back by itself; the stub's tap still shows it.
      */
     fun onTrackHidden() {
+        dismissCheckInOnMap()
         if (_uiState.value.focusedSignal != null) _uiState.update { it.copy(focusedSignal = null) }
     }
+
+    /** Takes [TrackUiState.checkInOnMap] off the map and keeps it off. */
+    private fun dismissCheckInOnMap() {
+        val shown = _uiState.value.checkInOnMap ?: return
+        dismissedCheckIns += checkInKey(shown)
+        _uiState.update { it.copy(checkInOnMap = null) }
+    }
+
+    private fun checkInKey(alert: Alert): String = "${alert.deviceId}#${alert.sequenceId}"
 
     /**
      * Only the shown band's alerts, and none with no band shown (2026-12-07).
@@ -549,6 +569,7 @@ class TrackViewModel(
                 errorMessage = null,
                 signal = TrackSignal.Loading,
                 focusedSignal = null,
+                checkInOnMap = null,
                 markerFace = nextFace,
                 alertPins = emptyList(),
                 pinLabel = null,
@@ -639,11 +660,22 @@ class TrackViewModel(
      * [TrackUiState.signal] from [pinSource]'s newest non-tracking alert,
      * aged by the clock. A tapped signal stays on the map only while it is
      * still the newest: a newer one takes it off.
+     *
+     * [TrackUiState.checkInOnMap] comes from the same newest alert: a
+     * check-in with a location under [ACTIVE_WINDOW_MS] old that was not
+     * taken off already ([dismissedCheckIns]). Being recomputed here, on
+     * every list and every tick, is what clears it at 30 minutes and when a
+     * newer alert arrives.
      */
     private fun recomputeSignal() {
         val latest = pinSource
             .filter { it.alertType() != AlertType.TRACKING_UPDATE }
             .maxByOrNull { it.sequenceId }
+        val now = clock.nowMillis()
+        val checkIn = latest?.takeIf {
+            it.alertType() == AlertType.CHECKIN && it.location != null &&
+                isRecent(it, now) && checkInKey(it) !in dismissedCheckIns
+        }
         _uiState.update { state ->
             val signal = when {
                 state.viewsResolved && state.selectedView == null -> TrackSignal.NoBand
@@ -655,7 +687,7 @@ class TrackViewModel(
             val focus = state.focusedSignal?.takeIf {
                 latest != null && it.sequenceId == latest.sequenceId && it.deviceId == latest.deviceId
             }
-            state.copy(signal = signal, focusedSignal = focus)
+            state.copy(signal = signal, focusedSignal = focus, checkInOnMap = checkIn)
         }
     }
 
@@ -738,7 +770,8 @@ class TrackViewModel(
                     bandPanic = null,
                     trackingActive = false,
                     panicActive = false,
-                    focusedSignal = null
+                    focusedSignal = null,
+                    checkInOnMap = null
                 )
             }
             recomputeSignal()

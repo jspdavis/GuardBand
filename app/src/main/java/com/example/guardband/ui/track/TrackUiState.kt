@@ -69,6 +69,17 @@ data class TrackUiState(
     val focusedSignal: Alert? = null,
 
     /**
+     * A check-in shown on the map **without a tap** (2026-12-07), or null:
+     * the band's latest signal, when it is a `CHECKIN` with a location under
+     * [TrackViewModel.ACTIVE_WINDOW_MS] old. The face alone, at its place,
+     * like [focusedSignal]. It goes after 30 minutes (on the ticker), when a
+     * newer alert arrives, when the band changes or when Track is left, and
+     * does not come back for that check-in; the stub's tap still shows it.
+     * A low-battery alert is never shown this way, only on a tap.
+     */
+    val checkInOnMap: Alert? = null,
+
+    /**
      * The selected base map (D7), kept here so it survives a theme change: the
      * Fragment is recreated on a theme switch and re-applies it. The ViewModel
      * starts it from [MapLayerPrefs], so it also survives the app closing;
@@ -209,22 +220,29 @@ data class TrackUiState(
      * something to follow, a panic or a tracking session under
      * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
      * the default Cebu view, labelled "No active alert": it never shows a
-     * quiet wearer's last position, which is what the wearer agreed to.
+     * quiet wearer's last position, which is what the wearer agreed to. The
+     * two exceptions show the face alone at one alert's place, never the
+     * pins: a tapped signal ([focusedSignal]) and a check-in under 30
+     * minutes old ([checkInOnMap]); that place is already on the alert's row.
      */
     val mapActive: Boolean get() = panicActive || trackingActive
 
     /**
      * The position the map may put the face on: [location] while
      * [mapActive]; otherwise the place of the signal the user tapped
-     * ([focusedSignal]); otherwise null. [location] itself is kept (D3) for
-     * the moment the map is active again; nothing draws it in between, so an
-     * untouched empty map never shows a quiet wearer's last position.
+     * ([focusedSignal]), or of a recent check-in ([checkInOnMap]); otherwise
+     * null. [location] itself is kept (D3) for the moment the map is active
+     * again; nothing draws it in between, so an untouched empty map never
+     * shows a quiet wearer's last position.
      */
     val mapLocation: Alert.Location?
-        get() = if (mapActive) location ?: focusedSignal?.location else focusedSignal?.location
+        get() = when {
+            mapActive -> location ?: focusedSignal?.location ?: checkInOnMap?.location
+            else -> focusedSignal?.location ?: checkInOnMap?.location
+        }
 
-    /** The band's face is on the map: a panic or tracking session, or a tapped signal. */
-    val bandOnMap: Boolean get() = mapActive || focusedSignal != null
+    /** The band's face is on the map: a panic or tracking session, a tapped signal, or a recent check-in. */
+    val bandOnMap: Boolean get() = mapActive || focusedSignal != null || checkInOnMap != null
 
     /** The pins the map may draw: [alertPins] while [mapActive], else none. */
     val mapPins: List<AlertPin> get() = if (mapActive) alertPins else emptyList()
