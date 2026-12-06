@@ -257,18 +257,50 @@ await deny('G reads C1 after leaving', 'GET', 'circles/c1', undefined, U.G);
 await deny('owner leaves its own Circle', 'PATCH', '', {
   'circles/c1/members/wearerW': null, 'circles/c1/memberCount': 1, 'userCircles/wearerW/c1': null }, U.W);
 
-console.log('\n# expiry and the cap');
-await ownerSet('invites/OLDOLDOL', { circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', createdAt: now() - 86400000 - 1000, expiresAt: now() + 86400000 });
-await deny('join with an invite older than 24 h (even if expiresAt says otherwise)', 'PATCH', '', join('c1', 'guardG', 'OLDOLDOL', 3), U.G);
-// The rule reads createdAt (server-stamped, `=== now` on write), never expiresAt
-// (written by the phone). An expiresAt edited into the past in the Console
-// therefore changes nothing: this documents the rule as it is (2026-12-07).
-await ownerSet('invites/PASTPAST', { circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', createdAt: now() - 60000, expiresAt: now() - 60000 });
-await allow('join with expiresAt in the past but createdAt under 24 h (the rule reads createdAt only)', 'PATCH', '', join('c1', 'guardG3', 'PASTPAST', 3), U.G3);
-await allow('G3 leaves again', 'PATCH', '', {
+console.log('\n# expiry: both times must be live (2026-12-07)');
+// A join needs a numeric createdAt under 24 h old by the server's clock AND a
+// numeric expiresAt still ahead of it. ownerSet bypasses the rules, standing in
+// for an edit in the Console, so a bad or missing field can be stored.
+const DAY = 86400000;
+const setInvite = (code, times) => ownerSet(`invites/${code}`, {
+  circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', ...times });
+const leaveG3 = () => allow('G3 leaves again', 'PATCH', '', {
   'circles/c1/members/guardG3': null, 'circles/c1/memberCount': 2,
   'userCircles/guardG3/c1': null, 'deviceViewers/bandW0001/guardG3/c1': null }, U.G3);
-await ownerSet('invites/PASTPAST', null);await ownerSet('circles/c1/memberCount', 10);
+const expiryCases = [
+  // [code, name, times, want]
+  ['BOTHLIVE', 'both fresh', () => ({ createdAt: now() - 60000, expiresAt: now() + DAY }), 'allow'],
+  ['OLDOLDOL', 'createdAt older than 24 h, expiresAt in the future', () => ({ createdAt: now() - DAY - 1000, expiresAt: now() + DAY }), 'deny'],
+  ['PASTPAST', 'createdAt fresh, expiresAt in the past', () => ({ createdAt: now() - 60000, expiresAt: now() - 60000 }), 'deny'],
+  ['BOTHOLDD', 'both old', () => ({ createdAt: now() - 2 * DAY, expiresAt: now() - DAY }), 'deny'],
+  ['NOEXPIRE', 'expiresAt missing', () => ({ createdAt: now() - 60000 }), 'deny'],
+  ['STREXPIR', 'expiresAt a numeric string, not a number', () => ({ createdAt: now() - 60000, expiresAt: String(now() + DAY) }), 'deny'],
+  ['BOOLEXPI', 'expiresAt true, not a number', () => ({ createdAt: now() - 60000, expiresAt: true }), 'deny'],
+  ['NOCREATE', 'createdAt missing, expiresAt in the future', () => ({ expiresAt: now() + DAY }), 'deny'],
+  ['STRCREAT', 'createdAt a numeric string', () => ({ createdAt: String(now() - 60000), expiresAt: now() + DAY }), 'deny'],
+  // Boundaries. The test and the emulator share this machine's clock, and the
+  // server's now at the join is never earlier than the test's now() before it,
+  // so "exactly at the limit" is at or past it by the time the join lands.
+  ['EDGECRTA', 'createdAt exactly 24 h old (createdAt + 24 h is not after now)', () => ({ createdAt: now() - DAY, expiresAt: now() + DAY }), 'deny'],
+  ['EDGECRTB', 'createdAt 10 s short of 24 h old', () => ({ createdAt: now() - DAY + 10000, expiresAt: now() + DAY }), 'allow'],
+  ['EDGEEXPA', 'expiresAt exactly now (not in the future)', () => ({ createdAt: now() - 60000, expiresAt: now() }), 'deny'],
+  ['EDGEEXPB', 'expiresAt 10 s ahead', () => ({ createdAt: now() - 60000, expiresAt: now() + 10000 }), 'allow'],
+  ['EDGEBOTH', 'both exactly at their limits', () => ({ createdAt: now() - DAY, expiresAt: now() }), 'deny'],
+];
+for (const [code, name, times, want] of expiryCases) {
+  await setInvite(code, times());
+  await expect(`join: ${name}`, want, 'PATCH', '', join('c1', 'guardG3', code, 3), U.G3);
+  if (want === 'allow') await leaveG3();
+  await ownerSet(`invites/${code}`, null);
+}
+// The creation constraints are unchanged: the code's format (above), and the
+// phone's expiresAt at most the server's now + 25 h.
+await allow('owner creates an invite with expiresAt just under 25 h ahead', 'PUT', 'invites/CAPCAPCA', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 - 5000 }), U.W);
+await deny('owner creates an invite with expiresAt just over 25 h ahead', 'PUT', 'invites/CAPCAPCB', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 + 60000 }), U.W);
+await ownerSet('invites/CAPCAPCA', null);
+
+console.log('\n# the cap');
+await ownerSet('circles/c1/memberCount', 10);
 await deny('join an 11th member', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 11), U.G);
 await ownerSet('circles/c1/memberCount', 2);
 

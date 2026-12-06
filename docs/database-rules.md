@@ -99,7 +99,7 @@ world-writable `status`); its text is in the history of this file.
 
 > Written against the `mvvm-main` inventory and the live rules (§9). On
 > `feature/circles-roles` the rules were rechecked path by path in §12 and its
-> 218 emulator cases; the table below is kept as the record of the A+ review.
+> 234 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -797,7 +797,7 @@ have, so on those builds Circles, watching and claiming stop working.
 | `devices/{id}/command` | The owner writes it and the band reads it. |
 | `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers, never an anonymous account. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
 | `circles/{id}` `{ name, ownerUid, bandId, memberCount, activeInvite, activeInviteExpiresAt, createdAt, members/{uid} }` | Members read it. `memberCount` is readable by anyone signed in, so a joiner can write +1; it is the **only** child of a circle a non-member can read. The id is a `push()` id (8 time characters, 12 random), hard to guess but not a cryptographic secret, and `circles/` cannot be listed. A wearer can create a circle only for a band they own: role `wearer`, `memberCount` 1. The owner renames it, re-points it and deletes it. |
-| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Never an anonymous account. Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is under 24 h old by its server `createdAt`. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Never an anonymous account. Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is live by **both** its times (2026-12-07): a numeric server `createdAt` under 24 h old **and** a numeric `expiresAt` still in the future. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
 | `userCircles/{uid}/{circleId}` | Read by that user. Written by that user while they are a member, never by an anonymous account. The circle owner may delete it. |
 | `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | Anyone signed in **who holds a code** may read that invite, but nobody can list them. So a non-member with a live code reads the circle id, the band id, the creator's uid and both times; the join needs them to be one write. **The code is the secret** (8 characters from 34, so 34^8). Created only by the circle's owner, with the circle's own `bandId`, and only for codes matching `^[A-Z2-9]{8}$`. Deleted by its creator or the owner. |
 | `deviceViewers/{band}/{uid}/{circleId}` = `true` | Grants read access to the band. Never written by an anonymous account. There is one entry per circle, so leaving one of two circles with the same band keeps access. It is set by yourself or the circle owner, while you are a member and the circle's `bandId` is this band. It is deleted by yourself, the circle owner or the band's owner. |
@@ -806,12 +806,17 @@ have, so on those builds Circles, watching and claiming stop working.
 
 - **A guardian cannot create a circle:** creating one needs a band the account owns.
 - **The 10-member cap:** every join and leave moves `memberCount` by one in the same write.
-- **Expiry:** comes from the server clock. The join checks the invite's
-  `createdAt` (written as the server's `now`, so the phone cannot back-date
-  it) plus 24 hours; it **never reads `expiresAt`**, which the phone writes
-  (capped at now + 25 h) for display on Manage Circle. Editing `expiresAt`
-  in the Console therefore changes nothing; to test expiry, edit
-  `createdAt` ([circles.md](circles.md) §8, step 8).
+- **Expiry: both times must be live (2026-12-07, approved by James).**
+  Until then the join read only `createdAt`, so an `expiresAt` that said
+  the code was dead changed nothing; two times that can disagree was a
+  defect. A join is refused when the invite's `createdAt` is missing, not a
+  number, or 24 hours or more behind the server's `now` (it is written as
+  the server's `now`, so the phone cannot back-date it), **or** when
+  `expiresAt` is missing, not a number, or not after the server's `now`.
+  Whichever runs out first ends the code. Creation is unchanged: the code's
+  format, `createdAt === now`, and `expiresAt` at most the server's now +
+  **25 h** (90,000,000 ms; the app writes its server-time estimate + 24 h). Editing **either** field to an expired value in
+  the Console makes the join fail ([circles.md](circles.md) §8, step 8).
 - **Revoking an invite:** removing a member deletes the invite.
 - **`guardband-001` is retired:** it can't be claimed or written, and its reads are closed.
 
@@ -882,7 +887,7 @@ have, so on those builds Circles, watching and claiming stop working.
      `battery` (`$other: false`): v1.0 defines none and neither sender writes
      one.
 
-**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **218 of 218 passed** against the stripped `RTDBS-RULES.md` (199 on 2026-12-06, 125 before the changes above; the rules themselves did not change on 2026-12-07, only cases were added). Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **234 of 234 passed** against the stripped `RTDBS-RULES.md`, after the expiry change above (218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.
 - The retired demo band.
@@ -890,7 +895,7 @@ have, so on those builds Circles, watching and claiming stop working.
 - `command`.
 - Creating a circle as a wearer, and the refusal for a guardian.
 - Invites: the owner only, and the matching `bandId`.
-- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry is `createdAt` only (2026-12-07): a code over 24 h old is refused even with a future `expiresAt`, and one under 24 h old is still allowed with a past `expiresAt`.
+- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry reads both times (2026-12-07): allowed only with both fresh; refused with an old `createdAt` and a future `expiresAt`, a fresh `createdAt` and a past `expiresAt`, both old, `expiresAt` missing, a string or `true`, `createdAt` missing or a string, and at the exact limits (`createdAt` exactly 24 h old, `expiresAt` exactly now, both at once); allowed 10 s inside either limit. Creation still caps `expiresAt` at now + 25 h (one case each side).
 - Incident status.
 - Leaving, which must decrement the count and drop the viewer entry.
 - Owner removal, which revokes the code. The removed member (2026-12-07): reads of the band's `latest`, `history`, `incidentStatus` (the list and one status) and the Circle (record, members, `bandId`) are refused, before and after the owner makes a new code, and listeners it had open on `latest` and the Circle are cancelled by the server and never receive the band's next alert.

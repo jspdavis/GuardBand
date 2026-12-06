@@ -414,7 +414,7 @@
           ".validate": "newData.isString() && newData.val().matches(/^[A-Z2-9]{8}$/)"
         },
         "activeInviteExpiresAt": {
-          "//": "For display only. The join rule uses the invite's own server createdAt.",
+          "//": "For display only. The join rule reads the invite's own createdAt and expiresAt.",
           ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
           ".validate": "newData.isNumber()"
         },
@@ -435,8 +435,10 @@
           "$uid": {
             "//": [
               "Join: only yourself, as a guardian, with an invite for this",
-              "Circle created less than 24 hours ago, and memberCount + 1 in",
-              "the same write. Refresh: yourself, role unchanged (your name",
+              "Circle that is live by both its times: a numeric server",
+              "createdAt under 24 hours old AND a numeric expiresAt still in",
+              "the future (2026-12-07: two times that can disagree must both",
+              "say live), and memberCount + 1 in the same write. Refresh: yourself, role unchanged (your name",
               "and photo). Leave or remove: yourself (unless you are the",
               "owner) or the owner, with memberCount - 1, and only once the",
               "deviceViewers entry this membership gave is gone in the same",
@@ -444,7 +446,7 @@
               "band. (Deleting the whole Circle is the owner's write at",
               "circles/$circleId and is not held to this.)"
             ],
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
             ".validate": "newData.hasChildren(['role','joinedAt']) && (data.exists() || $uid === auth.uid)",
             "role": {
               ".validate": "newData.val() === 'wearer' || newData.val() === 'guardian'"
@@ -489,9 +491,10 @@
         "stranger a wearer's location. Any signed-in account may read ONE",
         "code (to redeem it); nobody can list them. Only the Circle's owner",
         "creates one, for that Circle and its current band; the creator or",
-        "the owner deletes it (revoke). It expires 24 hours after its SERVER",
-        "createdAt, so a phone's clock cannot extend it; expiresAt is a copy",
-        "for display."
+        "the owner deletes it (revoke). A join needs BOTH times live: under",
+        "24 hours since its SERVER createdAt (so a phone's clock cannot",
+        "extend it) and expiresAt, which the phone writes (at most now + 25 h),",
+        "still ahead of the server's now. Whichever expires first wins."
       ],
       "$code": {
         ".read": "auth != null",

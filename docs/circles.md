@@ -108,7 +108,8 @@ one.
   accepted. Stored and sent to the rules without the hyphen.
 - A new code revokes the old one. Removing a member revokes the current code.
 - The phone writes `expiresAt`, which the rules cap at the server's now +
-  25 h. It is worked out from the **server's** time: the phone's clock plus
+  25 h. A join needs both times live: `createdAt` under 24 h old and
+  `expiresAt` in the future (database-rules.md §12). It is worked out from the **server's** time: the phone's clock plus
   Firebase's `.info/serverTimeOffset` (`ServerTime`), so a phone with a wrong
   clock can still make invites. With no offset to read, making a code fails
   with "Check your phone's date and time" (`CircleError.ClockUnavailable`).
@@ -300,11 +301,11 @@ stops new anonymous sign-ins, and the mock band with them.
       for this build. Turn on the link in Settings → Apps → GuardBand → Open
       by default, or run
       `adb shell am start -a android.intent.action.VIEW -d "https://guardband-aae65.web.app/join?c=CODE"`.
-8. **Expiry (optional).** The rule checks the invite's **`createdAt`** (the
-   server's time when the code was made, in milliseconds since 1970), never
-   `expiresAt`: `expiresAt` is written by the phone and only shown on Manage
-   Circle, so editing it in the Console changes nothing, and a join still
-   works (emulator case, 2026-12-07).
+8. **Expiry (optional).** The rule needs **both** of the invite's times
+   to be live (2026-12-07): `createdAt` (the server's time when the code was
+   made, in milliseconds since 1970) under 24 hours old, **and** `expiresAt`
+   still in the future. Editing **either** field to an expired value must
+   make the join fail. Needs the rules published after that change.
    1. A: Manage Circle → Regenerate. Note the code.
    2. Console: open `invites/<code>` (the code without its hyphen), and set
       `createdAt` to the number `1700000000000` (14 Nov 2023; any number
@@ -312,7 +313,12 @@ stops new anonymous sign-ins, and the mock band with them.
       text.
    3. B (not in the Circle): Join with that code. Expect "That code has
       expired. Ask for a new one." and no change under `circles/<id>/members`.
-   4. A: Regenerate again for the remaining checks.
+   4. A: Regenerate again. In the Console, leave `createdAt` alone and set
+      `expiresAt` to the number `1700000000000`.
+   5. B: Join with that code. Expect the same message and no change under
+      `circles/<id>/members` (the app reads only `createdAt` before trying,
+      so this refusal is the server's; the app words it the same way).
+   6. A: Regenerate again for the remaining checks.
 
 ### Batch 3 checks (same session, same two phones)
 

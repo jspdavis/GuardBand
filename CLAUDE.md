@@ -1030,7 +1030,8 @@ Circles and the 10 Nov watchers.
   `userCircles/{uid}/{id}`, `invites/{code}`, `deviceViewers/{band}/{uid}/{id}`
   (read access, one entry per Circle), `incidentStatus/{band}/{seq}`.
 - **Invite codes are 8 characters** (`InviteCode.LENGTH`, 34 symbols, shown
-  `XXXX-XXXX`) and last 24 hours by the server's `createdAt`; a new code or a
+  `XXXX-XXXX`) and last 24 hours: a join needs the server's `createdAt` under
+  24 h old **and** `expiresAt` in the future (2026-12-07); a new code or a
   removal cancels the old one. Expiry on the phone uses the server time
   offset (`ServerTime`); without it the app says to check the phone's date and
   time. `invites/{code}` is readable by any signed-in account **holding the
