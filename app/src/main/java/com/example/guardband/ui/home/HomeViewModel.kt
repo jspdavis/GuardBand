@@ -11,6 +11,7 @@ import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
@@ -108,7 +109,8 @@ class HomeViewModel(
     private val circleRepository: CircleRepository,
     private val pendingInvites: PendingInviteStore,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val bandSelectionStore: BandSelectionStore? = null
+    private val bandSelectionStore: BandSelectionStore? = null,
+    private val circleSelectionStore: CircleSelectionStore? = null
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -214,9 +216,32 @@ class HomeViewModel(
      * A `/join` link tapped before the account was set up, or while it was
      * signed out: offered once the tabs are open. The join screen clears it
      * when it is used or declined.
+     *
+     * **Not for a Circle the account is already in (2026-12-07).** The invite
+     * is looked up first; for a Circle it is in (as owner or guardian) the
+     * link is dropped and Track opens on that Circle's band instead
+     * ([HomeEvent.ShowCircleOnTrack]): the owner's own band, or the guarded
+     * Circle. A failed or slow look-up falls back to the join screen, which
+     * checks again.
      */
     private fun offerPendingInvite() {
-        if (pendingInvites.peek(clock()) != null) _events.trySend(HomeEvent.ShowJoinCircle)
+        val code = pendingInvites.peek(clock()) ?: return
+        viewModelScope.launch {
+            val circle = withTimeoutOrNull(GATE_READ_TIMEOUT_MS) {
+                circleRepository.circleAlreadyJoined(code).getOrNull()
+            }
+            if (circle == null) {
+                _events.trySend(HomeEvent.ShowJoinCircle)
+                return@launch
+            }
+            pendingInvites.clear()
+            val myUid = authRepository.currentUser()?.id
+            circleSelectionStore?.select(
+                if (circle.ownerUid == myUid) CircleSelectionStore.PERSONAL_MODE_ID else circle.id
+            )
+            circle.bandId?.let { bandSelectionStore?.select(it) }
+            _events.trySend(HomeEvent.ShowCircleOnTrack(MSG_ALREADY_MEMBER))
+        }
     }
 
     private fun syncPhotoIfNeeded(uid: String) {
@@ -306,6 +331,9 @@ class HomeViewModel(
          */
         const val GATE_READ_TIMEOUT_MS = 10_000L
 
+        /** A `/join` link for a Circle the account is already in. */
+        const val MSG_ALREADY_MEMBER = "You're already in this Circle."
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
@@ -313,7 +341,8 @@ class HomeViewModel(
                     RepositoryProvider.userProfileRepository,
                     RepositoryProvider.circleRepository,
                     RepositoryProvider.pendingInviteStore,
-                    bandSelectionStore = RepositoryProvider.bandSelectionStore
+                    bandSelectionStore = RepositoryProvider.bandSelectionStore,
+                    circleSelectionStore = RepositoryProvider.circleSelectionStore
                 )
             }
         }

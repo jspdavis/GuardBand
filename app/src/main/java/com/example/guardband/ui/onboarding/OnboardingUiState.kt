@@ -42,6 +42,12 @@ data class OnboardingUiState(
     /** The new Circle's code, once made; null before, or when making it failed. */
     val inviteCode: String? = null,
     val joinCode: String = "",
+    /**
+     * The code in the join field is for a Circle this account is already in
+     * (2026-12-07): Join is not offered and this line says so, inline. Null
+     * otherwise, and while the look-up is out.
+     */
+    val alreadyMemberNotice: String? = null,
     /** The last failure's wording, shown on the current panel; cleared by the next action. */
     val errorMessage: String? = null,
     /**

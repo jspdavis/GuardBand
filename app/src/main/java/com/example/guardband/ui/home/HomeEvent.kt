@@ -57,4 +57,12 @@ sealed interface HomeEvent {
      * join step with its code filled in.
      */
     object ShowJoinCircle : HomeEvent
+
+    /**
+     * The gate is open and a waiting `/join` link is for a Circle this
+     * account is **already in** (2026-12-07): no join screen. Track is shown
+     * on that Circle's band (already chosen in the selection stores) and
+     * [message] says why.
+     */
+    data class ShowCircleOnTrack(val message: String) : HomeEvent
 }

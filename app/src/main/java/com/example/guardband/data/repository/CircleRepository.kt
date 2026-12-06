@@ -44,6 +44,16 @@ interface CircleRepository {
      */
     suspend fun joinCircleByCode(code: String): Result<Circle>
 
+    /**
+     * The Circle [code] invites to, **when the signed-in account is already
+     * in it**, as its owner or a guardian; null when it is not, or when the
+     * code names no Circle. Asked before Join is offered (a typed code, a
+     * `/join` link, 2026-12-07), so a member is never offered a second join.
+     * Reads the invite, the account's own `userCircles` entry and then the
+     * Circle; writes nothing.
+     */
+    suspend fun circleAlreadyJoined(code: String): Result<Circle?>
+
     /** Renames [circleId]. Owner only. */
     suspend fun renameCircle(circleId: String, newName: String): Result<Unit>
 

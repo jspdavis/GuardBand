@@ -880,15 +880,110 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `already a member is not an error, it says so and leaves`() = runTest {
+    fun `a join refused as already a member says so inline and the screen stays`() = runTest {
+        // The look-up found nothing (the race: joined on another phone since).
         circles.joinResultOverride = Result.failure(CircleError.AlreadyMember)
+        invites.save("ABCD2345", now)
         val opened = open(mode = OnboardingMode.JOIN)
         opened.vm.onJoinCodeChanged("ABCD2345")
         opened.vm.onJoinClicked()
         advanceUntilIdle()
 
+        assertFalse(opened.finished)
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertNull(opened.state.errorMessage)
+        assertNull(invites.code)
+    }
+
+    // ── Already in the Circle: Join is never offered (2026-12-07) ────────────
+
+    @Test
+    fun `a typed code for a Circle the account guards hides Join and says so`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+        )
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        opened.vm.onJoinCodeChanged("abcd-2345")
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertEquals(listOf("ABCD2345"), circles.alreadyJoinedChecks)
+        // Join is not offered, and a stray tap joins nothing.
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertTrue(circles.joinedCodes.isEmpty())
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `the owner's own code is refused the same way`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c1" to false
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c1")))
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertTrue(circles.joinedCodes.isEmpty())
+    }
+
+    @Test
+    fun `a code for another Circle offers Join, and editing the code clears the line`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c1" to false
+        circles.inviteCodes["WXYZ6789"] = "c9" to false
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c1")))
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+
+        // Half a code: no line, and no look-up.
+        opened.vm.onJoinCodeChanged("ABCD")
+        advanceUntilIdle()
+        assertNull(opened.state.alreadyMemberNotice)
+
+        opened.vm.onJoinCodeChanged("WXYZ6789")
+        advanceUntilIdle()
+        assertNull(opened.state.alreadyMemberNotice)
+        assertEquals(listOf("ABCD2345", "WXYZ6789"), circles.alreadyJoinedChecks)
+
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("WXYZ6789"), circles.joinedCodes)
         assertTrue(opened.finished)
-        assertTrue(OnboardingEvent.ShowMessage(OnboardingViewModel.MSG_ALREADY_MEMBER) in opened.events)
+    }
+
+    @Test
+    fun `a waiting link's code for a Circle already joined is checked on open, and dropped`() = runTest {
+        invites.save("ABCD2345", now)
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+        )
+
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertNull(invites.code)
+    }
+
+    @Test
+    fun `a failed look-up says nothing and leaves Join to decide`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.alreadyJoinedOverride = Result.failure(CircleError.Network)
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+
+        assertNull(opened.state.alreadyMemberNotice)
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("ABCD2345"), circles.joinedCodes)
     }
 
     @Test

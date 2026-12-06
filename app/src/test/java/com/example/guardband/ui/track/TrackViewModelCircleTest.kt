@@ -739,6 +739,20 @@ class TrackViewModelCircleTest {
         assertEquals(TrackSignal.Loading, s.vm.uiState.value.signal)
     }
 
+    @Test
+    fun `a band chosen elsewhere opens the stored Circle when two show that band`() = runTest {
+        val second = guarded.copy(id = "c-ana-2", name = "Ana's other Circle")
+        val s = setUp(circles = listOf(owned, guarded, second))
+        assertTrue(s.vm.uiState.value.selectedView is TrackView.Own)
+
+        // What HomeViewModel writes for a /join link to a Circle already joined.
+        s.circleStore.select(second.id)
+        s.bandStore.select("band-ana")
+        advanceUntilIdle()
+
+        assertEquals(second.id, s.vm.uiState.value.selectedView?.key)
+    }
+
     // ── A recent check-in is on the map without a tap (2026-12-07) ───────────
 
     private val checkInPlace = Alert.Location(10.4, 124.0, 5.0)

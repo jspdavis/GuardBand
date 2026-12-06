@@ -233,7 +233,11 @@ class TrackViewModel(
         if (!state.viewsResolved) return
         val current = state.selectedView
         if (bandId == current?.bandId) return
-        val match = state.views.firstOrNull { it.bandId == bandId }
+        // The stored view first, when it shows that band: a `/join` link for
+        // one of two Circles on the same band names which (HomeViewModel).
+        val storedKey = circleSelectionStore?.selected?.value
+        val match = state.views.firstOrNull { it.bandId == bandId && it.key == storedKey }
+            ?: state.views.firstOrNull { it.bandId == bandId }
         if (match != null) {
             circleSelectionStore?.select(match.key)
             select(match)

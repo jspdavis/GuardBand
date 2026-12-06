@@ -99,7 +99,7 @@ world-writable `status`); its text is in the history of this file.
 
 > Written against the `mvvm-main` inventory and the live rules (§9). On
 > `feature/circles-roles` the rules were rechecked path by path in §12 and its
-> 246 emulator cases; the table below is kept as the record of the A+ review.
+> 253 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -806,6 +806,17 @@ have, so on those builds Circles, watching and claiming stop working.
 
 - **A guardian cannot create a circle:** creating one needs a band the account owns.
 - **The 10-member cap:** every join and leave moves `memberCount` by one in the same write.
+- **A member cannot join again or move `memberCount` up** (checked
+  2026-12-07, no rule change needed). The join branch of
+  `members/$uid` requires `!data.exists()`, and `memberCount`'s +1 branch
+  requires that the writer had **no** member record before the write and
+  has one after it, so a guardian or the owner who is already in cannot
+  re-write their record as a join (record and count +1), cannot write +1
+  alone, and the owner cannot join its own Circle as a guardian. A member
+  may still re-write its own record with the same role (that is the
+  name and photo refresh), which moves nothing. The app also stops it
+  sooner: Join is not offered for a code whose Circle the account is
+  already in ([circles.md](circles.md) §8).
 - **Expiry: both times must be live (2026-12-07, approved by James).**
   Until then the join read only `createdAt`, so an `expiresAt` that said
   the code was dead changed nothing; two times that can disagree was a
@@ -908,7 +919,7 @@ have, so on those builds Circles, watching and claiming stop working.
      `battery` (`$other: false`): v1.0 defines none and neither sender writes
      one.
 
-**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **246 of 246 passed** against the stripped `RTDBS-RULES.md` (234 after the expiry change above, before the owner-only invite cases were added with no rule change; 218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **253 of 253 passed** against the stripped `RTDBS-RULES.md` (234 after the expiry change above, then the owner-only invite and the already-a-member cases, added with no rule change; 218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.
 - The retired demo band.
@@ -916,7 +927,7 @@ have, so on those builds Circles, watching and claiming stop working.
 - `command`.
 - Creating a circle as a wearer, and the refusal for a guardian.
 - Invites: the owner only, and the matching `bandId`. A member who is not the owner (2026-12-07) cannot create a code (as itself or naming the owner), regenerate or revoke one (alone or in the app's shape), or write or clear `activeInvite` and `activeInviteExpiresAt`; it can read the active code; the owner's code is untouched afterwards.
-- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry reads both times (2026-12-07): allowed only with both fresh; refused with an old `createdAt` and a future `expiresAt`, a fresh `createdAt` and a past `expiresAt`, both old, `expiresAt` missing, a string or `true`, `createdAt` missing or a string, and at the exact limits (`createdAt` exactly 24 h old, `expiresAt` exactly now, both at once); allowed 10 s inside either limit. Creation still caps `expiresAt` at now + 25 h (one case each side).
+- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. A member already in (2026-12-07): a guardian re-writing its record as a join with `memberCount` + 1, or + 1 alone, and the owner joining as a guardian, re-writing its record with + 1, or + 1 alone, are refused; a guardian's same-role refresh is allowed and the count stays 2. Expiry reads both times (2026-12-07): allowed only with both fresh; refused with an old `createdAt` and a future `expiresAt`, a fresh `createdAt` and a past `expiresAt`, both old, `expiresAt` missing, a string or `true`, `createdAt` missing or a string, and at the exact limits (`createdAt` exactly 24 h old, `expiresAt` exactly now, both at once); allowed 10 s inside either limit. Creation still caps `expiresAt` at now + 25 h (one case each side).
 - Incident status.
 - Leaving, which must decrement the count and drop the viewer entry.
 - Owner removal, which revokes the code. The removed member (2026-12-07): reads of the band's `latest`, `history`, `incidentStatus` (the list and one status) and the Circle (record, members, `bandId`) are refused, before and after the owner makes a new code, and listeners it had open on `latest` and the Circle are cancelled by the server and never receive the band's next alert.

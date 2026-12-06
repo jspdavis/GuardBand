@@ -73,6 +73,8 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var mockTools: View
     private lateinit var contactsEmpty: View
     private lateinit var contactsDone: MaterialButton
+    private lateinit var joinButton: View
+    private lateinit var alreadyMember: TextView
     private lateinit var contactAdapter: ContactAdapter
     private lateinit var buttons: List<View>
 
@@ -95,6 +97,8 @@ class OnboardingActivity : AppCompatActivity() {
         mockTools = findViewById(R.id.ll_onboarding_mock_tools)
         contactsEmpty = findViewById(R.id.tv_onboarding_contacts_empty)
         contactsDone = findViewById(R.id.btn_onboarding_contacts_done)
+        joinButton = findViewById(R.id.btn_onboarding_join)
+        alreadyMember = findViewById(R.id.tv_onboarding_join_already_member)
         // The Safety tab's rows, remove only; the confirmation is its dialog too.
         contactAdapter = ContactAdapter(
             onEditClicked = null,
@@ -211,6 +215,11 @@ class OnboardingActivity : AppCompatActivity() {
 
         error.isVisible = state.errorMessage != null
         error.text = state.errorMessage.orEmpty()
+
+        // Already in the Circle this code is for: no Join, a line instead.
+        joinButton.isVisible = state.alreadyMemberNotice == null
+        alreadyMember.isVisible = state.alreadyMemberNotice != null
+        alreadyMember.text = state.alreadyMemberNotice.orEmpty()
     }
 
     private fun handleEvent(event: OnboardingEvent) {

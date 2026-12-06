@@ -302,6 +302,21 @@ class FirebaseCircleRepository(
         parseCircle(circleId, root.child(NODE_CIRCLES).child(circleId).readOnce())
     }
 
+    override suspend fun circleAlreadyJoined(code: String): Result<Circle?> = circleResult {
+        val uid = requireUid()
+        val normalized = InviteCode.normalize(code) ?: return@circleResult null
+        val invite = root.child(NODE_INVITES).child(normalized).readOnce()
+        val circleId = invite.child(FIELD_CIRCLE_ID).value as? String ?: return@circleResult null
+        if (!root.child(NODE_USER_CIRCLES).child(uid).child(circleId).readOnce().exists()) {
+            return@circleResult null
+        }
+        // A list entry left behind by a Circle that is gone, or one the
+        // account was removed from, reads as "not a member".
+        val circle = readCircleOrNull(circleId) ?: return@circleResult null
+        if (!circle.child(NODE_MEMBERS).hasChild(uid)) return@circleResult null
+        parseCircle(circleId, circle)
+    }
+
     override suspend fun leaveCircle(circleId: String): Result<Unit> = circleResult {
         val uid = requireUid()
         retryOnceIfRefused {

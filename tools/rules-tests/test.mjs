@@ -256,6 +256,21 @@ check('the owner\'s code is still live after every refused write', JSON.parse(co
 code = await call('GET', 'circles/c1/activeInvite', undefined, 'owner');
 check('activeInvite still names the owner\'s code', JSON.parse(code.text) === 'AAAAAAAA', code.text.slice(0, 120));
 
+console.log('\n# a member cannot join again or move memberCount up (G and the owner W)');
+await deny('member G rewrites its record as a join, memberCount + 1', 'PATCH', '', {
+  'circles/c1/members/guardG': { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' },
+  'circles/c1/memberCount': 3 }, U.G);
+await deny('member G moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.G);
+await deny('owner W joins its own Circle as a guardian', 'PATCH', '', join('c1', 'wearerW', 'AAAAAAAA', 3), U.W);
+await deny('owner W rewrites its record (as the wearer) with memberCount + 1', 'PATCH', '', {
+  'circles/c1/members/wearerW': { role: 'wearer', joinedAt: TS, name: 'Wendy' }, 'circles/c1/memberCount': 3 }, U.W);
+await deny('owner W moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.W);
+// A member refreshing its own record (name, photo) is allowed, and moves nothing.
+await allow('member G rewrites its own record with the count untouched (a refresh)', 'PUT', 'circles/c1/members/guardG',
+  { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' }, U.G);
+code = await call('GET', 'circles/c1/memberCount', undefined, 'owner');
+check('memberCount is still 2 (W and G)', JSON.parse(code.text) === 2, code.text.slice(0, 60));
+
 await deny('stale memberCount (race lost)', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 2), U.G2);
 await allow('G2 joins C1', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 3), U.G2);
 

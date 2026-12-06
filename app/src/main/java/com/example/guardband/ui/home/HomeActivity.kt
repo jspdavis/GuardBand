@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -242,6 +243,12 @@ class HomeActivity : AppCompatActivity() {
             // Over the tabs, not instead of them: Back returns here.
             HomeEvent.ShowJoinCircle ->
                 startActivity(OnboardingActivity.intent(this, OnboardingMode.JOIN))
+
+            // A link for a Circle already joined: Track, on that Circle's band.
+            is HomeEvent.ShowCircleOnTrack -> {
+                show(HomeDestinations.TRACK)
+                Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 

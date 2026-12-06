@@ -87,6 +87,9 @@ class OnboardingViewModel(
     /** The contacts step's listener, started once when the step first shows. */
     private var contactsJob: Job? = null
 
+    /** The look-up behind [OnboardingUiState.alreadyMemberNotice]; one at a time. */
+    private var memberCheckJob: Job? = null
+
     init {
         when (mode) {
             OnboardingMode.GATE -> evaluate()
@@ -417,10 +420,40 @@ class OnboardingViewModel(
 
     fun onJoinCodeChanged(text: String) {
         _uiState.update { it.copy(joinCode = text, errorMessage = null) }
+        checkMembership(text)
+    }
+
+    /**
+     * **Before Join is offered (2026-12-07):** once the field holds a whole
+     * code (typed, or a `/join` link's), the invite is looked up and, if this
+     * account is already in its Circle (the owner included), Join goes and an
+     * inline line says so ([OnboardingUiState.alreadyMemberNotice]). A
+     * waiting link for that code is dropped. A failed or slow look-up says
+     * nothing: Join stays, and the join itself still refuses a member (as do
+     * the rules: database-rules.md §12).
+     */
+    private fun checkMembership(text: String) {
+        memberCheckJob?.cancel()
+        if (_uiState.value.alreadyMemberNotice != null) _uiState.update { it.copy(alreadyMemberNotice = null) }
+        val code = InviteCode.normalize(text) ?: return
+        memberCheckJob = viewModelScope.launch {
+            val circle = withTimeoutOrNull(READ_TIMEOUT_MS) {
+                circleRepository.circleAlreadyJoined(code).getOrNull()
+            } ?: return@launch
+            // Still the code in the field.
+            if (InviteCode.normalize(_uiState.value.joinCode) != code) return@launch
+            alreadyMember(code)
+        }
+    }
+
+    /** [code] is for a Circle the account is in: no Join, a line saying so, no waiting link. */
+    private fun alreadyMember(code: String) {
+        if (pendingInvites.peek(clock()) == code) pendingInvites.clear()
+        _uiState.update { it.copy(alreadyMemberNotice = MSG_ALREADY_MEMBER, isBusy = false, errorMessage = null) }
     }
 
     fun onJoinClicked() {
-        if (_uiState.value.isBusy) return
+        if (_uiState.value.isBusy || _uiState.value.alreadyMemberNotice != null) return
         val code = InviteCode.normalize(_uiState.value.joinCode)
             ?: return _uiState.update { it.copy(errorMessage = MSG_CODE_FORMAT) }
         busy()
@@ -433,9 +466,9 @@ class OnboardingViewModel(
                 }
                 .onFailure { error ->
                     if (error == CircleError.AlreadyMember) {
+                        // The look-up had not answered yet: the same inline line.
                         pendingInvites.clear()
-                        _events.trySend(OnboardingEvent.ShowMessage(MSG_ALREADY_MEMBER))
-                        finish()
+                        alreadyMember(code)
                     } else {
                         if (error == CircleError.CodeExpired || error == CircleError.CodeNotFound) {
                             pendingInvites.clear()
@@ -457,6 +490,8 @@ class OnboardingViewModel(
 
     private fun show(screen: OnboardingScreen) {
         _uiState.update { it.copy(screen = screen, isBusy = false, errorMessage = null) }
+        // A code already in the field (a waiting link's) is checked as a typed one is.
+        if (screen == OnboardingScreen.JOIN) checkMembership(_uiState.value.joinCode)
     }
 
     private fun busy() {

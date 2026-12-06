@@ -5,7 +5,11 @@ import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeBandSelectionStore
+import com.example.guardband.testing.FakeCircleSelectionStore
 import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
@@ -37,6 +41,8 @@ class HomeViewModelOnboardingTest {
     private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.5" }
     private val circles = FakeCircleRepository(currentUid = uid)
     private val invites = FakePendingInviteStore()
+    private val bandStore = FakeBandSelectionStore("band-before")
+    private val circleStore = FakeCircleSelectionStore("view-before")
     private val now = 5_000_000L
 
     private class Opened(val vm: HomeViewModel, val events: List<HomeEvent>) {
@@ -49,7 +55,10 @@ class HomeViewModelOnboardingTest {
             emailVerified = true,
             providers = setOf(SignInProvider.GOOGLE)
         )
-        val vm = HomeViewModel(auth, profiles, circles, invites, clock = { now })
+        val vm = HomeViewModel(
+            auth, profiles, circles, invites, clock = { now },
+            bandSelectionStore = bandStore, circleSelectionStore = circleStore
+        )
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
         advanceUntilIdle()
@@ -126,6 +135,52 @@ class HomeViewModelOnboardingTest {
         profiles.roles[uid] = UserRole.GUARDIAN
         invites.save("ABCD2345", now)
         assertEquals(listOf(HomeEvent.ShowJoinCircle), open().events)
+    }
+
+    @Test
+    fun `a waiting link for a Circle already guarded opens Track on it, not the join screen`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        invites.save("ABCD2345", now)
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+        )
+
+        val events = open().events
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowCircleOnTrack(HomeViewModel.MSG_ALREADY_MEMBER)), events)
+        assertEquals("c9", circleStore.selected.value)
+        assertEquals("bandB", bandStore.selected.value)
+        assertEquals(null, invites.code)
+    }
+
+    @Test
+    fun `a waiting link for the owner's own Circle opens Track on its own band`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        invites.save("ABCD2345", now)
+        circles.inviteCodes["ABCD2345"] = "c1" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c1", name = "Family", ownerUid = uid, memberCount = 1, bandId = "bandA"))
+        )
+
+        val events = open().events
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowCircleOnTrack(HomeViewModel.MSG_ALREADY_MEMBER)), events)
+        assertEquals(CircleSelectionStore.PERSONAL_MODE_ID, circleStore.selected.value)
+        assertEquals("bandA", bandStore.selected.value)
+        assertEquals(null, invites.code)
+    }
+
+    @Test
+    fun `a failed look-up still offers the join screen, which checks again`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        invites.save("ABCD2345", now)
+        circles.alreadyJoinedOverride = Result.failure(CircleError.Network)
+
+        assertEquals(listOf(HomeEvent.ShowJoinCircle), open().events)
+        assertEquals("ABCD2345", invites.code)
+        assertEquals("view-before", circleStore.selected.value)
     }
 
     @Test

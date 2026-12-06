@@ -117,6 +117,18 @@ class FakeCircleRepository(
         return Result.success(circle)
     }
 
+    /** The codes [circleAlreadyJoined] was asked about, in order. */
+    val alreadyJoinedChecks = mutableListOf<String>()
+    var alreadyJoinedOverride: Result<Circle?>? = null
+
+    /** The Circle the code names, if [circlesFlow] has it (the account is in it). */
+    override suspend fun circleAlreadyJoined(code: String): Result<Circle?> {
+        alreadyJoinedChecks += code
+        alreadyJoinedOverride?.let { return it }
+        val circleId = inviteCodes[code.trim().uppercase()]?.first ?: return Result.success(null)
+        return Result.success(circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId })
+    }
+
     override suspend fun renameCircle(circleId: String, newName: String): Result<Unit> {
         if (renameResult.isSuccess) {
             val current = circlesFlow.value.getOrNull().orEmpty()
