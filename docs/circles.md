@@ -143,7 +143,9 @@ a circle's member count and, with a code, that invite.
 stops new anonymous sign-ins, and the mock band with them.
 
 1. **A: sign up as the wearer.**
-   1. Sign in, then Agree on the consent screen.
+   1. Sign in. On the consent screen the contacts row reads "Any emergency
+      contacts you add later, in the Safety tab, are stored with your account
+      so the band can text them." Agree.
    2. Choose **I wear a GuardBand**, then **Use this phone's mock band**.
    3. Expect the Create Circle step. Create it with the default name.
    4. Expect an `XXXX-XXXX` code and Share invite.
@@ -188,9 +190,9 @@ with the mock band, Phone B the guardian in A's Circle. "Console" is the
 Realtime Database data view.
 
 1. **Track status card, every state.**
-   1. *No band:* a Google account that has no band and no Circle (B before
-      step 3, or a third account). Track's card says "No band to show yet",
-      with Join Circle. No map.
+   1. *No band:* a third Google account. Sign in, Agree, choose **I look out
+      for someone**, then **Not now** on the join step. Track's card says "No
+      band to show yet", with Join Circle. No map.
    2. *Never reported:* A, right after pairing and before the mock band sends
       anything. The card says "The band hasn't reported yet". No map.
    3. *Reporting:* A sends a check-in (Mock Sender, double-press). On A and on
@@ -203,6 +205,10 @@ Realtime Database data view.
       tracking path. Hold 5 s to cancel: the band sends a check-in, the card
       turns to "Band is reporting" and the map is covered again. Without a
       cancel, the map stays until the last tracking update is 30 minutes old.
+   6. *TalkBack (optional):* on an alert row in Alert history, the location
+      line is read as "Place: …", or "Coordinates: …" before a place name
+      arrives. Only a panic row opens a map (the Incident view); check-in and
+      low-battery rows do nothing when tapped.
 2. **Switcher between "You" and a guarded Circle.** B: Device → Pair a band →
    Use this phone's mock band, so B wears a band and guards A's Circle. B's
    Track pill now lists "You" and A's Circle.
