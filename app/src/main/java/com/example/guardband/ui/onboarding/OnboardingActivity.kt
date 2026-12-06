@@ -17,7 +17,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.R
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.ui.home.HomeActivity
+import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
 
@@ -32,7 +34,8 @@ import kotlinx.coroutines.launch
  * ll_onboarding_failed, btn_onboarding_retry, ll_onboarding_role,
  * btn_onboarding_role_wearer, btn_onboarding_role_guardian,
  * ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
- * btn_onboarding_mock_band, ll_onboarding_create, et_onboarding_circle_name,
+ * btn_onboarding_mock_band, ll_onboarding_mock_tools,
+ * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_create, et_onboarding_circle_name,
  * btn_onboarding_create, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
  * btn_onboarding_invite_done, ll_onboarding_join, et_onboarding_join_code,
@@ -60,6 +63,7 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var shareButton: MaterialButton
     private lateinit var inviteRetry: MaterialButton
     private lateinit var mockBandButton: MaterialButton
+    private lateinit var mockTools: View
     private lateinit var buttons: List<View>
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +82,7 @@ class OnboardingActivity : AppCompatActivity() {
         shareButton = findViewById(R.id.btn_onboarding_share)
         inviteRetry = findViewById(R.id.btn_onboarding_invite_retry)
         mockBandButton = findViewById(R.id.btn_onboarding_mock_band)
+        mockTools = findViewById(R.id.ll_onboarding_mock_tools)
         panels = mapOf(
             OnboardingScreen.FAILED to findViewById(R.id.ll_onboarding_failed),
             OnboardingScreen.ROLE to findViewById(R.id.ll_onboarding_role),
@@ -96,6 +101,8 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_role_guardian) { viewModel.onRoleChosen(UserRole.GUARDIAN) },
             click(R.id.btn_onboarding_pair, viewModel::onPairClicked),
             click(R.id.btn_onboarding_mock_band, viewModel::onUseMockBandClicked),
+            click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
+            click(R.id.btn_onboarding_open_mock_sender, viewModel::onOpenMockSenderClicked),
             click(R.id.btn_onboarding_create, viewModel::onCreateCircleClicked),
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
             click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
@@ -148,6 +155,7 @@ class OnboardingActivity : AppCompatActivity() {
         buttons.forEach { it.isEnabled = !state.isBusy }
 
         mockBandButton.isVisible = state.isMockBandAvailable
+        mockTools.isVisible = state.isMockBandAvailable
         inviteCode.text = state.inviteCodeDisplay.orEmpty()
         shareButton.isVisible = state.inviteCode != null
         inviteRetry.isVisible = state.screen == OnboardingScreen.INVITE && state.inviteCode == null
@@ -162,6 +170,10 @@ class OnboardingActivity : AppCompatActivity() {
         when (event) {
             OnboardingEvent.Finish -> leave()
             is OnboardingEvent.ShowMessage -> Toast.makeText(this, event.text, Toast.LENGTH_SHORT).show()
+            is OnboardingEvent.ShowBriefMessage ->
+                Snackbar.make(findViewById(android.R.id.content), event.text, Snackbar.LENGTH_LONG).show()
+            // Debug builds only: the ViewModel sends it only when there is a mock band.
+            OnboardingEvent.OpenMockSender -> startActivity(MockSenderLink.intent(packageName))
             is OnboardingEvent.ShareInvite -> {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"

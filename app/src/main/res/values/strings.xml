@@ -506,6 +506,8 @@
     <string name="hint_onboarding_band_id">Band id</string>
     <string name="btn_onboarding_pair">Pair band</string>
     <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>
+    <string name="btn_onboarding_reset_mock_band">Reset mock band</string>
+    <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
     <string name="title_onboarding_create">Make your Circle</string>
     <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included.</string>
     <string name="btn_onboarding_create">Create Circle</string>

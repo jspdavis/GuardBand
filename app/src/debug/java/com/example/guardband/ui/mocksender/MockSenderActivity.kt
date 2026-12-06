@@ -241,9 +241,9 @@ class MockSenderActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
 
-        // Back to Settings, whose Mock Sender row is the only way in since
-        // the launcher icon went. Through the dispatcher rather than
-        // finish(), so the arrow and the system Back do the same thing.
+        // Back to where it was opened: Settings' Mock Sender row, or the pair
+        // step's link (both through MockSenderLink). Through the dispatcher
+        // rather than finish(), so the arrow and the system Back do the same thing.
         findViewById<ImageButton>(R.id.ibBack).setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }

@@ -29,7 +29,10 @@ data class OnboardingUiState(
     val joinCode: String = "",
     /** The last failure's wording, shown on the current panel; cleared by the next action. */
     val errorMessage: String? = null,
-    /** Debug builds only: "Use this phone's mock band" is offered. */
+    /**
+     * Debug builds only: "Use this phone's mock band", "Reset mock band" and
+     * the Mock Sender link are offered.
+     */
     val isMockBandAvailable: Boolean = false
 ) {
     /** The code as people read it aloud: `ABCD-2345`. */
@@ -44,5 +47,12 @@ sealed interface OnboardingEvent {
     /** Open the share sheet with [text]: the link and the code. */
     data class ShareInvite(val text: String) : OnboardingEvent
 
+    /** A Toast: it outlives the screen, so it suits a message sent just before [Finish]. */
     data class ShowMessage(val text: String) : OnboardingEvent
+
+    /** A Snackbar that fades on its own; the screen stays. Never a code or a reason. */
+    data class ShowBriefMessage(val text: String) : OnboardingEvent
+
+    /** Debug builds only: open the Mock Sender harness. */
+    object OpenMockSender : OnboardingEvent
 }

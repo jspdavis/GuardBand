@@ -154,19 +154,77 @@ class OnboardingViewModel(
         claim(id)
     }
 
-    /** Debug builds only: pairs the Mock Sender's band on this phone. */
+    /** Debug builds only: pairs the Mock Sender's band on this phone ([pairMockBand]). */
     fun onUseMockBandClicked() {
         val source = mockBand ?: return
         if (_uiState.value.isBusy) return
         busy()
+        viewModelScope.launch { pairMockBand(source) }
+    }
+
+    /**
+     * Debug builds only: forgets this phone's mock band and makes a new one,
+     * for after a Console cleanup. The new id lands in the field; pairing it
+     * is still a tap. A failure is the same brief message as pairing's.
+     */
+    fun onResetMockBandClicked() {
+        val source = mockBand ?: return
+        if (_uiState.value.isBusy) return
+        busy()
         viewModelScope.launch {
-            source.bandId()
-                .onSuccess { id ->
-                    _uiState.update { it.copy(bandIdText = id) }
-                    claim(id)
-                }
-                .onFailure { fail(MSG_MOCK_BAND_FAILED) }
+            source.newBandId()
+                .onSuccess { id -> _uiState.update { it.copy(bandIdText = id, isBusy = false) } }
+                .onFailure { mockBandFailed() }
         }
+    }
+
+    /** Debug builds only: the Mock Sender, through `MockSenderLink`. */
+    fun onOpenMockSenderClicked() {
+        if (mockBand == null || _uiState.value.isBusy) return
+        _events.trySend(OnboardingEvent.OpenMockSender)
+    }
+
+    /**
+     * Pairs the mock band, recovering **once, silently** from the two ways a
+     * stored mock identity goes stale:
+     * - Firebase no longer knows it ([MockBandError.IdentityGone], after a
+     *   Console cleanup): a new identity, then the claim.
+     * - Another account owns its id ([BandError.AlreadyClaimed], the database
+     *   kept while this phone paired it to someone else): a new identity and
+     *   one more claim. The owned id is never taken over.
+     *
+     * One new identity per tap at most, so it cannot loop. When the recovery
+     * fails too, or the band cannot sign in at all (offline, Anonymous
+     * sign-in off), a brief message fades on its own ([mockBandFailed]); the
+     * reason is in Logcat and on the Mock Sender. Any other claim failure is
+     * worded as it is for a typed id, since that is the pairing failing, not
+     * the mock band.
+     */
+    private suspend fun pairMockBand(source: MockBandSource) {
+        var replaced = false
+        var id = source.bandId().getOrElse { error ->
+            if (error != MockBandError.IdentityGone) return mockBandFailed()
+            replaced = true
+            source.newBandId().getOrElse { return mockBandFailed() }
+        }
+        _uiState.update { it.copy(bandIdText = id) }
+        var claimed = bandRepository.claimBand(id)
+        if (claimed.exceptionOrNull() == BandError.AlreadyClaimed) {
+            if (replaced) return mockBandFailed()
+            id = source.newBandId().getOrElse { return mockBandFailed() }
+            _uiState.update { it.copy(bandIdText = id) }
+            claimed = bandRepository.claimBand(id)
+            if (claimed.isFailure) return mockBandFailed()
+        }
+        claimed
+            .onSuccess { evaluate() }
+            .onFailure { error -> fail(bandMessageFor(error)) }
+    }
+
+    /** The mock band could not be set up: a message that fades, never one that stays. */
+    private fun mockBandFailed() {
+        _uiState.update { it.copy(isBusy = false) }
+        _events.trySend(OnboardingEvent.ShowBriefMessage(MSG_MOCK_BAND_FAILED))
     }
 
     private fun claim(deviceId: String) {
@@ -322,8 +380,7 @@ class OnboardingViewModel(
         const val MSG_BAND_TAKEN = "That band is already paired to another account."
         const val MSG_BAND_NOT_AVAILABLE = "That band id can't be paired."
         const val MSG_BAND_REFUSED = "The band couldn't be paired. Check the id and try again."
-        const val MSG_MOCK_BAND_FAILED =
-            "This phone's mock band couldn't sign in. Open the Mock Sender to see why."
+        const val MSG_MOCK_BAND_FAILED = "Couldn't set up the mock band. Check your connection and try again."
         const val MSG_CIRCLE_NAME_INVALID = "Give your Circle a name of up to 60 characters."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
         const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."

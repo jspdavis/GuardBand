@@ -9,6 +9,7 @@ import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakeMockBandSource
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
@@ -27,7 +28,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.IOException
 
 /**
  * Onboarding: which panel shows, what each action writes, and where it
@@ -57,6 +57,10 @@ class OnboardingViewModelTest {
     private class Opened(val vm: OnboardingViewModel, val events: List<OnboardingEvent>) {
         val state: OnboardingUiState get() = vm.uiState.value
         val finished: Boolean get() = OnboardingEvent.Finish in events
+
+        /** Every message the screen was told to show, Toast or Snackbar. */
+        fun messages(): List<OnboardingEvent> =
+            events.filter { it is OnboardingEvent.ShowMessage || it is OnboardingEvent.ShowBriefMessage }
     }
 
     private fun TestScope.open(
@@ -288,36 +292,192 @@ class OnboardingViewModelTest {
         assertTrue(opened.finished)
     }
 
+    // ── The debug mock band ──────────────────────────────────────────────────
+
     @Test
-    fun `the mock band button is offered only when there is a mock band`() = runTest {
+    fun `the mock band buttons are offered only when there is a mock band`() = runTest {
         assertFalse(open().state.isMockBandAvailable)
-        assertTrue(open(mockBand = fixedMockBand("MockUid123")).state.isMockBandAvailable)
+        assertTrue(open(mockBand = FakeMockBandSource()).state.isMockBandAvailable)
     }
 
     @Test
     fun `the mock band's own id is what gets claimed`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
-        val opened = open(mockBand = fixedMockBand("MockUid123"))
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
         opened.vm.onUseMockBandClicked()
         advanceUntilIdle()
 
         assertEquals(listOf("MockUid123"), bands.claimed)
         assertEquals("MockUid123", opened.state.bandIdText)
         assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(0, mock.newBandIdCalls)
     }
 
     @Test
-    fun `a mock band that cannot sign in claims nothing`() = runTest {
+    fun `a mock identity Firebase no longer knows is replaced, and pairing goes on without a word`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
-        val failing = object : MockBandSource {
-            override suspend fun bandId(): Result<String> = Result.failure(IOException("off"))
-        }
-        val opened = open(mockBand = failing)
+        val mock = FakeMockBandSource("MockUid123").apply { signInFailures += MockBandError.IdentityGone }
+        val opened = open(mockBand = mock)
         opened.vm.onUseMockBandClicked()
         advanceUntilIdle()
 
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+        assertEquals("NewMockUid1", profiles.bands[uid])
+        assertEquals("NewMockUid1", opened.state.bandIdText)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `when the new identity fails too, one brief message and no second try`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource().apply {
+            signInFailures += MockBandError.IdentityGone
+            newIdFailures += MockBandError.Unavailable
+            newIdFailures += MockBandError.Unavailable
+        }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.bandIdCalls)
+        assertEquals(1, mock.newBandIdCalls)
         assertTrue(bands.claimed.isEmpty())
-        assertEquals(OnboardingViewModel.MSG_MOCK_BAND_FAILED, opened.state.errorMessage)
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        // Nothing stays on the screen, and it can be tapped again.
+        assertNull(opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+    }
+
+    @Test
+    fun `other sign-in failures keep the stored identity and say so briefly`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        // Offline, Anonymous sign-in turned off, a disabled identity: all Unavailable.
+        val mock = FakeMockBandSource("MockUid123").apply { signInFailures += MockBandError.Unavailable }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(0, mock.newBandIdCalls)
+        assertEquals("MockUid123", mock.storedId)
+        assertTrue(bands.claimed.isEmpty())
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `an id another account owns is never taken, one silent retry with a new identity instead`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["MockUid123"] = "someone-else"
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("MockUid123", "NewMockUid1"), bands.claimed)
+        assertEquals("someone-else", bands.ownedByOthers["MockUid123"])
+        assertEquals("NewMockUid1", profiles.bands[uid])
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `when the new id is taken as well, one brief message and no third claim`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["MockUid123"] = "someone-else"
+        bands.ownedByOthers["NewMockUid1"] = "another-one"
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("MockUid123", "NewMockUid1"), bands.claimed)
+        assertEquals(1, mock.newBandIdCalls)
+        assertNull(profiles.bands[uid])
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `a replaced identity whose id is taken is not replaced a second time`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["NewMockUid1"] = "someone-else"
+        val mock = FakeMockBandSource().apply { signInFailures += MockBandError.IdentityGone }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+    }
+
+    @Test
+    fun `a claim the rules refuse is worded as for a typed id`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.claimResult = Result.failure(BandError.PermissionDenied)
+        val mock = FakeMockBandSource()
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(0, mock.newBandIdCalls)
+        assertEquals(OnboardingViewModel.MSG_BAND_REFUSED, opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `Reset mock band makes a new identity with a different id, and pairs nothing`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals("NewMockUid1", opened.state.bandIdText)
+        assertTrue(opened.state.bandIdText != "MockUid123")
+        assertTrue(bands.claimed.isEmpty())
+        assertFalse(opened.state.isBusy)
+        assertTrue(opened.messages().isEmpty())
+
+        // The next "Use this phone's mock band" pairs the new one.
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+    }
+
+    @Test
+    fun `a Reset that cannot sign in says so briefly`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource().apply { newIdFailures += MockBandError.Unavailable }
+        val opened = open(mockBand = mock)
+        opened.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `the Mock Sender link and Reset do nothing without a mock band`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val without = open()
+        without.vm.onOpenMockSenderClicked()
+        without.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+        assertTrue(OnboardingEvent.OpenMockSender !in without.events)
+        assertFalse(without.state.isBusy)
+
+        val with = open(mockBand = FakeMockBandSource())
+        with.vm.onOpenMockSenderClicked()
+        assertTrue(OnboardingEvent.OpenMockSender in with.events)
     }
 
     // ── Create and invite ────────────────────────────────────────────────────
@@ -490,9 +650,5 @@ class OnboardingViewModelTest {
 
         assertNull(invites.code)
         assertTrue(opened.finished)
-    }
-
-    private fun fixedMockBand(id: String) = object : MockBandSource {
-        override suspend fun bandId(): Result<String> = Result.success(id)
     }
 }

@@ -159,6 +159,32 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/btn_onboarding_mock_band"
                 android:visibility="gone" />
+
+            <!-- Debug builds only, like the button above: a new mock band
+                 identity (after a Console cleanup), and the Mock Sender. -->
+            <LinearLayout
+                android:id="@+id/ll_onboarding_mock_tools"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_reset_mock_band"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_onboarding_reset_mock_band" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_open_mock_sender"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/btn_onboarding_open_mock_sender" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Create a Circle -->
