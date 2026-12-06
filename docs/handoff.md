@@ -48,7 +48,11 @@ automatically or required (the Device tab's Pair a band had made one); the
 map is always shown, empty unless there is an alert to follow; the
 status card is replaced by the signal stub (the band's latest check-in or
 alert, tapped to show it on the map; the no-Circle prompt is off Track
-until a later pass). **Hosting was deployed on 2026-12-07**: `/join`
+until a later pass). **The last notes (2026-12-07):** only the owner sees
+or manages the invite code, deleting a Circle asks twice, a check-in under
+30 minutes old is on the map without a tap, and a member is never offered a
+second join (no rule change: emulator cases prove the rules already refuse
+it; circles.md §8, "Checks for the last notes"). **Hosting was deployed on 2026-12-07**: `/join`
 answers, and notice 1.5 is live, ahead of the rules it describes (item 1
 above). **The rows below describe this branch**, not `mvvm-main`.
 
@@ -77,7 +81,15 @@ above). **The rows below describe this branch**, not `mvvm-main`.
   session. `bandPanic` (the bubble's View incident) has the same window;
   the Incident view reads its own query.
 - **The invite expiry rule** (database-rules.md §12) must be published with
-  the rest of the branch's rules.
+  the rest of the branch's rules. The last notes changed no rule, so the
+  ruleset to publish is still the one in `7d779f7`.
+- **The owner can lower `memberCount` without removing anyone** (found
+  2026-12-07, not changed: the brief allowed only tightenings asked for).
+  `memberCount`'s third `.write` branch lets the owner write count − 1 on
+  its own, so an owner could make room past the 10-member cap in their
+  own Circle (read from the rule text; there is no emulator case for it). Only the owner, only their own Circle; a tightening (require
+  a member record removed in the same write) would need a decision and a
+  look at how the owner's removal write is shaped.
 
 Also still open from before:
 - **Hosting:** deployed 2026-12-07 from this branch (notice 1.5, `/join`,

@@ -107,6 +107,21 @@ one.
   it is typed (`InviteCode.asTyped`); any case, spaces and hyphens are
   accepted. Stored and sent to the rules without the hyphen.
 - A new code revokes the old one. Removing a member revokes the current code.
+- **Only the owner makes, regenerates, revokes or shares a code**
+  (2026-12-07). The rules refuse anyone else (emulator cases,
+  database-rules.md §12), and Manage Circle shows the invite card (code,
+  Copy, Share, Regenerate) to the owner only; a guardian sees the members
+  and Leave circle, and Track's switcher has no invite control. Members can
+  still **read** the active code at the data level (they read the Circle
+  node), and nothing can stop someone repeating a code they have seen.
+  Letting guardians invite is a backlog idea, not built (handoff.md).
+- **No second join** (2026-12-07). Before Join is offered, the code's
+  invite is looked up (`CircleRepository.circleAlreadyJoined`): for a
+  Circle the account is already in, owner included, the join step shows
+  "You're already in this Circle." instead of Join, and a `/join` link for
+  one opens Track on that Circle's band instead of the join step. The
+  rules refuse a member's re-join and any `memberCount` +1 by a member
+  anyway, so the 10-member cap cannot be burnt.
 - The phone writes `expiresAt`, which the rules cap at the server's now +
   25 h. A join needs both times live: `createdAt` under 24 h old and
   `expiresAt` in the future (database-rules.md §12). It is worked out from the **server's** time: the phone's clock plus
@@ -341,7 +356,9 @@ Realtime Database data view.
    3. *Check-in:* A sends a check-in (Mock Sender, double-press). On A and on
       B (viewing A's Circle) the stub turns green, "Last check-in / Just
       now", and ages ("1 min ago", …) within 30 seconds of each minute,
-      without reopening the app. The map stays empty.
+      without reopening the app. Since the last notes (2026-12-07) the
+      band's face appears **at the check-in's place without a tap**, with
+      no pins; see "Checks for the last notes", 3.
    4. *Tap the check-in:* the map centres on the band's face at the
       check-in's place and opens its bubble (no View incident). Switch tabs
       and back: the map is empty again. The stub's place matches the
@@ -446,9 +463,10 @@ Realtime Database data view.
    3. A third, guardian-only account (no band): the switcher has no New
       Circle.
    4. B: Manage "Family" → only **Delete Circle** shows (no Leave). The
-      confirmation says every member loses the band's alerts and location
-      at once. Delete: back on Track, the switcher has only B's Circle's
-      Manage.
+      first confirmation says every member loses the band's alerts and
+      location at once; **Continue** opens the second, final one (see
+      "Checks for the last notes", 2). Delete: back on Track, the switcher
+      has only B's Circle's Manage.
    5. A (guardian in B's Circle, if A joined it): Manage Circle shows only
       **Leave Circle**.
    6. B: delete the last Circle. Track stays on "My band", with New Circle
@@ -457,6 +475,64 @@ Realtime Database data view.
 2. **Setup's optional create step.** A fresh wearer account: after pairing,
    **Skip for now** on the create step goes to Emergency contacts, then
    Track, with no Circle in the Console. Reopen the app: no onboarding.
+
+### Checks for the last notes (2026-12-07, same session)
+
+A owns the Circle (the wearer), B is a guardian in it. Items 1 and 4's
+rules cases are in the emulator (database-rules.md §12); these are the
+app's side.
+
+1. **Only the owner sees an invite control.**
+   1. B: Track → switcher → Manage. The screen shows the members and
+      **Leave Circle** only: no invitation code, no Copy, Share or
+      Regenerate, no Rename, no remove buttons on rows.
+   2. B: Track's switcher has Join a Circle and Manage, no invite or share
+      item. (New Circle shows only if B wears a band; that makes B's own
+      Circle, not one in A's.)
+   3. A: Manage Circle shows the invitation card (code, expiry, Copy,
+      Share, Regenerate), Rename and Delete Circle.
+2. **Deleting a Circle takes two confirmations.** A: Manage → Delete
+   Circle.
+   1. The first dialog says every member loses access. **Cancel**: nothing
+      happens, the Circle is still in the Console. Again, then **Back**:
+      the same.
+   2. Delete Circle → **Continue**: a second dialog, "Delete “<name>”?",
+      says it cannot be undone, with a red **Delete** and Cancel.
+      **Cancel** (and, another time, **Back**): nothing happens, the Circle
+      is still there.
+   3. Delete Circle → Continue → **Delete**: "Circle deleted.", back on
+      Track; in the Console `circles/<id>`, its invite and every member's
+      `userCircles` and `deviceViewers` entry are gone.
+3. **Check-ins appear on the map.**
+   1. *By tap* (as before): with the map empty, tap the stub on a check-in
+      older than 30 minutes: the map centres on the band's face at the
+      check-in's place and opens its bubble. The re-centre button returns
+      to that same place after a pan (it went to the band's last report
+      before).
+   2. *Without a tap:* A sends a check-in. On A and on B (viewing A's
+      Circle) the face appears at the check-in's place with no tap, no
+      pins, and no "No active alert" label; its bubble is not opened.
+   3. *Clears:* each of these takes it off and leaves the map empty on the
+      default view: waiting 30 minutes from the check-in's time (the stub
+      still says "Last check-in · 30 min ago", and a tap still shows it);
+      a newer alert (drop the battery slider to 20%: the low battery is
+      **not** put on the map, only on a tap); switching the pill to another
+      band (switching back does not restore it); switching to another tab
+      and back (it stays off).
+   4. *No location:* a check-in sent without a fix (the firmware with no
+      GPS) puts nothing on the map; a tap on the stub says "The band sent
+      no location with this one."
+4. **A member is never offered a second join.**
+   1. B: Track → switcher → Join a Circle, type A's live code. Once all 8
+      characters are in, Join is replaced by "You're already in this
+      Circle." Change one character: Join comes back.
+   2. A: the same with A's own code: the same line.
+   3. B: open A's `/join?c=<code>` link (from A's Share). The app opens
+      **Track on A's Circle** with the toast "You're already in this
+      Circle.", not the join screen; in the Console `memberCount` is
+      unchanged.
+   4. A third account not in the Circle: the same link opens the join step
+      with the code filled in and Join offered.
 
 ## 10. Track: one band, its latest signal first
 
@@ -490,7 +566,15 @@ map at that alert's place (where the band is now, during a panic or
 tracking) and opens its bubble, which offers **View incident** for a panic
 (`focusedSignal`; cleared by a newer signal, a band switch or leaving
 Track). Alert places are already on the sheet's rows, so this shows nothing
-new.
+new. **A check-in is on the map without a tap** (last notes, 2026-12-07):
+while the latest signal is a check-in with a location under 30 minutes old
+(`ACTIVE_WINDOW_MS`), the face is drawn at its place (`checkInOnMap`; face
+only, no pins, bubble closed). It goes at 30 minutes on the ticker, when a
+newer alert arrives, on a band switch or on leaving Track, and does not
+come back for that check-in (the tap still shows it). A low-battery alert
+is tap-only; a check-in with no location shows nothing. This is the same
+place the check-in's row already shows, for at most the 30 minutes a panic
+would keep the map open.
 
 **When the stub says "Nothing recent".** There is no age limit. The stub
 reads the same history window as the sheet: the newest **100** raw entries
@@ -506,8 +590,8 @@ a tap opens Manage) and the recent alerts. **The map is always shown (2026-12-07
 during a panic or a tracking session**: a panic, or a `TRACKING_UPDATE` in
 `latest`, under 30 minutes old (FR-09's span,
 `TrackViewModel.ACTIVE_WINDOW_MS`), recomputed on the 30 s ticker
-(`TrackUiState.mapActive`). Only then (or at a tapped signal, the face
-alone) do the face, the pins, a pin's label and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
+(`TrackUiState.mapActive`). Only then (or at a tapped signal or a recent
+check-in, the face alone) do the face, the pins, a pin's label and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
 the camera centres on the band. Otherwise the map is empty on the default
 Cebu view with "No active alert" (`track_empty_view`); with no band at all,
 just the empty map and the stub's Join Circle. The camera goes back to Cebu

@@ -47,6 +47,10 @@ object Changelog {
                 "The Track map is always shown. The band, its pins and its position appear only during a panic or a tracking session; otherwise the map is empty, with \"No active alert\".",
                 "\"You\" is now \"My band\".",
                 "Track's status card is gone. The card above the alerts shows what the band last sent: a check-in, a panic or low battery, and how long ago. Tap it to see where on the map; after a panic, the band's picture there offers View incident.",
+                "A check-in now shows on the map by itself, at the place it was sent, for 30 minutes, or until a newer alert, another band or another tab. Low battery still shows only when tapped.",
+                "Only a Circle's owner sees its invite code, shares it or makes a new one. Guardians see the members and Leave Circle.",
+                "Deleting a Circle asks twice: the warning that everyone loses access, then a last dialog that names the Circle and says it can't be undone.",
+                "An invite code or link for a Circle you are already in no longer offers Join: the code says \"You're already in this Circle\", and the link opens that Circle on Track.",
                 "This work is on the feature/circles-roles branch, not merged into mvvm-main yet."
             ),
             commit = "7ddee15"

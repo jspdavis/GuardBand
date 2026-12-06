@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1171 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1202 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -780,11 +780,15 @@ session** (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes
 old, `ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`).
 Only then do the face, the pins and the re-centre button show
 (`mapLocation`, `mapPins`, `mapPinLabel`; draw from those, never from
-`location` or `alertPins`). **The one exception is a tapped signal**
-(`focusedSignal`, `bandOnMap`): the face alone, at that alert's place (or
-where the band is, during a panic or tracking), until a newer signal, a
-band switch or leaving Track. Alert places are already on the sheet's rows,
-so it shows nothing new. Otherwise the map is empty on the default Cebu
+`location` or `alertPins`). **The two exceptions show the face alone:** a
+tapped signal (`focusedSignal`), at that alert's place (or where the band
+is, during a panic or tracking), until a newer signal, a band switch or
+leaving Track; and a **check-in under 30 minutes old with a location**
+(`checkInOnMap`, last notes 2026-12-07), shown without a tap and cleared at
+30 minutes, by a newer alert, a band switch or leaving Track, after which
+that check-in does not come back by itself (`bandOnMap` covers all three).
+Low battery is tap-only. Alert places are already on the sheet's rows, so
+neither shows anything new. The re-centre button goes to `mapLocation`. Otherwise the map is empty on the default Cebu
 view with "No active alert", and the camera returns there each time the map
 stops being active, so it never sits over a quiet wearer's last position.
 This is deliberate: it matches what the wearer agreed to and keeps Track
@@ -1036,8 +1040,24 @@ Circles and the 10 Nov watchers.
   offset (`ServerTime`); without it the app says to check the phone's date and
   time. `invites/{code}` is readable by any signed-in account **holding the
   code**: the Circle id, band id, creator's uid and both times (docs/circles.md).
+- **"Admin" means the owner, and only the owner** (2026-12-07). Manage
+  Circle's invite card (code, Copy, Share, Regenerate), Rename and member
+  removal are the owner's (`CircleManagementUiState.isOwner`, from
+  `ownerUid`, never a member's role); a guardian sees the members and
+  Leave. The rules refuse a non-owner's invite writes (emulator cases), but
+  members can **read** the code: database-rules.md §12 says so. No
+  "guardians may invite" setting (a handoff backlog idea only).
+- **Deleting a Circle asks twice** (`DeleteStep`: the warning, then a final
+  dialog naming the Circle); only the final Delete deletes, and the steps
+  are ViewModel state so the flow is tested.
 - **Joining:** by code, or by the `/join?c=CODE` App Link (`ui/invite/`).
-  A link opened while signed out waits in `PendingInviteStore`.
+  A link opened while signed out waits in `PendingInviteStore`. **No second
+  join** (2026-12-07): before Join is offered the code is looked up
+  (`CircleRepository.circleAlreadyJoined`); for a Circle the account is
+  already in, owner included, the join step shows "You're already in this
+  Circle." instead of Join, and the Home gate sends such a link to Track on
+  that Circle (`HomeEvent.ShowCircleOnTrack`). The rules refuse a member's
+  re-join and any `memberCount` +1 by a member anyway.
 - **Track, notifications, Delete account and re-consent all know about
   Circles**: see "Track and map", "Alert notifications", "Account deletion"
   and "Consent gate".
@@ -1069,6 +1089,8 @@ check-in; only the band does (see "Firebase data contract").
   the Fragment centres on the face and opens its bubble, which offers
   **View incident** when the latest alert is a panic (`bandPanic`). A
   signal with no location says so in a toast instead.
+- **A recent check-in needs no tap** (`checkInOnMap`, 2026-12-07): see
+  "Track and map". Its 30 minutes are `ACTIVE_WINDOW_MS`, on the same ticker.
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
 
 ## Alert notifications
