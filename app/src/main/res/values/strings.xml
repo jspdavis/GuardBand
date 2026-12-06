@@ -28,7 +28,7 @@
     <string name="label_signup_consent_location_title">The band\'s location</string>
     <string name="label_signup_consent_location_desc">Every alert the band sends carries its GPS position, which shows on the map. GuardBand never uses this phone\'s location.</string>
     <string name="label_signup_consent_contacts_title">Your emergency contacts</string>
-    <string name="label_signup_consent_contacts_desc">The names and numbers you added are stored with your account so the band can text them. GuardBand never reads your phone\'s contacts.</string>
+    <string name="label_signup_consent_contacts_desc">Any emergency contacts you add later, in the Safety tab, are stored with your account so the band can text them. GuardBand never reads your phone\'s contacts.</string>
     <string name="label_signup_consent_statement">I have read the Privacy Notice and agree to it, I\'m 18 or older (or have a guardian\'s permission), and the person wearing the band knows and agrees to be tracked.</string>
     <string name="btn_signup_consent_privacy">Read the Privacy Notice</string>
     <!-- The consent layout's own label; ConsentRequiredActivity relabels it Agree. -->
