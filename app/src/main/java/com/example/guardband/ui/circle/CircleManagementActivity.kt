@@ -30,13 +30,19 @@ import kotlinx.coroutines.launch
 
 /**
  * Circle Management screen: view Circle members and their monitoring statuses,
- * copy/share/regenerate the invitation code, rename the Circle (admin),
- * remove members (admin), leave the Circle (a guardian) or delete it (the
- * owner).
+ * copy/share/regenerate the invitation code, rename the Circle, remove
+ * members and delete it (the owner), or leave it (a guardian).
+ *
+ * **The owner alone sees the invite card** (2026-12-07): the code, Copy,
+ * Share and Regenerate. A guardian sees the members and Leave circle, and no
+ * invite control anywhere. The rules refuse a non-owner's invite write
+ * anyway; hiding the card is so nobody is offered what they cannot do, and so
+ * the app never hands a guardian the code to pass on (members can still read
+ * it at the data level: database-rules.md §12).
  *
  * View ids: `tv_circle_mgmt_title`, `btn_circle_mgmt_rename`,
- * `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`, `btn_circle_mgmt_share`,
- * `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
+ * `card_circle_mgmt_invite`, `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`,
+ * `btn_circle_mgmt_share`, `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
  * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`.
  */
 class CircleManagementActivity : AppCompatActivity() {
@@ -55,6 +61,7 @@ class CircleManagementActivity : AppCompatActivity() {
     private lateinit var errorView: View
     private lateinit var tvError: TextView
     private lateinit var contentView: View
+    private lateinit var inviteCard: View
     private lateinit var tvCode: TextView
     private lateinit var tvCodeExpiry: TextView
     private lateinit var btnCopy: Button
@@ -83,6 +90,7 @@ class CircleManagementActivity : AppCompatActivity() {
         errorView = findViewById(R.id.ll_circle_mgmt_error)
         tvError = findViewById(R.id.tv_circle_mgmt_error)
         contentView = findViewById(R.id.sv_circle_mgmt_content)
+        inviteCard = findViewById(R.id.card_circle_mgmt_invite)
         tvCode = findViewById(R.id.tv_circle_mgmt_code)
         tvCodeExpiry = findViewById(R.id.tv_circle_mgmt_code_expiry)
         btnCopy = findViewById(R.id.btn_circle_mgmt_copy)
@@ -131,8 +139,11 @@ class CircleManagementActivity : AppCompatActivity() {
         tvTitle.text = circle?.name?.takeIf { it.isNotBlank() }
             ?: getString(R.string.title_circle_management)
 
-        btnRename.isVisible = state.isCurrentUserAdmin && !state.isMutating
-        btnRegen.isVisible = state.isCurrentUserAdmin && !state.isMutating
+        btnRename.isVisible = state.isOwner && !state.isMutating
+        // The whole invite card is the owner's: a guardian gets no code to
+        // copy or share, and no Regenerate.
+        inviteCard.isVisible = state.isOwner
+        btnRegen.isVisible = state.isOwner && !state.isMutating
         // The owner deletes; everyone else leaves. Before the Circle has
         // been read, neither is offered.
         btnLeave.isVisible = circle != null && !state.isOwner
@@ -160,7 +171,7 @@ class CircleManagementActivity : AppCompatActivity() {
         memberAdapter.submitMembers(
             members = state.members,
             selectedUid = null,
-            isAdmin = state.isCurrentUserAdmin
+            isAdmin = state.isOwner
         )
     }
 
@@ -173,6 +184,7 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private fun copyCode() {
+        if (!viewModel.uiState.value.isOwner) return
         val code = viewModel.uiState.value.circle?.inviteCode.orEmpty()
         if (code.isEmpty()) return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -182,6 +194,7 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private fun shareCode() {
+        if (!viewModel.uiState.value.isOwner) return
         val circle = viewModel.uiState.value.circle ?: return
         if (circle.inviteCode.isBlank()) return
         val text = InviteShareText.forCode(circle.inviteCode)

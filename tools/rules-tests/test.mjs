@@ -233,6 +233,29 @@ await deny('stranger gives itself a viewer entry', 'PUT', 'deviceViewers/bandW00
 await deny('G removes W (the owner)', 'DELETE', 'circles/c1/members/wearerW', undefined, U.G);
 await deny('G deletes C1', 'DELETE', 'circles/c1', undefined, U.G);
 await allow('W renames C1', 'PUT', 'circles/c1/name', 'Family', U.W);
+
+console.log('\n# only the owner makes, regenerates or revokes a code (G is a member now)');
+await deny('member G creates an invite for C1', 'PUT', 'invites/GGGGGGG2', invite('c1', 'bandW0001', 'guardG'), U.G);
+await deny('member G creates an invite naming the owner as its creator', 'PUT', 'invites/GGGGGGG3', invite('c1', 'bandW0001', 'wearerW'), U.G);
+await deny('member G regenerates (revoke, new code, activeInvite)', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG4': invite('c1', 'bandW0001', 'guardG'),
+  'circles/c1/activeInvite': 'GGGGGGG4', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+await deny('member G regenerates in the app\'s shape, naming the owner', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG5': invite('c1', 'bandW0001', 'wearerW'),
+  'circles/c1/activeInvite': 'GGGGGGG5', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+await deny('member G revokes the live code', 'DELETE', 'invites/AAAAAAAA', undefined, U.G);
+await deny('member G revokes in the app\'s shape', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'circles/c1/activeInvite': null, 'circles/c1/activeInviteExpiresAt': null }, U.G);
+await deny('member G writes activeInvite', 'PUT', 'circles/c1/activeInvite', 'GGGGGGG6', U.G);
+await deny('member G clears activeInvite', 'DELETE', 'circles/c1/activeInvite', undefined, U.G);
+await deny('member G writes activeInviteExpiresAt', 'PUT', 'circles/c1/activeInviteExpiresAt', exp + 1000, U.G);
+// What the rules cannot stop: a member reads the Circle node, code included.
+await allow('member G reads the active code (members read the Circle)', 'GET', 'circles/c1/activeInvite', undefined, U.G);
+let code = await call('GET', 'invites/AAAAAAAA', undefined, 'owner');
+check('the owner\'s code is still live after every refused write', JSON.parse(code.text)?.circleId === 'c1', code.text.slice(0, 120));
+code = await call('GET', 'circles/c1/activeInvite', undefined, 'owner');
+check('activeInvite still names the owner\'s code', JSON.parse(code.text) === 'AAAAAAAA', code.text.slice(0, 120));
+
 await deny('stale memberCount (race lost)', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 2), U.G2);
 await allow('G2 joins C1', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 3), U.G2);
 

@@ -527,6 +527,7 @@ list; the step-by-step checklists live in each doc:
 | **Server-side enforcement of verification** | Only if ever wanted. A rule requiring `auth.token.email_verified` on `users/$uid` would fail every sign-up, because the profile is written before the email can be opened. |
 | **Sweep finished deletions' markers** | Optional. Each completed Delete account leaves `users/{uid}: { deletion_pending: true }` under a uid no account owns. A human can delete them from the Console. |
 | **A Terms page** | Only if the course needs one: a hosted `/terms`, `HostedPages.terms`, and a `CONSENT_VERSION` bump. |
+| **Idea only: let guardians invite** | Backlog idea (James, 2026-12-07), **not to be built yet**. Today only a Circle's owner creates, regenerates, revokes or shares a code (the rules refuse anyone else; Manage Circle shows the invite card to the owner only; database-rules.md §12). A per-Circle "allow members to invite" setting would need a rule change (the `invites` write and `activeInvite` check `ownerUid`), a stored flag on the Circle, a decision on who may revoke, and the owner's consent to strangers of strangers joining. |
 
 ### Parked code
 

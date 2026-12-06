@@ -49,7 +49,7 @@ class CircleManagementViewModelTest {
         )
         advanceUntilIdle()
 
-        assertTrue(vm.uiState.value.isCurrentUserAdmin)
+        assertTrue(vm.uiState.value.isOwner)
 
         vm.onRenameCircle("Home Crew")
         advanceUntilIdle()
@@ -115,7 +115,7 @@ class CircleManagementViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
         advanceUntilIdle()
 
-        assertFalse(vm.uiState.value.isCurrentUserAdmin)
+        assertFalse(vm.uiState.value.isOwner)
 
         vm.onRenameCircle("Hacked")
         vm.onRegenerateInviteCode()
@@ -130,6 +130,41 @@ class CircleManagementViewModelTest {
         vm.onLeaveCircle()
         advanceUntilIdle()
         assertTrue(events.any { it is CircleManagementEvent.Close })
+    }
+
+    @Test
+    fun `only the owner manages, even against a member record that says wearer`() = runTest {
+        // Two wearer records cannot happen under the rules (a join is always a
+        // guardian, and a role cannot change); the screen still goes by ownerUid.
+        val circleRepo = FakeCircleRepository("uid-2", "Bob")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        circleRepo.setMembers(
+            "c1",
+            listOf(
+                CircleMember("uid-1", "Alice", role = CircleRole.WEARER),
+                CircleMember("uid-2", "Bob", role = CircleRole.WEARER, isCurrentUser = true)
+            )
+        )
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isOwner)
+        vm.onRegenerateInviteCode()
+        advanceUntilIdle()
+
+        assertEquals("CODE11", vm.uiState.value.circle?.inviteCode)
+        assertEquals("CODE11", circleRepo.circlesFlow.value.getOrThrow().single().inviteCode)
+        assertTrue(events.contains(CircleManagementEvent.ShowMessage(CircleManagementViewModel.MSG_NOT_AUTHORIZED)))
     }
 
     @Test

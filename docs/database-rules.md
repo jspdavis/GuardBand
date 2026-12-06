@@ -99,7 +99,7 @@ world-writable `status`); its text is in the history of this file.
 
 > Written against the `mvvm-main` inventory and the live rules (§9). On
 > `feature/circles-roles` the rules were rechecked path by path in §12 and its
-> 234 emulator cases; the table below is kept as the record of the A+ review.
+> 246 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -818,6 +818,27 @@ have, so on those builds Circles, watching and claiming stop working.
   **25 h** (90,000,000 ms; the app writes its server-time estimate + 24 h). Editing **either** field to an expired value in
   the Console makes the join fail ([circles.md](circles.md) §8, step 8).
 - **Revoking an invite:** removing a member deletes the invite.
+- **Only the owner makes, regenerates or revokes a code** (checked
+  2026-12-07, no rule change: the existing rules already refuse it). A
+  member who is not the owner cannot create an invite (naming itself or the
+  owner as `createdBy`), regenerate in the app's shape (old invite deleted,
+  new one created, `activeInvite` and `activeInviteExpiresAt` set), revoke
+  the live code (alone or in the app's shape), or write or clear
+  `circles/{id}/activeInvite` or `activeInviteExpiresAt`; afterwards the
+  owner's code is still live and `activeInvite` still names it. The
+  `invites/$code` write needs `circles/{circleId}/ownerUid === auth.uid`
+  (or, for a delete, the invite's `createdBy`, which only the owner can
+  have been), and the two `activeInvite` fields have owner-only `.write`s.
+- **What the rules cannot stop: a member can read the code.** Members read
+  `circles/{id}`, `activeInvite` included, so a guardian's phone can fetch
+  the live code at the data level even though the app no longer shows it to
+  them (Manage Circle shows the invite card to the owner only, 2026-12-07).
+  The rules stop a non-owner from **creating** a code; they cannot stop
+  someone repeating a code they have seen, any more than they could stop
+  the person the owner first sent it to. A code still dies after 24 hours,
+  and the owner can end it at once with Regenerate. No workaround is built:
+  hiding the code from members would mean moving it out of the Circle node,
+  which the owner's own screen reads.
 - **`guardband-001` is retired:** it can't be claimed or written, and its reads are closed.
 
 **Still open:**
@@ -887,14 +908,14 @@ have, so on those builds Circles, watching and claiming stop working.
      `battery` (`$other: false`): v1.0 defines none and neither sender writes
      one.
 
-**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **234 of 234 passed** against the stripped `RTDBS-RULES.md`, after the expiry change above (218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **246 of 246 passed** against the stripped `RTDBS-RULES.md` (234 after the expiry change above, before the owner-only invite cases were added with no rule change; 218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.
 - The retired demo band.
 - Claiming once, and the claim's guards.
 - `command`.
 - Creating a circle as a wearer, and the refusal for a guardian.
-- Invites: the owner only, and the matching `bandId`.
+- Invites: the owner only, and the matching `bandId`. A member who is not the owner (2026-12-07) cannot create a code (as itself or naming the owner), regenerate or revoke one (alone or in the app's shape), or write or clear `activeInvite` and `activeInviteExpiresAt`; it can read the active code; the owner's code is untouched afterwards.
 - Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry reads both times (2026-12-07): allowed only with both fresh; refused with an old `createdAt` and a future `expiresAt`, a fresh `createdAt` and a past `expiresAt`, both old, `expiresAt` missing, a string or `true`, `createdAt` missing or a string, and at the exact limits (`createdAt` exactly 24 h old, `expiresAt` exactly now, both at once); allowed 10 s inside either limit. Creation still caps `expiresAt` at now + 25 h (one case each side).
 - Incident status.
 - Leaving, which must decrement the count and drop the viewer entry.

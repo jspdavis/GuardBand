@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.CircleMember
-import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.CircleError
@@ -33,6 +32,12 @@ import kotlinx.coroutines.launch
  * ViewModel for [CircleManagementActivity]: Circle metadata, invite code
  * management, member listing, renaming, member removal, leaving (a guardian)
  * and deleting (the owner).
+ *
+ * **Only the owner manages** (2026-12-07): renaming, removing a member, the
+ * invite code (seeing it, sharing it, making a new one) and deleting all
+ * check [CircleManagementUiState.isOwner], which is the Circle's `ownerUid`
+ * and nothing else. A member's role is not consulted: the rules decide by
+ * `ownerUid` too (database-rules.md §12).
  */
 class CircleManagementViewModel(
     private val circleId: String,
@@ -74,7 +79,7 @@ class CircleManagementViewModel(
     }
 
     fun onRenameCircle(newName: String) {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -104,7 +109,7 @@ class CircleManagementViewModel(
     }
 
     fun onRegenerateInviteCode() {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -129,7 +134,7 @@ class CircleManagementViewModel(
     }
 
     fun onRemoveMember(memberUid: String) {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -209,12 +214,7 @@ class CircleManagementViewModel(
                     if (found != null) {
                         val myUid = authRepository.currentUser()?.id
                         _uiState.update {
-                            it.copy(
-                                circle = found,
-                                isOwner = myUid != null && found.ownerUid == myUid,
-                                isCurrentUserAdmin = (myUid != null && found.ownerUid == myUid) ||
-                                    rawMembers.any { m -> m.isCurrentUser && m.role == CircleRole.WEARER }
-                            )
+                            it.copy(circle = found, isOwner = myUid != null && found.ownerUid == myUid)
                         }
                     }
                 }
@@ -236,16 +236,7 @@ class CircleManagementViewModel(
                 }.onSuccess { members ->
                     rawMembers = members
                     syncDeviceListeners(members.mapNotNull { it.deviceId }.toSet())
-                    val myUid = authRepository.currentUser()?.id
-                    val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.WEARER } ||
-                        (myUid != null && _uiState.value.circle?.ownerUid == myUid)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = null,
-                            isCurrentUserAdmin = isAdmin
-                        )
-                    }
+                    _uiState.update { it.copy(isLoading = false, errorMessage = null) }
                     rebuildMembers()
                 }
             }
@@ -331,7 +322,7 @@ class CircleManagementViewModel(
 
         const val MSG_NOT_SIGNED_IN = "Please sign in again."
         const val MSG_INVALID_NAME = "Enter a Circle name (1–60 characters)."
-        const val MSG_NOT_AUTHORIZED = "Only the Circle's wearer can do that."
+        const val MSG_NOT_AUTHORIZED = "Only the Circle's owner can do that."
         const val MSG_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
         const val MSG_NO_LONGER_MEMBER = "You are no longer a member of this Circle."
         const val MSG_NETWORK = "Couldn't reach Circle service. Check your connection."
