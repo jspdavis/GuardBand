@@ -50,13 +50,40 @@ Login (Google) → Loading → Home gate
    no consent              → ConsentRequiredActivity → Home
    no role                 → Onboarding: role
    wearer, no band         → Onboarding: pair a band
-   wearer, band, no Circle → Onboarding: create Circle → invite (share)
+                             → create a Circle (optional: Skip for now)
+                                 → invite (share), only once a Circle exists
                              → emergency contacts (optional) → tabs
    otherwise               → tabs (a waiting /join link → Onboarding: join)
 ```
 
-**The contacts step (2026-12-06) is linear, not a gate.** Done on the invite
-leads a wearer, in the gate mode only, to "Emergency contacts": the numbers
+**A Circle is never made automatically, and never a gate step
+(2026-12-07).** The gate asks only for consent, a role and a wearer's band.
+After pairing, during setup, the create step follows in a line: the name
+starts empty (Create with no name says "Give your Circle a name…"), and
+**Skip for now** goes on to the contacts step with nothing made. Pair a band
+from the Device tab (`OnboardingMode.PAIR`) says "Band paired." and returns
+to the tabs; it never shows the create step. A wearer with no Circle sees
+**Create a Circle** on Track's status card, and every wearer has **New
+Circle** in Track's switcher (`OnboardingMode.CREATE`: create, invite, back
+to the tabs, or **Not now**). Guardians with no band are offered neither;
+the rules would refuse them anyway. A wearer may own several Circles, all
+for the one band.
+
+*Why it changed:* in the two-phone test, B (removed from A's Circle) paired
+its own band from the Device tab. The claim stored `role: wearer`; the pair
+step then asked the gate, which sent a wearer with a band and no Circle to
+the create step. That step had no skip and its name was prefilled "My
+Circle", so one tap created a Circle, and the Home gate would have demanded
+one at every launch.
+
+**The owner deletes, a guardian leaves.** Manage Circle shows **Delete
+Circle** to the owner (confirmation: every member loses the band's alerts
+and location at once, the code stops working, the band and its history are
+kept) and **Leave Circle** to everyone else. Deleting the last Circle lands
+on Track's own band with Create a Circle, not in onboarding.
+
+**The contacts step (2026-12-06) is linear, not a gate.** Done on the invite,
+or Skip for now on the create step, leads a wearer, in the gate mode only, to "Emergency contacts": the numbers
 the band texts on a panic, typed in by hand (the app never reads the phone's
 contacts). It uses the Safety tab's editor dialog, delete confirmation, rows
 and checks (`ContactDialogs`, `ContactInput`, `ContactAdapter` with remove
@@ -69,14 +96,17 @@ Continue counts as having seen Track's prompt (§14).
 
 `OnboardingGate` (pure) decides; `OnboardingReader` does the reads for the
 Home gate and the onboarding screen, so both decide the same way. A failed
-read is a Retry, never a step. A wearer who is only in someone else's Circle
-is not made to create one.
+read is a Retry, never a step. No Circle is read: nobody is made to create
+one.
 
 ## 4. Invites
 
 - Codes: 8 characters from `A-Z` and `2-9` (`InviteCode`), valid 24 hours
-  from their **server** `createdAt`. Shown as `ABCD-2345`; any case, spaces
-  and hyphens are accepted when typed.
+  from their **server** `createdAt`. Shown as `ABCD-2345` everywhere: the
+  invite step, Manage Circle, Copy, and the share message (which also has
+  the full link with the bare code). The join field puts the hyphen in as
+  it is typed (`InviteCode.asTyped`); any case, spaces and hyphens are
+  accepted. Stored and sent to the rules without the hyphen.
 - A new code revokes the old one. Removing a member revokes the current code.
 - The phone writes `expiresAt`, which the rules cap at the server's now +
   25 h. It is worked out from the **server's** time: the phone's clock plus
@@ -200,8 +230,12 @@ stops new anonymous sign-ins, and the mock band with them.
       message appears instead, check Anonymous sign-in and the connection;
       **Open Mock Sender** on the same step shows the reason (no guardian
       account needed), and **Reset mock band** makes a new identity.
-   3. Expect the Create Circle step. Create it with the default name.
-   4. Expect an `XXXX-XXXX` code and Share invite.
+   3. Expect the Create Circle step, with an empty name and **Skip for
+      now**. Tap Create with no name: "Give your Circle a name…", nothing
+      made. Type a name and Create.
+   4. Expect an `XXXX-XXXX` code and Share invite. The shared text has the
+      full `https://guardband-aae65.web.app/join?c=…` link and the code as
+      `XXXX-XXXX`.
    5. Console: `devices/<band>/ownerUid` is A's uid, `users/A/band` is the
       band, and `users/A/role` is `wearer`. `circles/<id>` has `memberCount: 1`
       and `invites/<code>` exists.
@@ -219,7 +253,8 @@ stops new anonymous sign-ins, and the mock band with them.
       check 4 brings it back).
 3. **B: join by code.**
    1. Sign in, Agree, then choose **I look out for someone**.
-   2. Type the code in lower case with the hyphen, then tap Join.
+   2. Type the code in lower case without the hyphen: the field shows it as
+      `XXXX-XXXX` while you type. Tap Join.
    3. Expect a "You joined …" toast and the tabs.
    4. Console: `memberCount: 2`, `circles/<id>/members/B` with `role:
       guardian`, `userCircles/B/<id>`, and `deviceViewers/<band>/B/<id>`.
@@ -229,14 +264,36 @@ stops new anonymous sign-ins, and the mock band with them.
    2. B: Track's recent alerts shows the panic within seconds, and the map
       follows the tracking updates.
    3. With Alert notifications on, B gets the notification.
-6. **Removal.**
-   1. A: Manage Circle → remove B.
-   2. B: the band and its alerts disappear from Track. Leaving and returning
-      to the app does not bring them back.
-   3. Console: `deviceViewers/<band>/B` is gone, `memberCount` is 1, and the
+6. **Removal (the removed-member check, 2026-12-07).**
+   1. Before: A sends a panic so B's Track shows the map with A's band, its
+      pins and the panic.
+   2. A: Manage Circle → remove B.
+   3. B, within seconds and without touching anything: A's Circle leaves the
+      switcher, the panic, pins, face and recent alerts go, and Track falls
+      back to "My band" (if B has a band) or the empty state with Join
+      Circle. Wait a minute (two 30 s ticks): nothing comes back.
+   4. A: Manage Circle → Regenerate. B still sees nothing of A's band. (In
+      the device test it came back here; the cause was the app re-using the
+      last alert list it had, not the rules. The emulator proves a removed
+      member's reads of `latest`, `history`, `incidentStatus` and the Circle
+      are refused before and after a new code.)
+   5. Leave and reopen the app on B: it opens on "My band" or the empty
+      state, never on A's Circle.
+   6. Console: `deviceViewers/<band>/B` is gone, `memberCount` is 1, and the
       old `invites/<code>` is gone.
-   4. B: Track → Join Circle with the old code is refused as not found.
-7. **B: join by link.**
+   7. B: Track → Join Circle with the old code is refused as not found.
+7. **B: join by link.** `/join` must be deployed first (`firebase deploy
+   --only hosting`): on 2026-12-07 `https://guardband-aae65.web.app/join`
+   returned 404 and the served notice was still 1.3, so Hosting had not
+   been deployed for this branch. The served `assetlinks.json` matches the
+   repo (four SHA-256s, this machine's debug key among them); a build from
+   another machine needs that machine's SHA-256 added
+   (`keytool -list -v -keystore ~/.android/debug.keystore -alias
+   androiddebugkey -storepass android -keypass android`) and Hosting
+   redeployed. Check verification with
+   `adb shell pm get-app-links com.example.guardband` (expect `verified` for
+   `guardband-aae65.web.app`); `adb shell pm verify-app-links --re-verify
+   com.example.guardband` asks again.
    1. A: Manage Circle → Regenerate, then Share.
    2. B: tap the link. The app opens through Splash. Back on the tabs, the
       join step shows with the code filled in. Tap Join.
@@ -265,44 +322,57 @@ with the mock band, Phone B the guardian in A's Circle. "Console" is the
 Realtime Database data view.
 
 1. **Track status card, every state.**
+   The map is always shown (2026-12-07). With no panic and no tracking
+   session it is **empty**: the default Cebu view, no face, no pins, no
+   re-centre button, and "No active alert" over it. It never shows a quiet
+   wearer's last position.
    1. *No band:* a third Google account. Sign in, Agree, choose **I look out
       for someone**, then **Not now** on the join step. Track's card says "No
-      band to show yet", with Join Circle. No map.
+      band to show yet", with Join Circle, over the empty map (no "No active
+      alert" label in this case).
    2. *Never reported:* A, right after pairing and before the mock band sends
-      anything. The card says "The band hasn't reported yet". No map.
+      anything. The card says "The band hasn't reported yet". Empty map.
    3. *Reporting:* A sends a check-in (Mock Sender, double-press). On A and on
       B (viewing A's Circle) the card says "Band is reporting", with whose
-      band, last seen and battery. The map stays covered.
+      band, last seen and battery. The map stays empty on Cebu, with "No
+      active alert"; pan it, then switch tabs and back: it is paused while
+      hidden and still empty.
    4. *Quiet:* wait more than 3 minutes with nothing sent. The card turns to
       "Band is quiet" within 30 seconds, without reopening the app.
    5. *Panic:* A holds the band button 1.5 s. On both phones the card turns
-      red, "Panic alert", with View incident, and the map opens on the
-      tracking path. Hold 5 s to cancel: the band sends a check-in, the card
-      turns to "Band is reporting" and the map is covered again. Without a
-      cancel, the map stays until the last tracking update is 30 minutes old.
+      red, "Panic alert", with View incident, and the map zooms in on the
+      band, its face and pins appear, and it follows the tracking path. Hold
+      5 s to cancel: the band sends a check-in, the card turns to "Band is
+      reporting", and the map goes back to empty Cebu with "No active alert".
+      Without a cancel, the band stays on the map until the last tracking
+      update is 30 minutes old.
    6. *TalkBack (optional):* on an alert row in Alert history, the location
       line is read as "Place: …", or "Coordinates: …" before a place name
       arrives. Only a panic row opens a map (the Incident view); check-in and
       low-battery rows do nothing when tapped.
-2. **Switcher between "You" and a guarded Circle.** B: Device → Pair a band →
-   Use this phone's mock band, so B wears a band and guards A's Circle. B's
-   Track pill now lists "You" and A's Circle.
+2. **Switcher between "My band" and a guarded Circle.** B: Device → Pair a
+   band → Use this phone's mock band, so B wears a band and guards A's
+   Circle. Expect "Band paired." and the Device tab: **no** create step, and
+   in the Console no new `circles/` entry for B. B's Track pill now lists
+   "My band" and A's Circle. On "My band" the card reads "No circle yet.
+   Create one to share your alerts with guardians." with **Create a
+   Circle**: being in A's Circle shares nothing of B's band.
    1. Pick each in turn: the card, the members strip, the sheet's alerts and
       Alert history all change together.
    2. Leave and reopen the app: Track opens on the last choice.
    3. While B shows A's Circle, B's Device tab keeps B's own band card at its
-      last values (known limitation, handoff.md); "You" brings it up to date.
+      last values (known limitation, handoff.md); "My band" brings it up to date.
 3. **Notifications.** On B: Settings → Alert notifications on.
    1. *Unlocked:* A sends a panic. B's notification reads "Panic alert from
       <A's Circle name> at <time>". Never A's name, never a place.
    2. *Lock screen:* set B's lock screen to hide sensitive content, lock it,
       A sends a check-in. The lock screen says only "New band alert. Unlock to
       see it.", with no Circle name.
-   3. *Tap opens the right band:* put B's Track on "You". A sends a panic; tap
+   3. *Tap opens the right band:* put B's Track on "My band". A sends a panic; tap
       B's notification. Alert history opens on A's band (the panic is there),
       and Track's pill has switched to A's Circle. Then send a check-in from
       B's own mock band with Track on A's Circle; tapping it opens B's own
-      band and the pill shows "You".
+      band and the pill shows "My band".
    4. *Two bands:* both bands alert within a minute; both notifications stay
       in the shade, neither replaces the other.
 4. **Emergency-contact prompt.**
@@ -353,25 +423,73 @@ Realtime Database data view.
       at "Your profile is deleted, but your band's reports are not yet" with
       Retry and Log Out, and finishes once these rules are published.
 
+### Checks for the 2026-12-07 fixes (same session)
+
+1. **Create and delete.**
+   1. B (wearing its own band, no Circle): Track → Create a Circle. The
+      create step has an empty name and **Not now**; Not now returns to
+      Track with nothing made. Again, type "B's Circle", Create: the
+      invite, then Done returns to Track. The card now reads "Alerts from
+      your band go to: B's Circle".
+   2. B: switcher → **New Circle**, make a second one, "Family". The line
+      reads "Alerts from your band go to: B's Circle, Family", and the
+      switcher shows a Manage button for each.
+   3. A third, guardian-only account (no band): the switcher has no New
+      Circle and the card no Create a Circle.
+   4. B: Manage "Family" → only **Delete Circle** shows (no Leave). The
+      confirmation says every member loses the band's alerts and location
+      at once. Delete: back on Track, the line names only B's Circle.
+   5. A (guardian in B's Circle, if A joined it): Manage Circle shows only
+      **Leave Circle**.
+   6. B: delete the last Circle. Track stays on "My band" with "No circle
+      yet…" and Create a Circle. Close and reopen the app: the tabs open, no
+      onboarding.
+2. **Setup's optional create step.** A fresh wearer account: after pairing,
+   **Skip for now** on the create step goes to Emergency contacts, then
+   Track, with no Circle in the Console. Reopen the app: no onboarding.
+
 ## 10. Track: one band, status first
 
 Track always shows **one band** (`TrackView`, chosen by `TrackViews`): the
 account's own, or the wearer's band in a Circle it guards. The top pill's
-dropdown lists them ("You" first, then each Circle guarded), plus Join a
-Circle and, when the view has a Circle, Manage. The choice is kept per phone
+dropdown lists them ("My band" first, then each Circle guarded), plus Join a
+Circle, **New Circle** (an account with a band only), and Manage: on "My
+band" one Manage button for each Circle the account owns, on a guarded band
+that Circle's. The choice is kept per phone
 (`CircleSelectionStore`) and written to `BandSelectionStore`, so the recent
 alerts, Alert history and the Device tab's alert reads follow it. A Circle the
-account owns is not a separate view: its members are listed under "You".
+account owns is not a separate view: its members (the first one's) are
+listed under "My band", and the status card names every Circle the band's
+alerts go to (§2).
+
+**Losing a Circle ends its band at once (2026-12-07).** When the account is
+removed from a Circle, or it is deleted, the members read fails with
+`NotMember` and the alert reads with `PermissionDenied` (or `NoBand` once
+the band list catches up). Track drops the view straight away, forgets the
+remembered choice once a good Circles read confirms it, and falls back to
+"My band" or the empty state; the alert screens, the inbox and an open
+Incident view clear what they had (`AlertError.endsAccess`), and the pins
+Track is handed are only ever the shown band's. A failure that is not about
+access (offline) still keeps what is on screen.
 
 **Status first.** The headline is the status card (`WearerStatus`): no band,
 checking, panic, never reported, reporting, quiet. Under it, the members of
 the Circle behind the view (avatar strip; a tap opens Manage) and the recent
-alerts. **The map shows only during a panic or a tracking session**: a panic,
-or a `TRACKING_UPDATE` in `latest`, under 30 minutes old (FR-09's span,
-`TrackViewModel.ACTIVE_WINDOW_MS`), recomputed on the 30 s ticker. Otherwise
-`track_status_idle` covers it and the map is paused, so it fetches no tiles.
-A panic older than that still offers its incident from the face's bubble and
-the sheet, but no longer leads. The layout is a skeleton (DESIGN: Jul).
+alerts. **The map is always shown (2026-12-07), but the band is on it only
+during a panic or a tracking session**: a panic, or a `TRACKING_UPDATE` in
+`latest`, under 30 minutes old (FR-09's span,
+`TrackViewModel.ACTIVE_WINDOW_MS`), recomputed on the 30 s ticker
+(`TrackUiState.mapActive`). Only then do the face, the pins, a pin's label
+and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
+the camera centres on the band. Otherwise the map is empty on the default
+Cebu view with "No active alert" (`track_empty_view`); with no band at all,
+just the empty map and the card's Join Circle. The camera goes back to Cebu
+each time the map stops being active, so an empty map never sits over the
+wearer's last position. No location permission; the map is paused while the
+tab is hidden, and tile caching is unchanged. (Until 2026-12-07 a cover,
+`track_status_idle`, hid the map and paused it instead.) A panic older than
+that still offers its incident from the face's bubble and the sheet, but no
+longer leads. The layout is a skeleton (DESIGN: Jul).
 
 Removed with this: the many-member map (one marker per member, fit-all, the
 selected-member card), Track's own create and join dialogs (join goes to the

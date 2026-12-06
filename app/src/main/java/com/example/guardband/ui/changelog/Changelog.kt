@@ -37,6 +37,20 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-07",
+            title = "Fixes from the two-phone test: Circles, invites and the map",
+            changes = listOf(
+                "A guardian removed from a Circle stops seeing its band straight away: its alerts, pins, panic and map go, and a new invite code no longer brings them back.",
+                "Invite codes read XXXX-XXXX everywhere, in the share message too, and the join field adds the hyphen as you type. Any case, with or without the hyphen, is accepted.",
+                "The Circle's owner can delete it from Manage Circle; guardians leave. A wearer can make another Circle from Track (New Circle), and several Circles can share one band.",
+                "A Circle is never made for you. Pairing a band from the Device tab goes back to the tabs, and the Circle step during setup is optional (Skip for now). A wearer with no Circle sees Create a Circle on Track.",
+                "The Track map is always shown. The band, its pins and its position appear only during a panic or a tracking session; otherwise the map is empty, with \"No active alert\".",
+                "\"You\" is now \"My band\", and it says which Circles your band's alerts go to, or that you have none yet.",
+                "This work is on the feature/circles-roles branch, not merged into mvvm-main yet."
+            ),
+            commit = "7ddee15"
+        ),
+        ChangelogEntry(
             date = "2026-12-06",
             title = "Circles and roles: wearers and guardians",
             changes = listOf(

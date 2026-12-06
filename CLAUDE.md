@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1141 JVM unit tests (all passing on 2026-12-06), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-06.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1171 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -89,8 +89,9 @@ com/example/guardband/
 │   │                 no consent record, or one older than 1.5, to (sign-up's layout, relabelled);
 │   │                 ConsentGate (pure) decides
 │   ├── onboarding/     after consent, behind the Home gate: role (wearer or guardian), pair a band,
-│   │                 create a Circle and share its code, then optional emergency contacts (wearer,
-│   │                 gate mode, never a gate step), or join one (OnboardingMode GATE / PAIR / JOIN)
+│   │                 then (linear, never gate steps) an optional Circle with its code and optional
+│   │                 emergency contacts (wearer, gate mode), or join one. OnboardingMode GATE / PAIR
+│   │                 (Device tab: pair only, no Circle) / JOIN / CREATE (Track's New Circle)
 │   ├── invite/         JoinLinkActivity: the /join App Link, which holds an invite code
 │   ├── reset/          New Credentials, opened by the App Link in a reset email (no request screen
 │   │                 since 2026-12-05: a dead link leads back to Login);
@@ -102,14 +103,17 @@ com/example/guardband/
 │   ├── home/           HomeActivity: bottom-nav host + second auth gate and the account gate (HomeViewModel:
 │   │                 deletion, consent, onboarding); a tapped alert notification's band
 │   ├── track/          Track tab (default): one band at a time, status first (2026-12-06): the status card
-│   │                 (WearerStatus), the switcher pill (TrackViews: "You", then each Circle guarded, plus
-│   │                 Join and Manage), the emergency-contact prompt (ContactPromptPrefs), and the map only
-│   │                 during a panic or tracking; gear + bell, round re-centre (target) button, layers button
+│   │                 (WearerStatus, and on My band the Circles its alerts go to), the switcher pill
+│   │                 (TrackViews: "My band", then each Circle guarded, plus Join, New Circle and Manage),
+│   │                 the emergency-contact prompt (ContactPromptPrefs), and the map, always shown but
+│   │                 with the band on it only during a panic or tracking (2026-12-07); gear + bell,
+│   │                 round re-centre (target) button, layers button
 │   │                 (MapLayer: Auto / Street / Satellite / Outdoor / Topo), Check-in pill, and the recent-alerts
 │   │                 bottom sheet (RecentAlertsPanel, with the Circle's members; See all → Alert history)
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
-│   ├── circle/         CircleManagementActivity: rename, invite code, members, leave
+│   ├── circle/         CircleManagementActivity: rename, invite code, members, leave (a guardian) or
+│   │                 delete (the owner)
 │   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
 │   │                 add/edit dialog, the Emergency star, delete (trash icon or long-press the row);
 │   │                 the Assigned guardian card on top (first starred contact; Call opens the dialer).
@@ -207,7 +211,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 
 **`setFilterByAuthorizedAccounts(false)`** on `GetGoogleIdOption`, so the chooser offers every account on the device. With it true a first-time user is shown an empty sheet.
 
-**Routing:** every sign-in goes to Loading, then Home, whose gate decides (2026-12-06): a new account has no consent record, so it meets `ConsentRequiredActivity`, then onboarding (role, pair, Circle). `isNewUser` is still returned but no longer routes; the sign-up screens it used to open (Contacts → Consent in complete-profile mode → Welcome) were deleted. Consent is written for the **live session's** uid, never one carried in an Intent.
+**Routing:** every sign-in goes to Loading, then Home, whose gate decides (2026-12-06): a new account has no consent record, so it meets `ConsentRequiredActivity`, then onboarding (role, pair, an optional Circle). `isNewUser` is still returned but no longer routes; the sign-up screens it used to open (Contacts → Consent in complete-profile mode → Welcome) were deleted. Consent is written for the **live session's** uid, never one carried in an Intent.
 
 **The profile write is conditional.** A sign-in has no location to offer, so writing the profile on every sign-in would put an empty one over whatever the user had already set. `ProfileProvisioning` writes only when the account was just created or the record is confirmed absent; a *failed* existence read writes nothing, because it cannot tell "absent" from "unreachable". A failed write does **not** fail the sign-in — the session already exists by then. It ran on the email login too until that was removed (2026-12-05), so every session has a `users/{uid}` record behind it. (It was `GoogleProfileProvisioning` until the Alert-tab pass renamed it.)
 
@@ -305,7 +309,7 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 - **No minimum, no upper cap** (2026-12-06). The cap was 3 until 2026-10-13, then 10, then removed; the minimum of 1 went once contacts stopped being a sign-up step (notice 1.5), so the last contact can be deleted and the list can be empty. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so existing callers compile; `MIN_CONTACTS`, `canDeleteContact`, `ContactError.MinimumContacts` and the Safety tab's "n of 1 minimum" notice are gone. FR-05 and FR-06 in the FRS ask for no minimum. Security Rules **cannot** enforce counts (RTDB rules cannot count children), so any bound brought back has to live in the repository.
 - **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. The `emergency` flag (2026-10-23) does not change that: it only sorts the contact to the top and badges it, and notice 1.2 says exactly that. If it ever decides who the band texts, the notice changes with it.
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child, so each check (the contact still exists) commits with its change. It mattered most while there were count bounds; there are none now.
-- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after sharing the Circle's invite (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
+- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip for now (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
 - **Consent is recorded, not just collected.** `recordConsent` (the consent gate's Agree) writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in one write. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to. `finalizeSignUp`, the old sign-up's atomic profile + contacts + consent write, shares its builder and has no caller left; it goes with the password code.
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
@@ -445,8 +449,9 @@ task cleared).
 
 - **Order:** no session → Login; unverified password account → the
   verification gate; `deletion_pending` → Account information; **then**
-  consent; then onboarding (`HomeEvent.RequireOnboarding`: role, pair,
-  Circle) until it is done. A pending deletion always wins. Provisioning has already finished
+  consent; then onboarding (`HomeEvent.RequireOnboarding`: role, and a
+  wearer's band) until it is done. **A Circle is never a gate step**
+  (2026-12-07): the create step after pairing is optional and linear. A pending deletion always wins. Provisioning has already finished
   on every sign-in path by then: it runs inside
   `signInWithGoogle`, before it returns.
 - **A missing record, or one older than 1.5, triggers it** (2026-12-06).
@@ -763,15 +768,22 @@ survivable. If this exception is ever removed, remove the runtime request, the
 commit.
 
 **Status first, one band at a time (2026-12-06, [docs/circles.md](docs/circles.md) §10).**
-Track shows one band (`TrackView`: "You", or a Circle the account guards,
+Track shows one band (`TrackView`: "My band", or a Circle the account guards,
 from `TrackViews`), chosen in the top pill and kept per phone. The status
 card leads (`WearerStatus`: no band, checking, panic, never reported,
-reporting, quiet) with whose band, last seen and battery. **The map shows
-only during a panic or a tracking session** (a panic, or a `TRACKING_UPDATE`
-in `latest`, under 30 minutes old, `ACTIVE_WINDOW_MS`, recomputed on the
-ticker); otherwise `track_status_idle` covers it and the map is paused, so no
-tiles load. This is deliberate: it matches what the wearer agreed to and
-keeps Track from being a live-location view. A guardian still sees each
+reporting, quiet) with whose band, last seen and battery, and on My band
+which Circles its alerts go to (`alertAudience`). **The map is always shown
+(2026-12-07), but the band is on it only during a panic or a tracking
+session** (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes
+old, `ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`).
+Only then do the face, the pins and the re-centre button show
+(`mapLocation`, `mapPins`, `mapPinLabel`; draw from those, never from
+`location` or `alertPins`). Otherwise the map is empty on the default Cebu
+view with "No active alert", and the camera returns there each time the map
+stops being active, so it never sits over a quiet wearer's last position.
+This is deliberate: it matches what the wearer agreed to and keeps Track
+from being a live-location view. (The `track_status_idle` cover that hid
+the map until then is gone.) A guardian still sees each
 alert's place on its row, and a panic's path in the Incident view. The
 Device tab shows the account's own band's status (2026-10-27).
 **`ui/track/BandReport` is the one place these rules live** (retained
@@ -835,7 +847,7 @@ Don't remove either.
 a round photo or initials in a white ring with a pointer whose tip is the
 anchor; `BandMarkerFace` decides photo or initials, reusing
 `ui/avatar/AvatarPhoto` and Coil. **`TrackViewModel.faceFor(view)` decides whose face it is**: the signed-in
-user's (`markerFace()`) on "You", the Circle's wearer's on a guarded band. It is drawn only when the face changes, never per position; never log
+user's (`markerFace()`) on "My band", the Circle's wearer's on a guarded band. It is drawn only when the face changes, never per position; never log
 the photo link. Details: `docs/osmdroid.md` §5.4.
 
 **Recent alerts are pins under the face (2026-10-27).** `ui/track/AlertPinSelector`
@@ -956,7 +968,7 @@ Profile. Four things are easy to break:
   nickname: new stored data needs the notice first.
 - **It ignores another band's data** (2026-12-06): while Track shows a
   guarded band, the alert screens read that band, so `DeviceViewModel`
-  keeps its card at the last own-band values until Track is back on "You"
+  keeps its card at the last own-band values until Track is back on "My band"
   (a known limitation; a fix needs a listener of its own).
 - **The contacts row** navigates through `HomeViewModel` (`ShowContacts`),
   which `show()`s the tab. Settings' Device information row, which opened
@@ -995,6 +1007,18 @@ Circles and the 10 Nov watchers.
   pairs a band (`devices/{id}/ownerUid`, write-once, first account wins) and
   creates the Circle; everyone else joins as a guardian with an invite code.
   Guardians cannot create Circles: the rules require owning the band.
+- **Never made automatically (2026-12-07).** Creating one is optional: the
+  create step after pairing has Skip for now and an empty name, Pair a band
+  from the Device tab makes none, and Track offers Create a Circle (no
+  Circle) and New Circle (any wearer). A wearer may own several, all for one
+  band. The owner deletes a Circle from Manage Circle; guardians leave.
+- **Sharing goes one way:** a Circle shares its owner's band only. Two
+  people who look out for each other need two Circles (docs/circles.md §2).
+- **Losing a Circle ends its band at once (2026-12-07).** A `NotMember` or
+  `PermissionDenied`/`NoBand` read (`AlertError.endsAccess`) clears what the
+  alert screens, the inbox, an Incident view and Track held for that band;
+  Track drops the view and forgets the stored choice. Don't turn those back
+  into "keep the last data": that kept a removed guardian seeing the band.
 - **Nodes:** `circles/{id}` (name, owner, band, count, active invite,
   `members/{uid}` with role, join time, code used, name and photo link),
   `userCircles/{uid}/{id}`, `invites/{code}`, `deviceViewers/{band}/{uid}/{id}`

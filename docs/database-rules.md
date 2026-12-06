@@ -99,7 +99,7 @@ world-writable `status`); its text is in the history of this file.
 
 > Written against the `mvvm-main` inventory and the live rules (§9). On
 > `feature/circles-roles` the rules were rechecked path by path in §12 and its
-> 199 emulator cases; the table below is kept as the record of the A+ review.
+> 218 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -882,7 +882,7 @@ have, so on those builds Circles, watching and claiming stop working.
      `battery` (`$other: false`): v1.0 defines none and neither sender writes
      one.
 
-**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-06, **199 of 199 passed** against the stripped `RTDBS-RULES.md` (125 before the changes above). Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **218 of 218 passed** against the stripped `RTDBS-RULES.md` (199 on 2026-12-06, 125 before the changes above; the rules themselves did not change on 2026-12-07, only cases were added). Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
 
 - Band writes: own band only, and anonymous sign-in only.
 - The retired demo band.
@@ -893,7 +893,7 @@ have, so on those builds Circles, watching and claiming stop working.
 - Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. Expiry is `createdAt` only (2026-12-07): a code over 24 h old is refused even with a future `expiresAt`, and one under 24 h old is still allowed with a past `expiresAt`.
 - Incident status.
 - Leaving, which must decrement the count and drop the viewer entry.
-- Owner removal, which revokes the code.
+- Owner removal, which revokes the code. The removed member (2026-12-07): reads of the band's `latest`, `history`, `incidentStatus` (the list and one status) and the Circle (record, members, `bandId`) are refused, before and after the owner makes a new code, and listeners it had open on `latest` and the Circle are cancelled by the server and never receive the band's next alert.
 - Two circles sharing one band.
 - Re-pairing to a new band, which moves the viewers.
 - The owner deleting the circle.
