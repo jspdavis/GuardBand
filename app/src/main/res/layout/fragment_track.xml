@@ -247,6 +247,19 @@
                     android:textColor="@color/text_secondary"
                     tools:text="Alex · Last seen 2 min ago · 84%" />
 
+                <!-- My band only (2026-12-07): which Circles its alerts go
+                     to, or that there is none yet. DESIGN: Jul -->
+                <TextView
+                    android:id="@+id/tv_track_status_audience"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                    android:textColor="@color/text_secondary"
+                    android:visibility="gone"
+                    tools:text="@string/label_track_alerts_no_circle"
+                    tools:visibility="visible" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_track_status_action"
                     style="@style/Widget.Material3.Button.TextButton"

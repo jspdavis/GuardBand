@@ -64,7 +64,7 @@ import org.osmdroid.views.overlay.Overlay
  *
  * View IDs, so the layout can be restyled without touching this file:
  * `track_root`, `track_map_view`, `card_track_status`
- * (`tv_track_status_title`, `tv_track_status_detail`,
+ * (`tv_track_status_title`, `tv_track_status_detail`, `tv_track_status_audience`,
  * `btn_track_status_action`, and the contact prompt `ll_track_contact_prompt`:
  * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
  * `ib_track_contact_prompt_dismiss`), `track_wearer_switcher` (`tv_wearer_name`),
@@ -141,6 +141,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     // The wearer's status card (status first)
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
+    private lateinit var tvStatusAudience: TextView
     private lateinit var btnStatusAction: Button
     private lateinit var contactPrompt: View
     private lateinit var btnLayers: FloatingActionButton
@@ -245,6 +246,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // circle on the own band while it has no Circle.
         tvStatusTitle = view.findViewById(R.id.tv_track_status_title)
         tvStatusDetail = view.findViewById(R.id.tv_track_status_detail)
+        tvStatusAudience = view.findViewById(R.id.tv_track_status_audience)
         btnStatusAction = view.findViewById(R.id.btn_track_status_action)
         btnStatusAction.setOnClickListener {
             when (lastState?.wearerStatus) {
@@ -730,12 +732,24 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.showCreateCircle -> R.string.action_create_circle
             else -> null
         }
+        // My band only: which Circles its alerts reach, so it is never
+        // mistaken for the Circles this account guards.
+        val audience = state.alertAudience
+        tvStatusAudience.isVisible = audience != null
+        if (audience != null) {
+            tvStatusAudience.text = if (audience.isEmpty()) {
+                getString(R.string.label_track_alerts_no_circle)
+            } else {
+                getString(R.string.label_track_alerts_go_to, audience.joinToString(", "))
+            }
+        }
+
         btnStatusAction.isVisible = action != null && (status != WearerStatus.PANIC || state.bandPanic != null)
         if (action != null) btnStatusAction.setText(action)
         contactPrompt.isVisible = state.showContactPrompt
     }
 
-    /** "You", the wearer's name, or the Circle's name while the members load. */
+    /** "My band", the wearer's name, or the Circle's name while the members load. */
     private fun whoseBand(state: TrackUiState): String? = when (val view = state.selectedView) {
         is TrackView.Own -> getString(R.string.label_track_my_band)
         is TrackView.Guarding -> state.wearerName ?: view.circle.name
@@ -1032,7 +1046,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // ── Circle & Wearer switcher (Life360 style) ──────────────────────────────
 
-    /** The top-bar pill: "You", or the name of the Circle being viewed. */
+    /** The top-bar pill: "My band", or the name of the Circle being viewed. */
     private fun renderWearerSwitcher(state: TrackUiState) {
         tvWearerName.text = when (val view = state.selectedView) {
             is TrackView.Guarding -> view.circle.name

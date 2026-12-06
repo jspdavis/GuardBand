@@ -33,6 +33,16 @@ is decided by the rules: only the owner of a band can create a Circle for it.
 A guardian who pairs a band (Device → Pair a band) becomes a wearer, in the
 same write as the claim.
 
+**Sharing goes one way: a Circle shares its owner's band, and nothing of
+anyone else's.** Being a guardian in Ana's Circle lets you see Ana's band;
+it sends Ana nothing of yours. **Two people who look out for each other need
+two Circles**: each pairs a band, creates a Circle and invites the other.
+Track says so on the own band (2026-12-07): its switcher entry is **My
+band**, and its status card has one line, "Alerts from your band go to:
+<the Circles you own>", or "No circle yet. Create one to share your alerts
+with guardians." (`TrackUiState.alertAudience`). The Circles you only guard
+never appear in that line.
+
 ## 3. The flow
 
 ```

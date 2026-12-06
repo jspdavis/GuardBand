@@ -423,7 +423,9 @@
     <string name="label_track_wearer_unknown">Wearer</string>
 
     <!-- Wearer switcher strings -->
-    <string name="label_track_my_band">You</string>
+    <string name="label_track_my_band">My band</string>
+    <string name="label_track_alerts_go_to">Alerts from your band go to: %1$s</string>
+    <string name="label_track_alerts_no_circle">No circle yet. Create one to share your alerts with guardians.</string>
 
     <!-- Track, status first (2026-12-06): the status card and the panel
          over the hidden map. DESIGN: Jul -->
@@ -447,7 +449,7 @@
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
-    <string name="label_circle_personal_mode">You</string>
+    <string name="label_circle_personal_mode">My band</string>
     <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>

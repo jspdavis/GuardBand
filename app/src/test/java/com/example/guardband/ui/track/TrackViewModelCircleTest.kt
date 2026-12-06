@@ -471,6 +471,32 @@ class TrackViewModelCircleTest {
     }
 
     @Test
+    fun `My band says which Circles its alerts go to, only the ones the account owns`() = runTest {
+        val second = owned.copy(id = "c-own-2", name = "Work")
+        val s = setUp(circles = listOf(owned, guarded, second))
+
+        assertEquals(listOf("My Circle", "Work"), s.vm.uiState.value.alertAudience)
+
+        // Ana's Circle is guarded, not shared: it never receives this band's alerts.
+        s.vm.onViewSelected(guarded.id)
+        assertNull(s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
+    fun `My band with no Circle of its own says so, even while guarding someone`() = runTest {
+        val s = setUp(circles = listOf(guarded))
+        assertEquals(emptyList<String>(), s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
+    fun `the audience line waits for a good Circles read`() = runTest {
+        val s = setUp()
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
     fun `Join opens the join step`() = runTest {
         val s = setUp(ownBand = null, circles = emptyList())
 
