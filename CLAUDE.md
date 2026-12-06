@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1172 JVM unit tests (all passing on 2026-12-06), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-06.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1114 JVM unit tests (all passing on 2026-12-06, after batch 4 removed the watcher and sign-up tests), under `app/src/test` (and the debug-only Mock Sender's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-06.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -83,9 +83,8 @@ com/example/guardband/
 │   ├── avatar/         AvatarPhoto (pure: which Google photo, if any) + AvatarImage (the Coil binder);
 │   │                 the Device tab's avatar, photo or initials (Track's avatar was removed 2026-10-19)
 │   ├── login/          Google only since 2026-12-05: picture on a green hero, bottom sheet with the Google button
-│   ├── signup/         Contacts → Consent in complete-profile mode, after a first Google sign-in;
-│   │                 then Welcome, once per account (its only route is Consent's success).
-│   │                 The Account and Name steps were removed 2026-12-05 (docs/signup-flow.md)
+│   │                 (ui/signup/, the old sign-up Contacts, Consent and Welcome screens, was deleted
+│   │                 2026-12-06: a new account meets the consent gate, then onboarding)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
 │   │                 no consent record, or one older than 1.5, to (sign-up's layout, relabelled);
 │   │                 ConsentGate (pure) decides
@@ -157,8 +156,8 @@ Conventions (copy `ui/login/*` as the reference):
 - **Events:** one-shot events (navigate, toast) go in a sealed `XEvent` sent through `Channel(Channel.BUFFERED)` and exposed with `receiveAsFlow()`. Never encode navigation as state. A screen with no state of its own (Splash, Loading) has events only.
 - **ViewModels** take repositories through the constructor and hold no `Context` or View. They expose `companion object { val Factory = viewModelFactory { initializer { XViewModel(RepositoryProvider.…) } } }`, and Activities use `by viewModels { XViewModel.Factory }`; plain `by viewModels()` is fine when there are no dependencies. User-facing messages are `MSG_*` constants in the ViewModel — including the wording for every `AuthError`, which each screen maps itself in a private `messageFor(error)`. Those messages stay in Kotlin rather than `strings.xml` precisely because a ViewModel holds no `Context`.
 - **Activities** bind views with `findViewById`, forward raw input and clicks, render state, and execute events (Toast, `startActivity`, `finish`). They collect each flow in its own `lifecycleScope.launch { repeatOnLifecycle(STARTED) { … } }`. Building `Intent`s stays in the Activity.
-- **Wizard data** moves between screens as Intent extras. The Activity passes the extras into the ViewModel's click handler, and the navigation event carries the data back.
-- **Exception:** `ui/reset/ResetSuccessActivity`, `ui/signup/WelcomeActivity` and `ui/changelog/ChangelogActivity` have no ViewModel. Each is a static screen whose only action is navigation. (`ForgotSuccessActivity` was another; it and the whole Forgot Password flow are gone. `NotificationsFragment` was another until the inbox got real data.)
+- **Wizard data** moves between screens as Intent extras. The Activity passes the extras into the ViewModel's click handler, and the navigation event carries the data back. (The sign-up wizard that used this is gone; onboarding keeps its steps in one ViewModel.)
+- **Exception:** `ui/reset/ResetSuccessActivity` and `ui/changelog/ChangelogActivity` have no ViewModel. Each is a static screen whose only action is navigation. (`ForgotSuccessActivity` was another; it and the whole Forgot Password flow are gone. `NotificationsFragment` was another until the inbox got real data.)
 
 ### Home host (Fragments)
 
@@ -206,7 +205,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 
 **`setFilterByAuthorizedAccounts(false)`** on `GetGoogleIdOption`, so the chooser offers every account on the device. With it true a first-time user is shown an empty sheet.
 
-**Routing:** `isNewUser` decides. A returning user goes to Home. A first-time user goes through the remaining sign-up step (emergency contacts) in **complete-profile mode** — `SignUpContactsActivity` carries `EXTRA_COMPLETE_PROFILE`, the credential fields are hidden, nothing is validated against them, and `saveProfile` finishes `users/{uid}` instead of `register` creating an account. In that mode the uid and email come from the **live session**, never from the Intent extras, so a stale extra cannot write to the wrong record.
+**Routing:** every sign-in goes to Loading, then Home, whose gate decides (2026-12-06): a new account has no consent record, so it meets `ConsentRequiredActivity`, then onboarding (role, pair, Circle). `isNewUser` is still returned but no longer routes; the sign-up screens it used to open (Contacts → Consent in complete-profile mode → Welcome) were deleted. Consent is written for the **live session's** uid, never one carried in an Intent.
 
 **The profile write is conditional.** A sign-in has no location to offer, so writing the profile on every sign-in would put an empty one over whatever the user had already set. `ProfileProvisioning` writes only when the account was just created or the record is confirmed absent; a *failed* existence read writes nothing, because it cannot tell "absent" from "unreachable". A failed write does **not** fail the sign-in — the session already exists by then. It ran on the email login too until that was removed (2026-12-05), so every session has a `users/{uid}` record behind it. (It was `GoogleProfileProvisioning` until the Alert-tab pass renamed it.)
 
@@ -228,8 +227,9 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 for a reset email any more.** What is left serves password accounts made
 before 2026-12-05 that may still hold a session on a phone: the reset and
 verification link screens, the verification gate, `reauthenticateWithPassword`
-for Delete account, and a dormant `createAccount` branch in the sign-up
-Contacts and Consent screens. **Once the Email/Password provider is disabled
+for Delete account, and `AuthRepository.createAccount` and
+`UserProfileRepository.finalizeSignUp`, which nothing calls since the sign-up
+screens were deleted (2026-12-06). **Once the Email/Password provider is disabled
 in the Console, all of it goes in one pass** (docs/auth.md §1).
 
 **No typed-code reset without a server. Ever.** The Spark plan has nowhere
@@ -300,12 +300,11 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 
 - **There is no `location`.** It was a city or region typed at sign-up, and it was dropped with the sign-up revamp: the band's GPS is the real location, and a stale self-reported city on the Track chip was worse than nothing. The field, its sign-up step and its Profile/Track rows are gone — don't reintroduce it without deciding what reads it.
 - **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. `relationship` is optional and stored as `""` when blank.
-- **Minimum 1, no upper cap** (cap was 3 until 2026-10-13, then raised to 10, then removed). `InputValidator.MIN_CONTACTS` / `MAX_CONTACTS` (now `Int.MAX_VALUE`; kept only so existing callers compile). Enforced in the **repository**, not just the dialog: deleting the last contact fails with `ContactError.MinimumContacts`; there is no add cap. Editing is always allowed — it is the way out of a wrong number. Security Rules **cannot** enforce counts, because RTDB rules cannot count children, so the repository is the last line. Sign-up requires the same minimum (`SignUpContactsViewModel.MIN_AT_SIGNUP` *is* `MIN_CONTACTS`).
+- **Minimum 1, no upper cap** (cap was 3 until 2026-10-13, then raised to 10, then removed). `InputValidator.MIN_CONTACTS` / `MAX_CONTACTS` (now `Int.MAX_VALUE`; kept only so existing callers compile). Enforced in the **repository**, not just the dialog: deleting the last contact fails with `ContactError.MinimumContacts`; there is no add cap. Editing is always allowed — it is the way out of a wrong number. Security Rules **cannot** enforce counts, because RTDB rules cannot count children, so the repository is the last line. **It is not required at sign-up any more** (2026-12-06: no sign-up step, notice 1.5), so an account may have none; but once it has one, the last can still not be deleted. That asymmetry is an open question for the team, not a design.
 - **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. The `emergency` flag (2026-10-23) does not change that: it only sorts the contact to the top and badges it, and notice 1.2 says exactly that. If it ever decides who the band texts, the notice changes with it.
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child. The bounds are counts over siblings, so a check-then-write would let two devices both pass the cap or both delete below the minimum.
-- **The sign-up step collects; only Consent writes.** After a first Google sign-in, Contacts stages the list in memory and passes it to Consent as Intent extras (contacts as `Parcelable`), so abandoning the step leaves no contacts and no consent behind (the account itself already exists). Details: [docs/signup-flow.md](docs/signup-flow.md).
-- **Consent is recorded, not just collected.** `finalizeSignUp` writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in the same atomic commit as the profile and contacts, so a profile can never exist without one. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to.
-- **Sign-up finalization is one atomic write.** `UserProfileRepository.finalizeSignUp` puts the profile and every contact into a single multi-path `updateChildren`, so sign-up cannot half-succeed. That is what makes the Retry safe: there is no partial state to reconcile. (The removed email sign-up made it two calls, `createAccount` then `finalizeSignUp`, with an `accountCreated` retry guard; that branch is dormant until the password code goes.)
+- **Contacts are added from the Safety tab only** (2026-12-06). The sign-up step that collected them is gone; a wearer with none sees a dismissible prompt on Track. [docs/signup-flow.md](docs/signup-flow.md) is the history.
+- **Consent is recorded, not just collected.** `recordConsent` (the consent gate's Agree) writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in one write. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to. `finalizeSignUp`, the old sign-up's atomic profile + contacts + consent write, shares its builder and has no caller left; it goes with the password code.
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
 - **Failures are typed and mapped by code.** `ContactError` + `FirebaseDatabaseErrorMapper`, on `DatabaseError.getCode()`, never on a message. That code is only reachable through the SDK's completion-listener and `ValueEventListener` callbacks — an awaited `Task` fails with a bare `DatabaseException` carrying localised prose — which is why these repositories wrap the listener forms in `suspendCancellableCoroutine` instead of using `.await()`.
@@ -363,8 +362,8 @@ mistake. An account whose providers are all unrecognised **refuses to start**
 rather than guessing one.
 
 **A half-finished delete must not strand anyone.** `profileDeleted` and
-`reauthenticated` are the guards — the same idea as `accountCreated` in
-`SignUpConsentViewModel` — and Retry re-runs only what has not landed.
+`reauthenticated` are the guards (with `sharesRemoved` and `reportsWiped`),
+and Retry re-runs only what has not landed.
 `profileDeleted` is the point of no return: from there the state may only
 reach `DONE` or sit in `FAILED` offering Retry, **Cancel is ignored**, and the
 failure is a card in the layout rather than a dialog, because a dialog can be
@@ -466,14 +465,14 @@ task cleared).
 - **No flash.** `HomeActivity` adds no tab Fragment until the gate is `OPEN`;
   the cover `fl_home_gate` (spinner, or Retry) sits over everything until
   then, including Fragments a restore re-added.
-- **The same agreement as sign-up.** The screen inflates
-  `activity_signup_consent.xml` itself and relabels only the title and the two
-  bottom buttons (Decline, Agree), so the statement, the checkbox and the
-  notice button are sign-up's own views and strings. Agree calls
-  `recordConsent`, which writes the same three paths as `finalizeSignUp` from
-  one shared builder, at `CONSENT_VERSION`, for the **live session's** uid.
-  Rewording the statement still means bumping `CONSENT_VERSION`, and now it
-  changes both routes at once.
+- **The old sign-up layout.** The screen inflates
+  `activity_signup_consent.xml` (kept when the sign-up screens were deleted)
+  and relabels only the title and the two bottom buttons (Decline, Agree), so
+  the statement, the checkbox and the notice button are that layout's views
+  and strings. Agree calls `recordConsent` at `CONSENT_VERSION`, for the
+  **live session's** uid. It is now the only route to a consent record, so
+  every new account passes through it. Rewording the statement still means
+  bumping `CONSENT_VERSION`.
 - **Agree continues only after the write lands,** to `HomeActivity`, whose gate
   reads the record again. A failed write, or one that does not land within
   `ConsentRequiredViewModel.WRITE_TIMEOUT_MS` (an offline write queues rather
@@ -484,9 +483,8 @@ task cleared).
   and the next sign-in meets the screen again. There is no in-app delete from
   here, because Settings is behind the gate; the hosted `/delete-account`
   page's manual route covers it.
-- **Sign-up is not prompted twice,** and no flag says so: its own atomic write
-  stored consent before Home reads it, so a stale flag cannot wave anyone
-  through.
+- **No flag says "already agreed":** the gate reads the record every time,
+  so a stale flag cannot wave anyone through.
 - **No rules change.** Checked on 2026-10-14 in the local Database Emulator
   against the stripped `RTDBS-RULES.md`: the owner's late write is allowed on
   an existing profile and on an absent one; a stranger's, an unauthenticated
@@ -1143,7 +1141,7 @@ every start, because AppCompat keeps it in memory only.
   no chip and turns white on the dark map (see "Track and map"). See
   [docs/osmdroid.md](docs/osmdroid.md) §4.8.
 - The status bar follows: `surface_bg`, with `@bool/theme_light_status_bar`
-  for its icons. The green sign-up screens are the brand in both modes.
+  for its icons. The green login and onboarding screens are the brand in both modes.
 
 ## UI workflow (agent vs. designer)
 - Figma is the visual source of truth and is owned by Jul. The agent does not need the wireframes pasted in.

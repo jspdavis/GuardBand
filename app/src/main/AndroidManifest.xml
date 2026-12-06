@@ -49,24 +49,6 @@
 
 
 
-        <activity
-            android:name=".ui.signup.SignUpContactsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".ui.signup.SignUpConsentActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- Welcome: once per account, reached only from the consent step's success. -->
-        <activity
-            android:name=".ui.signup.WelcomeActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-
         <!-- ── Forgot Password ────────────────────────────────────────────── -->
 
 

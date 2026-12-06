@@ -70,10 +70,8 @@ import kotlinx.coroutines.launch
  * keeps the deletion waiting, so walking away no longer strands anyone.
  *
  * Within one visit, [DeleteAccountUiState.profileDeleted] and
- * [DeleteAccountUiState.reauthenticated] are the guards, in the same spirit as
- * `accountCreated` in
- * [SignUpConsentViewModel][com.example.guardband.ui.signup.SignUpConsentViewModel]:
- * [onRetryClicked] re-runs only what has not landed. Once the data is gone the
+ * [DeleteAccountUiState.reauthenticated] are the guards (with `sharesRemoved`
+ * and `reportsWiped`): [onRetryClicked] re-runs only what has not landed. Once the data is gone the
  * state never returns to [DeleteAccountStep.IDLE], because that would leave an
  * account with nothing behind it and no visible way to finish.
  *
@@ -315,9 +313,8 @@ class DeleteAccountViewModel(
      * Data first, then the account.
      *
      * The uid comes from the live session on every attempt rather than being
-     * held since the first one - the same rule
-     * [SignUpConsentViewModel][com.example.guardband.ui.signup.SignUpConsentViewModel]'s
-     * retry follows.
+     * held since the first one, so a stale value can never write to the wrong
+     * record.
      */
     private fun deleteNow() {
         val user = authRepository.currentUser()

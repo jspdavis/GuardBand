@@ -1,8 +1,8 @@
 # Circles and roles
 
 > Branch `feature/circles-roles` (2026-12-06). **Not merged and the rules are
-> not published.** Batches 1 to 3 are in (§10 to §14 are batch 3); batch 4
-> (watcher removal, dead sign-up code, docs) is still to come. Rules and
+> not published.** Batches 1 to 4 are in (§10 to §14 are batch 3; batch 4
+> removed the watcher code, the Connect dialog and the old sign-up screens). Rules and
 > their emulator cases are in [database-rules.md](database-rules.md) §12.
 
 ## 1. Circles and contacts are different things
@@ -225,11 +225,11 @@ Realtime Database data view.
    4. *Two bands:* both bands alert within a minute; both notifications stay
       in the shade, neither replaces the other.
 4. **Emergency-contact prompt.**
-   1. A with no emergency contacts (delete them all, or a new wearer): Track's
-      card shows "Your band has no one to text yet". Add opens the Safety tab.
+   1. A wearer with no emergency contacts (a new wearer who has never added
+      one; the Safety tab will not delete the last contact): Track's card
+      shows "Your band has no one to text yet". Add opens the Safety tab.
    2. Tap the close button: the prompt goes and does not come back after
-      leaving and reopening the app. Adding then deleting a contact does not
-      bring it back either.
+      leaving and reopening the app. Adding a contact also hides it.
    3. B, viewing A's Circle, never sees it. Nor does a guardian with no band.
 5. **Re-consent below 1.5.** In the Console, set
    `users/<A>/consent/version` to `"1.4"`. On A, close the app fully and

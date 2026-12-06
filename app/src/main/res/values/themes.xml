@@ -202,29 +202,13 @@
         <item name="android:background">@color/divider</item>
     </style>
 
-    <!-- Sign-up wizard
-         One place for the step layouts' shared look, so a restyle touches this
-         file and not four layouts. Geometry here is the agreed concept; exact
-         values are still Jul's.
+    <!-- The old sign-up look, still used by onboarding (activity_onboarding.xml).
+         Geometry here is the agreed concept; exact values are still Jul's.
     -->
     <!-- DESIGN: Jul -->
-    <style name="Widget.GuardBand.SignUpStep" parent="">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">match_parent</item>
-        <item name="android:background">@color/surface_bg</item>
-        <item name="android:paddingStart">24dp</item>
-        <item name="android:paddingEnd">24dp</item>
-        <item name="android:paddingTop">24dp</item>
-        <item name="android:paddingBottom">24dp</item>
-    </style>
-
     <style name="TextAppearance.GuardBand.SignUpTitle" parent="TextAppearance.GuardBand.HeadlineSmall">
         <item name="android:textColor">@color/brand_primary</item>
         <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="TextAppearance.GuardBand.SignUpSubtitle" parent="TextAppearance.GuardBand.BodySmall">
-        <item name="android:textColor">@color/text_primary</item>
     </style>
 
     <style name="Widget.GuardBand.SignUpContinue" parent="Widget.GuardBand.Button">

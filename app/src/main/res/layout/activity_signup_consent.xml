@@ -21,7 +21,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface_bg"
-    tools:context=".ui.signup.SignUpConsentActivity">
+    tools:context=".ui.consent.ConsentRequiredActivity">
 
     <!-- Scrolls only when it has to (large font scale, small screen); otherwise
          fillViewport keeps the content centred and the checkbox at the bottom. -->

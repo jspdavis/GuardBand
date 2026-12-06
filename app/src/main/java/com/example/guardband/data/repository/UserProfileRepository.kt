@@ -117,9 +117,11 @@ interface UserProfileRepository {
      * this same write means a profile can never exist without one.
      *
      * One multi-path write, so sign-up cannot half-succeed: either the profile
-     * and every contact land, or nothing does. That is what makes the retry on
-     * [SignUpContactsViewModel][com.example.guardband.ui.signup.SignUpContactsViewModel]
-     * safe to run again - there is no partial state to reconcile.
+     * and every contact land, or nothing does, so a retry is safe to run again:
+     * there is no partial state to reconcile. **No caller since 2026-12-06**:
+     * the sign-up screens that called it were deleted, and a new account now
+     * records consent with [recordConsent]. Kept for the password-code removal
+     * (docs/auth.md §1), which takes it out with `createAccount`.
      *
      * Each contact is validated and normalised first, so an invalid phone fails
      * the whole call before anything is sent. Only for a new account: the

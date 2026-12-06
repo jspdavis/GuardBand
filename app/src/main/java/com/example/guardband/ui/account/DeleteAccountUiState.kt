@@ -71,9 +71,7 @@ data class DeleteAccountUiState(
      * data is gone. Also true from the start when the screen opens on an
      * earlier deletion that did not finish.
      *
-     * The guard that makes Retry resume instead of start over, in the same
-     * spirit as
-     * [SignUpConsentUiState.accountCreated][com.example.guardband.ui.signup.SignUpConsentUiState.accountCreated].
+     * The guard that makes Retry resume instead of start over.
      * It is also the point of no return: from here the account exists with no
      * data behind it, so the flow may only move on to [DeleteAccountStep.DONE]
      * or sit in [DeleteAccountStep.FAILED] offering Retry. It must never fall
