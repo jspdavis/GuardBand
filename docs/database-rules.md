@@ -33,57 +33,73 @@ delete one. The proposal (§4.1, 2026-11-02) also lets only a band write its
 
 ## 2. Inventory: every path the app reads or writes
 
-Found by searching `app/src/main` and `app/src/debug` for every
-`getReference`, `child(...)` and REST path, and every caller of the
-repository methods behind them; refreshed 2026-11-11 for `653f29f` and
-`5f0b254`. `{uid}` is the signed-in user's own uid, except in the
-`users/{wearer}` row: **since 2026-11-10 a watcher reads another account's
-record.** The device id is no longer always `guardband-001` either; see
-[device-pairing.md](device-pairing.md) §9.
+**As of `feature/circles-roles`, 2026-12-06.** Found by reading every
+`child(...)`, `getReference` and REST path in `app/src/main` and
+`app/src/debug`, and the callers of the repository methods behind them, and
+checked against `RTDBS-RULES.md` (§12 has the rules in prose). `{uid}` is the
+signed-in account's own uid. `{band}` is a band id: the anonymous uid of the
+band (or of the debug Mock Sender) that writes it, never an account uid and
+never the retired `guardband-001`. "Owner" means the account whose uid is in
+`devices/{band}/ownerUid`; "viewer" means an account with an entry under
+`deviceViewers/{band}/{uid}`. An anonymous account writes nothing outside
+`devices/`.
 
-> **On `feature/circles-roles` this inventory is history.** The branch has
-> no `invite_codes`, `wearer_watchers`, `watcher_wearers`, `users/{uid}/bands`
-> or `devices/{id}/status` reader or writer: the watcher classes
-> (`WearerConnectionRepository`, `FirebaseWearerConnectionRepository`,
-> `ConnectedWearer`) and the Connect dialog were deleted on 2026-12-06, Clear
-> history was removed, and `guardband-001` is retired. The branch's paths and
-> who may touch them are §12.
+### The account's own record
 
-| Path | Read by | Written by | Auth | Class, screen |
+| Path | Read by | Written by | Rules | Screen |
 |---|---|---|---|---|
-| `users/{uid}` (whole record) | `FirebaseUserProfileRepository.fetchProfile` (Device tab's header; Profile tab until 2026-10-27); `.profileState` (`ProfileProvisioning` on every email or Google sign-in, `HomeViewModel`'s gate, `DeleteAccountViewModel` on start) | `.markDeletionPending`: one `setValue` replacing the record with `{ "deletion_pending": true }` (Delete account, step 2) | owner | Profile, Home gate, Account information |
-| `users/{uid}/name`, `/email` | (inside the record reads above) | `.saveProfile` (`updateChildren`, from `ProfileProvisioning` when the record is absent); `.finalizeSignUp` (one multi-path update from the root) | owner | Sign-in, sign-up Consent step |
-| `users/{uid}/emergency_contacts` | `FirebaseContactRepository.observeContacts` (a live listener) | `addContact`, `updateContact`, `deleteContact`: each a **transaction on the whole node** | owner | Contacts tab |
-| `users/{uid}/emergency_contacts/{pushId}/{name, phone, relationship}` | (inside the node above) | `.finalizeSignUp`, one path per contact | owner | Sign-up Consent step |
-| `users/{uid}/consent/{accepted, acceptedAt, version}` | `.consentRecord` (`HomeViewModel`'s consent gate) | `.finalizeSignUp`; `.recordConsent` (`ConsentRequiredViewModel`). Same three paths, `acceptedAt` a server timestamp | owner | Home gate, Before you continue |
+| `users/{uid}` (whole record) | `FirebaseUserProfileRepository.fetchProfile` (Device tab header), `.profileState` (`ProfileProvisioning`, the Home gate, Delete account on start) | `.markDeletionPending`: one `setValue` replacing the record with `{ deletion_pending: true, band? }` (Delete account, step 3) | owner reads and writes; never anonymous | Device tab, Home gate, Account information |
+| `users/{uid}/name`, `/email` | inside the record reads | `.saveProfile` (`updateChildren`, from `ProfileProvisioning` when the record is absent) | owner | every sign-in |
+| `users/{uid}/photoUrl` | `.fetchProfile` | `.updatePhotoUrl` (`HomeViewModel`, the Google photo, when the Home gate opens) | owner; `https://`, at most 512 characters | Home |
+| `users/{uid}/role` | `.role` (`OnboardingReader`: Home gate and onboarding) | `.saveRole` (onboarding's role step); `FirebaseBandRepository.claimBand` sets `wearer` | owner; `wearer` or `guardian`. A UI hint only: no rule trusts it | Onboarding |
+| `users/{uid}/band` | `.ownBand` (onboarding, Delete account), `FirebaseBandRepository.observeBands` (live), `FirebaseCircleRepository.createCircle` | `.claimBand` (with `ownerUid` in the same write); cleared by `.wipeOwnBandReports` | owner; must name a band whose `ownerUid` is this account | Onboarding pair step, Device → Pair a band |
+| `users/{uid}/bands` | **nobody** | `.claimBand` writes `null`: the 10 Nov to 5 Dec shape, removed on every claim | owner | (legacy) |
+| `users/{uid}/emergency_contacts/{pushId}` `{ name, phone, relationship, emergency }` | `FirebaseContactRepository.observeContacts` (live) | `addContact` (`setValue` of a new child); `updateContact`, `deleteContact` (transactions on the whole node); `toggleEmergency` (one child) | owner, never anonymous; `phone` E.164 (§3); no other field | Safety tab |
+| `users/{uid}/consent` `{ accepted, acceptedAt, version }` | `.consentRecord` (the Home gate) | `.recordConsent` (`ConsentRequiredViewModel`: Agree); `acceptedAt` a server timestamp | owner; `accepted` must be `true`, version `N.N` | Consent screen |
 | `users/{uid}/deletion_pending` | `.profileState` | `.markDeletionPending` | owner | Account information |
-| `devices/guardband-001/latest` | `FirebaseAlertRepository.observeLatestAlert` (`TrackViewModel`: the map marker) | **mock sender** `AlertSender.send`: `PUT latest.json`, **second**; the band, once firmware exists | read: a signed-in receiver, though the rules ask for none. Write: REST, signed in as the band (`?auth=`) when it can be, else unauthenticated (since 2026-11-02) | Track tab; Mock Sender (debug only) |
-| `devices/<band id>/latest`, `/history/{n}` | nobody in the app yet (pairing step 3) | the mock sender with its "own id" switch on; the firmware with `WRITE_TO_OWN_ID`. Always signed in as that band | the band itself (`auth.uid == $deviceId`) | Mock Sender, prototype firmware |
-| `devices/guardband-001/history` (the list) | `.observeAlertHistory(100)`: `orderByKey().limitToLast(100)`, shared by Track's recent-alerts panel, Alert history (`AlertViewModel`) and the Check-in pill (`observeLatestCheckIn`); **mock sender** `readHighestHistoryKey`: `GET history.json?shallow=true` | (none at list level) | read: receiver signed in; mock sender **unauthenticated** | Track, Alert history, Mock Sender |
-| `devices/guardband-001/history/{sequenceId}` | (inside the list) | **mock sender** `PUT history/{n}.json`, **first**; the band | **unauthenticated** | Mock Sender |
-| `devices/{id}/history` (whole node, delete) | | `FirebaseAlertRepository.clearAlertHistory` (`removeValue`, Alert history's trash button, 2026-11-05). **Refused by the rules:** nothing grants a write at or above `history` | signed-in receiver | Alert history |
-| `devices/{id}/status/{sequenceId}` `{ status, updatedAt }` | `.observeStatuses` (live listener on `status`): `AlertViewModel`, `IncidentViewModel`, `NotificationsViewModel` | `.updateStatus` (`setValue`, 10 s timeout): the status chip in Alert history and the Incident view (2026-11-10). **World-writable** (`status/.write: true`, the old LED node), so anyone can change a panic's status | signed-in receiver; the rules ask for none | Alert history, Incident view, inbox |
-| `devices/{id}/command` | **nobody** | **nobody** | | Old LED test node |
-| `invite_codes/{code}` `{ wearer_uid, created_at, expires_at, used }` | `FirebaseWearerConnectionRepository.redeemInviteCode` | `.generateInviteCode` (`setValue`) | any signed-in account, read and write | Connect dialog (2026-11-10) |
-| `wearer_watchers/{wearer}/{watcher}`, `watcher_wearers/{watcher}/{wearer}` | `observeConnectedWearers` and `FirebaseBandRepository.observeBands` (live, on `watcher_wearers/{uid}`) | `redeemInviteCode` (one multi-path update); `removeWatcher`, `stopWatching` (no caller yet) | either side of the link | Connect dialog, Track switcher |
-| `users/{wearer}` (another account's record) | `observeConnectedWearers` reads the whole record for `name` and `bands`; `observeBands` reads `users/{wearer}/bands` | | a watcher of that wearer (2026-11-10) | Track switcher |
-| `users/{uid}/bands` | `FirebaseBandRepository.observeBands` (live) | `.claimBand`: one `setValue` of `{ <band id>: "wearer" }`, replacing the node (Connect → My band, 2026-11-11). No `.validate` on it yet; worth one (keys `^[A-Za-z0-9_-]{4,64}$`, values `"wearer"`) | owner writes; owner or a watcher reads | every alert screen, the Device tab, Connect |
-| `password_resets`, `phone_index`, `email_index` | **nobody** | **nobody** | | Removed 2026-10-11 ([`privacy-and-consent.md`](privacy-and-consent.md) §3) |
 
-Circles (3 Dec) added `circles/{id}`, `user_circles/{uid}`,
-`circle_invites/{code}`, `user_peers/{uid}/{peer}`, `device_owners/{deviceId}`
-and `users/{uid}/photoUrl`; they are listed in §11, not in this table.
+### Bands
 
-Until 2026-11-10 the device id was always `DeviceConstants.DEFAULT_DEVICE_ID`.
-It now comes from `FirebaseBandRepository` and the Track switcher, and by
-default was the account's own uid until 2026-11-11; it is now the claimed
-band, else `guardband-001` ([device-pairing.md](device-pairing.md) §9).
-Firebase Auth and Hosting are not part of the database and are not covered
-here.
+| Path | Read by | Written by | Rules | Screen |
+|---|---|---|---|---|
+| `devices/{band}/ownerUid` | `FirebaseBandRepository.claimBand` (is it free?) | `.claimBand`, once, in the same write as `users/{uid}/band` and `role` | read while absent or by the owner; written once, by a Google account, never for `guardband-001` or the account's own uid | Onboarding pair step, Device → Pair a band |
+| `devices/{band}/latest` | `FirebaseAlertRepository.observeLatestAlert` (Track's status card and map) | **the band**: Mock Sender `AlertSender` `PUT latest.json`, second; the firmware. Deleted by `FirebaseBandRepository.wipeOwnBandReports` (Delete account, step 4) | read by the band, the owner and viewers. Written by the band only (anonymous, `auth.uid == {band}`), never deleted by it; payload checked against SCHEMA.md v1.0 (§12). Deleted only by the owner while `users/{uid}/deletion_pending` is true | Track; Mock Sender (debug) |
+| `devices/{band}/history/{sequenceId}` | `.observeAlertHistory` (`orderByKey().limitToLast(100)`, or unbounded for the inbox): Track's sheet, Alert history, the Check-in status, the Device tab, the inbox, the alert watch; `.observeIncident` (`startAt` + `limitToFirst(400)`); Mock Sender `GET history.json?shallow=true` (its next sequence id) | **the band**: `PUT history/{n}.json`, first. The whole node deleted by `.wipeOwnBandReports` | read as for `latest` (`history` has its own `.read`). Append-only: an entry is written once, by the band. The node is deleted only by the owner under the marker | every alert screen; Mock Sender |
+| `devices/{band}/command` | **nobody in the app** | **nobody in the app** | the owner writes, the band reads | (LED test node) |
+| `incidentStatus/{band}/{sequenceId}` `{ status, updatedAt }` | `.observeStatuses` (live): `AlertViewModel`, `IncidentViewModel`, `NotificationsViewModel` | `.updateStatus` (`setValue`): the status chip in Alert history and the Incident view. Each entry deleted by `FirebaseBandRepository.removeOwnBandRecords` (Delete account, step 2) | the owner and viewers read and write, never anonymous; `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED` | Alert history, Incident view, inbox |
+
+### Circles
+
+| Path | Read by | Written by | Rules | Screen |
+|---|---|---|---|---|
+| `circles/{id}` `{ name, ownerUid, bandId, createdAt, memberCount, activeInvite, activeInviteExpiresAt, members }` | `FirebaseCircleRepository.observeMyCircles` (one listener per Circle in `userCircles/{uid}`), `.observeCircleMembers`, and a one-shot read before every owner write, leave and Delete account | `.createCircle` (with `userCircles`); `.renameCircle`; `.regenerateInviteCode` and `.revokeInvite` (`activeInvite*`); `.deleteCircle`; `FirebaseBandRepository.claimBand` re-points an owned Circle's `bandId` | members read; created only by a wearer for a band it owns (`memberCount` 1); renamed, re-pointed and deleted by the owner | Track, Manage Circle, onboarding |
+| `circles/{id}/memberCount` | `.joinCircleByCode` (before joining) | every join (+1) and leave or removal (-1), in the same write as the member record | **readable by any signed-in account**, anonymous included (accepted, §12); 1 to 10 | Join |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | inside the Circle reads | `.joinCircleByCode` (yourself, as a guardian, carrying a live code for this Circle); `.refreshMyMemberships` (your own name and photo, once each time the Home gate opens); `.leaveCircle`, `.removeMember`, `.deleteCircle` | never anonymous; join, refresh and leave as in §12 | Join, Manage Circle |
+| `userCircles/{uid}/{circleId}` = `true` | `.observeMyCircles`, `.countMyCircles` (onboarding), `.joinCircleByCode` (already a member?), `FirebaseBandRepository.claimBand` | create, join, leave, removal, delete; `.refreshMyMemberships` drops entries for Circles that are gone | read by that account; written by it while a member, never anonymous; the Circle owner may delete it | everywhere Circles show |
+| `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | `.joinCircleByCode`; `.regenerateInviteCode` (is the code free?) | `.regenerateInviteCode` (the old code deleted in the same write); deleted by `.revokeInvite`, `.removeMember`, `.deleteCircle` and a re-pairing | **readable by any signed-in account that holds the code**, anonymous included (accepted, §12), never listable; created by the Circle's owner with the Circle's `bandId`; `createdAt` the server's now, `expiresAt` at most 25 h ahead | Manage Circle, Join |
+| `deviceViewers/{band}/{uid}/{circleId}` = `true` | `FirebaseBandRepository.removeOwnBandRecords` (the owner, Delete account); `.refreshMyMemberships` (your own entry) | `.joinCircleByCode`, `.refreshMyMemberships` (re-adds a missing one); removed with every leave, removal and Circle deletion; moved by `.claimBand` when an owner re-pairs; all of a band's removed by `.removeOwnBandRecords` | grants read access to the band. Read by the band's owner, or by `{uid}` itself. Written by yourself or the Circle owner while you are a member of a Circle on this band, never anonymous; deleted by yourself, the Circle owner or the band's owner | Join, Delete account |
+| `.info/serverTimeOffset` | `ServerTime`, via `FirebaseCircleRepository` (invite expiry) | (Firebase's own) | not a database path; no rule | Manage Circle, Join |
+
+### Nothing reads or writes
+
+`password_resets`, `phone_index`, `email_index` (removed 2026-10-11,
+[`privacy-and-consent.md`](privacy-and-consent.md) §3); and the nodes of the
+3 Dec Circles and 10 Nov watchers, which these rules no longer have:
+`circle_invites`, `user_circles`, `user_peers`, `device_owners`,
+`invite_codes`, `wearer_watchers`, `watcher_wearers`, `devices/{id}/status`.
+They are deleted by hand in the Console at rollout ([circles.md](circles.md)
+§7). Anything not listed above is denied by default.
+
+`mvvm-main` still has the old inventory (watchers, the shared demo band, the
+world-writable `status`); its text is in the history of this file.
 
 ---
 
 ## 3. The rules against the inventory
+
+> Written against the `mvvm-main` inventory and the live rules (§9). On
+> `feature/circles-roles` the rules were rechecked path by path in §12 and its
+> 199 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -798,7 +814,7 @@ have, so on those builds Circles, watching and claiming stop working.
 
 - **`ownerUid` goes to whoever claims a band id first.** Proof that you hold the band is pairing stage 2 ([device-pairing.md](device-pairing.md)).
 - **`ownerUid` is write-once, on purpose:** a new owner must never read the previous wearer's history. So a band whose owner deleted their account can't be paired again, and a re-provisioned physical band gets a **new identity** (a new anonymous uid) rather than a cleared owner.
-- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design, and anyone can make an anonymous account once Anonymous sign-in is on. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload checks below, and never delete them. Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a member record, `userCircles`, `deviceViewers` or `incidentStatus`. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite. It **can still read** a circle's `memberCount` and, with a code, that invite (circle id, band id, creator uid, times), like any signed-in account; closing those too is one more condition each if wanted.
+- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design, and anyone can make an anonymous account once Anonymous sign-in is on. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload checks below, and never delete them. Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a member record, `userCircles`, `deviceViewers` or `incidentStatus`. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite. It **can still read** a circle's `memberCount` and, with a code, that invite (circle id, band id, creator uid, times), like any signed-in account. **Accepted (James, 2026-12-06):** an anonymous account can read nothing else, and neither read is closed. The member count is a number from 1 to 10; the invite gives away nothing a guardian holding the same code could not already read, and the code is the secret.
 - **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
 
 **Applied 2026-12-06 (approved by James), in the files, not published.**
