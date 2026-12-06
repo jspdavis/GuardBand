@@ -261,7 +261,7 @@ class TrackViewModelCircleTest {
     fun `removal from the Circle on screen drops its view, pins and panic, and forgets the choice`() = runTest {
         val s = setUp(storedView = guarded.id)
         s.vm.onAlertsChanged(listOf(anaPanic()))
-        assertTrue(s.vm.uiState.value.showMap)
+        assertTrue(s.vm.uiState.value.mapActive)
 
         s.circles.circlesFlow.value = Result.success(listOf(owned))
         advanceUntilIdle()
@@ -271,7 +271,7 @@ class TrackViewModelCircleTest {
         assertEquals("band-me", s.bandStore.selected.value)
         assertEquals(CircleSelectionStore.PERSONAL_MODE_ID, s.circleStore.selected.value)
         assertNull(state.bandPanic)
-        assertFalse(state.showMap)
+        assertFalse(state.mapActive)
         assertTrue(state.alertPins.isEmpty())
         assertEquals(0, s.circles.activeMemberCollectors(guarded.id))
     }
@@ -292,7 +292,7 @@ class TrackViewModelCircleTest {
         val state = s.vm.uiState.value
         assertNull(state.bandPanic)
         assertFalse(state.panicActive)
-        assertFalse(state.showMap)
+        assertFalse(state.mapActive)
         assertTrue(state.alertPins.isEmpty())
     }
 
@@ -348,7 +348,7 @@ class TrackViewModelCircleTest {
         val state = s.vm.uiState.value
         assertFalse(state.hasFix)
         assertFalse(state.hasReported)
-        assertFalse(state.showMap)
+        assertFalse(state.mapActive)
         assertTrue(s.events.none { it is TrackEvent.ShowMessage })
     }
 
@@ -487,15 +487,59 @@ class TrackViewModelCircleTest {
         val s = setUp(latest = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3))
         val state = s.vm.uiState.value
 
-        assertFalse(state.showMap)
+        assertFalse(state.mapActive)
         assertEquals(WearerStatus.QUIET, state.wearerStatus)
+    }
+
+    @Test
+    fun `the empty map never draws a quiet wearer's last position or pins`() = runTest {
+        val checkIn = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        // Somewhere else, so its pin is not hidden under the face.
+        val earlier = alertAt(t0 - 3 * 60 * 60_000L, "CHECKIN", 2)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn, earlier))
+        val state = s.vm.uiState.value
+
+        // Kept for when the map is active again (D3), never drawn meanwhile.
+        assertTrue(state.hasFix)
+        assertTrue(state.alertPins.isNotEmpty())
+        assertNull(state.mapLocation)
+        assertTrue(state.mapPins.isEmpty())
+        assertFalse(state.navigateEnabled)
+    }
+
+    @Test
+    fun `a tracking session puts the position and pins on the map, and the ticker takes them off`() = runTest {
+        val tracking = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9)
+        val checkIn = alertAt(t0 - 5 * 60_000L, "CHECKIN", 8)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = tracking)
+        s.vm.onAlertsChanged(listOf(tracking, checkIn))
+        s.vm.onAlertPinTapped(checkIn)
+
+        var state = s.vm.uiState.value
+        assertEquals(tracking.location, state.mapLocation)
+        assertEquals(state.alertPins, state.mapPins)
+        assertTrue(state.mapPins.isNotEmpty())
+        assertEquals(state.pinLabel, state.mapPinLabel)
+
+        s.clock.millis = t0 + 60 * 60_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+
+        state = s.vm.uiState.value
+        assertFalse(state.mapActive)
+        assertNull(state.mapLocation)
+        assertTrue(state.mapPins.isEmpty())
+        assertNull(state.mapPinLabel)
     }
 
     @Test
     fun `a band reporting recently, but not tracking, still shows no map`() = runTest {
         val s = setUp(latest = alertAt(t0 - 60_000, "CHECKIN", 3))
 
-        assertFalse(s.vm.uiState.value.showMap)
+        assertFalse(s.vm.uiState.value.mapActive)
         assertEquals(WearerStatus.REPORTING, s.vm.uiState.value.wearerStatus)
     }
 
@@ -503,14 +547,14 @@ class TrackViewModelCircleTest {
     fun `a tracking update under 30 minutes old opens the map, and the ticker closes it`() = runTest {
         val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 7))
         assertTrue(s.vm.uiState.value.trackingActive)
-        assertTrue(s.vm.uiState.value.showMap)
+        assertTrue(s.vm.uiState.value.mapActive)
 
         s.clock.millis = t0 + 30 * 60_000L
         s.ticks.emit(Unit)
         advanceUntilIdle()
 
         assertFalse(s.vm.uiState.value.trackingActive)
-        assertFalse(s.vm.uiState.value.showMap)
+        assertFalse(s.vm.uiState.value.mapActive)
     }
 
     @Test
@@ -522,7 +566,7 @@ class TrackViewModelCircleTest {
 
         val state = s.vm.uiState.value
         assertTrue(state.panicActive)
-        assertTrue(state.showMap)
+        assertTrue(state.mapActive)
         assertEquals(WearerStatus.PANIC, state.wearerStatus)
         assertEquals(panic, state.bandPanic)
     }
@@ -537,7 +581,7 @@ class TrackViewModelCircleTest {
         val state = s.vm.uiState.value
         assertEquals(panic, state.bandPanic)
         assertFalse(state.panicActive)
-        assertFalse(state.showMap)
+        assertFalse(state.mapActive)
         assertEquals(WearerStatus.QUIET, state.wearerStatus)
     }
 
@@ -546,7 +590,7 @@ class TrackViewModelCircleTest {
         val s = setUp(latest = null)
 
         assertEquals(WearerStatus.NO_REPORTS, s.vm.uiState.value.wearerStatus)
-        assertFalse(s.vm.uiState.value.showMap)
+        assertFalse(s.vm.uiState.value.mapActive)
     }
 
     @Test

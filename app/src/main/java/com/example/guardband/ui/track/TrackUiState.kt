@@ -180,11 +180,27 @@ data class TrackUiState(
     val hasFix: Boolean get() = location != null
 
     /**
-     * **Status first:** the map shows only while there is something to follow,
-     * a panic or a tracking session. Otherwise the status card says how the
-     * wearer is, with no map.
+     * **The map is always there (2026-12-07); what is on it is not.** The
+     * band's position, its face and the alert pins show only while there is
+     * something to follow, a panic or a tracking session under
+     * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
+     * the default Cebu view, labelled "No active alert": it never shows a
+     * quiet wearer's last position, which is what the wearer agreed to.
      */
-    val showMap: Boolean get() = panicActive || trackingActive
+    val mapActive: Boolean get() = panicActive || trackingActive
+
+    /**
+     * The position the map may put the face on: [location] while
+     * [mapActive], else null. [location] itself is kept (D3) for the moment
+     * the map is active again; nothing draws it in between.
+     */
+    val mapLocation: Alert.Location? get() = location.takeIf { mapActive }
+
+    /** The pins the map may draw: [alertPins] while [mapActive], else none. */
+    val mapPins: List<AlertPin> get() = if (mapActive) alertPins else emptyList()
+
+    /** The open pin label, only while its pin can be on the map. */
+    val mapPinLabel: AlertPinLabel? get() = pinLabel.takeIf { mapActive }
 
     /** The status card's headline. */
     val wearerStatus: WearerStatus
@@ -214,10 +230,10 @@ data class TrackUiState(
         }
 
     /**
-     * The round re-centre button (D4) needs a last known position to go back
+     * The round re-centre button (D4) needs a position on the map to go back
      * to. Named for its view id, `track_navigate_button`.
      */
-    val navigateEnabled: Boolean get() = location != null
+    val navigateEnabled: Boolean get() = mapLocation != null
 }
 
 /** The status card's headline, in the order [TrackUiState.wearerStatus] checks them. */

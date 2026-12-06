@@ -438,7 +438,7 @@
     <string name="label_track_contact_prompt">Your band has no one to text yet. Add an emergency contact.</string>
     <string name="btn_track_contact_prompt_add">Add</string>
     <string name="cd_track_contact_prompt_dismiss">Dismiss the emergency contact reminder</string>
-    <string name="label_track_map_idle">The map opens during a panic or while the band is tracking.</string>
+    <string name="label_track_no_active_alert">No active alert</string>
 
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>

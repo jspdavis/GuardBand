@@ -307,6 +307,15 @@ class TrackViewModelTest {
         assertTrue(vm.uiState.first { it.hasFix }.navigateEnabled)
     }
 
+    @Test
+    fun `re-centre stays disabled for a quiet band's fix, which the map never shows`() = runTest {
+        val vm = viewModel(FakeAlertRepository(latest = reportAt(t0, type = "CHECKIN")))
+
+        val state = vm.uiState.first { it.hasFix }
+        assertFalse(state.mapActive)
+        assertFalse(state.navigateEnabled)
+    }
+
     // ── Check-in status (FR-10) ───────────────────────────────────────────────
 
     @Test

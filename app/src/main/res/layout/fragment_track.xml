@@ -476,31 +476,6 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:tint="@color/map_attribution_text" />
 
-        <!-- Status first (2026-12-06): covers the map, its credits, its logo
-             and the empty overlay whenever there is no panic and no tracking
-             session (TrackUiState.showMap). Last, so it draws over every
-             flat view; the cards and buttons have elevation and stay above
-             it (the map's two round buttons are hidden by the Fragment).
-             Clickable so a touch never pans the hidden map. DESIGN: Jul -->
-        <TextView
-            android:id="@+id/track_status_idle"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:background="@color/surface_bg"
-            android:clickable="true"
-            android:focusable="false"
-            android:gravity="center"
-            android:paddingStart="32dp"
-            android:paddingEnd="32dp"
-            android:text="@string/label_track_map_idle"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_secondary"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- ── Recent alerts: a draggable bottom sheet over the map ──────────

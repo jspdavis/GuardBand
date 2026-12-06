@@ -54,15 +54,16 @@ import org.osmdroid.views.overlay.Overlay
  * Track tab (the default tab). **Status first (2026-12-06, docs/circles.md):**
  * the wearer's status card ([TrackUiState.wearerStatus]) is the headline,
  * with the check-in pill and the recent-alerts sheet, whose top lists the
- * Circle's members. The map (MapTiler tiles, see [MapTilerTileSource]) and
- * its round controls show only while there is something to follow, a panic
- * or a tracking session ([TrackUiState.showMap]); otherwise
- * `track_status_idle` covers them. Track always shows **one band**: the
+ * Circle's members. The map (MapTiler tiles, see [MapTilerTileSource]) is
+ * always shown (2026-12-07), but the band's face, its pins and the re-centre
+ * button only while there is something to follow, a panic or a tracking
+ * session ([TrackUiState.mapActive]); otherwise it is empty, on the default
+ * Cebu view, with "No active alert" in `track_empty_view`. Track always shows **one band**: the
  * account's own, or the wearer's in a Circle it guards ([TrackView]), picked
  * from the top pill's dropdown.
  *
  * View IDs, so the layout can be restyled without touching this file:
- * `track_root`, `track_map_view`, `track_status_idle`, `card_track_status`
+ * `track_root`, `track_map_view`, `card_track_status`
  * (`tv_track_status_title`, `tv_track_status_detail`,
  * `btn_track_status_action`, and the contact prompt `ll_track_contact_prompt`:
  * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
@@ -141,7 +142,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
     private lateinit var btnStatusAction: Button
-    private lateinit var idlePanel: View
     private lateinit var contactPrompt: View
     private lateinit var btnLayers: FloatingActionButton
 
@@ -155,8 +155,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var circleAvatarAdapter: CircleAvatarStripAdapter
     private var switcherPopup: PopupWindow? = null
 
-    /** Whether the map was last shown, so the map is paused while it is covered. */
-    private var mapShown: Boolean? = null
+    /**
+     * Whether the map was last active ([TrackUiState.mapActive]), so the
+     * camera goes back to the default view once, when it stops being. Null
+     * before the first render of a view.
+     */
+    private var mapActive: Boolean? = null
 
     /** The marker's current picture, kept for a marker created after it arrives. */
     private var bandIcon: Drawable? = null
@@ -249,7 +253,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 else -> if (lastState?.showCreateCircle == true) viewModel.onNewCircleClicked()
             }
         }
-        idlePanel = view.findViewById(R.id.track_status_idle)
         contactPrompt = view.findViewById(R.id.ll_track_contact_prompt)
         view.findViewById<View>(R.id.btn_track_contact_prompt_add)
             .setOnClickListener { homeViewModel.onContactsSummaryClicked() }
@@ -352,7 +355,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     override fun onResume() {
         super.onResume()
-        if (!isHidden && mapShown != false) mapView.onResume()
+        if (!isHidden) mapView.onResume()
     }
 
     override fun onPause() {
@@ -377,7 +380,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // There is no map yet if this arrives before the view is built - a
         // restore the host hides on its way to another tab.
         if (view == null) return
-        if (hidden) mapView.onPause() else if (isResumed && mapShown != false) mapView.onResume()
+        if (hidden) mapView.onPause() else if (isResumed) mapView.onResume()
     }
 
     /**
@@ -413,7 +416,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         switcherPopup?.dismiss()
         switcherPopup = null
-        mapShown = null
+        mapActive = null
         mapView.onDetach()
         pinLabelWindow?.onDetach()
         bandBubble?.onDetach()
@@ -661,7 +664,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         lastState = state
         renderWearerSwitcher(state)
         renderStatus(state)
-        renderMapShown(state.showMap)
+        renderMapActive(state.mapActive)
         // D7: a layer change swaps the tile source. Done before markers so they
         // redraw on the new base map; applied only on change so a position-only
         // update never reloads the tiles.
@@ -673,13 +676,15 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Before showFix, so a marker created now gets the face. Draws nothing
         // when the face is the same as last time.
         markerIcon.bind(state.markerFace)
-        val location = state.location
+        // Only while there is a panic or a tracking session: a quiet band's
+        // retained position is never drawn (TrackUiState.mapLocation).
+        val location = state.mapLocation
         if (location != null) showFix(location) else removeMarker()
 
         renderCircleBottomSheet(state)
         // Pins before the label, which opens on one of them.
-        renderPins(state.alertPins)
-        renderPinLabel(state.pinLabel)
+        renderPins(state.mapPins)
+        renderPinLabel(state.mapPinLabel)
         bandBubble?.setIncidentAvailable(state.bandPanic != null)
     }
 
@@ -745,21 +750,23 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
-     * Status first: the map, its two round buttons and its credits are
-     * covered while there is nothing to follow. Covered, the map is paused,
-     * so it requests no tiles; shown again, it resumes where it was.
+     * The map is always shown (2026-12-07); this decides only where it looks.
+     * When there is nothing to follow, the camera goes to the default Cebu
+     * view, so an empty map is never left sitting over where the wearer last
+     * was, and the next panic or tracking session zooms in to the band from
+     * there. The first render of a quiet view does the same, which drops a
+     * camera restored from a recreated view that had been on the band. The
+     * re-centre button shows only while there is a band to centre on.
      */
-    private fun renderMapShown(show: Boolean) {
-        if (show == mapShown) return
-        mapShown = show
-        idlePanel.isVisible = !show
-        btnLayers.isVisible = show
-        btnNavigate.isVisible = show
-        if (show) {
-            if (isResumed && !isHidden) mapView.onResume()
-            attribution.expand()
-        } else {
-            mapView.onPause()
+    private fun renderMapActive(active: Boolean) {
+        if (active == mapActive) return
+        mapActive = active
+        btnNavigate.isVisible = active
+        if (!active) {
+            followBand = true
+            hasZoomedToFix = false
+            mapView.controller.setZoom(DEFAULT_ZOOM)
+            mapView.controller.setCenter(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
         }
     }
 
@@ -1008,8 +1015,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val message = when {
             // A build without a MapTiler key: no tiles will ever load.
             !MapTilerTileSource.hasApiKey -> getString(R.string.label_track_map_unavailable)
+            // Nothing to show at all: the status card says so and offers Join.
+            state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
+            // The empty map's label: no panic, no tracking session.
+            !state.mapActive -> getString(R.string.label_track_no_active_alert)
             !state.hasReported -> getString(R.string.label_track_never_reported)
             !state.hasFix -> getString(R.string.label_track_no_fix)
             else -> null

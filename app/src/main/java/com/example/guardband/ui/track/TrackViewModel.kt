@@ -77,8 +77,9 @@ import kotlinx.coroutines.launch
  * one points [BandSelectionStore] at that band, so this screen, the sheet and
  * Alert history all follow it. The members listed are that Circle's (the own
  * band's: the Circle the account owns). The screen leads with the wearer's
- * status ([TrackUiState.wearerStatus]); the map shows only during a panic or a
- * tracking session ([TrackUiState.showMap]).
+ * status ([TrackUiState.wearerStatus]). The map is always shown, but the
+ * band's position and pins only during a panic or a tracking session
+ * ([TrackUiState.mapActive], 2026-12-07).
  *
  * Nothing here logs. The state holds the wearer's coordinates, and the face a
  * photo link.
