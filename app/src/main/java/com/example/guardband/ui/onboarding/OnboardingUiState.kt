@@ -13,7 +13,14 @@ enum class OnboardingMode {
     PAIR,
 
     /** From a waiting `/join` link once the tabs are open: the join step, then back. */
-    JOIN
+    JOIN,
+
+    /**
+     * From Track's "New circle" or "Create a circle" (2026-12-07): the create
+     * step, its invite, then back to the tabs. A wearer may own several
+     * Circles for one band.
+     */
+    CREATE
 }
 
 /**

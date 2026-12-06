@@ -91,6 +91,7 @@ class OnboardingViewModel(
             OnboardingMode.GATE -> evaluate()
             OnboardingMode.PAIR -> show(OnboardingScreen.PAIR_BAND)
             OnboardingMode.JOIN -> show(OnboardingScreen.JOIN)
+            OnboardingMode.CREATE -> show(OnboardingScreen.CREATE_CIRCLE)
         }
     }
 
@@ -264,6 +265,15 @@ class OnboardingViewModel(
                 }
                 .onFailure { error -> fail(circleMessageFor(error)) }
         }
+    }
+
+    /**
+     * "Not now" on the create step, from Track: back to the tabs, nothing
+     * made. Only the [OnboardingMode.CREATE] mode offers it.
+     */
+    fun onSkipCreateClicked() {
+        if (_uiState.value.screen != OnboardingScreen.CREATE_CIRCLE || _uiState.value.isBusy) return
+        if (mode == OnboardingMode.CREATE) finish()
     }
 
     /** The invite panel's Try again, after the Circle was made but its code was not. */

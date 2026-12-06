@@ -237,7 +237,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         }
 
         // The wearer's status card. Its one button is View incident during a
-        // panic, Join a Circle when there is no band to show.
+        // panic, Join a Circle when there is no band to show, and Create a
+        // circle on the own band while it has no Circle.
         tvStatusTitle = view.findViewById(R.id.tv_track_status_title)
         tvStatusDetail = view.findViewById(R.id.tv_track_status_detail)
         btnStatusAction = view.findViewById(R.id.btn_track_status_action)
@@ -245,7 +246,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             when (lastState?.wearerStatus) {
                 WearerStatus.PANIC -> viewModel.onViewIncidentClicked()
                 WearerStatus.NO_BAND -> viewModel.onJoinCircleClicked()
-                else -> Unit
+                else -> if (lastState?.showCreateCircle == true) viewModel.onNewCircleClicked()
             }
         }
         idlePanel = view.findViewById(R.id.track_status_idle)
@@ -718,9 +719,10 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             ).joinToString(" · ")
         }
 
-        val action = when (status) {
-            WearerStatus.PANIC -> R.string.btn_track_status_view_incident
-            WearerStatus.NO_BAND -> R.string.action_join_circle
+        val action = when {
+            status == WearerStatus.PANIC -> R.string.btn_track_status_view_incident
+            status == WearerStatus.NO_BAND -> R.string.action_join_circle
+            state.showCreateCircle -> R.string.action_create_circle
             else -> null
         }
         btnStatusAction.isVisible = action != null && (status != WearerStatus.PANIC || state.bandPanic != null)
@@ -1085,11 +1087,35 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             popup.dismiss()
             viewModel.onJoinCircleClicked()
         }
-        val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
-        btnManage.isVisible = state.membersCircleId != null
-        btnManage.setOnClickListener {
+        val btnNew = menuView.findViewById<Button>(R.id.btn_switcher_new_circle)
+        btnNew.isVisible = state.canCreateCircle
+        btnNew.setOnClickListener {
             popup.dismiss()
-            viewModel.onManageCircleClicked()
+            viewModel.onNewCircleClicked()
+        }
+        // On the own band, one Manage per Circle it owns (they share the
+        // band); on a guarded band, that Circle's.
+        val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
+        val manageOwned = menuView.findViewById<LinearLayout>(R.id.ll_switcher_manage_owned)
+        if (state.selectedView is TrackView.Own) {
+            btnManage.isVisible = false
+            for (circle in state.ownedCircles) {
+                val button = layoutInflater.inflate(
+                    R.layout.item_switcher_manage_button, manageOwned, false
+                ) as Button
+                button.text = getString(R.string.action_manage_named_circle, circle.name)
+                button.setOnClickListener {
+                    popup.dismiss()
+                    viewModel.onManageOwnedCircleClicked(circle.id)
+                }
+                manageOwned.addView(button)
+            }
+        } else {
+            btnManage.isVisible = state.membersCircleId != null
+            btnManage.setOnClickListener {
+                popup.dismiss()
+                viewModel.onManageCircleClicked()
+            }
         }
 
         switcherPopup = popup
@@ -1111,6 +1137,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             is TrackEvent.OpenIncident -> homeViewModel.onOpenIncident(event.panic)
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
+            is TrackEvent.OpenCreateCircle ->
+                startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.CREATE))
             is TrackEvent.OpenCircleManagement -> {
                 startActivity(CircleManagementActivity.intent(requireContext(), event.circleId))
             }

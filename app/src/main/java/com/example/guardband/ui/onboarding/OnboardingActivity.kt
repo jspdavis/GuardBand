@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
  * btn_onboarding_mock_band, ll_onboarding_mock_tools,
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_create, et_onboarding_circle_name,
- * btn_onboarding_create, ll_onboarding_invite, tv_onboarding_invite_code,
+ * btn_onboarding_create, btn_onboarding_create_skip, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
  * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
  * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_add,
@@ -124,6 +124,7 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
             click(R.id.btn_onboarding_open_mock_sender, viewModel::onOpenMockSenderClicked),
             click(R.id.btn_onboarding_create, viewModel::onCreateCircleClicked),
+            click(R.id.btn_onboarding_create_skip, viewModel::onSkipCreateClicked),
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
             click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
             click(R.id.btn_onboarding_invite_done, viewModel::onInviteDoneClicked),
@@ -132,6 +133,9 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_join, viewModel::onJoinClicked),
             click(R.id.btn_onboarding_join_skip, viewModel::onSkipJoinClicked)
         )
+
+        // From Track, the create step can be left without making anything.
+        findViewById<View>(R.id.btn_onboarding_create_skip).isVisible = mode == OnboardingMode.CREATE
 
         // Seeded once from state, then the fields are the source of what is typed.
         val initial = viewModel.uiState.value

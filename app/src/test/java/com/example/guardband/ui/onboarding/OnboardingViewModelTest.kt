@@ -604,6 +604,43 @@ class OnboardingViewModelTest {
         assertTrue(prompt.dismissed.isEmpty())
     }
 
+    @Test
+    fun `the create mode starts on the create step without reading, and Done on its invite leaves`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c-first")))
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = open(mode = OnboardingMode.CREATE)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+
+        opened.vm.onCircleNameChanged("Work friends")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("Work friends"), circles.createdNames)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+
+        opened.vm.onInviteDoneClicked()
+        assertTrue(opened.finished)
+        assertTrue(prompt.dismissed.isEmpty())
+    }
+
+    @Test
+    fun `Not now on the create step from Track leaves and makes nothing`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        val opened = open(mode = OnboardingMode.CREATE)
+
+        opened.vm.onSkipCreateClicked()
+
+        assertTrue(opened.finished)
+        assertTrue(circles.createdNames.isEmpty())
+    }
+
+    @Test
+    fun `Back on the create step from Track closes the screen`() = runTest {
+        assertFalse(open(mode = OnboardingMode.CREATE).vm.onBack())
+    }
+
     // ── Emergency contacts (optional) ────────────────────────────────────────
 
     /** A wearer on the invite step, in the gate mode. */

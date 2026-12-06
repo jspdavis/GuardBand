@@ -133,6 +133,84 @@ class CircleManagementViewModelTest {
     }
 
     @Test
+    fun `the owner deletes the Circle and the screen closes, a guardian cannot`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-1", "Alice")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        circleRepo.setMembers(
+            "c1",
+            listOf(
+                CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true),
+                CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN)
+            )
+        )
+        val owner = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-1", "Alice", "a@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { owner.events.collect { events += it } }
+        advanceUntilIdle()
+        assertTrue(owner.uiState.value.isOwner)
+
+        owner.onDeleteCircle()
+        advanceUntilIdle()
+
+        assertTrue(circleRepo.circlesFlow.value.getOrThrow().isEmpty())
+        assertTrue(events.contains(CircleManagementEvent.ShowMessage(CircleManagementViewModel.MSG_CIRCLE_DELETED)))
+        assertTrue(events.any { it is CircleManagementEvent.Close })
+
+        val guardianRepo = FakeCircleRepository("uid-2", "Bob")
+        guardianRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        guardianRepo.setMembers("c1", listOf(CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN, isCurrentUser = true)))
+        val guardian = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = guardianRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        advanceUntilIdle()
+        assertFalse(guardian.uiState.value.isOwner)
+        guardian.onDeleteCircle()
+        advanceUntilIdle()
+        assertEquals(1, guardianRepo.circlesFlow.value.getOrThrow().size)
+    }
+
+    @Test
+    fun `a delete that fails keeps the screen and says why`() = runTest {
+        val circleRepo = FakeCircleRepository("uid-1", "Alice")
+        circleRepo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 1))
+        )
+        circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
+        circleRepo.deleteResult = Result.failure(CircleError.Network)
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = circleRepo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-1", "Alice", "a@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        vm.onDeleteCircle()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isMutating)
+        assertTrue(events.contains(CircleManagementEvent.ShowMessage(CircleManagementViewModel.MSG_NETWORK)))
+        assertTrue(events.none { it is CircleManagementEvent.Close })
+    }
+
+    @Test
     fun `being removed while viewing CircleManagement closes screen immediately`() = runTest {
         val circleRepo = FakeCircleRepository("uid-2", "Bob")
         circleRepo.circlesFlow.value = Result.success(

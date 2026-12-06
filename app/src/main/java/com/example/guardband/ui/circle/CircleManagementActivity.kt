@@ -31,7 +31,13 @@ import kotlinx.coroutines.launch
 /**
  * Circle Management screen: view Circle members and their monitoring statuses,
  * copy/share/regenerate the invitation code, rename the Circle (admin),
- * remove members (admin), or leave the Circle.
+ * remove members (admin), leave the Circle (a guardian) or delete it (the
+ * owner).
+ *
+ * View ids: `tv_circle_mgmt_title`, `btn_circle_mgmt_rename`,
+ * `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`, `btn_circle_mgmt_share`,
+ * `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
+ * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`.
  */
 class CircleManagementActivity : AppCompatActivity() {
 
@@ -56,6 +62,7 @@ class CircleManagementActivity : AppCompatActivity() {
     private lateinit var btnRegen: Button
     private lateinit var tvMembersHeader: TextView
     private lateinit var btnLeave: Button
+    private lateinit var btnDelete: Button
 
     private lateinit var memberAdapter: CircleMemberAdapter
 
@@ -83,6 +90,7 @@ class CircleManagementActivity : AppCompatActivity() {
         btnRegen = findViewById(R.id.btn_circle_mgmt_regen)
         tvMembersHeader = findViewById(R.id.tv_circle_mgmt_members_header)
         btnLeave = findViewById(R.id.btn_circle_mgmt_leave)
+        btnDelete = findViewById(R.id.btn_circle_mgmt_delete)
 
         findViewById<Button>(R.id.btn_circle_mgmt_retry)
             .setOnClickListener { viewModel.onRetryClicked() }
@@ -98,6 +106,7 @@ class CircleManagementActivity : AppCompatActivity() {
         btnShare.setOnClickListener { shareCode() }
         btnRegen.setOnClickListener { viewModel.onRegenerateInviteCode() }
         btnLeave.setOnClickListener { confirmLeaveCircle() }
+        btnDelete.setOnClickListener { confirmDeleteCircle() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -124,7 +133,12 @@ class CircleManagementActivity : AppCompatActivity() {
 
         btnRename.isVisible = state.isCurrentUserAdmin && !state.isMutating
         btnRegen.isVisible = state.isCurrentUserAdmin && !state.isMutating
+        // The owner deletes; everyone else leaves. Before the Circle has
+        // been read, neither is offered.
+        btnLeave.isVisible = circle != null && !state.isOwner
+        btnDelete.isVisible = circle != null && state.isOwner
         btnLeave.isEnabled = !state.isMutating
+        btnDelete.isEnabled = !state.isMutating
 
         val code = circle?.inviteCode.orEmpty()
         // XXXX-XXXX, as on the invite step and in the share message.
@@ -206,18 +220,23 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private fun confirmLeaveCircle() {
-        val state = viewModel.uiState.value
-        val extra = when {
-            state.members.size <= 1 -> getString(R.string.dialog_circle_leave_last_member)
-            state.isCurrentUserAdmin -> getString(R.string.dialog_circle_leave_owner_transfer)
-            else -> getString(R.string.dialog_circle_leave_message)
-        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.dialog_circle_leave_title)
-            .setMessage(extra)
+            .setMessage(R.string.dialog_circle_leave_message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.btn_circle_leave) { _, _ ->
                 viewModel.onLeaveCircle()
+            }
+            .show()
+    }
+
+    private fun confirmDeleteCircle() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_circle_delete_title)
+            .setMessage(R.string.dialog_circle_delete_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_circle_delete) { _, _ ->
+                viewModel.onDeleteCircle()
             }
             .show()
     }

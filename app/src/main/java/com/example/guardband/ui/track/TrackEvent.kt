@@ -25,4 +25,7 @@ sealed interface TrackEvent {
 
     /** Open the onboarding screen's join step, the one place a code is typed. */
     object OpenJoinCircle : TrackEvent
+
+    /** Open the onboarding screen's create step ([com.example.guardband.ui.onboarding.OnboardingMode.CREATE]). */
+    object OpenCreateCircle : TrackEvent
 }

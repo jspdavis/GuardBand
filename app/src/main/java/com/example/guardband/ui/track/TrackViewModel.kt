@@ -268,7 +268,7 @@ class TrackViewModel(
                 views = views,
                 isViewsLoading = false,
                 viewsResolved = true,
-                ownedCircleId = TrackViews.ownedCircleOf(live, myUid)?.id
+                ownedCircles = TrackViews.ownedCirclesOf(live, myUid)
             )
         }
         select(target)
@@ -359,6 +359,21 @@ class TrackViewModel(
     fun onManageCircleClicked() {
         val circleId = _uiState.value.membersCircleId ?: return
         _events.trySend(TrackEvent.OpenCircleManagement(circleId))
+    }
+
+    /** Manage one of the Circles the account owns, from the switcher on its own band. */
+    fun onManageOwnedCircleClicked(circleId: String) {
+        if (_uiState.value.ownedCircles.none { it.id == circleId }) return
+        _events.trySend(TrackEvent.OpenCircleManagement(circleId))
+    }
+
+    /**
+     * "New circle" (switcher) or "Create a circle" (status card): only for an
+     * account that wears a band, since only a band's owner can make one.
+     */
+    fun onNewCircleClicked() {
+        if (!_uiState.value.canCreateCircle) return
+        _events.trySend(TrackEvent.OpenCreateCircle)
     }
 
     /**

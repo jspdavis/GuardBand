@@ -219,6 +219,16 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="@string/btn_onboarding_create" />
+
+            <!-- Leaves the create step without making a Circle. DESIGN: Jul -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_onboarding_create_skip"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_onboarding_not_now"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- The new Circle's invite -->

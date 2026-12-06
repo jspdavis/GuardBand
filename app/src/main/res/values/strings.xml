@@ -451,6 +451,9 @@
     <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
+    <string name="action_manage_named_circle">Manage %1$s</string>
+    <string name="action_new_circle">New Circle</string>
+    <string name="action_create_circle">Create a Circle</string>
     <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
     <string name="hint_circle_invite_code">8-character invitation code</string>
     <string name="btn_join_circle">Join</string>
@@ -483,9 +486,10 @@
     <string name="label_circle_members_section">Members</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
-    <string name="dialog_circle_leave_message">You will immediately lose access to this Circle\'s shared locations.</string>
-    <string name="dialog_circle_leave_owner_transfer">As the admin, leaving will transfer Circle ownership to another member.</string>
-    <string name="dialog_circle_leave_last_member">You are the last member. Leaving will delete this Circle.</string>
+    <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>
+    <string name="btn_circle_delete">Delete Circle</string>
+    <string name="dialog_circle_delete_title">Delete this Circle?</string>
+    <string name="dialog_circle_delete_message">Every member loses access to your band\'s alerts and location straight away, and the invite code stops working. Your band and its history are kept.</string>
     <string name="dialog_circle_remove_title">Remove member?</string>
     <string name="dialog_circle_remove_message">%1$s will immediately lose access to this Circle\'s shared locations.</string>
     <string name="btn_circle_remove">Remove</string>

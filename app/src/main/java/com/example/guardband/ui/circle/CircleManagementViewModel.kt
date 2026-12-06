@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel for [CircleManagementActivity]: Circle metadata, invite code
- * management, member listing, renaming, member removal, and leaving.
+ * management, member listing, renaming, member removal, leaving (a guardian)
+ * and deleting (the owner).
  */
 class CircleManagementViewModel(
     private val circleId: String,
@@ -168,6 +169,33 @@ class CircleManagementViewModel(
         }
     }
 
+    /**
+     * Deletes the Circle: owner only. Every member loses the band at once
+     * (their `deviceViewers` grants go in the same write). The screen
+     * closes; Track falls back to the owner's own band.
+     */
+    fun onDeleteCircle() {
+        if (!_uiState.value.isOwner) {
+            _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
+            return
+        }
+        _uiState.update { it.copy(isMutating = true) }
+        viewModelScope.launch {
+            circleRepository.deleteCircle(circleId).fold(
+                onSuccess = {
+                    leftOrClosed = true
+                    _uiState.update { it.copy(isMutating = false) }
+                    _events.send(CircleManagementEvent.ShowMessage(MSG_CIRCLE_DELETED))
+                    _events.send(CircleManagementEvent.Close)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isMutating = false) }
+                    _events.send(CircleManagementEvent.ShowMessage(messageFor(err)))
+                }
+            )
+        }
+    }
+
     private fun startObserving() {
         circlesJob?.cancel()
         membersJob?.cancel()
@@ -183,6 +211,7 @@ class CircleManagementViewModel(
                         _uiState.update {
                             it.copy(
                                 circle = found,
+                                isOwner = myUid != null && found.ownerUid == myUid,
                                 isCurrentUserAdmin = (myUid != null && found.ownerUid == myUid) ||
                                     rawMembers.any { m -> m.isCurrentUser && m.role == CircleRole.WEARER }
                             )
@@ -311,6 +340,7 @@ class CircleManagementViewModel(
         const val MSG_CODE_REGENERATED = "New invitation code generated."
         const val MSG_MEMBER_REMOVED = "Member removed from Circle."
         const val MSG_LEFT_CIRCLE = "You left the Circle."
+        const val MSG_CIRCLE_DELETED = "Circle deleted."
 
         private fun defaultStaleTicks(): Flow<Unit> = flow {
             while (true) {

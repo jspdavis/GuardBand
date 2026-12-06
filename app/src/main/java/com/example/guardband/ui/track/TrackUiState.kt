@@ -1,6 +1,7 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
 
@@ -114,8 +115,12 @@ data class TrackUiState(
     /** The view on screen, or null when there is none ([WearerStatus.NO_BAND]). */
     val selectedView: TrackView? = null,
 
-    /** The Circle the account owns, whose members the own view lists. */
-    val ownedCircleId: String? = null,
+    /**
+     * Every Circle the account owns ([TrackViews.ownedCirclesOf]). They all
+     * share the account's own band; the first is the one whose members the
+     * own view lists.
+     */
+    val ownedCircles: List<Circle> = emptyList(),
 
     /** Members of the Circle behind [selectedView] (see [membersCircleId]). */
     val circleMembers: List<CircleMember> = emptyList(),
@@ -152,6 +157,24 @@ data class TrackUiState(
      */
     val showContactPrompt: Boolean
         get() = selectedView is TrackView.Own && contactsMissing && !contactPromptDismissed
+
+    /** The Circle the account owns whose members the own view lists. */
+    val ownedCircleId: String? get() = ownedCircles.firstOrNull()?.id
+
+    /**
+     * "New circle" in the switcher: the account wears a band. Only a band's
+     * owner can make a Circle (the rules check it), so a guardian with no band
+     * is never offered one.
+     */
+    val canCreateCircle: Boolean get() = views.any { it is TrackView.Own }
+
+    /**
+     * The status card's "Create a circle": the own band is showing and the
+     * account owns no Circle for it yet (after deleting its last one, say).
+     * Not while the Circles read is failing, since that says nothing.
+     */
+    val showCreateCircle: Boolean
+        get() = viewsResolved && selectedView is TrackView.Own && ownedCircles.isEmpty() && circlesError == null
 
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null

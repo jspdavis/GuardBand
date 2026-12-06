@@ -219,7 +219,8 @@
                 tools:itemCount="3"
                 tools:listitem="@layout/item_circle_member" />
 
-            <!-- Leave Circle -->
+            <!-- Leave Circle (a guardian) or Delete Circle (the owner): one
+                 of the two shows. DESIGN: Jul -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_circle_mgmt_leave"
                 style="@style/Widget.GuardBand.Button.Outlined"
@@ -229,6 +230,18 @@
                 android:layout_marginBottom="16dp"
                 android:text="@string/btn_circle_leave"
                 android:textColor="@color/error_red"
+                android:visibility="gone"
+                app:strokeColor="@color/error_red" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_circle_mgmt_delete"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/btn_circle_delete"
+                android:textColor="@color/error_red"
+                android:visibility="gone"
                 app:strokeColor="@color/error_red" />
         </LinearLayout>
     </ScrollView>

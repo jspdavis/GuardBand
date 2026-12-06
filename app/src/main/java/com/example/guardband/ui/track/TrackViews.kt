@@ -59,5 +59,12 @@ object TrackViews {
 
     /** The Circle the account owns, whose members the own view lists; null when it owns none. */
     fun ownedCircleOf(circles: List<Circle>, myUid: String?): Circle? =
-        if (myUid == null) null else circles.firstOrNull { it.ownerUid == myUid }
+        ownedCirclesOf(circles, myUid).firstOrNull()
+
+    /**
+     * Every Circle the account owns, in the order given. Several may share
+     * the one band: each is a separate group of guardians.
+     */
+    fun ownedCirclesOf(circles: List<Circle>, myUid: String?): List<Circle> =
+        if (myUid == null) emptyList() else circles.filter { it.ownerUid == myUid }.distinctBy { it.id }
 }
