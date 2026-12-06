@@ -19,8 +19,25 @@ data class CircleManagementUiState(
      */
     val isOwner: Boolean = false,
     val errorMessage: String? = null,
-    val nowMillis: Long = System.currentTimeMillis()
+    val nowMillis: Long = System.currentTimeMillis(),
+    /** Which delete confirmation is open, if any ([DeleteStep]). */
+    val deleteStep: DeleteStep = DeleteStep.NONE
 ) {
     val isInviteExpired: Boolean
         get() = circle?.let { it.inviteExpiresAt in 1..nowMillis } ?: false
+}
+
+/**
+ * Deleting a Circle takes two confirmations (2026-12-07). Only a confirmed
+ * [FINAL] deletes; Cancel or Back at either step goes back to [NONE] and
+ * changes nothing.
+ */
+enum class DeleteStep {
+    NONE,
+
+    /** The first dialog: every member loses access to the band. */
+    WARNING,
+
+    /** The second, last dialog: names the Circle, says it cannot be undone. */
+    FINAL
 }

@@ -472,6 +472,10 @@
     <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>
     <string name="btn_circle_delete">Delete Circle</string>
     <string name="dialog_circle_delete_title">Delete this Circle?</string>
+    <string name="btn_circle_delete_continue">Continue</string>
+    <string name="dialog_circle_delete_final_title">Delete “%1$s”?</string>
+    <string name="dialog_circle_delete_final_message">This can\'t be undone. The Circle, its member list and its invite code are deleted for good.</string>
+    <string name="btn_circle_delete_final">Delete</string>
     <string name="dialog_circle_delete_message">Every member loses access to your band\'s alerts and location straight away, and the invite code stops working. Your band and its history are kept.</string>
     <string name="dialog_circle_remove_title">Remove member?</string>
     <string name="dialog_circle_remove_message">%1$s will immediately lose access to this Circle\'s shared locations.</string>

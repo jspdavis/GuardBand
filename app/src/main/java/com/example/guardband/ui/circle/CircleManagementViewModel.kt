@@ -175,11 +175,49 @@ class CircleManagementViewModel(
     }
 
     /**
-     * Deletes the Circle: owner only. Every member loses the band at once
-     * (their `deviceViewers` grants go in the same write). The screen
-     * closes; Track falls back to the owner's own band.
+     * Delete Circle, step one: the warning that every member loses access
+     * ([DeleteStep.WARNING]). Owner only. Nothing is deleted yet.
      */
-    fun onDeleteCircle() {
+    fun onDeleteCircleClicked() {
+        val state = _uiState.value
+        if (!state.isOwner) {
+            _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
+            return
+        }
+        if (state.isMutating || state.circle == null || state.deleteStep != DeleteStep.NONE) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.WARNING) }
+    }
+
+    /** The warning's Continue: on to the last confirmation ([DeleteStep.FINAL]). Still nothing deleted. */
+    fun onDeleteWarningAccepted() {
+        if (_uiState.value.deleteStep != DeleteStep.WARNING) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.FINAL) }
+    }
+
+    /** The last dialog's Delete: **the only thing that deletes**, and only from [DeleteStep.FINAL]. */
+    fun onDeleteConfirmed() {
+        if (_uiState.value.deleteStep != DeleteStep.FINAL) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.NONE) }
+        deleteCircle()
+    }
+
+    /**
+     * A delete dialog closed: Cancel, Back, or a tap outside it. [step] is
+     * the dialog's own, so a dialog closing **after** its own button moved
+     * the flow on (Continue, Delete) changes nothing; any other close ends
+     * the flow with nothing deleted.
+     */
+    fun onDeleteDialogDismissed(step: DeleteStep) {
+        if (_uiState.value.deleteStep != step) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.NONE) }
+    }
+
+    /**
+     * Deletes the Circle: owner only, after both confirmations. Every member
+     * loses the band at once (their `deviceViewers` grants go in the same
+     * write). The screen closes; Track falls back to the owner's own band.
+     */
+    private fun deleteCircle() {
         if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return

@@ -192,7 +192,9 @@ class CircleManagementViewModelTest {
         advanceUntilIdle()
         assertTrue(owner.uiState.value.isOwner)
 
-        owner.onDeleteCircle()
+        owner.onDeleteCircleClicked()
+        owner.onDeleteWarningAccepted()
+        owner.onDeleteConfirmed()
         advanceUntilIdle()
 
         assertTrue(circleRepo.circlesFlow.value.getOrThrow().isEmpty())
@@ -213,9 +215,141 @@ class CircleManagementViewModelTest {
         )
         advanceUntilIdle()
         assertFalse(guardian.uiState.value.isOwner)
-        guardian.onDeleteCircle()
+        guardian.onDeleteCircleClicked()
+        guardian.onDeleteWarningAccepted()
+        guardian.onDeleteConfirmed()
         advanceUntilIdle()
+        assertEquals(DeleteStep.NONE, guardian.uiState.value.deleteStep)
         assertEquals(1, guardianRepo.circlesFlow.value.getOrThrow().size)
+    }
+
+    // ── Deleting takes two confirmations (2026-12-07) ────────────────────────
+
+    private class OwnerScreen(
+        val vm: CircleManagementViewModel,
+        val repo: FakeCircleRepository,
+        val events: MutableList<CircleManagementEvent>
+    ) {
+        val circleCount: Int get() = repo.circlesFlow.value.getOrThrow().size
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.ownerScreen(): OwnerScreen {
+        val repo = FakeCircleRepository("uid-1", "Alice")
+        repo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        repo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = repo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-1", "Alice", "a@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+        return OwnerScreen(vm, repo, events)
+    }
+
+    @Test
+    fun `Delete opens the warning, Continue the final dialog, and only its Delete deletes`() = runTest {
+        val s = ownerScreen()
+
+        s.vm.onDeleteCircleClicked()
+        advanceUntilIdle()
+        assertEquals(DeleteStep.WARNING, s.vm.uiState.value.deleteStep)
+        assertEquals(1, s.circleCount)
+
+        s.vm.onDeleteWarningAccepted()
+        // The warning closing after its own Continue changes nothing.
+        s.vm.onDeleteDialogDismissed(DeleteStep.WARNING)
+        advanceUntilIdle()
+        assertEquals(DeleteStep.FINAL, s.vm.uiState.value.deleteStep)
+        assertEquals(1, s.circleCount)
+
+        s.vm.onDeleteConfirmed()
+        s.vm.onDeleteDialogDismissed(DeleteStep.FINAL)
+        advanceUntilIdle()
+        assertEquals(DeleteStep.NONE, s.vm.uiState.value.deleteStep)
+        assertEquals(0, s.circleCount)
+        assertTrue(s.events.any { it is CircleManagementEvent.Close })
+    }
+
+    @Test
+    fun `Cancel or Back on the warning deletes nothing`() = runTest {
+        val s = ownerScreen()
+
+        s.vm.onDeleteCircleClicked()
+        s.vm.onDeleteDialogDismissed(DeleteStep.WARNING)
+        advanceUntilIdle()
+
+        assertEquals(DeleteStep.NONE, s.vm.uiState.value.deleteStep)
+        // A late Continue or Delete from a closed dialog does nothing either.
+        s.vm.onDeleteWarningAccepted()
+        s.vm.onDeleteConfirmed()
+        advanceUntilIdle()
+        assertEquals(DeleteStep.NONE, s.vm.uiState.value.deleteStep)
+        assertEquals(1, s.circleCount)
+        assertTrue(s.events.none { it is CircleManagementEvent.Close })
+    }
+
+    @Test
+    fun `Cancel or Back on the final dialog deletes nothing`() = runTest {
+        val s = ownerScreen()
+
+        s.vm.onDeleteCircleClicked()
+        s.vm.onDeleteWarningAccepted()
+        s.vm.onDeleteDialogDismissed(DeleteStep.FINAL)
+        advanceUntilIdle()
+
+        assertEquals(DeleteStep.NONE, s.vm.uiState.value.deleteStep)
+        s.vm.onDeleteConfirmed()
+        advanceUntilIdle()
+        assertEquals(1, s.circleCount)
+        assertTrue(s.events.none { it is CircleManagementEvent.Close })
+    }
+
+    @Test
+    fun `the first confirmation alone never deletes`() = runTest {
+        val s = ownerScreen()
+
+        // Delete straight from the warning, skipping the final dialog.
+        s.vm.onDeleteCircleClicked()
+        s.vm.onDeleteConfirmed()
+        advanceUntilIdle()
+        assertEquals(DeleteStep.WARNING, s.vm.uiState.value.deleteStep)
+
+        // And with no dialog open at all.
+        s.vm.onDeleteDialogDismissed(DeleteStep.WARNING)
+        s.vm.onDeleteConfirmed()
+        advanceUntilIdle()
+
+        assertEquals(1, s.circleCount)
+    }
+
+    @Test
+    fun `a guardian is never shown the delete dialogs`() = runTest {
+        val repo = FakeCircleRepository("uid-2", "Bob")
+        repo.circlesFlow.value = Result.success(
+            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+        )
+        val vm = CircleManagementViewModel(
+            circleId = "c1",
+            circleRepository = repo,
+            authRepository = FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
+            alertRepositoryForBand = { FakeAlertRepository() },
+            staleTicks = emptyFlow()
+        )
+        val events = mutableListOf<CircleManagementEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        vm.onDeleteCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(DeleteStep.NONE, vm.uiState.value.deleteStep)
+        assertTrue(events.contains(CircleManagementEvent.ShowMessage(CircleManagementViewModel.MSG_NOT_AUTHORIZED)))
     }
 
     @Test
@@ -237,7 +371,9 @@ class CircleManagementViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
         advanceUntilIdle()
 
-        vm.onDeleteCircle()
+        vm.onDeleteCircleClicked()
+        vm.onDeleteWarningAccepted()
+        vm.onDeleteConfirmed()
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.isMutating)

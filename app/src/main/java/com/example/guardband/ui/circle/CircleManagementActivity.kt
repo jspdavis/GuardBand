@@ -13,6 +13,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -73,6 +74,10 @@ class CircleManagementActivity : AppCompatActivity() {
 
     private lateinit var memberAdapter: CircleMemberAdapter
 
+    /** The open delete confirmation, and the [DeleteStep] it is for. */
+    private var deleteDialog: AlertDialog? = null
+    private var deleteDialogStep = DeleteStep.NONE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (circleId.isBlank()) {
@@ -114,7 +119,7 @@ class CircleManagementActivity : AppCompatActivity() {
         btnShare.setOnClickListener { shareCode() }
         btnRegen.setOnClickListener { viewModel.onRegenerateInviteCode() }
         btnLeave.setOnClickListener { confirmLeaveCircle() }
-        btnDelete.setOnClickListener { confirmDeleteCircle() }
+        btnDelete.setOnClickListener { viewModel.onDeleteCircleClicked() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -166,6 +171,8 @@ class CircleManagementActivity : AppCompatActivity() {
                 else getString(R.string.label_circle_invite_expires_soon)
             }
         }
+
+        renderDeleteDialog(state)
 
         tvMembersHeader.text = getString(R.string.label_circle_members_header, state.members.size)
         memberAdapter.submitMembers(
@@ -243,15 +250,64 @@ class CircleManagementActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun confirmDeleteCircle() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.dialog_circle_delete_title)
-            .setMessage(R.string.dialog_circle_delete_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.btn_circle_delete) { _, _ ->
-                viewModel.onDeleteCircle()
+    /**
+     * The two delete confirmations, drawn from [CircleManagementUiState.deleteStep]
+     * (the ViewModel holds the flow, so it is tested there): the warning that
+     * members lose access, with Continue; then the last one, which names the
+     * Circle, says it cannot be undone and has the red Delete. Each dialog
+     * reports its own close, which the ViewModel ignores once a button has
+     * moved the flow on.
+     */
+    private fun renderDeleteDialog(state: CircleManagementUiState) {
+        val step = state.deleteStep
+        if (step == deleteDialogStep) return
+        closeDeleteDialog()
+        deleteDialogStep = step
+        deleteDialog = when (step) {
+            DeleteStep.NONE -> null
+            DeleteStep.WARNING -> MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.dialog_circle_delete_title)
+                .setMessage(R.string.dialog_circle_delete_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.btn_circle_delete_continue) { _, _ ->
+                    viewModel.onDeleteWarningAccepted()
+                }
+                .setOnDismissListener { viewModel.onDeleteDialogDismissed(DeleteStep.WARNING) }
+                .show()
+            DeleteStep.FINAL -> {
+                val name = state.circle?.name?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.title_circle_management)
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(getString(R.string.dialog_circle_delete_final_title, name))
+                    .setMessage(R.string.dialog_circle_delete_final_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.btn_circle_delete_final) { _, _ ->
+                        viewModel.onDeleteConfirmed()
+                    }
+                    .setOnDismissListener { viewModel.onDeleteDialogDismissed(DeleteStep.FINAL) }
+                    .show()
+                    .also {
+                        // Destructive. DESIGN: Jul (a placeholder red on the theme's text button).
+                        it.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(getColor(R.color.error_red))
+                    }
             }
-            .show()
+        }
+    }
+
+    /** Closes the open delete dialog without reporting it as a Cancel. */
+    private fun closeDeleteDialog() {
+        deleteDialog?.let {
+            it.setOnDismissListener(null)
+            it.dismiss()
+        }
+        deleteDialog = null
+    }
+
+    override fun onDestroy() {
+        // A recreated screen reopens the same step from the state; this one
+        // must not leak its window or count as a Cancel.
+        closeDeleteDialog()
+        super.onDestroy()
     }
 
     companion object {
