@@ -101,9 +101,11 @@ class NotificationsViewModel(
         observeStatusesJob = viewModelScope.launch {
             alertRepository.observeStatuses()
                 .collect { result ->
-                    result.onSuccess { statuses ->
-                        _uiState.update { it.copy(statuses = statuses) }
-                    }
+                    result
+                        .onSuccess { statuses -> _uiState.update { it.copy(statuses = statuses) } }
+                        .onFailure { error ->
+                            if (AlertError.endsAccess(error)) _uiState.update { it.copy(statuses = emptyMap()) }
+                        }
                 }
         }
     }
@@ -182,6 +184,23 @@ class NotificationsViewModel(
 
     private suspend fun reportFailure(error: Throwable) {
         val message = messageFor(error)
+        if (AlertError.endsAccess(error)) {
+            // No longer this account's band to see: its alerts go (as AlertViewModel).
+            placesRequested.clear()
+            placeRetryAt.clear()
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    latest = null,
+                    history = emptyList(),
+                    statuses = emptyMap(),
+                    placeNames = emptyMap(),
+                    errorMessage = message,
+                    emptyMessage = null
+                )
+            }
+            return
+        }
         val hasContent = _uiState.value.history.isNotEmpty()
 
         _uiState.update {

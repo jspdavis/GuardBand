@@ -167,6 +167,11 @@ class IncidentViewModel(
     /** With a path on screen a failure is a notice; with nothing, the error view. */
     private suspend fun reportFailure(error: Throwable) {
         val message = messageFor(error)
+        if (AlertError.endsAccess(error)) {
+            // No longer this account's band to see: the path and place go too.
+            _uiState.update { it.copy(isLoading = false, incident = null, placeName = null, errorMessage = message) }
+            return
+        }
         val hasContent = _uiState.value.incident != null
         _uiState.update {
             it.copy(isLoading = false, errorMessage = if (hasContent) null else message)

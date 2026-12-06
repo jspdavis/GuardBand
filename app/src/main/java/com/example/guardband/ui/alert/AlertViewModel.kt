@@ -58,7 +58,10 @@ import kotlinx.coroutines.launch
  * [MAX_HISTORY] of them.
  *
  * A failed read keeps the last good data on screen and reports it as an event;
- * only a failure with nothing to fall back to becomes the error state.
+ * only a failure with nothing to fall back to becomes the error state. **Except
+ * a lost read** ([AlertError.endsAccess]: refused by the rules, or no band any
+ * more), which clears everything, so a guardian removed from a Circle is never
+ * left with its band's alerts (2026-12-07).
  *
  * **Place names fill in after the list** ([AlertUiState.placeNames]). Each
  * shown alert's location is looked up once per rounded point
@@ -151,9 +154,11 @@ class AlertViewModel(
         observeStatusesJob = viewModelScope.launch {
             alertRepository.observeStatuses()
                 .collect { result ->
-                    result.onSuccess { statuses ->
-                        _uiState.update { it.copy(statuses = statuses) }
-                    }
+                    result
+                        .onSuccess { statuses -> _uiState.update { it.copy(statuses = statuses) } }
+                        .onFailure { error ->
+                            if (AlertError.endsAccess(error)) _uiState.update { it.copy(statuses = emptyMap()) }
+                        }
                 }
         }
     }
@@ -233,6 +238,29 @@ class AlertViewModel(
      */
     private suspend fun reportFailure(error: Throwable) {
         val message = messageFor(error)
+        if (AlertError.endsAccess(error)) {
+            // The band is no longer this account's to see (removed from its
+            // Circle, the Circle deleted, no band left): everything read from
+            // it goes, with no notice on top. Keeping it is what left a removed
+            // guardian with the band's alerts, and Track's pins and map, after
+            // the removal (2026-12-07).
+            placesRequested.clear()
+            placeRetryAt.clear()
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    latest = null,
+                    history = emptyList(),
+                    recent = emptyList(),
+                    newestReport = null,
+                    statuses = emptyMap(),
+                    placeNames = emptyMap(),
+                    errorMessage = message,
+                    emptyMessage = null
+                )
+            }
+            return
+        }
         val hasContent = _uiState.value.history.isNotEmpty()
 
         _uiState.update {
@@ -291,7 +319,7 @@ class AlertViewModel(
         const val MSG_PERMISSION_DENIED = "You don't have access to this band's alerts."
         const val MSG_NOT_SIGNED_IN = "Please sign in again to see your band's alerts."
         const val MSG_UNREADABLE = "Your band sent something we couldn't read."
-        /** Unreachable until pairing exists: every account wears the one band. */
+        /** No own band and no Circle guarded (or the last one just left). */
         const val MSG_NO_BAND = "No band is linked to your account yet."
 
         const val MSG_EMPTY_NO_ALERTS = "No alerts from your band yet."

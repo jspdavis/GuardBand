@@ -46,6 +46,25 @@ async function expect(name, want, method, path, body, who, query) {
 }
 const allow = (n, ...a) => expect(n, 'allow', ...a);
 const deny = (n, ...a) => expect(n, 'deny', ...a);
+const check = (name, ok, detail = '') => {
+  if (ok) { pass++; console.log(`ok          ${name}`); }
+  else { fail++; console.log(`FAIL  ${name} ${detail}`); }
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A live listener, as the app's ValueEventListener is: the REST streaming API
+// (text/event-stream). Everything the server sends is kept in `text`.
+function listen(path, who) {
+  const ctl = new AbortController();
+  const live = { text: '', close: () => ctl.abort() };
+  fetch(`${BASE}/${path}.json?ns=${NS}&auth=${who}`, {
+    headers: { Accept: 'text/event-stream' }, signal: ctl.signal,
+  }).then(async (res) => {
+    const decoder = new TextDecoder();
+    for await (const chunk of res.body) live.text += decoder.decode(chunk, { stream: true });
+  }).catch(() => {});
+  return live;
+}
 const ownerSet = (path, v) => call('PUT', path, v, 'owner');
 const now = () => Date.now();
 
@@ -240,13 +259,17 @@ await deny('owner leaves its own Circle', 'PATCH', '', {
 
 console.log('\n# expiry and the cap');
 await ownerSet('invites/OLDOLDOL', { circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', createdAt: now() - 86400000 - 1000, expiresAt: now() + 86400000 });
-await deny('join with an invite older than 24 h (even if expiresAt says otherwise)', 'PATCH', '', join('c1', 'guardG', 'OLDOLDOL', 3), U.G);
-await ownerSet('circles/c1/memberCount', 10);
+await deny('join with an invite older than 24 h (even if expiresAt says otherwise)', 'PATCH', '', join('c1', 'guardG', 'OLDOLDOL', 3), U.G);await ownerSet('circles/c1/memberCount', 10);
 await deny('join an 11th member', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 11), U.G);
 await ownerSet('circles/c1/memberCount', 2);
 
 console.log('\n# owner removes a member and revokes the code');
 await allow('G rejoins with the live code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+await allow('G reads the band\'s statuses as a member', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+// G's phone holds listeners open across the removal, as the app does.
+const liveLatest = listen('devices/bandW0001/latest', U.G);
+const liveCircle = listen('circles/c1', U.G);
+await sleep(500);
 await deny('owner removes G but leaves the viewer entry', 'PATCH', '', {
   'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null }, U.W);
 await deny('owner removes G without moving memberCount', 'PATCH', '', {
@@ -258,6 +281,32 @@ await allow('owner removes G, its entries, and revokes the code', 'PATCH', '', {
   'circles/c1/activeInviteExpiresAt': null }, U.W);
 await deny('removed G rejoins with the revoked code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
 await deny('G reads the band after removal', 'GET', 'devices/bandW0001/history', undefined, U.G);
+await deny('removed G reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('removed G reads the history list', 'GET', 'devices/bandW0001/history', undefined, U.G, '&orderBy="$key"&limitToLast=100');
+await deny('removed G reads incidentStatus', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+await deny('removed G reads one status', 'GET', 'incidentStatus/bandW0001/1', undefined, U.G);
+await deny('removed G reads the Circle', 'GET', 'circles/c1', undefined, U.G);
+await deny('removed G reads the Circle\'s members', 'GET', 'circles/c1/members', undefined, U.G);
+await deny('removed G reads the Circle\'s band id', 'GET', 'circles/c1/bandId', undefined, U.G);
+// The listeners G already had open: the server cancels them, and the band's
+// next report never reaches G.
+await allow('the band reports after the removal', 'PUT', 'devices/bandW0001/latest', alert(41), U.B);
+await sleep(700);
+check('removed G\'s open latest listener is cancelled', /event: (cancel|auth_revoked)/.test(liveLatest.text), liveLatest.text.slice(-200));
+check('removed G\'s open listener never receives the next report', !liveLatest.text.includes('"sequenceId":41'), liveLatest.text.slice(-200));
+check('removed G\'s open Circle listener is cancelled', /event: (cancel|auth_revoked)/.test(liveCircle.text), liveCircle.text.slice(-200));
+liveLatest.close(); liveCircle.close();
+// The owner makes a new code: nothing about it reaches G.
+await allow('owner makes a new code after the removal', 'PATCH', '', {
+  'invites/RRRRRRRR': invite('c1', 'bandW0001', 'wearerW'),
+  'circles/c1/activeInvite': 'RRRRRRRR', 'circles/c1/activeInviteExpiresAt': exp }, U.W);
+await deny('removed G reads latest after the new code', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('removed G reads history after the new code', 'GET', 'devices/bandW0001/history', undefined, U.G);
+await deny('removed G reads incidentStatus after the new code', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+await deny('removed G reads the Circle after the new code', 'GET', 'circles/c1', undefined, U.G);
+await ownerSet('invites/RRRRRRRR', null);
+await ownerSet('circles/c1/activeInvite', null);
+await ownerSet('circles/c1/activeInviteExpiresAt', null);
 
 console.log('\n# a guardian in two Circles of the same wearer');
 await allow('W creates C2 for the same band', 'PATCH', '', {

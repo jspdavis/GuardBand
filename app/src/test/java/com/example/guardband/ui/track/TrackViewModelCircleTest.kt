@@ -6,6 +6,7 @@ import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.model.User
 import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.testing.FakeContactPromptPrefs
 import com.example.guardband.testing.FakeAlertRepository
 import com.example.guardband.testing.FakeAuthRepository
@@ -242,13 +243,133 @@ class TrackViewModelCircleTest {
     @Test
     fun `a members read that fails says so and lists nobody`() = runTest {
         val s = setUp()
-        s.circles.failMembers(guarded.id, CircleError.NotMember)
+        s.circles.failMembers(guarded.id, CircleError.Network)
 
         s.vm.onViewSelected(guarded.id)
         advanceUntilIdle()
 
         assertTrue(s.vm.uiState.value.circleMembers.isEmpty())
-        assertEquals(TrackViewModel.MSG_CIRCLE_NOT_MEMBER, s.vm.uiState.value.circleMembersError)
+        assertEquals(TrackViewModel.MSG_CIRCLE_NETWORK, s.vm.uiState.value.circleMembersError)
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+    }
+
+    // ── Removed from a Circle (2026-12-07, the device test's 1.1) ─────────────
+
+    private fun anaPanic() = alertAt(t0 - 5 * 60_000L, "PANIC", 8, deviceId = "band-ana")
+
+    @Test
+    fun `removal from the Circle on screen drops its view, pins and panic, and forgets the choice`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        assertTrue(s.vm.uiState.value.showMap)
+
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+        assertEquals(CircleSelectionStore.PERSONAL_MODE_ID, s.circleStore.selected.value)
+        assertNull(state.bandPanic)
+        assertFalse(state.showMap)
+        assertTrue(state.alertPins.isEmpty())
+        assertEquals(0, s.circles.activeMemberCollectors(guarded.id))
+    }
+
+    @Test
+    fun `the removed band's alerts handed over again (the 30 s tick) never bring its map back`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        // The host's alert list still held the old band's alerts for a moment.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        // And the owner making a new invite changes nothing for a non-member.
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertNull(state.bandPanic)
+        assertFalse(state.panicActive)
+        assertFalse(state.showMap)
+        assertTrue(state.alertPins.isEmpty())
+    }
+
+    @Test
+    fun `a guardian with no band removed from its only Circle lands on the empty state`() = runTest {
+        val s = setUp(ownBand = null, circles = listOf(guarded), storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        s.circles.circlesFlow.value = Result.success(emptyList())
+        advanceUntilIdle()
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        val state = s.vm.uiState.value
+        assertNull(state.selectedView)
+        assertEquals(WearerStatus.NO_BAND, state.wearerStatus)
+        assertNull(s.bandStore.selected.value)
+        assertNull(s.circleStore.selected.value)
+        assertTrue(state.alertPins.isEmpty())
+        assertNull(state.bandPanic)
+    }
+
+    @Test
+    fun `a members read saying not a member drops the view before the Circle list catches up`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        s.circles.failMembers(guarded.id, CircleError.NotMember)
+        advanceUntilIdle()
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertEquals(listOf<TrackView>(TrackView.Own("band-me")), s.vm.uiState.value.views)
+
+        // A stale list that still carries it does not bring it back...
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded.copy(memberCount = 2)))
+        advanceUntilIdle()
+        assertEquals(1, s.vm.uiState.value.views.size)
+
+        // ...but once the list has dropped it, a rejoin shows it again.
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+        s.circles.setMembers(guarded.id, listOf(ana, meAsGuardian))
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded))
+        advanceUntilIdle()
+        assertEquals(2, s.vm.uiState.value.views.size)
+    }
+
+    @Test
+    fun `a refused latest read clears the retained position instead of keeping it`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9))
+        assertTrue(s.vm.uiState.value.hasFix)
+
+        s.alerts.failLatest(com.example.guardband.data.repository.AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertFalse(state.hasFix)
+        assertFalse(state.hasReported)
+        assertFalse(state.showMap)
+        assertTrue(s.events.none { it is TrackEvent.ShowMessage })
+    }
+
+    @Test
+    fun `a failed Circles read never forgets the stored view`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+
+        assertEquals(guarded.id, s.circleStore.selected.value)
+    }
+
+    @Test
+    fun `pins only ever come from the band on screen`() = runTest {
+        val s = setUp()
+
+        s.vm.onAlertsChanged(listOf(anaPanic(), alertAt(t0 - 60_000, "CHECKIN", 3)))
+
+        assertEquals(listOf(3L), s.vm.uiState.value.alertPins.map { it.alert.sequenceId })
+        assertNull(s.vm.uiState.value.bandPanic)
     }
 
     @Test

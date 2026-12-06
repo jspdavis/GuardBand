@@ -56,10 +56,16 @@ class FirebaseCircleRepository(
             val indexRef = root.child(NODE_USER_CIRCLES).child(uid)
             val circleListeners = mutableMapOf<String, Pair<DatabaseReference, ValueEventListener>>()
             val circles = linkedMapOf<String, Circle>()
+            // Circles whose listener has answered once (data, gone, or refused).
+            val answered = mutableSetOf<String>()
             var knownIds: List<String>? = null
 
+            // Only once every listed Circle has answered: a list missing a
+            // Circle that simply had not loaded yet would read as "not a
+            // member", and Track would forget the view it was told to reopen.
             fun emitCurrent() {
                 val ids = knownIds ?: return
+                if (ids.any { it !in answered }) return
                 val ordered = ids.mapNotNull { circles[it] }
                     .sortedWith(compareBy<Circle> { it.createdAt }.thenBy { it.name.lowercase() })
                 trySend(Result.success(ordered))
@@ -73,9 +79,11 @@ class FirebaseCircleRepository(
                     if (cid !in wanted) {
                         pair.first.removeEventListener(pair.second)
                         circles.remove(cid)
+                        answered.remove(cid)
                         existing.remove()
                     }
                 }
+                answered.retainAll(wanted)
                 for (cid in ids) {
                     if (cid in circleListeners) continue
                     val ref = root.child(NODE_CIRCLES).child(cid)
@@ -86,19 +94,26 @@ class FirebaseCircleRepository(
                             } else {
                                 circles[cid] = parseCircle(cid, snapshot)
                             }
+                            answered += cid
                             emitCurrent()
                         }
 
                         override fun onCancelled(error: DatabaseError) {
                             // Removed from the Circle, or it was deleted: drop it.
+                            // The server has already ended this listener, so it
+                            // is forgotten too; a later rejoin listens afresh.
                             circles.remove(cid)
+                            answered += cid
+                            circleListeners.remove(cid)
                             emitCurrent()
                         }
                     }
                     ref.addValueEventListener(listener)
                     circleListeners[cid] = ref to listener
                 }
-                if (ids.isEmpty()) emitCurrent()
+                // Also when the index only lost an id: the list without it is
+                // news (it used to wait for some other Circle to change).
+                emitCurrent()
             }
 
             val indexListener = object : ValueEventListener {

@@ -359,6 +359,51 @@ class AlertViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
     }
 
+    // ── Losing the band (2026-12-07: a removed guardian kept its alerts) ─────
+
+    @Test
+    fun `a read the rules take away clears every alert, with no notice on top`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC"), alert(2, "CHECKIN")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+        repository.emitStatuses(mapOf(1L to com.example.guardband.data.model.AlertStatus.ACKNOWLEDGED))
+        advanceUntilIdle()
+
+        repository.failHistory(AlertError.PermissionDenied)
+        repository.failStatuses(AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertTrue(state.history.isEmpty())
+        assertTrue(state.recent.isEmpty())
+        assertNull(state.latest)
+        assertNull(state.newestReport)
+        assertTrue(state.statuses.isEmpty())
+        assertEquals(AlertViewModel.MSG_PERMISSION_DENIED, state.errorMessage)
+    }
+
+    @Test
+    fun `no band any more (the last Circle left) clears them too`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        repository.failHistory(AlertError.NoBand)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.history.isEmpty())
+        assertEquals(AlertViewModel.MSG_NO_BAND, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `only those two end access`() {
+        assertTrue(AlertError.endsAccess(AlertError.PermissionDenied))
+        assertTrue(AlertError.endsAccess(AlertError.NoBand))
+        for (other in listOf(AlertError.Network, AlertError.NotSignedIn, AlertError.ParseFailure, AlertError.Unknown(1))) {
+            assertTrue("$other", !AlertError.endsAccess(other))
+        }
+    }
+
     // ── Retry ─────────────────────────────────────────────────────────────────
 
     @Test

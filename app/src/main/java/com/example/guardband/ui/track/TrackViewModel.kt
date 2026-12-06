@@ -152,6 +152,20 @@ class TrackViewModel(
     private var bandsRead = bandRepository == null
     private var circlesRead = circleRepository == null
 
+    /** The last Circles read succeeded, so a stored view it lacks is really gone. */
+    private var circlesReadOk = false
+
+    /**
+     * Circles whose members read said "not a member" (removed, or the Circle
+     * deleted) before the Circle list caught up. Left out of the views at
+     * once; an id leaves this set when the list stops carrying it, so a later
+     * rejoin shows again.
+     */
+    private val lostCircleIds = mutableSetOf<String>()
+
+    /** Whether Track picks its band from views (false only in older tests built without repositories). */
+    private val usesViews = bandRepository != null || circleRepository != null
+
     /** The members subscription and the Circle it is for. */
     private var membersJob: Job? = null
     private var membersCircleId: String? = null
@@ -189,9 +203,12 @@ class TrackViewModel(
                     result
                         .onSuccess { list ->
                             circles = list
+                            circlesReadOk = true
+                            lostCircleIds.retainAll(list.map { it.id }.toSet())
                             _uiState.update { it.copy(circlesError = null) }
                         }
                         .onFailure { err ->
+                            circlesReadOk = false
                             _uiState.update { it.copy(circlesError = circleMessageFor(err)) }
                         }
                     circlesRead = true
@@ -229,24 +246,43 @@ class TrackViewModel(
     private fun refreshViews() {
         if (!bandsRead || !circlesRead) return
         val myUid = authRepository.currentUser()?.id
-        val views = TrackViews.of(ownBand, circles, myUid)
+        val live = circles.filterNot { it.id in lostCircleIds }
+        val views = TrackViews.of(ownBand, live, myUid)
         val current = _uiState.value.selectedView
-        val stored = TrackViews.choose(views, circleSelectionStore?.selected?.value ?: current?.key)
+        val storedKey = circleSelectionStore?.selected?.value
+        val stored = TrackViews.choose(views, storedKey ?: current?.key)
         // A band chosen while Track was not looking (a tapped notification
         // before this ViewModel existed) wins over the stored view, if a view has it.
         val requested = bandSelectionStore?.selected?.value
         val target = views.firstOrNull { requested != null && stored?.bandId != requested && it.bandId == requested }
             ?.also { circleSelectionStore?.select(it.key) }
             ?: stored
+        // A remembered Circle the account is no longer in is forgotten, so a
+        // later launch (or a rejoin) does not reopen on it. Only after a good
+        // read: a failed one says nothing about membership.
+        if (circlesReadOk && storedKey != null && views.none { it.key == storedKey }) {
+            circleSelectionStore?.select(target?.key)
+        }
         _uiState.update {
             it.copy(
                 views = views,
                 isViewsLoading = false,
                 viewsResolved = true,
-                ownedCircleId = TrackViews.ownedCircleOf(circles, myUid)?.id
+                ownedCircleId = TrackViews.ownedCircleOf(live, myUid)?.id
             )
         }
         select(target)
+    }
+
+    /**
+     * The members read of [circleId] said the account is no longer in it
+     * (removed by the owner, or the Circle deleted): its view goes now, before
+     * the Circle list catches up, and Track falls back to the own band or the
+     * empty state. Its band's listeners end with the band change in [select].
+     */
+    private fun onMembershipLost(circleId: String) {
+        if (!lostCircleIds.add(circleId)) return
+        refreshViews()
     }
 
     /**
@@ -300,6 +336,7 @@ class TrackViewModel(
                         _uiState.update {
                             it.copy(circleMembers = emptyList(), circleMembersError = circleMessageFor(err))
                         }
+                        if (err == CircleError.NotMember) onMembershipLost(circleId)
                     }
             }
         }
@@ -375,8 +412,21 @@ class TrackViewModel(
      * no longer among them closes.
      */
     fun onAlertsChanged(alerts: List<Alert>) {
-        pinSource = alerts
+        pinSource = forShownBand(alerts)
         recomputePins()
+    }
+
+    /**
+     * Only the shown band's alerts, and none with no band shown (2026-12-07).
+     * The list comes from a host-scoped ViewModel that may still hold another
+     * band's alerts for a moment after a switch, and is handed over again on
+     * every one of its emissions (its 30 s tick among them): taken unfiltered,
+     * that brought a removed Circle's panic, pins and map back.
+     */
+    private fun forShownBand(alerts: List<Alert>): List<Alert> {
+        if (!usesViews) return alerts
+        val bandId = _uiState.value.selectedView?.bandId ?: return emptyList()
+        return alerts.filter { it.deviceId == bandId }
     }
 
     /**
@@ -482,7 +532,7 @@ class TrackViewModel(
             alertRepository.observeLatestCheckIn().collect { result ->
                 result
                     .onSuccess { checkIn -> renderCheckIn(checkIn) }
-                    .onFailure { reportCheckInFailure() }
+                    .onFailure { reportCheckInFailure(it) }
             }
         }
     }
@@ -504,7 +554,12 @@ class TrackViewModel(
      * No event either - the map's own failure already tells the user the
      * connection is in trouble, and two notices for one outage is noise.
      */
-    private fun reportCheckInFailure() {
+    private fun reportCheckInFailure(error: Throwable) {
+        if (AlertError.endsAccess(error)) {
+            lastCheckInMillis = null
+            _uiState.update { it.copy(checkIn = CheckInStatus.Unavailable) }
+            return
+        }
         _uiState.update {
             if (it.checkIn == CheckInStatus.Loading) it.copy(checkIn = CheckInStatus.Unavailable)
             else it
@@ -641,6 +696,30 @@ class TrackViewModel(
      */
     private suspend fun reportFailure(error: Throwable) {
         val message = messageFor(error)
+        if (AlertError.endsAccess(error)) {
+            // Not this account's band to see any more: the retained position,
+            // battery, pins and panic go with it rather than staying as "last known".
+            band = BandReport.NONE
+            latestAlert = null
+            pinSource = emptyList()
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    hasReported = false,
+                    location = null,
+                    battery = null,
+                    isOnline = false,
+                    elapsed = null,
+                    errorMessage = message,
+                    alertPins = emptyList(),
+                    pinLabel = null,
+                    bandPanic = null,
+                    trackingActive = false,
+                    panicActive = false
+                )
+            }
+            return
+        }
         val hasContent = _uiState.value.location != null
 
         _uiState.update {
