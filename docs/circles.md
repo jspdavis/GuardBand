@@ -41,8 +41,21 @@ Login (Google) → Loading → Home gate
    no role                 → Onboarding: role
    wearer, no band         → Onboarding: pair a band
    wearer, band, no Circle → Onboarding: create Circle → invite (share)
+                             → emergency contacts (optional) → tabs
    otherwise               → tabs (a waiting /join link → Onboarding: join)
 ```
+
+**The contacts step (2026-12-06) is linear, not a gate.** Done on the invite
+leads a wearer, in the gate mode only, to "Emergency contacts": the numbers
+the band texts on a panic, typed in by hand (the app never reads the phone's
+contacts). It uses the Safety tab's editor dialog, delete confirmation, rows
+and checks (`ContactDialogs`, `ContactInput`, `ContactAdapter` with remove
+only), and has one button: **Skip for now** with none, **Continue** with one
+or more; both go to Track with no warning, and no minimum exists anywhere.
+Nothing is stored about the step, so `OnboardingGate` never sends anyone to
+it: an account set up before it existed, or one closed on it, lands on Track,
+where the prompt (§14) covers it. Guardians never see it. Leaving by Skip or
+Continue counts as having seen Track's prompt (§14).
 
 `OnboardingGate` (pure) decides; `OnboardingReader` does the reads for the
 Home gate and the onboarding screen, so both decide the same way. A failed
@@ -168,8 +181,8 @@ stops new anonymous sign-ins, and the mock band with them.
 
 1. **A: sign up as the wearer.**
    1. Sign in. On the consent screen the contacts row reads "Any emergency
-      contacts you add later, in the Safety tab, are stored with your account
-      so the band can text them." Agree.
+      contacts you add, during setup or later in the Safety tab, are stored
+      with your account so the band can text them." Agree.
    2. Choose **I wear a GuardBand**, then **Use this phone's mock band**.
       If the Console was cleaned since this phone last used its mock band,
       this still goes straight on, with no message: the dead identity is
@@ -182,7 +195,18 @@ stops new anonymous sign-ins, and the mock band with them.
    5. Console: `devices/<band>/ownerUid` is A's uid, `users/A/band` is the
       band, and `users/A/role` is `wearer`. `circles/<id>` has `memberCount: 1`
       and `invites/<code>` exists.
-2. **A: share.** Share invite, and send it to B (message or email).
+2. **A: share, then the contacts step.**
+   1. Share invite, and send it to B (message or email). Back on the invite,
+      tap Done.
+   2. Expect "Emergency contacts": the numbers the band texts on a panic,
+      typed in by hand, never read from the phone's contacts. The list says
+      "No contacts added yet." and the button reads **Skip for now**.
+   3. Add a contact (the Safety tab's dialog): it appears in the list and
+      the button reads **Continue**. Remove it (trash, then Delete): the
+      button reads **Skip for now** again. No warning at any point.
+   4. Tap **Skip for now**. Expect Track, **without** the "Your band has no
+      one to text yet" prompt (skipping counts as having seen it; batch 3
+      check 4 brings it back).
 3. **B: join by code.**
    1. Sign in, Agree, then choose **I look out for someone**.
    2. Type the code in lower case with the hyphen, then tap Join.
@@ -261,9 +285,11 @@ Realtime Database data view.
    4. *Two bands:* both bands alert within a minute; both notifications stay
       in the shade, neither replaces the other.
 4. **Emergency-contact prompt.**
-   1. A wearer with no emergency contacts (delete them all on the Safety tab,
-      or use a new wearer): Track's card shows "Your band has no one to text
-      yet". Add opens the Safety tab.
+   1. A skipped the contacts step, so the prompt is hidden. On A's Safety
+      tab add a contact, then delete it (the last one can be deleted):
+      Track's card now shows "Your band has no one to text yet". Add opens
+      the Safety tab. (A wearer who closed the app on the contacts step,
+      without Skip or Continue, sees the prompt straight away.)
    2. Tap the close button: the prompt goes and does not come back after
       leaving and reopening the app.
    3. Add a contact: the prompt stays hidden. Delete it again (the last one
@@ -405,6 +431,11 @@ back down to none shows the prompt again. A failed contacts read neither shows
 it nor clears a dismissal, and guarded Circles never show it: only a wearer's
 band texts. Contacts have no minimum (2026-12-06), so the last one can be
 deleted.
+
+Onboarding's contacts step (§3) writes the same dismissal when the wearer
+leaves it by Skip for now or Continue, so Track does not repeat the question
+just answered. With a contact, Track clears it at once (the rule above);
+with none, it holds until a contact comes and goes.
 
 ## 15. Not safe to rely on yet
 

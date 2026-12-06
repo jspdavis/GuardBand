@@ -42,7 +42,7 @@ object Changelog {
             changes = listOf(
                 "A Circle now belongs to one wearer and their band. The wearer pairs a band and creates the Circle; everyone else joins as a guardian with an 8-character invite code (XXXX-XXXX, valid 24 hours) or an invite link.",
                 "After the first sign-in and consent, a new account chooses a role: \"I wear a GuardBand\" (pair a band, create a Circle, share its code) or \"I look out for someone\" (join a Circle).",
-                "Emergency contacts are no longer a sign-up step. A wearer with none sees a prompt on Track that can be dismissed.",
+                "Emergency contacts are no longer a sign-up step. A wearer can add them in an optional last setup step, right after sharing the invite (Skip for now or Continue, no minimum), or any time on the Safety tab. A wearer with none sees a prompt on Track that can be dismissed.",
                 "Track shows one band at a time, picked from the pill at the top: You, then each Circle you guard. A status card leads (panic, reporting, quiet, never reported), and the map appears only during a panic or a tracking session.",
                 "Alert notifications follow every band you guard. A guarded band's alert names its Circle, never a person or a place, and tapping one opens Alert history on that band.",
                 "Panic status chips are stored per band and can be changed only by the wearer and their guardians. Clear history is gone.",
