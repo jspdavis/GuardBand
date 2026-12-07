@@ -55,7 +55,7 @@ object Changelog {
                 "Manage Circle now explains why the owner has no Leave: the Circle shares their band, so it can't be handed to someone else, and deleting it ends it for everyone. The first delete dialog says the same.",
                 "Circles and roles are merged into mvvm-main, and their database rules are published."
             ),
-            commit = "7ddee15"
+            commit = "98453e9"
         ),
         ChangelogEntry(
             date = "2026-12-06",
@@ -72,7 +72,7 @@ object Changelog {
                 "The old watcher connections, the unused Connect dialog and the old sign-up screens were removed.",
                 "This work was on the feature/circles-roles branch; it was merged into mvvm-main, with its database rules published, on 2026-12-07."
             ),
-            commit = "eca281d"
+            commit = "655bebc"
         ),
         ChangelogEntry(
             date = "2026-12-05",
@@ -87,7 +87,7 @@ object Changelog {
                 "Database rules were tightened for Circles and connected accounts: joining a Circle or watching someone needs a real invite code, and watchers can no longer read emergency contacts. These rules are not published yet.",
                 "Once they are published, entering someone's code needs this version of the app."
             ),
-            commit = "d3626dd"
+            commit = "d297a04"
         ),
         ChangelogEntry(
             date = "2026-12-03",
@@ -109,7 +109,7 @@ object Changelog {
                 "Its separate launcher icon is gone, so the phone that plays the band signs in like any other. That means a verified email address and a recorded consent on that phone before it can send a panic, where the icon needed neither.",
                 "A release build has no trace of any of it: no row, no screen and no way in."
             ),
-            commit = "af7567e"
+            commit = "0f0f810"
         ),
         ChangelogEntry(
             date = "2026-11-24",
@@ -123,7 +123,7 @@ object Changelog {
                 "A long panic route draws faster. The trail of tracking points is thinned to the points that give it its shape, at a tolerance smaller than the band's own GPS error, so the route a guardian reads is the same one.",
                 "The map takes far less of the phone. Stored map tiles were allowed up to 600 MB and are now a share of the free space, between 16 and 64 MB; phones with little memory keep fewer tiles in memory; and a tile that comes back damaged or is not really a map tile is refused instead of being drawn and kept."
             ),
-            commit = "7db4a98"
+            commit = "c4e798a"
         ),
         ChangelogEntry(
             date = "2026-11-18",
@@ -132,7 +132,7 @@ object Changelog {
                 "The Privacy Notice now covers claiming your own band, invite codes and watchers, what a watcher can see, panic statuses, and what Delete account leaves behind. New consents are recorded against 1.4.",
                 "The Mock Sender can copy its band id, to paste into My band."
             ),
-            commit = "677cdb3"
+            commit = "aed0d22"
         ),
         ChangelogEntry(
             date = "2026-11-11",
@@ -143,7 +143,7 @@ object Changelog {
                 "A friend you watch who has not set up a band yet is listed in the switcher as having no band, instead of showing an empty map.",
                 "Docs brought up to date with the 5 and 10 November work, with the next steps in the handoff. The IDE's device-picker file is no longer kept in the repository."
             ),
-            commit = "4717692"
+            commit = "a915d56"
         ),
         ChangelogEntry(
             date = "2026-11-10",
@@ -176,7 +176,7 @@ object Changelog {
                 "The band prototype now checks that it is really talking to Google's servers before it sends anything, using Google's root certificates.",
                 "Nothing changes in the app itself: it still shows the shared demo band."
             ),
-            commit = "2492b8b"
+            commit = "e0c3e55"
         ),
         ChangelogEntry(
             date = "2026-11-02",
@@ -204,7 +204,7 @@ object Changelog {
                 "The Notifications header no longer shows the GuardBand logo.",
                 "917 unit tests pass."
             ),
-            commit = "9660319"
+            commit = "d2553f4"
         ),
         ChangelogEntry(
             date = "2026-10-27",
@@ -229,7 +229,7 @@ object Changelog {
                 "Alert notifications show the GuardBand logo in the status bar instead of a bell, as a one-colour outline (Android draws that icon in a single colour).",
                 "Housekeeping: lint passes again (a mock sender string), and Visual Studio's workspace files are no longer in the repo. 880 unit tests pass."
             ),
-            commit = "9fbd83b"
+            commit = "376c406"
         ),
         ChangelogEntry(
             date = "2026-10-26",
@@ -241,7 +241,7 @@ object Changelog {
                 "One sign-up test still counted up to the old contact limit. With the limit removed it never finished, which locked the build folder; it now checks that there is no limit. 727 unit tests pass.",
                 "The layout for a map-type picker was added, ready for the layers button (wired up the next day)."
             ),
-            commit = "8ec773e"
+            commit = "64e666f"
         ),
         ChangelogEntry(
             date = "2026-10-25",
@@ -304,7 +304,7 @@ object Changelog {
                 "Dark mode: Settings → Display offers Use phone setting, Light or Dark. Every screen has a dark look (placeholder colours for Jul to tune), and the Track map switches to MapTiler's dark style.",
                 "727 unit tests, up from 668."
             ),
-            commit = "f85523a"
+            commit = "67988c4"
         ),
         ChangelogEntry(
             date = "2026-10-19",
@@ -335,7 +335,7 @@ object Changelog {
                 "Tapping an alert notification opens Alert history, after the usual sign-in checks.",
                 "668 unit tests, up from 576 (the Track avatar's tests went with it)."
             ),
-            commit = "e87755a"
+            commit = "eda6ae0"
         ),
         ChangelogEntry(
             date = "2026-10-15",
@@ -368,7 +368,7 @@ object Changelog {
                 "The app now checks the account's record before showing the tabs; if it cannot (offline), it offers Try again instead of letting the account in.",
                 "572 unit tests, up from 396."
             ),
-            commit = "372ce46"
+            commit = "af8daab"
         ),
         ChangelogEntry(
             date = "2026-10-13",
@@ -402,7 +402,7 @@ object Changelog {
                 "Database Security Rules deployed, and the Alert history read fixed.",
                 "Map tiles fixed: OpenStreetMap had been blocking the app's user agent."
             ),
-            commit = "72b377d"
+            commit = "35e8870"
         ),
         ChangelogEntry(
             date = "2026-10-07",
