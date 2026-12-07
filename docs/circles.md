@@ -79,7 +79,11 @@ one at every launch.
 Circle** to the owner (confirmation: every member loses the band's alerts
 and location at once, the code stops working, the band and its history are
 kept) and **Leave Circle** to everyone else. Deleting the last Circle lands
-on Track's own band, not in onboarding.
+on Track's own band, not in onboarding. The owner cannot leave or hand the
+Circle to someone else (§16): a line under Delete Circle says so ("This
+Circle shares your band, so it can't be handed to someone else. Deleting
+it ends the Circle for everyone."), and the first delete dialog opens with
+its first sentence.
 
 **The contacts step (2026-12-06) is linear, not a gate.** Done on the invite,
 or Skip for now on the create step, leads a wearer, in the gate mode only, to "Emergency contacts": the numbers
@@ -589,6 +593,15 @@ starting (2 with A and B).
       and `memberCount` stays 1. A's card shows no code until Regenerate.
    7. *Regenerate cuts off a code:* with B back in on a new code, B leaves;
       A taps Regenerate; B's old code now fails the same way.
+2. **The owner is told why there is no Leave or hand-over.**
+   1. A: Manage Circle. Under **Delete Circle**: "This Circle shares your
+      band, so it can't be handed to someone else. Deleting it ends the
+      Circle for everyone." There is no Leave Circle.
+   2. B: Manage Circle shows **Leave Circle**, with no Delete and no line.
+   3. A: Delete Circle. The first dialog starts "This Circle shares your
+      band, so it can't be handed to someone else.", then says every member
+      loses access. **Cancel**: nothing happens. (The second dialog is
+      unchanged.)
 
 ## 10. Track: one band, its latest signal first
 
@@ -752,3 +765,51 @@ with none, it holds until a contact comes and goes.
   up to 10 members.
 - **Not unit-tested.** `FirebaseCircleRepository` and `FirebaseBandRepository`
   are covered by the emulator rules cases and the device test above only.
+
+## 16. Why an owner can't leave or hand over a Circle
+
+Not built, on purpose (2026-12-07, James). A Circle is built around its
+owner's band:
+
+- **Every Circle has one band, and the owner is the wearer who owns it.**
+  The rules allow a Circle's `bandId` only for a band whose `ownerUid` is
+  the Circle's owner, and the owner alone creates, renames, re-points,
+  manages invites for, removes members from and deletes it.
+- **Guardians' read access to the band is granted per Circle**
+  (`deviceViewers/{band}/{uid}/{circleId}`), checked against that Circle's
+  `bandId` and membership.
+- **A Circle without its wearer has no band to show.** If the owner could
+  leave, the guardians would be left in a Circle that shares nothing, or
+  (if their grants stayed) still reading the band of someone who had left.
+- **Handing "admin" to a guardian** would leave them managing a Circle for
+  someone else's band, while the wearer's alerts kept flowing to everyone
+  after the wearer had "left".
+
+So the owner's only way out is **Delete Circle**, which ends it for
+everyone; Manage Circle says so under the button, and the first delete
+dialog repeats it (§3). A wearer who wants different people looking out
+for them makes another Circle (New Circle on Track) for the same band.
+
+**What supporting it would take** (a data model change, not a screen):
+
+1. Separate the Circle's **admin** from the **band's owner**: a Circle
+   would carry both, and every place that reads `ownerUid` as "may manage"
+   would have to choose one.
+2. **Rules changes for every owner check**: creating, renaming,
+   re-pointing and deleting a Circle, the invite writes and `activeInvite`,
+   member removal, `userCircles` deletes, `deviceViewers` grants and
+   deletes, and `memberCount`'s owner branch.
+3. **Viewer-grant handling when a wearer leaves**: whether guardians'
+   `deviceViewers` entries end at once, and who may delete them, since
+   today the band's owner and the Circle's owner are the same account.
+4. **A Circle with no wearer**: what Track, the alert screens, the
+   notifications and Manage Circle show for it, or a rule that such a
+   Circle is deleted with the wearer's departure.
+5. **New emulator cases** for each of the above, and the existing owner
+   cases re-checked against the split.
+6. **A full retest**: the two-phone script (§8) again, Delete account
+   (§12) for both an admin and a wearer, and re-consent if what other
+   people can see changes (a notice change and a `CONSENT_VERSION` bump).
+
+Possible future work, in the handoff's open items: ownership transfer, a
+co-admin, and Circles with more than one wearer.

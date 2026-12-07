@@ -44,7 +44,12 @@ import kotlinx.coroutines.launch
  * View ids: `tv_circle_mgmt_title`, `btn_circle_mgmt_rename`,
  * `card_circle_mgmt_invite`, `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`,
  * `btn_circle_mgmt_share`, `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
- * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`.
+ * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`, `tv_circle_mgmt_delete_note`.
+ *
+ * The owner has Delete Circle and no Leave: a Circle is built on its owner's
+ * band, so it cannot be left by them or handed to someone else (2026-12-07,
+ * not built; docs/circles.md §16). The note under Delete and the first delete
+ * dialog say so.
  */
 class CircleManagementActivity : AppCompatActivity() {
 
@@ -71,6 +76,7 @@ class CircleManagementActivity : AppCompatActivity() {
     private lateinit var tvMembersHeader: TextView
     private lateinit var btnLeave: Button
     private lateinit var btnDelete: Button
+    private lateinit var tvDeleteNote: TextView
 
     private lateinit var memberAdapter: CircleMemberAdapter
 
@@ -104,6 +110,7 @@ class CircleManagementActivity : AppCompatActivity() {
         tvMembersHeader = findViewById(R.id.tv_circle_mgmt_members_header)
         btnLeave = findViewById(R.id.btn_circle_mgmt_leave)
         btnDelete = findViewById(R.id.btn_circle_mgmt_delete)
+        tvDeleteNote = findViewById(R.id.tv_circle_mgmt_delete_note)
 
         findViewById<Button>(R.id.btn_circle_mgmt_retry)
             .setOnClickListener { viewModel.onRetryClicked() }
@@ -153,6 +160,9 @@ class CircleManagementActivity : AppCompatActivity() {
         // been read, neither is offered.
         btnLeave.isVisible = circle != null && !state.isOwner
         btnDelete.isVisible = circle != null && state.isOwner
+        // The owner cannot leave or hand the Circle over: it is built on
+        // their band (docs/circles.md §16). The line under Delete says why.
+        tvDeleteNote.isVisible = btnDelete.isVisible
         btnLeave.isEnabled = !state.isMutating
         btnDelete.isEnabled = !state.isMutating
 

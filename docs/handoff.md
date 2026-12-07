@@ -52,7 +52,12 @@ until a later pass). **The last notes (2026-12-07):** only the owner sees
 or manages the invite code, deleting a Circle asks twice, a check-in under
 30 minutes old is on the map without a tap, and a member is never offered a
 second join (no rule change: emulator cases prove the rules already refuse
-it; circles.md §8, "Checks for the last notes"). **Hosting was deployed on 2026-12-07**: `/join`
+it; circles.md §8, "Checks for the last notes"). **The close-out
+(2026-12-07):** a guardian who leaves may rejoin with the same code while
+it is live, and the owner's removal or Regenerate cuts it off (kept as
+built, documented, tests added); the owner cannot leave or hand a Circle
+over, and Manage Circle and the first delete dialog now say why
+(circles.md §16; not built). **Hosting was deployed on 2026-12-07**: `/join`
 answers, and notice 1.5 is live, ahead of the rules it describes (item 1
 above). **The rows below describe this branch**, not `mvvm-main`.
 
@@ -84,12 +89,19 @@ above). **The rows below describe this branch**, not `mvvm-main`.
   the rest of the branch's rules. The last notes changed no rule, so the
   ruleset to publish is still the one in `7d779f7`.
 - **The owner can lower `memberCount` without removing anyone** (found
-  2026-12-07, not changed: the brief allowed only tightenings asked for).
-  `memberCount`'s third `.write` branch lets the owner write count − 1 on
-  its own, so an owner could make room past the 10-member cap in their
-  own Circle (read from the rule text; there is no emulator case for it). Only the owner, only their own Circle; a tightening (require
-  a member record removed in the same write) would need a decision and a
-  look at how the owner's removal write is shaped.
+  2026-12-07, not changed). `memberCount`'s third `.write` branch lets the
+  owner write count − 1 on its own, so an owner could make room past the
+  10-member cap in their own Circle (read from the rule text; there is no
+  emulator case for it). **Low risk:** only a Circle's owner can do it, and
+  only to their own Circle. Refusing it (require a member record removed
+  in the same write) is a tightening for a later rules update, with
+  emulator cases and a look at how the owner's removal write is shaped.
+- **Possible future work: ownership transfer, a co-admin, multi-wearer
+  Circles.** None is built: a Circle is built on its owner's band, so
+  each needs the Circle's admin separated from the band's owner, every
+  owner check in the rules changed, the viewer grants handled when a
+  wearer leaves, and a full retest (circles.md §16 lists it). Today the
+  owner's only way out is Delete Circle.
 
 Also still open from before:
 - **Hosting:** deployed 2026-12-07 from this branch (notice 1.5, `/join`,

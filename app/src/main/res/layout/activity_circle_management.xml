@@ -242,11 +242,24 @@
                 style="@style/Widget.GuardBand.Button.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="4dp"
                 android:text="@string/btn_circle_delete"
                 android:textColor="@color/error_red"
                 android:visibility="gone"
                 app:strokeColor="@color/error_red" />
+
+            <!-- Why there is no Leave or hand-over for the owner; shown with
+                 Delete Circle. DESIGN: Jul -->
+            <TextView
+                android:id="@+id/tv_circle_mgmt_delete_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/label_circle_delete_note"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                tools:visibility="visible" />
         </LinearLayout>
     </ScrollView>
 

@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1202 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1205 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -1051,6 +1051,11 @@ Circles and the 10 Nov watchers.
   rejoin with the same code while it is live; the owner's removal revokes
   the code, and Regenerate cuts one off at any time. A rejoin is an
   ordinary join (docs/circles.md §4).
+- **The owner cannot leave or hand a Circle over** (2026-12-07, not
+  built): a Circle is built on its owner's band. Manage Circle says so
+  under Delete Circle (`tv_circle_mgmt_delete_note`), and so does the first
+  delete dialog. Transfer, co-admins and multi-wearer Circles are a data
+  model change (docs/circles.md §16).
 - **Deleting a Circle asks twice** (`DeleteStep`: the warning, then a final
   dialog naming the Circle); only the final Delete deletes, and the steps
   are ViewModel state so the flow is tested.
