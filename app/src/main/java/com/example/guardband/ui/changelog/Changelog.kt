@@ -53,7 +53,7 @@ object Changelog {
                 "An invite code or link for a Circle you are already in no longer offers Join: the code says \"You're already in this Circle\", and the link opens that Circle on Track.",
                 "A guardian who leaves a Circle can join again with the same code while it is still valid. Being removed by the owner cancels the code, and the owner can cancel one at any time with Regenerate.",
                 "Manage Circle now explains why the owner has no Leave: the Circle shares their band, so it can't be handed to someone else, and deleting it ends it for everyone. The first delete dialog says the same.",
-                "This work is on the feature/circles-roles branch, not merged into mvvm-main yet. Its database rules are now published."
+                "Circles and roles are merged into mvvm-main, and their database rules are published."
             ),
             commit = "7ddee15"
         ),
@@ -70,7 +70,7 @@ object Changelog {
                 "Delete account also removes your Circles, your place in other Circles, and your band's alerts and location history.",
                 "Accounts that agreed to an older Privacy Notice are asked to agree to version 1.5, which covers Circles, roles and the stored photo link.",
                 "The old watcher connections, the unused Connect dialog and the old sign-up screens were removed.",
-                "This work is on the feature/circles-roles branch. It is not merged into mvvm-main yet, and its database rules are not published."
+                "This work was on the feature/circles-roles branch; it was merged into mvvm-main, with its database rules published, on 2026-12-07."
             ),
             commit = "eca281d"
         ),

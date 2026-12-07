@@ -1,13 +1,16 @@
 # Handoff
 
-**As of 2026-12-05 · `origin/mvvm-main` is at `7186d3d`; local `mvvm-main` is ahead of
-it and not pushed: the Track switcher and **Safety** tab changes, and the
-merge of `fix/rule-holes` (docs, rules and watcher fixes) · the source
-holds 1055 unit tests, **all passing on `27344fa` (2026-12-05)**; lint not
-run since the 3 Dec Circle commit (clean on 11-24) · plus the Wi-Fi band prototype in `firmware/`. `main` is at
-`fb057d6`, 18 commits behind `origin/mvvm-main`; it is James's to move.**
+**As of 2026-12-07 · `feature/circles-roles` is merged into `mvvm-main`,
+and both are pushed · the source holds 1205 unit tests, **all passing**,
+and `lintDebug` has no errors · the Circles and roles rules are live and the
+old nodes are deleted · plus the Wi-Fi band prototype in `firmware/`.
+`main` is at `fb057d6`, behind `origin/mvvm-main`; it is James's to move.**
 
-**Open now, from Circles (3 Dec). Details in §3, "Next steps".**
+**Open on 2026-12-05, from Circles (3 Dec), kept for the record.** Items 1,
+3, 4 and 5 were settled by `feature/circles-roles` (rules published,
+notice 1.5, Delete account's Circle steps, the live rules recorded in
+database-rules.md §12); item 2 is still open (circles.md §15). Details in
+§3, "Next steps".
 1. **Publish the rules (Jul).** The rules files close three Circle holes and
    the watcher hole (5 Dec, emulator-tested); nothing is published.
    [`database-rules.md`](database-rules.md) §11 says what to check first.
@@ -19,7 +22,7 @@ run since the 3 Dec Circle commit (clean on 11-24) · plus the Wi-Fi band protot
    codes, `device_owners`).
 5. **No record of what rules are live.**
 
-**In progress on `feature/circles-roles` (2026-12-06, not merged):** Circles
+**`feature/circles-roles` (2026-12-06, merged into `mvvm-main` 2026-12-07):** Circles
 and roles replace the 3 Dec Circles and the watchers; [`circles.md`](circles.md)
 has the design, the rollout and the two-phone test. Decided there:
 `devices/{id}/ownerUid` **stays write-once**, so a new owner can never read
@@ -87,8 +90,9 @@ above). **The rows below describe this branch**, not `mvvm-main`.
   the Incident view reads its own query.
 - **The branch's rules are live** (confirmed 2026-12-07): the Console holds
   the ruleset of `7d779f7`, invite expiry included (database-rules.md §12).
-  Recorded on the team's word; no agent diffed the Console. Still open from
-  the rollout (circles.md §7): deleting the old nodes in the Console.
+  Recorded on the team's word; no agent diffed the Console. The rollout is
+  finished (circles.md §7): the earlier rules were saved outside the repo
+  and the old nodes deleted (2026-12-07).
 - **The owner can lower `memberCount` without removing anyone** (found
   2026-12-07, not changed). `memberCount`'s third `.write` branch lets the
   owner write count − 1 on its own, so an owner could make room past the

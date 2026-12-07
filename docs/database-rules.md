@@ -787,8 +787,10 @@ Circle cases above, 40 of 40 pass.
 this ruleset, the stripped `RTDBS-RULES.md` of `7d779f7` (identical to
 `RTDBS-RULES-CONSOLE.json`, and unchanged through the branch's later
 commits). It is recorded on that word: no agent diffed the Console text.
-The text that was live before it was not saved here; the last earlier text
-on record is §9. A rule change from here on is a new publish: change the
+The text that was live before it was saved by the team outside the repo
+(2026-12-07), to roll back to; the last earlier text in this file is §9.
+The old 3 Dec Circle and 10 Nov watcher nodes were deleted from the
+Console the same day. A rule change from here on is a new publish: change the
 `.md`, regenerate the JSON, run the emulator cases, publish, and record
 the date in this section and the header table.
 
