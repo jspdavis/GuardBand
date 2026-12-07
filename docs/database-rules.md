@@ -829,6 +829,16 @@ have, so on those builds Circles, watching and claiming stop working.
   **25 h** (90,000,000 ms; the app writes its server-time estimate + 24 h). Editing **either** field to an expired value in
   the Console makes the join fail ([circles.md](circles.md) §8, step 8).
 - **Revoking an invite:** removing a member deletes the invite.
+- **Leaving versus removal** (2026-12-07, kept as built, no rule change).
+  A guardian who **leaves** keeps nothing but may rejoin with the same
+  code while it is live (until it expires, or the owner regenerates or
+  revokes it): leaving does not touch the invite, and the rejoin is an
+  ordinary join, record and `memberCount` +1 in one write (cases "G leaves
+  (member, count, list, viewer)" then "G rejoins with the live code").
+  **Removal** by the owner deletes the active invite in the same write, so
+  the removed member cannot rejoin with it (case "removed G rejoins with
+  the revoked code"). The owner can cut off a code at any time with
+  Regenerate ([circles.md](circles.md) §4, "Leaving versus removal").
 - **Only the owner makes, regenerates or revokes a code** (checked
   2026-12-07, no rule change: the existing rules already refuse it). A
   member who is not the owner cannot create an invite (naming itself or the

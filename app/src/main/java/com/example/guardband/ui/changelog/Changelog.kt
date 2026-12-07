@@ -51,6 +51,7 @@ object Changelog {
                 "Only a Circle's owner sees its invite code, shares it or makes a new one. Guardians see the members and Leave Circle.",
                 "Deleting a Circle asks twice: the warning that everyone loses access, then a last dialog that names the Circle and says it can't be undone.",
                 "An invite code or link for a Circle you are already in no longer offers Join: the code says \"You're already in this Circle\", and the link opens that Circle on Track.",
+                "A guardian who leaves a Circle can join again with the same code while it is still valid. Being removed by the owner cancels the code, and the owner can cancel one at any time with Regenerate.",
                 "This work is on the feature/circles-roles branch, not merged into mvvm-main yet."
             ),
             commit = "7ddee15"

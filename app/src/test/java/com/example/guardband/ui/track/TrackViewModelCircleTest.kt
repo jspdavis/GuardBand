@@ -314,6 +314,75 @@ class TrackViewModelCircleTest {
         assertNull(state.bandPanic)
     }
 
+    // ── Leaving, then rejoining with the same code (2026-12-07) ──────────────
+
+    @Test
+    fun `leaving the Circle on screen clears its signal, pins, panic and the face`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertTrue(s.vm.uiState.value.mapActive)
+        assertTrue(s.vm.uiState.value.focusedSignal != null)
+
+        assertTrue(s.circles.leaveCircle(guarded.id).isSuccess)
+        advanceUntilIdle()
+        // The host's list still held the old band's alerts for a moment.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        val state = s.vm.uiState.value
+        assertEquals(listOf<TrackView>(TrackView.Own("band-me")), state.views)
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+        // The old band's alert is filtered out, never shown as the own band's.
+        assertFalse(state.signal is TrackSignal.Latest)
+        assertNull(state.focusedSignal)
+        assertNull(state.checkInOnMap)
+        assertNull(state.bandPanic)
+        assertFalse(state.mapActive)
+        assertFalse(state.bandOnMap)
+        assertTrue(state.alertPins.isEmpty())
+        assertTrue(state.mapPins.isEmpty())
+        assertEquals(0, s.circles.activeMemberCollectors(guarded.id))
+    }
+
+    @Test
+    fun `rejoining with the same code offers the Circle once and reads its band afresh`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.vm.onSignalClicked()
+        s.circles.leaveCircle(guarded.id)
+        advanceUntilIdle()
+
+        // The rejoin: the account's Circle list has it again.
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded))
+        advanceUntilIdle()
+
+        // Offered once, and Track stays where it is until the Circle is picked.
+        assertEquals(listOf(TrackView.Own("band-me"), TrackView.Guarding(guarded)), s.vm.uiState.value.views)
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+        val opened = s.vm.uiState.value
+        assertEquals("band-ana", s.bandStore.selected.value)
+        // Nothing carried over from before leaving: no tapped signal, no pins,
+        // no panic until the band's alerts are read again.
+        assertEquals(TrackSignal.Loading, opened.signal)
+        assertNull(opened.focusedSignal)
+        assertNull(opened.bandPanic)
+        assertTrue(opened.alertPins.isEmpty())
+        assertEquals(listOf(ana, meAsGuardian), opened.circleMembers)
+        assertEquals(1, s.circles.activeMemberCollectors(guarded.id))
+
+        // The band's history read again is what shows.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        val state = s.vm.uiState.value
+        assertEquals(anaPanic(), state.bandPanic)
+        assertEquals(1, state.alertPins.size)
+        assertNull(state.focusedSignal)
+    }
+
     @Test
     fun `a members read saying not a member drops the view before the Circle list catches up`() = runTest {
         val s = setUp(storedView = guarded.id)

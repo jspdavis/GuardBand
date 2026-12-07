@@ -1047,6 +1047,10 @@ Circles and the 10 Nov watchers.
   Leave. The rules refuse a non-owner's invite writes (emulator cases), but
   members can **read** the code: database-rules.md §12 says so. No
   "guardians may invite" setting (a handoff backlog idea only).
+- **Leaving versus removal** (2026-12-07): a guardian who leaves may
+  rejoin with the same code while it is live; the owner's removal revokes
+  the code, and Regenerate cuts one off at any time. A rejoin is an
+  ordinary join (docs/circles.md §4).
 - **Deleting a Circle asks twice** (`DeleteStep`: the warning, then a final
   dialog naming the Circle); only the final Delete deletes, and the steps
   are ViewModel state so the flow is tested.

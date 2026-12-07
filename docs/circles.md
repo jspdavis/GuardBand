@@ -143,6 +143,27 @@ one.
   them to be one atomic write. That is accepted because **the code is the
   secret**: codes cannot be listed and there are 34^8 of them.
 
+### Leaving versus removal
+
+The two ways out of a Circle treat the invite code differently, on purpose
+(2026-12-07, kept as built):
+
+- **Leaving is voluntary, and leaves the code alone.** A guardian who leaves
+  can join again with the same code, or the same link, for as long as that
+  code is live: until it expires (24 hours) or the owner regenerates or
+  revokes it. Leaving removes the member record, `userCircles` and the
+  `deviceViewers` grant and moves `memberCount` down by one; rejoining puts
+  them back and moves it up by one, as for any first join. A rejoin is a
+  fresh join: the band's history is read again from the server, the same
+  rows any member sees, and nothing the phone showed before leaving is
+  carried over.
+- **Removal by the owner revokes the active code**, in the same write, so
+  the removed member cannot rejoin with it (rules case "removed G rejoins
+  with the revoked code"). The owner shares a new code with everyone else.
+- **The owner can cut off a code at any time** with Regenerate on Manage
+  Circle: the old code stops working at once, for a guardian who left and
+  for anyone it was passed on to.
+
 ## 5. The debug mock band
 
 There is no separate Firebase app. The Mock Sender (debug only) signs in as
@@ -533,6 +554,41 @@ app's side.
       unchanged.
    4. A third account not in the Circle: the same link opens the join step
       with the code filled in and Join offered.
+
+### Checks for the close-out (2026-12-07, same session)
+
+A owns the Circle (the wearer), B is a guardian in it, with a live code on
+A's Manage Circle. Note `circles/<id>/memberCount` in the Console before
+starting (2 with A and B).
+
+1. **Leaving, then rejoining with the same code.**
+   1. B: Track → pick A's Circle; note the stub and the sheet's rows. Then
+      switcher → Manage → **Leave Circle**.
+   2. B: Track is back on "My band" (or the empty state for a guardian with
+      no band). A's Circle is gone from the switcher; the stub, the sheet,
+      Alert history and the map show nothing of A's band: no pins, no
+      panic, no face. Console: `circles/<id>/members/<B>` gone,
+      `memberCount` 1, `userCircles/<B>/<id>` and
+      `deviceViewers/<band>/<B>` gone, `invites/<code>` still there.
+   3. B: Join a Circle with **the same code** (or A's same link). Join is
+      offered (no "already in" line) and succeeds. Console: **one**
+      `members/<B>` entry, `memberCount` 2, `userCircles` and
+      `deviceViewers` entries back.
+   4. B: pick A's Circle. The stub reads Loading, then A's latest signal;
+      the sheet lists A's band's history as read now. Alerts from before B
+      left are there because they are the band's history (any member sees
+      them), not because the phone kept them; nothing B had on screen
+      before leaving (a tapped signal, a check-in's face) comes back by
+      itself.
+   5. With alert notifications on: alerts B was already notified of are not
+      posted again. An alert A's band sent while B was out, under 30
+      minutes old, may be posted once when B's watch picks the band up
+      again (the same rule as after a phone restart, notifications.md §3).
+   6. *Removal, for contrast:* A removes B on Manage Circle. B's same code
+      now says "That code doesn't match a Circle. Check it and try again."
+      and `memberCount` stays 1. A's card shows no code until Regenerate.
+   7. *Regenerate cuts off a code:* with B back in on a new code, B leaves;
+      A taps Regenerate; B's old code now fails the same way.
 
 ## 10. Track: one band, its latest signal first
 
