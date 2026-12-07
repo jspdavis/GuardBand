@@ -5,13 +5,6 @@
     <!-- Splash -->
     <string name="splash_tagline">Stay safe. Stay connected.</string>
 
-    <!-- Welcome -->
-    <string name="label_welcome_title">Welcome to GuardBand</string>
-    <string name="label_welcome_subtitle">Your personal safety companion</string>
-    <string name="label_welcome_description">GuardBand helps you stay connected with trusted contacts and access help when you need it most.</string>
-    <string name="cd_welcome_illustration">Welcome illustration</string>
-
-
     <!-- Login -->
     <string name="label_login_welcome">Welcome to GuardBand!</string>
     <string name="label_login_subtitle">Know they\'re safe, wherever they go</string>
@@ -21,20 +14,10 @@
     <string name="btn_continue_google">Sign in with Google</string>
     <string name="label_login_helper">Sign in securely with your Google account.</string>
 
-    <!-- Sign-up wizard: shared -->
-    <string name="label_signup_step">Step %1$d/%2$d</string>
-    <string name="btn_continue">Continue</string>
-
     <!-- Sign Up – Step 1, Account -->
     <string name="hint_confirm_password">Confirm password</string>
 
     <!-- Sign Up – Step 2, Name -->
-
-    <!-- Sign Up – Step 3, Emergency contacts -->
-    <string name="label_signup_contacts_subtitle">These are the people your band texts when you need help.</string>
-    <string name="label_signup_contacts_minimum">%1$d of %2$d minimum</string>
-    <string name="btn_signup_add_contact">Add contact</string>
-    <string name="label_signup_contacts_empty">No contacts added yet.</string>
 
     <!-- Sign Up – Consent (outside the step indicator) -->
     <string name="label_signup_consent_title">Before you finish</string>
@@ -45,20 +28,17 @@
     <string name="label_signup_consent_location_title">The band\'s location</string>
     <string name="label_signup_consent_location_desc">Every alert the band sends carries its GPS position, which shows on the map. GuardBand never uses this phone\'s location.</string>
     <string name="label_signup_consent_contacts_title">Your emergency contacts</string>
-    <string name="label_signup_consent_contacts_desc">The names and numbers you added are stored with your account so the band can text them. GuardBand never reads your phone\'s contacts.</string>
+    <string name="label_signup_consent_contacts_desc">Any emergency contacts you add, during setup or later in the Safety tab, are stored with your account so the band can text them. GuardBand never reads your phone\'s contacts.</string>
     <string name="label_signup_consent_statement">I have read the Privacy Notice and agree to it, I\'m 18 or older (or have a guardian\'s permission), and the person wearing the band knows and agrees to be tracked.</string>
     <string name="btn_signup_consent_privacy">Read the Privacy Notice</string>
-    <!-- Not "Create account": in complete-profile mode (a new Google sign-in)
-         the account already exists, and this finishes the profile instead. -->
+    <!-- The consent layout's own label; ConsentRequiredActivity relabels it Agree. -->
     <string name="btn_get_started">Get started</string>
 
     <!-- Sign Up – Name -->
     <string name="hint_full_name">Full name</string>
     <string name="btn_next">Next</string>
-    <string name="btn_okay">Okay</string>
 
-    <!-- Sign Up – Contacts -->
-    <string name="label_signup_contacts_title">Add emergency contacts</string>
+    <!-- Contact editor (Safety tab) -->
     <string name="hint_contact_name">Contact name</string>
     <string name="hint_contact_phone">Phone number</string>
     <string name="hint_contact_relationship">Relationship (e.g. Friend)</string>
@@ -125,25 +105,17 @@
     <string name="label_track_no_fix">No location fix yet</string>
     <string name="label_track_map_unavailable">Map unavailable</string>
 
-    <!-- Check-in pill (FR-10): a status, never an action. -->
+    <!-- The signal stub (2026-12-07; the check-in pill before): the band's
+         latest check-in or alert. DESIGN: Jul -->
     <string name="label_track_checkin_header">Last check-in</string>
-    <string name="label_track_checkin_loading">Loading check-ins…</string>
-    <string name="label_track_checkin_none">No recent check-ins</string>
-    <string name="label_track_checkin_unavailable">Check-ins unavailable</string>
-    <string name="label_track_checkin_time_unknown">Checked in, time unknown</string>
-    <string name="label_track_checkin_just_now">Last check-in: just now</string>
-    <plurals name="label_track_checkin_minutes">
-        <item quantity="one">Last check-in: %d minute ago</item>
-        <item quantity="other">Last check-in: %d minutes ago</item>
-    </plurals>
-    <plurals name="label_track_checkin_hours">
-        <item quantity="one">Last check-in: %d hour ago</item>
-        <item quantity="other">Last check-in: %d hours ago</item>
-    </plurals>
-    <plurals name="label_track_checkin_days">
-        <item quantity="one">Last check-in: %d day ago</item>
-        <item quantity="other">Last check-in: %d days ago</item>
-    </plurals>
+    <string name="label_track_signal_header">Latest from the band</string>
+    <string name="label_track_signal_panic">Panic alert</string>
+    <string name="label_track_signal_no_band">No band to show yet</string>
+    <string name="label_track_signal_loading">Checking…</string>
+    <string name="label_track_signal_none">Nothing recent</string>
+    <string name="label_track_signal_unavailable">Unavailable</string>
+    <string name="label_track_signal_time_unknown">Time unknown</string>
+    <string name="cd_track_signal">%1$s, %2$s</string>
 
     <!-- Recent alerts panel over the map; See all opens the Alert history screen. -->
     <string name="label_track_recent_alerts">Recent alerts</string>
@@ -164,7 +136,6 @@
     <string name="btn_cancel">Cancel</string>
     <string name="btn_save">Save</string>
     <string name="btn_retry">Retry</string>
-    <string name="label_contacts_min_notice">%1$d of %2$d minimum</string>
     <string name="dialog_contact_add_title">Add contact</string>
     <string name="dialog_contact_edit_title">Edit contact</string>
 
@@ -202,10 +173,6 @@
     <!-- Alert history, and the rows Track's recent-alerts panel shares -->
     <string name="label_alert_title">Alert history</string>
     <!-- Clear alert history added by ishi -->
-    <string name="cd_clear_alert_history">Clear alert history</string>
-    <string name="dialog_clear_alert_history_title">Clear alert history?</string>
-    <string name="dialog_clear_alert_history_message">This will remove all recorded alert logs from your band. This action cannot be undone.</string>
-    <string name="btn_clear_history">Clear history</string>
     <string name="label_alert_latest">Current status</string>
     <string name="label_alert_history">History</string>
     <string name="btn_alert_retry">Try again</string>
@@ -216,6 +183,9 @@
     <string name="label_alert_battery_level">%1$d%%</string>
     <string name="label_alert_battery_level_charging">%1$d%% · charging</string>
     <string name="label_alert_location">%1$.5f, %2$.5f</string>
+    <!-- TalkBack, on an alert row's place line: the pin beside it is silent. -->
+    <string name="cd_alert_place">Place: %1$s</string>
+    <string name="cd_alert_coordinates">Coordinates: %1$s</string>
     <string name="label_alert_just_now">Just now</string>
     <plurals name="label_alert_minutes_ago">
         <item quantity="one">%1$d min ago</item>
@@ -354,7 +324,7 @@
     <!-- Delete account -->
     <string name="label_account_delete">Delete account</string>
     <string name="dialog_delete_account_title">Delete your account?</string>
-    <string name="dialog_delete_account_message">This permanently deletes:\n\n\u2022  your profile\n\u2022  your emergency contacts\n\u2022  your consent record\n\u2022  your sign-in\n\nIt cannot be undone. Alerts already recorded by the band are kept, because the band is shared.</string>
+    <string name="dialog_delete_account_message">This permanently deletes:\n\n\u2022  your profile\n\u2022  your emergency contacts\n\u2022  your consent record\n\u2022  your Circle, and your place in other Circles\n\u2022  your band\'s alerts and location history\n\u2022  your sign-in\n\nIt cannot be undone. To use your band again afterwards, it has to be set up with a new identity.</string>
     <string name="btn_delete_account">Delete account</string>
     <string name="dialog_reauth_password_title">Confirm it\'s you</string>
     <string name="dialog_reauth_password_message">Enter your password to confirm you want to delete your account.</string>
@@ -381,14 +351,21 @@
     <string name="notif_checkin_text">Your check-in at %1$s reached GuardBand.</string>
     <string name="notif_other_title">New band alert</string>
     <string name="notif_other_text">Your band sent an alert at %1$s. Open GuardBand to see it.</string>
+    <!-- A guarded Circle's band (2026-12-06): the Circle's name, private
+         notification only. Never a person's name or a place. -->
+    <string name="notif_panic_text_circle">Panic alert from %1$s at %2$s.</string>
+    <string name="notif_battery_text_circle">The band in %1$s is at %2$d%%.</string>
+    <string name="notif_battery_text_unknown_circle">The band in %1$s is low on battery.</string>
+    <string name="notif_checkin_text_circle">Check-in from %1$s at %2$s.</string>
+    <string name="notif_other_text_circle">New alert from %1$s at %2$s. Open GuardBand to see it.</string>
     <string name="notif_public_title">GuardBand</string>
-    <string name="notif_public_text">New alert from your band. Unlock to see it.</string>
+    <string name="notif_public_text">New band alert. Unlock to see it.</string>
     <plurals name="notif_summary_text">
-        <item quantity="one">%d more alert from your band.</item>
-        <item quantity="other">%d more alerts from your band.</item>
+        <item quantity="one">%d more band alert.</item>
+        <item quantity="other">%d more band alerts.</item>
     </plurals>
     <string name="notif_watch_title">GuardBand</string>
-    <string name="notif_watch_text">Watching your band for alerts</string>
+    <string name="notif_watch_text">Watching for band alerts</string>
 
     <string name="cd_back">Back</string>
 
@@ -433,62 +410,38 @@
     <!-- TalkBack, on the Call button: who it calls. -->
     <string name="cd_contacts_guardian_call">Call %1$s</string>
 
-    <!-- Invite / pairing strings -->
-    <string name="title_invite_dialog">Connect</string>
-    <string name="btn_invite_tab_enter">Watch someone</string>
-    <string name="btn_invite_tab_share">Share my code</string>
-    <string name="hint_invite_code">6-character code</string>
-    <string name="btn_invite_enter_code">Connect</string>
-    <string name="btn_invite_generate_code">Generate code</string>
-    <string name="label_invite_expires">Valid for 1 hour</string>
-    <string name="btn_invite_copy_code">Copy code</string>
+    <!-- Invite codes and the Track switcher -->
     <string name="toast_code_copied">Code copied to clipboard</string>
-    <string name="toast_connected_success">Successfully connected! You are now watching this wearer.</string>
-    <string name="hint_tap_to_copy">Tap code to copy</string>
     <string name="label_track_wearer_unknown">Wearer</string>
-    <string name="label_track_wearer_no_band">%1$s · no band yet</string>
-
-    <!-- Claiming your own band, pairing stage 1 (Connect dialog, third tab) -->
-    <string name="btn_invite_tab_claim">My band</string>
-    <string name="label_claim_band_help">Type the band id your band shows: the Mock Sender\'s screen, or STATUS on the band\'s Serial Monitor.</string>
-    <string name="hint_claim_band_id">Band id</string>
-    <string name="btn_claim_band">This is my band</string>
-    <string name="toast_band_claimed">This band is now yours.</string>
 
     <!-- Wearer switcher strings -->
-    <string name="label_track_my_band">You</string>
-    <string name="action_connect_new_wearer">+ Connect New Wearer</string>
-    <string name="title_wearer_switcher">Switch Wearer</string>
+    <string name="label_track_my_band">My band</string>
+
+    <!-- Track: the contact prompt and the empty map. DESIGN: Jul -->
+    <string name="label_track_contact_prompt">Your band has no one to text yet. Add an emergency contact.</string>
+    <string name="btn_track_contact_prompt_add">Add</string>
+    <string name="cd_track_contact_prompt_dismiss">Dismiss the emergency contact reminder</string>
+    <string name="label_track_no_active_alert">No active alert</string>
 
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>
     <string name="cd_circle_remove_member">Remove member from Circle</string>
-    <string name="cd_circle_close_selection">Clear member selection</string>
-    <string name="subtitle_circle_members_count">%1$d members</string>
     <plurals name="label_circle_members_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
-    <string name="label_circle_personal_mode">You</string>
-    <string name="label_circle_personal_subtitle">Monitor your own band or individual connected wearers</string>
-    <string name="action_create_circle">Create Circle</string>
+    <string name="label_circle_personal_mode">My band</string>
+    <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
-    <string name="action_switch_wearer_mode">Individual Wearers</string>
-    <string name="title_create_circle">Create a Circle</string>
+    <string name="action_manage_named_circle">Manage %1$s</string>
+    <string name="action_new_circle">New Circle</string>
+    <string name="action_create_circle">Create a Circle</string>
     <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
-    <string name="btn_create_circle">Create</string>
-    <string name="toast_circle_created">Created \"%1$s\"</string>
-    <string name="title_join_circle">Join a Circle</string>
-    <string name="hint_circle_invite_code">6-character invitation code</string>
+    <string name="hint_circle_invite_code">8-character invitation code</string>
     <string name="btn_join_circle">Join</string>
-    <string name="toast_circle_joined">Joined \"%1$s\"</string>
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
-    <string name="label_circle_tab_members">Members</string>
-    <string name="label_circle_tab_alerts">Alerts</string>
     <string name="btn_circle_manage">Manage</string>
-    <string name="label_circle_empty_members">No members in this Circle yet.</string>
-    <string name="label_circle_empty_locations">No member locations available yet.</string>
     <string name="label_circle_member_you">You</string>
     <string name="label_circle_member_admin">Admin</string>
     <string name="label_circle_member_band">Band: %1$s</string>
@@ -500,8 +453,6 @@
     <string name="label_circle_status_no_data">No location data</string>
     <string name="label_circle_location_moving">Live tracking active</string>
     <string name="label_circle_location_unknown">Location unavailable</string>
-    <string name="btn_circle_focus">Center</string>
-    <string name="btn_circle_view_incident">Incident</string>
 
     <!-- Circle Management -->
     <string name="title_circle_management">Circle Management</string>
@@ -515,13 +466,18 @@
     <string name="btn_circle_copy_code">Copy</string>
     <string name="btn_circle_share_code">Share</string>
     <string name="btn_circle_regenerate_code">Regenerate</string>
-    <string name="share_circle_invite_text">Join my GuardBand Circle \"%1$s\" using code: %2$s</string>
     <string name="label_circle_members_section">Members</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
-    <string name="dialog_circle_leave_message">You will immediately lose access to this Circle\'s shared locations.</string>
-    <string name="dialog_circle_leave_owner_transfer">As the admin, leaving will transfer Circle ownership to another member.</string>
-    <string name="dialog_circle_leave_last_member">You are the last member. Leaving will delete this Circle.</string>
+    <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>
+    <string name="btn_circle_delete">Delete Circle</string>
+    <string name="label_circle_delete_note">This Circle shares your band, so it can\'t be handed to someone else. Deleting it ends the Circle for everyone.</string>
+    <string name="dialog_circle_delete_title">Delete this Circle?</string>
+    <string name="btn_circle_delete_continue">Continue</string>
+    <string name="dialog_circle_delete_final_title">Delete “%1$s”?</string>
+    <string name="dialog_circle_delete_final_message">This can\'t be undone. The Circle, its member list and its invite code are deleted for good.</string>
+    <string name="btn_circle_delete_final">Delete</string>
+    <string name="dialog_circle_delete_message">This Circle shares your band, so it can\'t be handed to someone else. Every member loses access to your band\'s alerts and location straight away, and the invite code stops working. Your band and its history are kept.</string>
     <string name="dialog_circle_remove_title">Remove member?</string>
     <string name="dialog_circle_remove_message">%1$s will immediately lose access to this Circle\'s shared locations.</string>
     <string name="btn_circle_remove">Remove</string>
@@ -529,5 +485,42 @@
     <string name="toast_circle_code_regenerated">New invitation code generated.</string>
     <string name="toast_circle_member_removed">Member removed.</string>
     <string name="toast_circle_left">You left the Circle.</string>
+
+    <!-- Onboarding (2026-12-06): role, pair, create, invite, join -->
+    <string name="title_onboarding_role">How will you use GuardBand?</string>
+    <string name="subtitle_onboarding_role">You can pair a band later if you start as a guardian.</string>
+    <string name="btn_onboarding_role_wearer">I wear a GuardBand</string>
+    <string name="label_onboarding_role_wearer">Pair your band and invite the people who should see where you are.</string>
+    <string name="btn_onboarding_role_guardian">I look out for someone</string>
+    <string name="label_onboarding_role_guardian">Join their Circle with the code or link they send you.</string>
+    <string name="title_onboarding_pair">Pair your band</string>
+    <string name="subtitle_onboarding_pair">Enter the band id the band shows.</string>
+    <string name="hint_onboarding_band_id">Band id</string>
+    <string name="btn_onboarding_pair">Pair band</string>
+    <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>
+    <string name="btn_onboarding_reset_mock_band">Reset mock band</string>
+    <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
+    <string name="title_onboarding_create">Make your Circle</string>
+    <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included. Optional: you can make one later from Track.</string>
+    <string name="btn_onboarding_create">Create Circle</string>
+    <string name="title_onboarding_invite">Invite your guardians</string>
+    <string name="subtitle_onboarding_invite">Send them this code or link. Anyone who has it can join for 24 hours.</string>
+    <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
+    <string name="btn_onboarding_share">Share invite</string>
+    <string name="btn_onboarding_done">Done</string>
+    <string name="title_onboarding_contacts">Emergency contacts</string>
+    <string name="subtitle_onboarding_contacts">These are the numbers your band texts when you press panic. Add as many as you like, or none for now.</string>
+    <string name="label_onboarding_contacts_privacy">Type each number in yourself: GuardBand never reads your phone\'s contacts. You can add or change them any time in the Safety tab.</string>
+    <string name="label_onboarding_contacts_empty">No contacts added yet.</string>
+    <string name="btn_onboarding_contacts_add">Add a contact</string>
+    <string name="btn_onboarding_contacts_skip">Skip for now</string>
+    <string name="btn_onboarding_contacts_continue">Continue</string>
+    <string name="title_onboarding_join">Join a Circle</string>
+    <string name="subtitle_onboarding_join">Enter the code from the person you look out for.</string>
+    <string name="btn_onboarding_not_now">Not now</string>
+    <string name="title_onboarding_checking">Getting ready</string>
+    <string name="label_onboarding_failed">Couldn\'t load your account. Check your connection and try again.</string>
+    <string name="btn_onboarding_retry">Try again</string>
+    <string name="toast_join_link_invalid">That invitation link isn\'t valid.</string>
 
 </resources>

@@ -359,6 +359,73 @@ class AlertViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
     }
 
+    // ── Losing the band (2026-12-07: a removed guardian kept its alerts) ─────
+
+    @Test
+    fun `a read the rules take away clears every alert, with no notice on top`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC"), alert(2, "CHECKIN")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+        repository.emitStatuses(mapOf(1L to com.example.guardband.data.model.AlertStatus.ACKNOWLEDGED))
+        advanceUntilIdle()
+
+        repository.failHistory(AlertError.PermissionDenied)
+        repository.failStatuses(AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertTrue(state.history.isEmpty())
+        assertTrue(state.recent.isEmpty())
+        assertNull(state.latest)
+        assertNull(state.newestReport)
+        assertTrue(state.statuses.isEmpty())
+        assertEquals(AlertViewModel.MSG_PERMISSION_DENIED, state.errorMessage)
+    }
+
+    @Test
+    fun `no band any more (the last Circle left) clears them too`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        repository.failHistory(AlertError.NoBand)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.history.isEmpty())
+        assertEquals(AlertViewModel.MSG_NO_BAND, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `rejoining after leaving shows the band's history again from one fresh read`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC"), alert(2, "CHECKIN")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        // Left the band's only Circle: nothing held over.
+        repository.failHistory(AlertError.NoBand)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.history.isEmpty())
+
+        // Rejoined: the next read is the band's history as stored now, once
+        // each, with the no-band notice gone.
+        repository.emitHistory(history(alert(1, "PANIC"), alert(2, "CHECKIN"), alert(3, "CHECKIN")))
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(listOf(3L, 2L, 1L), state.history.map { it.sequenceId })
+        assertEquals(3L, state.latest?.sequenceId)
+        assertNull(state.errorMessage)
+    }
+
+    @Test
+    fun `only those two end access`() {
+        assertTrue(AlertError.endsAccess(AlertError.PermissionDenied))
+        assertTrue(AlertError.endsAccess(AlertError.NoBand))
+        for (other in listOf(AlertError.Network, AlertError.NotSignedIn, AlertError.ParseFailure, AlertError.Unknown(1))) {
+            assertTrue("$other", !AlertError.endsAccess(other))
+        }
+    }
+
     // ── Retry ─────────────────────────────────────────────────────────────────
 
     @Test
@@ -394,24 +461,6 @@ class AlertViewModelTest {
 
         assertTrue(vm.uiState.value.isLoading)
         assertNull(vm.uiState.value.errorMessage)
-    }
-
-    @Test
-    fun `clearing history wipes the alerts and sends a message event`() = runTest {
-        val repository = FakeAlertRepository(history(alert(1, "PANIC"), alert(2, "CHECKIN")))
-        val vm = viewModel(repository)
-        vm.uiState.first { it.history.isNotEmpty() }
-
-        vm.onClearHistoryClicked()
-
-        val state = vm.uiState.first { it.history.isEmpty() }
-        assertTrue(state.recent.isEmpty())
-        assertNull(state.latest)
-        assertEquals(AlertViewModel.MSG_EMPTY_NO_ALERTS, state.emptyMessage)
-        assertEquals(1, repository.clearAlertHistoryCalls)
-        val event = vm.events.first()
-        assertTrue(event is AlertEvent.ShowMessage)
-        assertEquals(AlertViewModel.MSG_HISTORY_CLEARED, (event as AlertEvent.ShowMessage).text)
     }
 
     // -- Incident status ----------------------------------------------------------

@@ -82,8 +82,4 @@ class WatchedBandAlertRepository(
     override suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit> =
         watchedBand().first()?.let { forBand(it).updateStatus(sequenceId, status) }
             ?: Result.failure(AlertError.NoBand)
-
-    override suspend fun clearAlertHistory(): Result<Unit> =
-        watchedBand().first()?.let { forBand(it).clearAlertHistory() }
-            ?: Result.failure(AlertError.NoBand)
 }

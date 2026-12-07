@@ -93,7 +93,12 @@ internal class AlertCardViews(
         val location = alert.location
         placeRow.visibility = if (location == null) View.GONE else View.VISIBLE
         if (location != null) {
-            place.text = AlertFormatting.locationText(context, location, row.placeName)
+            val text = AlertFormatting.locationText(context, location, row.placeName)
+            place.text = text
+            place.contentDescription = context.getString(
+                if (row.placeName != null) R.string.cd_alert_place else R.string.cd_alert_coordinates,
+                text
+            )
         }
 
         val level = alert.battery

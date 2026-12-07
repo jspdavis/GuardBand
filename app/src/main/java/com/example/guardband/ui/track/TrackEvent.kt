@@ -20,12 +20,19 @@ sealed interface TrackEvent {
      */
     data class OpenIncident(val panic: Alert) : TrackEvent
 
-    /** Focus the map camera on a specific Circle member's location. */
-    data class FocusLocation(val location: Alert.Location) : TrackEvent
-
-    /** Circle created or joined successfully — close the input dialog. */
-    data class CircleDialogSucceeded(val circleName: String) : TrackEvent
-
     /** Open the Circle Management screen for [circleId]. */
     data class OpenCircleManagement(val circleId: String) : TrackEvent
+
+    /**
+     * The signal stub was tapped: centre the map on the band's face
+     * ([TrackUiState.mapLocation]) and open its bubble, which offers "View
+     * incident" after a panic. One-shot, so a second tap opens it again.
+     */
+    object ShowBandOnMap : TrackEvent
+
+    /** Open the onboarding screen's join step, the one place a code is typed. */
+    object OpenJoinCircle : TrackEvent
+
+    /** Open the onboarding screen's create step ([com.example.guardband.ui.onboarding.OnboardingMode.CREATE]). */
+    object OpenCreateCircle : TrackEvent
 }

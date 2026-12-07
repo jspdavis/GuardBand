@@ -12,9 +12,11 @@ import com.example.guardband.BuildConfig
  * manifest declares, restricted to this app's own package so nothing else on
  * the phone can answer it.
  *
- * **Settings' Mock Sender row is the only way in (2026-11-27).** The harness
- * had its own launcher icon until then, which let a demo phone play the band
- * with no account; that was removed, so reaching the harness now means a
+ * **Two ways in, both through here:** Settings' Mock Sender row (2026-11-27)
+ * and, since 2026-12-06, the onboarding pair step's "Open Mock Sender" (shown
+ * only when there is a mock band, so debug builds only). The harness had its
+ * own launcher icon until 2026-11-27, which let a demo phone play the band
+ * with no account; that was removed, so reaching the harness still means a
  * signed-in account past the verification and consent gates. If a no-account
  * route is ever wanted again, put the launcher filter back in the debug
  * manifest rather than adding a second door here, and say so in

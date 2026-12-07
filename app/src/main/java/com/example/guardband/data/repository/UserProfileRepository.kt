@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 
 /**
  * The user's own profile record, separate from authentication.
@@ -32,8 +33,9 @@ interface UserProfileRepository {
 
     /**
      * Best-effort sync of the user's vetted Google profile photo URL to
-     * `users/{uid}/photoUrl` so watchers and Circle co-members can display
-     * their real avatar. Merges only `photoUrl`.
+     * `users/{uid}/photoUrl`. Merges only `photoUrl`. Only the account reads
+     * it: Circle members see the copy in each member record
+     * ([CircleRepository.refreshMyMemberships]).
      */
     suspend fun updatePhotoUrl(uid: String, photoUrl: String?): Result<Unit> =
         Result.success(Unit)
@@ -81,6 +83,29 @@ interface UserProfileRepository {
     suspend fun recordConsent(uid: String, consentVersion: String): Result<Unit>
 
     /**
+     * The role stored for [uid] (`users/{uid}/role`), or `Result.success(null)`
+     * when none was chosen yet. Same three outcomes as [consentRecord]: a
+     * failed read is a failure, never null, or the Home gate would send
+     * everybody on a bad network to the role screen.
+     */
+    suspend fun role(uid: String): Result<UserRole?>
+
+    /**
+     * The band [uid] wears (`users/{uid}/band`), or `Result.success(null)`
+     * when it has none. A one-shot read for the onboarding gate; screens
+     * follow bands through [BandRepository.observeBands]. Same three outcomes
+     * as [role].
+     */
+    suspend fun ownBand(uid: String): Result<String?>
+
+    /**
+     * Stores [role] for [uid], merging only that field. A starting point for
+     * the UI, never a permission (see [UserRole]); pairing a band sets
+     * [UserRole.WEARER] itself, in the same write as the claim.
+     */
+    suspend fun saveRole(uid: String, role: UserRole): Result<Unit>
+
+    /**
      * Writes the profile, [contacts] and the consent record for a brand-new
      * account in **one** atomic commit (D5).
      *
@@ -92,9 +117,11 @@ interface UserProfileRepository {
      * this same write means a profile can never exist without one.
      *
      * One multi-path write, so sign-up cannot half-succeed: either the profile
-     * and every contact land, or nothing does. That is what makes the retry on
-     * [SignUpContactsViewModel][com.example.guardband.ui.signup.SignUpContactsViewModel]
-     * safe to run again - there is no partial state to reconcile.
+     * and every contact land, or nothing does, so a retry is safe to run again:
+     * there is no partial state to reconcile. **No caller since 2026-12-06**:
+     * the sign-up screens that called it were deleted, and a new account now
+     * records consent with [recordConsent]. Kept for the password-code removal
+     * (docs/auth.md §1), which takes it out with `createAccount`.
      *
      * Each contact is validated and normalised first, so an invalid phone fails
      * the whole call before anything is sent. Only for a new account: the
@@ -138,8 +165,15 @@ interface UserProfileRepository {
      *
      * Idempotent: writing the marker over the marker is a success, which is
      * what a retry after a half-finished delete relies on.
+     *
+     * **[keepBand] stays in the marker** (2026-12-06), as `band`, when the
+     * account wears one: the wipe of the band's reports
+     * ([BandRepository.wipeOwnBandReports]) runs after the marker, because the
+     * rules allow it only while the marker is there, and needs to know which
+     * band. The wipe removes it again, so a finished deletion leaves only
+     * `deletion_pending: true`. The rules accept it: the band is still owned.
      */
-    suspend fun markDeletionPending(uid: String): Result<Unit>
+    suspend fun markDeletionPending(uid: String, keepBand: String? = null): Result<Unit>
 
     companion object {
         /**
@@ -166,10 +200,12 @@ interface UserProfileRepository {
          * without its DRAFT banner and gained MapTiler, Google's place names
          * and the Google profile picture. Bumped to 1.3 (2026-10-27) when
          * Track's Navigate button stopped handing the band's position to Google
-         * Maps and its notice row came out. Existing records keep the version
-         * they were given, and **nobody is re-prompted** - there is no
-         * re-consent flow yet.
+         * Maps and its notice row came out. Bumped to 1.5 (2026-12-06) for
+         * Circles and roles: the role, Circle membership, and each member's
+         * name and photo link copied into the Circle. A record older than
+         * [ConsentGate.MINIMUM_VERSION][com.example.guardband.ui.consent.ConsentGate.MINIMUM_VERSION]
+         * is asked again, once, by the Home gate.
          */
-        const val CONSENT_VERSION = "1.4"
+        const val CONSENT_VERSION = "1.5"
     }
 }

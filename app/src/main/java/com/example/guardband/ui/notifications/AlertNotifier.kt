@@ -26,11 +26,14 @@ import com.example.guardband.ui.track.BandStatus
  * is [AlertNotificationDecider]'s.
  *
  * **What a notification may say:** the alert's type, its time and the
- * band's battery. Never coordinates, an address, a map link, a name, the
- * profile photo, the device id or an email. Every alert is
- * `VISIBILITY_PRIVATE` with a public version that says only that there is a
- * new alert, and all of them share one status-bar icon, so a lock screen set
- * to hide sensitive content says nothing about what happened.
+ * band's battery, and for a guarded band the Circle's name (2026-12-06). Never
+ * coordinates, an address, a map link, a person's name, the profile photo,
+ * the device id or an email. (The band id rides only inside the tap's
+ * immutable PendingIntent, so Alert history opens on the band that alerted;
+ * it is never shown.) Every alert is `VISIBILITY_PRIVATE` with a
+ * public version that says only that there is a new alert (no Circle name),
+ * and all of them share one status-bar icon, so a lock screen set to hide
+ * sensitive content says nothing about what happened or whose band it was.
  *
  * **Channels belong to the user once created:** an app cannot change a
  * channel's importance or sound afterwards, only a new channel id can. The
@@ -64,27 +67,43 @@ class AlertNotifier(context: Context) {
         )
     }
 
-    /** Posts [alert]. Does nothing for a tracking update, or when notifications are off. */
-    fun post(alert: Alert) {
+    /**
+     * Posts [alert]. Does nothing for a tracking update, or when notifications
+     * are off. [bandId] is the band it was read from (the watched path, not
+     * the payload's own `deviceId`); a tap opens Alert history on it.
+     * [circleName] is the guarded Circle the band belongs to, null for the
+     * account's own band; it is in the private text only.
+     */
+    fun post(alert: Alert, bandId: String = alert.deviceId, circleName: String? = null) {
         val type = alert.alertType()
         if (type == AlertType.TRACKING_UPDATE) return
         val time = AlertFormatting.formatTimestamp(alert.timestamp)
+        val circle = circleName
 
         val (title, text) = when (type) {
-            AlertType.PANIC ->
-                string(R.string.notif_panic_title) to string(R.string.notif_panic_text, time)
-            AlertType.LOW_BATTERY ->
-                string(R.string.notif_battery_title) to (
-                    alert.battery?.let { string(R.string.notif_battery_text, it.percent) }
+            AlertType.PANIC -> string(R.string.notif_panic_title) to (
+                if (circle == null) string(R.string.notif_panic_text, time)
+                else string(R.string.notif_panic_text_circle, circle, time)
+                )
+            AlertType.LOW_BATTERY -> string(R.string.notif_battery_title) to (
+                when {
+                    circle == null -> alert.battery?.let { string(R.string.notif_battery_text, it.percent) }
                         ?: string(R.string.notif_battery_text_unknown)
-                    )
-            AlertType.CHECKIN ->
-                string(R.string.notif_checkin_title) to string(R.string.notif_checkin_text, time)
-            else ->
-                string(R.string.notif_other_title) to string(R.string.notif_other_text, time)
+                    else -> alert.battery?.let { string(R.string.notif_battery_text_circle, circle, it.percent) }
+                        ?: string(R.string.notif_battery_text_unknown_circle, circle)
+                }
+                )
+            AlertType.CHECKIN -> string(R.string.notif_checkin_title) to (
+                if (circle == null) string(R.string.notif_checkin_text, time)
+                else string(R.string.notif_checkin_text_circle, circle, time)
+                )
+            else -> string(R.string.notif_other_title) to (
+                if (circle == null) string(R.string.notif_other_text, time)
+                else string(R.string.notif_other_text_circle, circle, time)
+                )
         }
 
-        val notification = alertBuilder(channelFor(type))
+        val notification = alertBuilder(channelFor(type), bandId)
             .setContentTitle(title)
             .setContentText(text)
             .setColor(ContextCompat.getColor(context, AlertFormatting.typeColor(type)))
@@ -97,20 +116,20 @@ class AlertNotifier(context: Context) {
             .applyPreOreoSound(type)
             .build()
 
-        notify(TAG_ALERT, notificationId(alert.sequenceId), notification)
+        notify(alertTag(bandId), notificationId(alert.sequenceId), notification)
     }
 
-    /** The alerts beyond the per-emission cap, as one notification. */
-    fun postSummary(count: Int) {
+    /** The alerts beyond the per-emission cap, as one notification per band. */
+    fun postSummary(count: Int, deviceId: String) {
         if (count <= 0) return
-        val notification = alertBuilder(CHANNEL_OTHER)
+        val notification = alertBuilder(CHANNEL_OTHER, deviceId)
             .setContentTitle(string(R.string.notif_public_title))
             .setContentText(
                 context.resources.getQuantityString(R.plurals.notif_summary_text, count, count)
             )
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .build()
-        notify(TAG_SUMMARY, SUMMARY_ID, notification)
+        notify(summaryTag(deviceId), SUMMARY_ID, notification)
     }
 
     /** The watch service's ongoing notification. Tapping it opens Alert notifications, where it is turned off. */
@@ -126,12 +145,12 @@ class AlertNotifier(context: Context) {
             .setContentIntent(openHome(HomeLaunchTarget.ALERT_NOTIFICATIONS, REQUEST_ALERT_NOTIFICATIONS))
             .build()
 
-    private fun alertBuilder(channelId: String): NotificationCompat.Builder =
+    private fun alertBuilder(channelId: String, bandId: String): NotificationCompat.Builder =
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(channelId))
-            .setContentIntent(openHome(HomeLaunchTarget.ALERT_HISTORY, REQUEST_ALERT_HISTORY))
+            .setContentIntent(openAlertHistory(bandId))
             .setAutoCancel(true)
 
     /** What a lock screen hiding sensitive content shows instead: no type, time or battery. */
@@ -164,6 +183,21 @@ class AlertNotifier(context: Context) {
             context,
             requestCode,
             HomeActivity.launchIntent(context, target),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    /**
+     * Alert history on [bandId]. One PendingIntent per band: extras do not
+     * make two PendingIntents different, so the request code is the band's
+     * and the action sets it apart from the watch notification's, or
+     * FLAG_UPDATE_CURRENT would point every alert at the last band posted.
+     */
+    private fun openAlertHistory(bandId: String): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            alertRequestCode(bandId),
+            HomeActivity.launchIntent(context, HomeLaunchTarget.ALERT_HISTORY, bandId)
+                .setAction(ACTION_OPEN_ALERT),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -211,13 +245,30 @@ class AlertNotifier(context: Context) {
         /** The watch service's notification id (`startForeground`). */
         const val WATCH_ID = 1001
 
-        private const val REQUEST_ALERT_HISTORY = 1
         private const val REQUEST_ALERT_NOTIFICATIONS = 2
+
+        /** Only ever set by this class, on an explicit Intent to the unexported host. */
+        const val ACTION_OPEN_ALERT = "com.example.guardband.action.OPEN_ALERT"
+
+        /** A band's tap request code; [ACTION_OPEN_ALERT] keeps it apart from the watch notification's. */
+        fun alertRequestCode(bandId: String): Int = bandId.hashCode()
 
         /** One short buzz. */
         private val PANIC_VIBRATION = longArrayOf(0L, 200L)
 
         /** One notification per alert; ids repeat only past Int.MAX_VALUE alerts. */
         fun notificationId(sequenceId: Long): Int = (sequenceId % Int.MAX_VALUE).toInt()
+
+        /**
+         * Each band's alerts under a tag of their own (2026-12-06): two bands
+         * both at sequence 12 must not replace each other's notification. A
+         * hash, so the band id itself is never stored with a notification.
+         */
+        fun alertTag(deviceId: String): String = "${TAG_ALERT}_${bandKey(deviceId)}"
+
+        /** Each band's summary, on the same rule as [alertTag]. */
+        fun summaryTag(deviceId: String): String = "${TAG_SUMMARY}_${bandKey(deviceId)}"
+
+        private fun bandKey(deviceId: String): String = Integer.toHexString(deviceId.hashCode())
     }
 }

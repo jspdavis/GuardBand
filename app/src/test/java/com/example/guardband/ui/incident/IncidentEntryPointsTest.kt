@@ -2,10 +2,13 @@ package com.example.guardband.ui.incident
 
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.SignInProvider
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AlertHistory
 import com.example.guardband.testing.FakeAlertRepository
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeMapLayerPrefs
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.alert.AlertViewModel
@@ -59,7 +62,12 @@ class IncidentEntryPointsTest {
                 emailVerified = true,
                 providers = setOf(SignInProvider.PASSWORD)
             ),
-            FakeUserProfileRepository()
+            // Set up, so the gate's own events do not mix with these.
+            FakeUserProfileRepository().apply {
+                roles[FakeAuthRepository.DEFAULT_USER.id] = UserRole.GUARDIAN
+            },
+            FakeCircleRepository(),
+            FakePendingInviteStore()
         )
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Add/edit emergency contact (D6). One dialog serves both add and edit:
-    the title and the pre-filled values differ; ContactsFragment and SignUpContactsActivity set those.
+    the title and the pre-filled values differ; ContactsFragment sets those.
 
     The relationship field is a Material ExposedDropdownMenu so users pick
     from a predefined list (Parent, Sibling, Relative, Friend, Partner,

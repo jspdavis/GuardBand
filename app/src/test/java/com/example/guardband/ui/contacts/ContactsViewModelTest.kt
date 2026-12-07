@@ -37,18 +37,18 @@ class ContactsViewModelTest {
 
     @Test
     fun `the observed list reaches the state and clears loading`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
 
         val state = vm.uiState.first { !it.isLoading }
 
-        assertEquals(InputValidator.MIN_CONTACTS, state.contacts.size)
+        assertEquals(1, state.contacts.size)
         assertFalse(state.loadFailed)
     }
 
     @Test
     fun `a failed read keeps the last good list on screen`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -58,7 +58,7 @@ class ContactsViewModelTest {
 
         val state = vm.uiState.first { it.loadFailed }
         // Stale contacts are more use in an emergency than none.
-        assertEquals(InputValidator.MIN_CONTACTS, state.contacts.size)
+        assertEquals(1, state.contacts.size)
     }
 
     @Test
@@ -69,15 +69,6 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
 
         assertEquals(ContactsViewModel.MSG_REFUSED, firstMessage(vm))
-    }
-
-    @Test
-    fun `the minimum notice shows below the minimum and hides at it`() = runTest {
-        val below = viewModel(FakeContactRepository(FakeContactRepository.atMinimum().drop(1)))
-        assertTrue(below.uiState.first { !it.isLoading }.showMinimumNotice)
-
-        val atMinimum = viewModel(FakeContactRepository(FakeContactRepository.atMinimum()))
-        assertFalse(atMinimum.uiState.first { !it.isLoading }.showMinimumNotice)
     }
 
     @Test
@@ -97,7 +88,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `the add button opens the editor with no contact to edit`() = runTest {
-        val vm = viewModel(FakeContactRepository(FakeContactRepository.atMinimum()))
+        val vm = viewModel(FakeContactRepository(FakeContactRepository.oneContact()))
         vm.uiState.first { !it.isLoading }
 
         vm.onAddClicked()
@@ -107,7 +98,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `the add button always opens the editor regardless of list size`() = runTest {
-        val vm = viewModel(FakeContactRepository(FakeContactRepository.atMinimum()))
+        val vm = viewModel(FakeContactRepository(FakeContactRepository.oneContact()))
         vm.uiState.first { !it.isLoading }
 
         vm.onAddClicked()
@@ -117,7 +108,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `submitting a new contact adds it and confirms`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -130,7 +121,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `the phone is handed to the repository as typed`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -143,7 +134,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `an invalid phone is refused before the repository is called`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -155,7 +146,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `a blank name is refused before the repository is called`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -167,7 +158,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `an over-long relationship is refused`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
@@ -182,7 +173,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `a repository failure on add is reported with the generic message`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         repository.addResult = Result.failure(ContactError.MaximumContacts)
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
@@ -232,9 +223,9 @@ class ContactsViewModelTest {
     // ── Delete ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `deleting above the minimum works and confirms`() = runTest {
+    fun `deleting one of several works and confirms`() = runTest {
         val repository = FakeContactRepository(
-            FakeContactRepository.atMinimum() + valid.copy(id = "extra")
+            FakeContactRepository.oneContact() + valid.copy(id = "extra")
         )
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
@@ -242,31 +233,25 @@ class ContactsViewModelTest {
         vm.onDeleteConfirmed("extra")
 
         assertEquals(ContactsViewModel.MSG_CONTACT_DELETED, firstMessage(vm))
-        assertEquals(InputValidator.MIN_CONTACTS, repository.stored.size)
+        assertEquals(1, repository.stored.size)
     }
 
     @Test
-    fun `deleting at the minimum is refused and says what to do instead`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+    fun `the last contact can be deleted, leaving the list empty`() = runTest {
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
         vm.onDeleteConfirmed("seed-0")
 
-        assertEquals(ContactsViewModel.MSG_AT_MINIMUM, firstMessage(vm))
-        assertEquals(InputValidator.MIN_CONTACTS, repository.stored.size)
-    }
-
-    @Test
-    fun `the refused delete message names the minimum`() {
-        assertTrue(
-            ContactsViewModel.MSG_AT_MINIMUM.contains(InputValidator.MIN_CONTACTS.toString())
-        )
+        assertEquals(ContactsViewModel.MSG_CONTACT_DELETED, firstMessage(vm))
+        assertTrue(repository.stored.isEmpty())
+        assertEquals(ContactsEmptyReason.NO_CONTACTS, vm.uiState.first { it.contacts.isEmpty() }.emptyReason)
     }
 
     @Test
     fun `a delete failure is mapped, never shown as exception text`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         repository.deleteResult = Result.failure(ContactError.Network)
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
@@ -278,7 +263,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `an unmapped failure falls back to the generic message, never the code`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         repository.deleteResult = Result.failure(ContactError.Unknown(-99))
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
@@ -290,7 +275,7 @@ class ContactsViewModelTest {
 
     @Test
     fun `a lost session is reported as such`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.atMinimum())
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
         repository.deleteResult = Result.failure(ContactError.NotSignedIn)
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }

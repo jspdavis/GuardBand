@@ -42,6 +42,12 @@ val hostingHost = "guardband-aae65.web.app"
 val privacyPath = "/privacy"
 val deleteAccountPath = "/delete-account"
 
+// A Circle invite link: https://<hostingHost><joinPath>?c=<code>. The page
+// itself is static (hosting/public/join/), for someone without the app; with
+// it, the App Link opens the join screen. An exact android:path in the
+// manifest, like the reset link. docs/circles.md.
+val joinPath = "/join"
+
 // The Track map's MapTiler Cloud key, from local.properties (gitignored), so
 // it is never in a tracked file. A machine without the line still builds,
 // with an empty key, and the map then says it is unavailable instead of
@@ -69,6 +75,8 @@ android {
         // Read by AndroidManifest.xml's App Link intent filter.
         manifestPlaceholders["resetLinkHost"] = resetLinkHost
         manifestPlaceholders["resetLinkPath"] = resetLinkPath
+        manifestPlaceholders["hostingHost"] = hostingHost
+        manifestPlaceholders["joinPath"] = joinPath
 
         // RESET_LINK_HOST + RESET_LINK_PATH are read by ResetPasswordActivity,
         // which hands them to ResetLinkParser. The other three are read by
@@ -79,6 +87,7 @@ android {
         buildConfigField("String", "HOSTING_HOST", "\"$hostingHost\"")
         buildConfigField("String", "PRIVACY_PATH", "\"$privacyPath\"")
         buildConfigField("String", "DELETE_ACCOUNT_PATH", "\"$deleteAccountPath\"")
+        buildConfigField("String", "JOIN_PATH", "\"$joinPath\"")
 
         // Read only by ui/track/MapTilerTileSource.
         buildConfigField("String", "MAPTILER_API_KEY", "\"$mapTilerApiKey\"")

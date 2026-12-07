@@ -6,7 +6,8 @@ package com.example.guardband.data.repository
  *
  * Today the input is typed (or pasted): the id the mock sender shows, or the
  * one the firmware's `STATUS` prints. A band id is a Firebase anonymous uid
- * (28 letters and digits) or the shared `guardband-001`. Later the same text
+ * (28 letters and digits). The retired demo band, `guardband-001`, still has
+ * the shape of one; [BandRepository.claimBand] refuses it. Later the same text
  * may come from scanning a QR code the band shows; that payload is parsed
  * here too, so a scanner is a new way in, not a second parser.
  *

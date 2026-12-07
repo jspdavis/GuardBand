@@ -1,7 +1,6 @@
 package com.example.guardband.ui.mocksender
 
 import android.content.Context
-import com.example.guardband.data.DeviceConstants
 import com.example.guardband.data.FirebaseProvider
 import com.example.guardband.data.model.AlertType
 import kotlinx.coroutines.Dispatchers
@@ -39,15 +38,15 @@ import kotlin.random.Random
  * points at. That is a Firebase import outside a repository, which the layering
  * of the app forbids; the harness is throwaway debug-only code that sits outside
  * that layering, and the alternative was a hardcoded URL, which is forbidden
- * everywhere. The device id and [AlertType] both come from the production
- * `data/` classes, so the harness cannot drift from what the app reads.
+ * everywhere. [AlertType] comes from the production `data/` classes, so the
+ * harness cannot drift from what the app reads.
  *
  * **It signs in as its own band** ([BandIdentity], docs/device-pairing.md
- * §2) and every call carries `?auth=`. By default it still writes to the
- * shared `guardband-001`, which the app reads and the rules leave open, so a
- * failed sign-in only means the alert goes out unsigned. With
- * [writeToOwnId] it writes to `devices/<its own band id>` instead, which
- * needs the sign-in and which the app does not read until pairing.
+ * §2) and every call carries `?auth=`. Since 2026-12-06 it always writes to
+ * `devices/<its own band id>`: the rules let only that anonymous band write
+ * there, and `guardband-001` is retired (closed to reads and writes). The app
+ * reads the band once an account pairs it (onboarding's "Use this phone's
+ * mock band", or Device → Pair a band).
  */
 class AlertSender(context: Context) {
 
@@ -58,13 +57,6 @@ class AlertSender(context: Context) {
         apiKey = FirebaseProvider.auth.app.options.apiKey,
         prefs = context.getSharedPreferences(BandIdentity.PREFS_NAME, Context.MODE_PRIVATE)
     )
-
-    /**
-     * Write to this band's own id rather than `guardband-001`. Read once per
-     * send, so a change takes effect on the next one.
-     */
-    @Volatile
-    var writeToOwnId: Boolean = false
 
     /** This band's own id, or null before the first sign-up. Shown, never logged. */
     val bandId: String? get() = identity.bandId
@@ -94,10 +86,8 @@ class AlertSender(context: Context) {
         FirebaseProvider.database.reference.toString().trimEnd('/')
     }
 
-    /** What one send did: the history key, the band it went to, and whether it was signed in. */
-    data class Sent(val sequenceId: Int, val deviceId: String, val signedIn: Boolean) {
-        val toOwnId: Boolean get() = deviceId != DEVICE_ID
-    }
+    /** What one send did: the history key and the band it went to. */
+    data class Sent(val sequenceId: Int, val deviceId: String)
 
     /**
      * Signs in now, so the band id is known before the first alert.
@@ -237,15 +227,9 @@ class AlertSender(context: Context) {
         accuracyMeters: Double
     ): Result<Sent> = withContext(Dispatchers.IO) {
         try {
-            // The sign-in is required for the band's own id, and best effort
-            // for the shared one, which the rules leave open.
-            val ownId = writeToOwnId
-            val token = if (ownId) identity.idToken() else runCatching { identity.idToken() }.getOrNull()
-            val deviceId = if (ownId) {
-                identity.bandId ?: throw IOException("No band id yet")
-            } else {
-                DEVICE_ID
-            }
+            // The rules accept a write only from the band itself, signed in.
+            val token = identity.idToken()
+            val deviceId = identity.bandId ?: throw IOException("No band id yet")
 
             if (seededFor != deviceId) {
                 nextSequenceId = null
@@ -258,7 +242,7 @@ class AlertSender(context: Context) {
             nextSequenceId = sequenceId + 1
             putJson("devices/$deviceId/latest.json", payload, token)
 
-            Result.success(Sent(sequenceId, deviceId, signedIn = token != null))
+            Result.success(Sent(sequenceId, deviceId))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -400,6 +384,5 @@ class AlertSender(context: Context) {
         private const val LOOP_SYNTHETIC_ACCURACY = 10.0
 
         private val JSON = "application/json".toMediaType()
-        private const val DEVICE_ID = DeviceConstants.DEFAULT_DEVICE_ID
     }
 }

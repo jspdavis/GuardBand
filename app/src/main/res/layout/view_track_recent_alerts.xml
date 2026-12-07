@@ -81,40 +81,6 @@
                     android:text="@string/btn_circle_manage"
                     android:textColor="@color/brand_primary" />
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggle_track_sheet_mode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    app:checkedButton="@id/btn_sheet_mode_members"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_sheet_mode_members"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="10dp"
-                        android:paddingTop="0dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="0dp"
-                        android:text="@string/label_circle_tab_members"
-                        android:textSize="11sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_sheet_mode_alerts"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="10dp"
-                        android:paddingTop="0dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="0dp"
-                        android:text="@string/label_circle_tab_alerts"
-                        android:textSize="11sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
             </LinearLayout>
 
             <!-- Horizontally scrollable member avatar strip -->
@@ -129,53 +95,16 @@
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                 tools:listitem="@layout/item_circle_avatar_chip" />
 
-            <!-- Expanded Circle member list body -->
-            <LinearLayout
-                android:id="@+id/ll_track_circle_members_body"
+            <!-- The members could not be read (removed, or offline). -->
+            <TextView
+                android:id="@+id/tv_track_circle_members_error"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="vertical">
-
-                <ProgressBar
-                    android:id="@+id/progress_track_circle_members"
-                    style="@style/Widget.AppCompat.ProgressBar"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginBottom="8dp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tv_track_circle_members_error"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                    android:textColor="@color/error_red"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tv_track_circle_members_empty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/label_circle_empty_members"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rv_track_circle_members"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:maxHeight="260dp"
-                    android:nestedScrollingEnabled="true"
-                    android:overScrollMode="never"
-                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:itemCount="3"
-                    tools:listitem="@layout/item_circle_member" />
-            </LinearLayout>
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="8dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/error_red"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- Header: title, and See all to the full history. -->

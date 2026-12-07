@@ -33,10 +33,9 @@ sealed class AlertError : Exception() {
     object ParseFailure : AlertError()
 
     /**
-     * The account has no band to read: it neither wears nor watches one.
-     * Not a failed read, so a screen words it as an empty state, not an
-     * error. Unreachable until pairing exists (every account wears the one
-     * hard-coded band).
+     * The account has no band to read: it neither wears nor watches one
+     * (for instance, just removed from the only Circle it guarded). Not a
+     * failed read, so a screen words it as an empty state, not an error.
      */
     object NoBand : AlertError()
 
@@ -48,4 +47,16 @@ sealed class AlertError : Exception() {
 
     /** Suppressed for the same reason as [ContactError.fillInStackTrace]. */
     override fun fillInStackTrace(): Throwable = this
+
+    companion object {
+        /**
+         * Whether [error] means what was on screen **may no longer be shown**,
+         * rather than "could not refresh it" (2026-12-07). [PermissionDenied]:
+         * the rules took the read away (removed from the Circle, or the Circle
+         * deleted). [NoBand]: the band list lost the band. Every alert screen
+         * clears its content on these, where any other failure keeps the last
+         * good data, so a removed guardian is never left looking at the band.
+         */
+        fun endsAccess(error: Throwable): Boolean = error === PermissionDenied || error === NoBand
+    }
 }

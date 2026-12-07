@@ -48,19 +48,12 @@ class LoginGoogleViewModelTest {
     }
 
     @Test
-    fun `a first-time user goes to complete-profile with name and email prefilled`() = runTest {
+    fun `a first-time user goes to Home too, whose gates ask for consent and the role`() = runTest {
         auth.signInWithGoogleResult = Result.success(FakeAuthRepository.NEW_GOOGLE_USER)
 
         viewModel.onGoogleIdToken("id-token")
 
-        val event = viewModel.events.first()
-        assertEquals(
-            LoginEvent.NavigateToCompleteProfile(
-                name = FakeAuthRepository.DEFAULT_USER.name,
-                email = FakeAuthRepository.DEFAULT_USER.email
-            ),
-            event
-        )
+        assertEquals(LoginEvent.NavigateToLoadingHome, viewModel.events.first())
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.example.guardband.data.repository.AuthError
 import com.example.guardband.testing.FakeAlertRepository.Companion.alert
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
+import com.example.guardband.testing.FakeBandSelectionStore
 import com.example.guardband.testing.FakeBandRepository.Companion.watcher
 import com.example.guardband.testing.FakeBandRepository.Companion.wearer
 import com.example.guardband.testing.FakeUserProfileRepository
@@ -46,6 +47,8 @@ class DeviceViewModelTest {
 
     private val bands = FakeBandRepository()
 
+    private val selection = FakeBandSelectionStore()
+
     /**
      * Built, then run up to idle, so the band list (and the profile read)
      * have landed as they would before the first frame on a phone.
@@ -63,7 +66,8 @@ class DeviceViewModelTest {
             user = user
         ),
         profiles,
-        bands
+        bands,
+        selection
     ).also { settle() }
 
     private fun settle() = mainDispatcherRule.dispatcher.scheduler.advanceUntilIdle()
@@ -173,6 +177,37 @@ class DeviceViewModelTest {
         assertEquals("other-band", (vm.uiState.value.pairing as DevicePairing.Paired).bandId)
         assertFalse(vm.band.hasReported)
         assertNull(vm.band.battery)
+    }
+
+    @Test
+    fun `while Track shows a guarded band the card keeps the own band's last report`() {
+        bands.bands.value = listOf(wearer("my-band"), watcher("ana-band"))
+        val vm = viewModel()
+        val mine = alert(3, "CHECKIN", timestamp = "2026-10-27T11:59:00Z")
+        vm.onAlertsChanged(loaded(newestReport = mine, latest = mine))
+
+        selection.select("ana-band")
+        val anas = alert(9, "PANIC", timestamp = "2026-10-27T11:59:30Z").copy(battery = Alert.Battery(5, false))
+        vm.onAlertsChanged(loaded(newestReport = anas, latest = anas))
+
+        assertEquals(3L, vm.band.lastAlert?.alert?.sequenceId)
+        assertEquals(64, vm.band.battery?.percent)
+    }
+
+    @Test
+    fun `picking the own band again, or a band no longer offered, counts the alerts again`() {
+        bands.bands.value = listOf(wearer("my-band"), watcher("ana-band"))
+        val vm = viewModel()
+        val mine = alert(3, "CHECKIN", timestamp = "2026-10-27T11:59:00Z")
+
+        selection.select("my-band")
+        vm.onAlertsChanged(loaded(newestReport = mine, latest = mine))
+        assertEquals(3L, vm.band.lastAlert?.alert?.sequenceId)
+
+        selection.select("gone-band")
+        val later = alert(4, "CHECKIN", timestamp = "2026-10-27T11:59:30Z")
+        vm.onAlertsChanged(loaded(newestReport = later, latest = later))
+        assertEquals(4L, vm.band.lastAlert?.alert?.sequenceId)
     }
 
     // ── Paired, no data ───────────────────────────────────────────────────────

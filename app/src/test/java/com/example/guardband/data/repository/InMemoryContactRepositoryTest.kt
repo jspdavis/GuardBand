@@ -58,13 +58,13 @@ class InMemoryContactRepositoryTest {
 
     @Test
     fun `adding stores the contact with the phone normalized to E164`() = runTest {
-        resetStore(seed(InputValidator.MIN_CONTACTS))
+        resetStore(seed(1))
 
         val saved = repository.addContact(valid).getOrThrow()
 
         assertEquals("+639171234567", saved.phone)
         assertTrue(saved.id.isNotBlank())
-        assertEquals(InputValidator.MIN_CONTACTS + 1, InMemoryStore.getContacts().size)
+        assertEquals(2, InMemoryStore.getContacts().size)
     }
 
     @Test
@@ -177,8 +177,8 @@ class InMemoryContactRepositoryTest {
     }
 
     @Test
-    fun `updating is allowed at the minimum, which is the way out of a wrong number`() = runTest {
-        resetStore(seed(InputValidator.MIN_CONTACTS))
+    fun `updating the only contact is allowed, which is the way out of a wrong number`() = runTest {
+        resetStore(seed(1))
 
         assertTrue(repository.updateContact(valid.copy(id = "seed-0")).isSuccess)
     }
@@ -186,28 +186,24 @@ class InMemoryContactRepositoryTest {
     // ── Delete ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `deleting above the minimum works`() = runTest {
-        resetStore(seed(InputValidator.MIN_CONTACTS + 1))
+    fun `deleting one of several works`() = runTest {
+        resetStore(seed(2))
 
         assertTrue(repository.deleteContact("seed-0").isSuccess)
-        assertEquals(InputValidator.MIN_CONTACTS, InMemoryStore.getContacts().size)
+        assertEquals(1, InMemoryStore.getContacts().size)
     }
 
     @Test
-    fun `deleting at the minimum is blocked by the repository, not only the UI`() = runTest {
-        resetStore(seed(InputValidator.MIN_CONTACTS))
+    fun `the last contact can be deleted, leaving none`() = runTest {
+        resetStore(seed(1))
 
-        val result = repository.deleteContact("seed-0")
-
-        assertEquals(ContactError.MinimumContacts, result.exceptionOrNull())
-        assertEquals(InputValidator.MIN_CONTACTS, InMemoryStore.getContacts().size)
+        assertTrue(repository.deleteContact("seed-0").isSuccess)
+        assertTrue(InMemoryStore.getContacts().isEmpty())
     }
 
     @Test
-    fun `deleting an unknown id reports NotFound, not the minimum`() = runTest {
-        // Order matters: the user is told what is actually wrong rather than
-        // about a bound they have not hit.
-        resetStore(seed(InputValidator.MIN_CONTACTS))
+    fun `deleting an unknown id reports NotFound`() = runTest {
+        resetStore(seed(1))
 
         assertEquals(
             ContactError.NotFound,
@@ -217,7 +213,7 @@ class InMemoryContactRepositoryTest {
 
     @Test
     fun `deleting with a blank id reports NotFound`() = runTest {
-        resetStore(seed(InputValidator.MIN_CONTACTS + 1))
+        resetStore(seed(2))
 
         assertEquals(ContactError.NotFound, repository.deleteContact("").exceptionOrNull())
     }

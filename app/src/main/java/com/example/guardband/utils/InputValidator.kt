@@ -88,16 +88,6 @@ object InputValidator {
     fun canAddContact(currentCount: Int): Boolean = true
 
     /**
-     * True when deleting one of [currentCount] contacts still leaves
-     * [MIN_CONTACTS].
-     */
-    fun canDeleteContact(currentCount: Int): Boolean =
-        currentCount - 1 >= MIN_CONTACTS
-
-    /** The band needs someone to text, so the list can never go below one. */
-    const val MIN_CONTACTS = 1
-
-    /**
      * No hard upper bound — add as many contacts as needed.
      * Kept as a constant so existing references compile; it is no longer
      * used as a gate.

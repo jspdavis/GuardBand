@@ -107,7 +107,7 @@ internal class CircleMemberAdapter(
                 baseName
             }
 
-            tvRole.isVisible = member.role == CircleRole.ADMIN
+            tvRole.isVisible = member.role == CircleRole.WEARER
 
             tvBand.text = member.deviceId?.let {
                 context.getString(R.string.label_circle_member_band, it)

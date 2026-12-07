@@ -57,8 +57,8 @@ class FirebaseDatabaseErrorMapperTest {
     @Test
     fun `a ContactError passes straight through rather than becoming Unknown`() {
         assertEquals(
-            ContactError.MinimumContacts,
-            FirebaseDatabaseErrorMapper.map(ContactError.MinimumContacts as Throwable)
+            ContactError.NotFound,
+            FirebaseDatabaseErrorMapper.map(ContactError.NotFound as Throwable)
         )
     }
 
@@ -76,7 +76,6 @@ class FirebaseDatabaseErrorMapperTest {
             ContactError.NotSignedIn,
             ContactError.NotFound,
             ContactError.Validation,
-            ContactError.MinimumContacts,
             ContactError.MaximumContacts,
             ContactError.PermissionDenied,
             ContactError.Network,

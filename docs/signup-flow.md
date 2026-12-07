@@ -5,6 +5,16 @@ what, the files, the shared design and the decisions behind it. The rules
 that govern it are also in [`../CLAUDE.md`](../CLAUDE.md) under "Contacts and
 profile data". Sign-in itself is in [`auth.md`](auth.md).
 
+> **On `feature/circles-roles` (2026-12-06) this flow is gone.** `ui/signup/`
+> (Contacts, Consent, Welcome, `SignUpStepHeader`), their tests, their layouts
+> except `activity_signup_consent.xml` (which `ConsentRequiredActivity` still
+> inflates) and their manifest entries were deleted. A new account now goes
+> Login → Loading → Home, whose gate sends it to the consent screen and then
+> to onboarding ([circles.md](circles.md) §3); contacts are added later from
+> the Safety tab. `finalizeSignUp` and `createAccount` remain, uncalled, until
+> the password code goes ([auth.md](auth.md) §1). The rest of this file is
+> what `mvvm-main` still has.
+
 **Since 2026-12-05 there is no email sign-up.** The Account and Name steps
 were removed with Google-only sign-in; the Google account supplies the name
 and the email.

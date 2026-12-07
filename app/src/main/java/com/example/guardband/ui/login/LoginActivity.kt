@@ -14,7 +14,6 @@ import com.example.guardband.R
 import com.example.guardband.ui.auth.GoogleIdTokenProvider
 import com.example.guardband.ui.auth.GoogleIdTokenResult
 import com.example.guardband.ui.loading.LoadingActivity
-import com.example.guardband.ui.signup.SignUpContactsActivity
 import kotlinx.coroutines.launch
 
 /**
@@ -27,9 +26,8 @@ import kotlinx.coroutines.launch
  * runs here and the ViewModel only ever receives the token string or a
  * [GoogleIdTokenResult].
  *
- * Flow:
- *   Login  →  (Google, returning user)  →  LoadingActivity  →  HomeActivity
- *   Login  →  (Google, first-time user) →  SignUpContactsActivity (complete profile)
+ * Flow: Login → (Google) → LoadingActivity → HomeActivity, whose gates ask a
+ * new account for consent and then onboarding (2026-12-06).
  */
 class LoginActivity : AppCompatActivity() {
 
@@ -77,15 +75,6 @@ class LoginActivity : AppCompatActivity() {
                 )
                 finish()
             }
-
-            is LoginEvent.NavigateToCompleteProfile ->
-                startActivity(
-                    Intent(this, SignUpContactsActivity::class.java).apply {
-                        putExtra(SignUpContactsActivity.EXTRA_NAME, event.name)
-                        putExtra(SignUpContactsActivity.EXTRA_EMAIL, event.email)
-                        putExtra(SignUpContactsActivity.EXTRA_COMPLETE_PROFILE, true)
-                    }
-                )
 
             LoginEvent.RequestGoogleIdToken -> requestGoogleIdToken()
         }

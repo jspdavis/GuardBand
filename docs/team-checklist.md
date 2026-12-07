@@ -5,10 +5,10 @@ features come first; each item says who it is waiting on and where its
 details live in the repo. Finished items are at the bottom. The full record
 is [`handoff.md`](handoff.md) §4.
 
-As of 5 Dec 2026 · rules fixes merged into local `mvvm-main`, not pushed · `main`
-18 commits behind `origin/mvvm-main` · 1055 unit tests passing on
-5 Dec (`27344fa`) · lint not run since the 3 Dec Circle commit (clean on
-24 Nov).
+As of 7 Dec 2026 · `feature/circles-roles` merged into `mvvm-main` and
+pushed, its rules live · `main` behind `origin/mvvm-main` · 1205 unit
+tests passing, `lintDebug` clean of errors. (The items below were last
+reviewed on 5 Dec; [`handoff.md`](handoff.md) is current.)
 
 **Types:** 🟥 heavy feature · 🟩 feature · 🔧 fix · 📱 phone check · 🗳️ decision / setup
 
@@ -73,6 +73,9 @@ the app together. Pairing comes first: SMS depends on it.
   - [~] Watchers (10 Nov, jspdavis): **built in a different shape from the
     plan.** A wearer shares a 6-character code; a friend enters it and is
     linked to the wearer's *account*. Circles (3 Dec) added group watching.
+    **On `feature/circles-roles` (2026-12-06) Circles and roles replace the
+    watchers, and the watcher code and the Connect dialog are deleted
+    ([circles.md](circles.md)); the items below apply to `mvvm-main` only.**
     - [x] 🔧 Rules: a watcher needs a live code and no longer reads emergency
       contacts (5 Dec, in the files, emulator-tested).
     - [ ] 🗳️ **Publish those rules**, with every phone on a build from 5 Dec or

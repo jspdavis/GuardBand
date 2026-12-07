@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
@@ -122,6 +123,19 @@ class FirebaseUserProfileRepository(
         }
     }
 
+    override suspend fun role(uid: String): Result<UserRole?> = profileResult {
+        UserRole.fromWire(userRef(uid).child(FIELD_ROLE).readOnce().value as? String)
+    }
+
+    override suspend fun ownBand(uid: String): Result<String?> = profileResult {
+        (userRef(uid).child(FIELD_BAND).readOnce().value as? String)?.takeIf { it.isNotBlank() }
+    }
+
+    /** Merges `role` only, like [saveProfile]. */
+    override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> = profileResult {
+        userRef(uid).update(mapOf(FIELD_ROLE to role.wire))
+    }
+
     /**
      * The consent paths of [finalizeSignUp] on their own, against the root
      * like that write, so the late record and the sign-up one cannot differ.
@@ -150,8 +164,10 @@ class FirebaseUserProfileRepository(
      * A `setValue` on `users/{uid}`, deliberately: the one place a replace of
      * the whole record is wanted. Everywhere else writes merge.
      */
-    override suspend fun markDeletionPending(uid: String): Result<Unit> = profileResult {
-        userRef(uid).replace(mapOf(FIELD_DELETION_PENDING to true))
+    override suspend fun markDeletionPending(uid: String, keepBand: String?): Result<Unit> = profileResult {
+        val marker = mutableMapOf<String, Any?>(FIELD_DELETION_PENDING to true)
+        keepBand?.let { marker[FIELD_BAND] = it }
+        userRef(uid).replace(marker)
     }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
@@ -231,6 +247,10 @@ class FirebaseUserProfileRepository(
         const val FIELD_NAME = "name"
         const val FIELD_EMAIL = "email"
         const val FIELD_PHOTO_URL = "photoUrl"
+        const val FIELD_ROLE = "role"
+
+        /** The band the account wears; written only by [FirebaseBandRepository.claimBand]. */
+        const val FIELD_BAND = "band"
         const val NODE_CONSENT = "consent"
         const val FIELD_CONSENT_ACCEPTED = "accepted"
         const val FIELD_CONSENT_VERSION = "version"

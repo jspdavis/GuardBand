@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Only a missing record triggers the gate. No version comparison yet. */
+/** A missing record, or one older than [ConsentGate.MINIMUM_VERSION], triggers the gate. */
 class ConsentGateTest {
 
     @Test
@@ -15,8 +15,18 @@ class ConsentGateTest {
     }
 
     @Test
-    fun `a record at 1_0 does not`() {
-        assertFalse(ConsentGate.needsConsent(ConsentRecord(version = "1.0")))
+    fun `a record at 1_0 needs consent again`() {
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.0")))
+    }
+
+    @Test
+    fun `a record at 1_4, the last before Circles, needs consent again`() {
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.4")))
+    }
+
+    @Test
+    fun `a record at the minimum version does not`() {
+        assertFalse(ConsentGate.needsConsent(ConsentRecord(version = ConsentGate.MINIMUM_VERSION)))
     }
 
     @Test
@@ -26,9 +36,24 @@ class ConsentGateTest {
         )
     }
 
-    /** Unreadable version, but a stored acceptance: not a re-prompt today. */
+    /** Raising the minimum above what the app writes would lock everybody out. */
     @Test
-    fun `a record with no version does not`() {
-        assertFalse(ConsentGate.needsConsent(ConsentRecord(version = "")))
+    fun `the minimum is never above the version the app records`() {
+        assertFalse(ConsentGate.isOlder(UserProfileRepository.CONSENT_VERSION, ConsentGate.MINIMUM_VERSION))
+    }
+
+    @Test
+    fun `a later version does not, compared as numbers`() {
+        assertFalse(ConsentGate.needsConsent(ConsentRecord(version = "1.10")))
+        assertFalse(ConsentGate.needsConsent(ConsentRecord(version = "2.0")))
+        assertTrue(ConsentGate.isOlder("1.9", "1.10"))
+    }
+
+    /** Agreeing again is the safe answer, and the write stores a good version. */
+    @Test
+    fun `a record with no or an unreadable version needs consent again`() {
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "")))
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "one.five")))
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.5.1")))
     }
 }

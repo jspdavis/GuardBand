@@ -5,9 +5,11 @@ package com.example.guardband.data.model
  *
  * The band never writes a status: every band-originated alert starts
  * [ACTIVE] and stays so until a guardian acts. [ACKNOWLEDGED] and [RESOLVED]
- * are written by the guardian's app to `devices/{deviceId}/status/{seq}` and
- * merged onto the row at read time, so the band's append-only `history` is
- * never mutated and the status survives reloads.
+ * are written by the band's owner or a guardian to
+ * `incidentStatus/{deviceId}/{seq}` (until 2026-12-06 `devices/{id}/status`,
+ * which put an app write in the band's tree) and merged onto the row at read
+ * time, so the band's append-only `history` is never mutated and the status
+ * survives reloads.
  *
  * [fromWire] tolerates an unknown/absent value: existing history with no stored
  * status defaults to [ACTIVE], so every row still renders.

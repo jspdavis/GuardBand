@@ -106,14 +106,18 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Invite Code Card -->
+            <!-- Invite Code Card: the owner's only (2026-12-07); a guardian
+                 sees the members and Leave. DESIGN: Jul -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_circle_mgmt_invite"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:visibility="gone"
                 app:cardBackgroundColor="@color/surface_card"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                app:strokeWidth="0dp"
+                tools:visibility="visible">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -138,7 +142,7 @@
                         android:letterSpacing="0.15"
                         android:textAppearance="@style/TextAppearance.GuardBand.HeadlineMedium"
                         android:textColor="@color/brand_primary"
-                        tools:text="FAM49K" />
+                        tools:text="ABCD-2345" />
 
                     <TextView
                         android:id="@+id/tv_circle_mgmt_code_expiry"
@@ -219,7 +223,8 @@
                 tools:itemCount="3"
                 tools:listitem="@layout/item_circle_member" />
 
-            <!-- Leave Circle -->
+            <!-- Leave Circle (a guardian) or Delete Circle (the owner): one
+                 of the two shows. DESIGN: Jul -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_circle_mgmt_leave"
                 style="@style/Widget.GuardBand.Button.Outlined"
@@ -229,7 +234,32 @@
                 android:layout_marginBottom="16dp"
                 android:text="@string/btn_circle_leave"
                 android:textColor="@color/error_red"
+                android:visibility="gone"
                 app:strokeColor="@color/error_red" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_circle_mgmt_delete"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:text="@string/btn_circle_delete"
+                android:textColor="@color/error_red"
+                android:visibility="gone"
+                app:strokeColor="@color/error_red" />
+
+            <!-- Why there is no Leave or hand-over for the owner; shown with
+                 Delete Circle. DESIGN: Jul -->
+            <TextView
+                android:id="@+id/tv_circle_mgmt_delete_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/label_circle_delete_note"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                tools:visibility="visible" />
         </LinearLayout>
     </ScrollView>
 

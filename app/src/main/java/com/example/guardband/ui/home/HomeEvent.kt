@@ -44,4 +44,25 @@ sealed interface HomeEvent {
      * tabs are never shown to it.
      */
     object RequireConsent : HomeEvent
+
+    /**
+     * The account has agreed but not finished setting up: no role yet, or a
+     * wearer with no band or no Circle. Leave for onboarding, which comes back
+     * to Home when it is done.
+     */
+    object RequireOnboarding : HomeEvent
+
+    /**
+     * The gate is open and a `/join` link is waiting on this phone: open the
+     * join step with its code filled in.
+     */
+    object ShowJoinCircle : HomeEvent
+
+    /**
+     * The gate is open and a waiting `/join` link is for a Circle this
+     * account is **already in** (2026-12-07): no join screen. Track is shown
+     * on that Circle's band (already chosen in the selection stores) and
+     * [message] says why.
+     */
+    data class ShowCircleOnTrack(val message: String) : HomeEvent
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -23,6 +24,8 @@ import com.example.guardband.ui.login.LoginActivity
 import com.example.guardband.ui.notifications.AlertNotificationsActivity
 import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.ui.notifications.NotificationsFragment
+import com.example.guardband.ui.onboarding.OnboardingActivity
+import com.example.guardband.ui.onboarding.OnboardingMode
 import com.example.guardband.ui.settings.SettingsFragment
 import com.example.guardband.ui.track.TrackFragment
 import com.example.guardband.ui.verify.VerifyRequiredActivity
@@ -57,9 +60,9 @@ import kotlinx.coroutines.launch
  * the FragmentManager re-adds the old ones by itself; the cover hides them
  * until the gate opens again.
  *
- * **Notifications land here** ([launchIntent]): an alert opens Alert history,
- * the watch's ongoing notification opens Alert notifications over Settings,
- * both through the gate
+ * **Notifications land here** ([launchIntent]): an alert opens Alert history
+ * on the band that alerted, the watch's ongoing notification opens Alert
+ * notifications over Settings, both through the gate
  * ([HomeViewModel.onLaunchTargetRequested]). Once the gate opens, the alert
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
  *
@@ -159,9 +162,11 @@ class HomeActivity : AppCompatActivity() {
     /** Forwards a notification's target once, then forgets it. */
     private fun handleLaunchTarget(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_LAUNCH_TARGET) ?: return
+        val band = intent.getStringExtra(EXTRA_LAUNCH_BAND)
         intent.removeExtra(EXTRA_LAUNCH_TARGET)
+        intent.removeExtra(EXTRA_LAUNCH_BAND)
         val target = HomeLaunchTarget.entries.find { it.name == name } ?: return
-        viewModel.onLaunchTargetRequested(target)
+        viewModel.onLaunchTargetRequested(target, band)
     }
 
     /**
@@ -230,6 +235,20 @@ class HomeActivity : AppCompatActivity() {
             // Cleared too: Back from the consent screen must not reach tabs
             // the account has not agreed to use.
             HomeEvent.RequireConsent -> leaveFor(ConsentRequiredActivity::class.java)
+
+            // Cleared too: onboarding comes back here when it is done, and
+            // Back from it must not reach tabs for an account not set up yet.
+            HomeEvent.RequireOnboarding -> leaveFor(OnboardingActivity::class.java)
+
+            // Over the tabs, not instead of them: Back returns here.
+            HomeEvent.ShowJoinCircle ->
+                startActivity(OnboardingActivity.intent(this, OnboardingMode.JOIN))
+
+            // A link for a Circle already joined: Track, on that Circle's band.
+            is HomeEvent.ShowCircleOnTrack -> {
+                show(HomeDestinations.TRACK)
+                Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -350,15 +369,23 @@ class HomeActivity : AppCompatActivity() {
         private const val STATE_LAST_TAB_TAG = "state_last_tab_tag"
         private const val STATE_INCIDENT_RETURN_TAG = "state_incident_return_tag"
         private const val EXTRA_LAUNCH_TARGET = "com.example.guardband.extra.LAUNCH_TARGET"
+        /** Internal for AlertNotifierTest, which checks which band a tap opens. */
+        internal const val EXTRA_LAUNCH_BAND = "com.example.guardband.extra.LAUNCH_BAND"
 
         /**
          * Opens the host at [target], for a notification's tap. Brings an
          * existing host forward (clearing anything above it) rather than
          * stacking a second one; a fresh one still meets the gate first.
+         *
+         * [bandId] is the band whose alert was tapped, for Alert history. The
+         * host is not exported, so only this app's own PendingIntents (all
+         * immutable) can deliver it; it is still only a request, honoured
+         * only for a band the account already sees.
          */
-        fun launchIntent(context: Context, target: HomeLaunchTarget): Intent =
+        fun launchIntent(context: Context, target: HomeLaunchTarget, bandId: String? = null): Intent =
             Intent(context, HomeActivity::class.java)
                 .putExtra(EXTRA_LAUNCH_TARGET, target.name)
+                .apply { if (bandId != null) putExtra(EXTRA_LAUNCH_BAND, bandId) }
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

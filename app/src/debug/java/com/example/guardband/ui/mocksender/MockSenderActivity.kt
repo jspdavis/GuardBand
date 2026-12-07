@@ -22,7 +22,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
@@ -79,12 +78,12 @@ import kotlinx.coroutines.launch
  * so release builds stay clean. The receiver app never requests location.
  *
  * **Band identity (docs/device-pairing.md §2):** the harness signs in as its
- * own band on opening ([AlertSender.signIn]) and shows its band id. Sends go
- * to `guardband-001`, signed in when possible; the switch sends them to the
- * band's own id instead (the app does not read it until pairing). "New band
- * id" forgets the identity, like the firmware's RESETID.
+ * own band on opening ([AlertSender.signIn]) and shows its band id. Every
+ * send goes to that id (2026-12-06: `guardband-001` is retired); an account
+ * must pair it before the app shows anything. "New band id" forgets the
+ * identity, like the firmware's RESETID, and the new id has to be paired again.
  *
- * View IDs: ibBack, btnBand, tvTracking, tvBattery, sbBattery, tvBandId, swOwnBandId,
+ * View IDs: ibBack, btnBand, tvTracking, tvBattery, sbBattery, tvBandId, tvBandIdHint,
  * btnCopyBandId, btnNewBandId, tvStatus, tvGpsStatus.
  */
 class MockSenderActivity : AppCompatActivity() {
@@ -94,7 +93,6 @@ class MockSenderActivity : AppCompatActivity() {
     private lateinit var tvBattery: TextView
     private lateinit var sbBattery: SeekBar
     private lateinit var tvBandId: TextView
-    private lateinit var swOwnBandId: SwitchCompat
     private lateinit var btnNewBandId: Button
     private lateinit var btnCopyBandId: Button
     private lateinit var tvStatus: TextView
@@ -238,15 +236,14 @@ class MockSenderActivity : AppCompatActivity() {
         tvBattery = findViewById(R.id.tvBattery)
         sbBattery = findViewById(R.id.sbBattery)
         tvBandId = findViewById(R.id.tvBandId)
-        swOwnBandId = findViewById(R.id.swOwnBandId)
         btnNewBandId = findViewById(R.id.btnNewBandId)
         btnCopyBandId = findViewById(R.id.btnCopyBandId)
         tvStatus = findViewById(R.id.tvStatus)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
 
-        // Back to Settings, whose Mock Sender row is the only way in since
-        // the launcher icon went. Through the dispatcher rather than
-        // finish(), so the arrow and the system Back do the same thing.
+        // Back to where it was opened: Settings' Mock Sender row, or the pair
+        // step's link (both through MockSenderLink). Through the dispatcher
+        // rather than finish(), so the arrow and the system Back do the same thing.
         findViewById<ImageButton>(R.id.ibBack).setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
@@ -254,22 +251,14 @@ class MockSenderActivity : AppCompatActivity() {
 
     /**
      * Signs in straight away, so the band id shows before the first alert.
-     * The switch is read on the next send; it stops any tracking, so one
-     * panic's path never splits across two band ids.
+     * A new band id stops any tracking, so one panic's path never splits
+     * across two band ids.
      */
     private fun setUpBandIdentity() {
         renderBandId(signingIn = true)
         lifecycleScope.launch {
             signInFailure = alertSender.signIn()
             renderBandId()
-        }
-
-        swOwnBandId.setOnCheckedChangeListener { _, checked ->
-            alertSender.writeToOwnId = checked
-            if (trackingJob != null) {
-                stopTracking()
-                tvTracking.text = getString(R.string.mock_sender_tracking_switched)
-            }
         }
 
         btnCopyBandId.setOnClickListener { copyBandId() }
@@ -290,8 +279,8 @@ class MockSenderActivity : AppCompatActivity() {
     }
 
     /**
-     * Puts the bare band id on the clipboard, for the app's Pair a band, My
-     * band tab. Android 13 and later confirm a copy themselves, so the toast
+     * Puts the bare band id on the clipboard, for the app's pair step (Device →
+     * Pair a band). Android 13 and later confirm a copy themselves, so the toast
      * is only for older phones.
      */
     private fun copyBandId() {
@@ -598,11 +587,9 @@ class MockSenderActivity : AppCompatActivity() {
         )
 
         result.onSuccess { sent ->
-            if (sent.signedIn) signInFailure = null
+            signInFailure = null
             val source = if (fix != null) "real GPS" else "simulated"
-            val signIn = if (sent.signedIn) "signed in" else "not signed in"
-            val where = if (sent.toOwnId) " · own band id" else ""
-            tvStatus.text = "✓ Sent ${type.name} as #${sent.sequenceId} ($source · 🔋$battery% · $signIn$where)"
+            tvStatus.text = "✓ Sent ${type.name} as #${sent.sequenceId} ($source · 🔋$battery%)"
         }.onFailure { error ->
             tvStatus.text = "✗ Failed: ${error.message}"
         }

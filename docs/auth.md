@@ -24,7 +24,7 @@ session on a phone:**
 | `AuthRepository.reauthenticateWithPassword` and `dialog_reauth_password` | Delete account re-authenticates a password account with its password (`PASSWORD` wins a mixed account). A Google account goes back through the chooser instead. |
 | The verification gate (`ui/verify/VerifyRequiredActivity`) and Account information's Verified / Resend | An unverified password account is still stopped before the tabs (§4). |
 | The email-action App Link: `ResetPasswordActivity`, `ResetSuccessActivity`, `VerifyEmailActivity`, `EmailActionLink`, `ResetLinkParser`, `PasswordCriteria` | Opens any reset or verification email Firebase sends (§2). A dead reset link now leads back to Login; there is no request screen to send anyone to. |
-| `AuthRepository.createAccount` and the "register" branch of `SignUpContactsActivity` / `SignUpConsentViewModel` | Only the deleted Name screen opened it, so it can no longer run. Left in place because the same two screens are the live complete-profile step. |
+| `AuthRepository.createAccount` and the "register" branch of `SignUpContactsActivity` / `SignUpConsentViewModel` | Only the deleted Name screen opened it, so it can no longer run. Left in place because the same two screens were the live complete-profile step. **On `feature/circles-roles` (2026-12-06) both screens are deleted**; `createAccount` and `UserProfileRepository.finalizeSignUp` remain with no caller and go in the password pass. |
 
 Once the Email/Password provider is disabled in the Firebase Console, all of
 the above can go in one pass.

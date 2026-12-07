@@ -32,20 +32,22 @@ for a demo. MapTiler is untouched: no map tiles load in the background.
 
 ## 2. Who is told, and what they see
 
-**The wearer's phone**, meaning the phone this app is signed in on. There
-are no roles yet, so the wording is written to the wearer ("your band").
-When roles exist, a guardian's phone would want a different panic channel
-(loud, heads-up), which needs a new channel id, because channels belong to
-the user once created.
+**Every band the account can open on Track (2026-12-06,
+[circles.md](circles.md) §11):** its own band, worded to the wearer ("your
+band"), and the band of each Circle it guards, worded with **the Circle's
+name** ("Panic alert from Ana's Circle at …"), in the private text only. A
+guardian's phone may want a louder panic channel than the wearer's; that
+needs a new channel id, because channels belong to the user once created,
+and is not done (`DESIGN: Jul`).
 
 | Type | Channel | Importance | Title | Text (unlocked) |
 |---|---|---|---|---|
-| PANIC | `alert_panic` Panic alerts | default, **no sound**, one short vibration | Panic alert sent | Your band sent a panic alert at Oct 19, 9:05 PM. |
-| LOW_BATTERY | `alert_battery` Band battery | default, default sound | Band battery low | Your band is at 18%. Charge it soon. ("Your band's battery is low." without a percent.) |
-| CHECKIN | `alert_checkin` Check-ins | low, silent | Check-in received | Your check-in at Oct 19, 9:05 PM reached GuardBand. |
-| unknown type | `alert_other` Other band alerts | default | New band alert | Your band sent an alert at Oct 19, 9:05 PM. Open GuardBand to see it. |
-| more than 3 at once | `alert_other` | default | GuardBand | 2 more alerts from your band. |
-| the watch itself | `alert_watch` Alert watch | low, silent, ongoing | GuardBand | Watching your band for alerts |
+| PANIC | `alert_panic` Panic alerts | default, **no sound**, one short vibration | Panic alert sent | Your band sent a panic alert at Oct 19, 9:05 PM. / Panic alert from Ana's Circle at Oct 19, 9:05 PM. |
+| LOW_BATTERY | `alert_battery` Band battery | default, default sound | Band battery low | Your band is at 18%. Charge it soon. ("Your band's battery is low." without a percent.) / The band in Ana's Circle is at 18%. |
+| CHECKIN | `alert_checkin` Check-ins | low, silent | Check-in received | Your check-in at Oct 19, 9:05 PM reached GuardBand. / Check-in from Ana's Circle at Oct 19, 9:05 PM. |
+| unknown type | `alert_other` Other band alerts | default | New band alert | Your band sent an alert at Oct 19, 9:05 PM. Open GuardBand to see it. / New alert from Ana's Circle at … |
+| more than 3 at once (per band) | `alert_other` | default | GuardBand | 2 more band alerts. |
+| the watch itself | `alert_watch` Alert watch | low, silent, ongoing | GuardBand | Watching for band alerts |
 
 `TRACKING_UPDATE` is never notified.
 
@@ -56,13 +58,16 @@ tells the wearer it landed. The user can make it louder in the system's
 channel settings; the app cannot change it after the channel exists. This
 is a `DESIGN: Jul` decision; changing it means a new channel id.
 
-**Never in a notification:** coordinates, an address, a map link, the
-user's or a contact's name, the profile photo (no large icon), the device id
-or an email. The claim "your contacts were texted" is not made either: the
+**Never in a notification:** coordinates, an address, a map link, a
+person's name (the user's, a contact's or a Circle member's), the profile
+photo (no large icon), the device id or an email. A guarded band's Circle
+name is the one name allowed, in the private text only. Each band's
+notifications have their own tag (`AlertNotifier.alertTag`, a hash of the
+id), so two bands at the same `sequenceId` do not replace each other. The claim "your contacts were texted" is not made either: the
 app cannot know it until the firmware reports it.
 
 **Lock screen.** Every alert is `VISIBILITY_PRIVATE` with a public version
-reading "GuardBand / New alert from your band. Unlock to see it.", and all
+reading "GuardBand / New band alert. Unlock to see it." (no Circle name), and all
 of them share one status-bar icon (`ic_stat_alert`, the GuardBand mark as a
 one-colour silhouette since 2026-10-27; it was a plain bell), so the
 status bar does not show a panic octagon either. The public version only
@@ -70,9 +75,18 @@ appears when the phone's lock screen is set to **hide sensitive content**; on
 "show all content" Android shows the full text, which is why the full text
 is kept free of anything sensitive.
 
-**Tap.** Opens `HomeActivity` at Alert history (the watch's own notification
-opens the Alert notifications screen over Settings, so Back lands on
-Settings). The target waits for the Home gate: a signed-out,
+**Tap.** Opens `HomeActivity` at Alert history **on the band that alerted**
+(2026-12-06), and the watch's own notification opens the Alert notifications
+screen over Settings, so Back lands on Settings. The band id is an extra of
+the tap's PendingIntent, never in the words: `FLAG_IMMUTABLE`, an explicit
+Intent to the unexported host, one PendingIntent per band (the band's request
+code plus `AlertNotifier.ACTION_OPEN_ALERT`, because extras alone do not tell
+two PendingIntents apart and `FLAG_UPDATE_CURRENT` would point every alert at
+the last band). Once the gate opens, `HomeViewModel` writes the band to
+`BandSelectionStore`; the alert screens follow it and `TrackViewModel`
+switches to the view that has it. A band the account no longer sees is
+refused: Track writes its own band back. No new permission. The target waits
+for the Home gate: a signed-out,
 unverified, consent-less or deletion-pending account meets its gate as
 usual, and the target is dropped. A failed gate read keeps it for Retry.
 
@@ -104,12 +118,12 @@ high-water mark, the newest `sequenceId` it has handled, per device id.
   a 6-hour daily limit once the app targets API 35.
 - Subscribes with `AlertRepository.DEFAULT_HISTORY_WINDOW`, the alert
   screens' own window, so while both run the SDK serves them from one listen.
-- **Which band (2026-11-10):** it follows `BandSelection.watchedBandOf(bands)`,
-  the one-argument rule, so it ignores the Track switcher's choice
-  (`BandSelectionStore`), so it watches the account's own band: the one it
-  claimed, else `guardband-001` (`BandList`, 2026-11-11;
-  [device-pairing.md](device-pairing.md) §9). Following the switcher, or
-  every watched band, is a later step.
+- **Which bands (2026-12-06):** `AlertWatchTargets`, the list Track offers:
+  the own band (`BandSelection.ownBandOf`) and each guarded Circle's band,
+  one history listener per band with its own high-water mark. It ignores
+  the Track switcher's choice. A change of the list restarts the listeners
+  (the marks make that harmless); a failed Circles read keeps the last list.
+  A tap opens Alert history on the band that alerted (§2, "Tap").
 - **Started only from foreground code** (`AlertWatch.start`): the
   switch, and `HomeActivity` once its gate opens, if the switch is on, the
   user is signed in and the phone allows the app's notifications
@@ -126,9 +140,12 @@ high-water mark, the newest `sequenceId` it has handled, per device id.
   foreground" only. Never an alert, a uid or a coordinate.
 
 **Stored on the phone** (`AlertNotificationPrefs`, private SharedPreferences
-file `alert_notifications`): whether the switch is on, and the high-water
-mark. No alert content. It is per phone, not per account, because the band
-is shared until pairing exists.
+file `alert_notifications`): whether the switch is on, and one high-water
+mark per band, keyed by the band id. No alert content. The switch is per
+phone, not per account; the marks are per band, so two accounts signed in
+one after the other on the same phone, guarding the same band, share its
+mark (neither is re-notified of what the other already saw), and a band
+neither guards any more keeps a stale mark that nothing reads.
 
 ## 5. Permissions
 

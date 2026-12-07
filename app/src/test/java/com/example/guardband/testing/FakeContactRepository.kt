@@ -70,9 +70,6 @@ class FakeContactRepository(
         if (contacts.value.none { it.id == contactId }) {
             return Result.failure(ContactError.NotFound)
         }
-        if (!InputValidator.canDeleteContact(contacts.value.size)) {
-            return Result.failure(ContactError.MinimumContacts)
-        }
         contacts.value = contacts.value.filterNot { it.id == contactId }
         return Result.success(Unit)
     }
@@ -88,8 +85,8 @@ class FakeContactRepository(
     }
 
     companion object {
-        /** [MIN_CONTACTS][InputValidator.MIN_CONTACTS] stored contacts: deletes are allowed off this. */
-        fun atMinimum(): List<EmergencyContact> = List(InputValidator.MIN_CONTACTS) { index ->
+        /** One stored contact, `seed-0`. */
+        fun oneContact(): List<EmergencyContact> = List(1) { index ->
             EmergencyContact(
                 id = "seed-$index",
                 name = "Contact $index",
@@ -99,7 +96,7 @@ class FakeContactRepository(
         }
 
         /**
-         * A large list of contacts for tests that need more than [atMinimum].
+         * A large list of contacts for tests that need more than [oneContact].
          *
          * There is no hard upper cap ([InputValidator.MAX_CONTACTS] is [Int.MAX_VALUE]),
          * so this just returns a fixed set of 10 contacts — enough to exercise

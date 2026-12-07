@@ -13,6 +13,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -20,6 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
+import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.track.CircleMemberAdapter
 import com.example.guardband.ui.track.CircleMemberUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -28,8 +31,25 @@ import kotlinx.coroutines.launch
 
 /**
  * Circle Management screen: view Circle members and their monitoring statuses,
- * copy/share/regenerate the invitation code, rename the Circle (admin),
- * remove members (admin), or leave the Circle.
+ * copy/share/regenerate the invitation code, rename the Circle, remove
+ * members and delete it (the owner), or leave it (a guardian).
+ *
+ * **The owner alone sees the invite card** (2026-12-07): the code, Copy,
+ * Share and Regenerate. A guardian sees the members and Leave circle, and no
+ * invite control anywhere. The rules refuse a non-owner's invite write
+ * anyway; hiding the card is so nobody is offered what they cannot do, and so
+ * the app never hands a guardian the code to pass on (members can still read
+ * it at the data level: database-rules.md §12).
+ *
+ * View ids: `tv_circle_mgmt_title`, `btn_circle_mgmt_rename`,
+ * `card_circle_mgmt_invite`, `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`,
+ * `btn_circle_mgmt_share`, `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
+ * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`, `tv_circle_mgmt_delete_note`.
+ *
+ * The owner has Delete Circle and no Leave: a Circle is built on its owner's
+ * band, so it cannot be left by them or handed to someone else (2026-12-07,
+ * not built; docs/circles.md §16). The note under Delete and the first delete
+ * dialog say so.
  */
 class CircleManagementActivity : AppCompatActivity() {
 
@@ -47,6 +67,7 @@ class CircleManagementActivity : AppCompatActivity() {
     private lateinit var errorView: View
     private lateinit var tvError: TextView
     private lateinit var contentView: View
+    private lateinit var inviteCard: View
     private lateinit var tvCode: TextView
     private lateinit var tvCodeExpiry: TextView
     private lateinit var btnCopy: Button
@@ -54,8 +75,14 @@ class CircleManagementActivity : AppCompatActivity() {
     private lateinit var btnRegen: Button
     private lateinit var tvMembersHeader: TextView
     private lateinit var btnLeave: Button
+    private lateinit var btnDelete: Button
+    private lateinit var tvDeleteNote: TextView
 
     private lateinit var memberAdapter: CircleMemberAdapter
+
+    /** The open delete confirmation, and the [DeleteStep] it is for. */
+    private var deleteDialog: AlertDialog? = null
+    private var deleteDialogStep = DeleteStep.NONE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +101,7 @@ class CircleManagementActivity : AppCompatActivity() {
         errorView = findViewById(R.id.ll_circle_mgmt_error)
         tvError = findViewById(R.id.tv_circle_mgmt_error)
         contentView = findViewById(R.id.sv_circle_mgmt_content)
+        inviteCard = findViewById(R.id.card_circle_mgmt_invite)
         tvCode = findViewById(R.id.tv_circle_mgmt_code)
         tvCodeExpiry = findViewById(R.id.tv_circle_mgmt_code_expiry)
         btnCopy = findViewById(R.id.btn_circle_mgmt_copy)
@@ -81,6 +109,8 @@ class CircleManagementActivity : AppCompatActivity() {
         btnRegen = findViewById(R.id.btn_circle_mgmt_regen)
         tvMembersHeader = findViewById(R.id.tv_circle_mgmt_members_header)
         btnLeave = findViewById(R.id.btn_circle_mgmt_leave)
+        btnDelete = findViewById(R.id.btn_circle_mgmt_delete)
+        tvDeleteNote = findViewById(R.id.tv_circle_mgmt_delete_note)
 
         findViewById<Button>(R.id.btn_circle_mgmt_retry)
             .setOnClickListener { viewModel.onRetryClicked() }
@@ -96,6 +126,7 @@ class CircleManagementActivity : AppCompatActivity() {
         btnShare.setOnClickListener { shareCode() }
         btnRegen.setOnClickListener { viewModel.onRegenerateInviteCode() }
         btnLeave.setOnClickListener { confirmLeaveCircle() }
+        btnDelete.setOnClickListener { viewModel.onDeleteCircleClicked() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -120,12 +151,24 @@ class CircleManagementActivity : AppCompatActivity() {
         tvTitle.text = circle?.name?.takeIf { it.isNotBlank() }
             ?: getString(R.string.title_circle_management)
 
-        btnRename.isVisible = state.isCurrentUserAdmin && !state.isMutating
-        btnRegen.isVisible = state.isCurrentUserAdmin && !state.isMutating
+        btnRename.isVisible = state.isOwner && !state.isMutating
+        // The whole invite card is the owner's: a guardian gets no code to
+        // copy or share, and no Regenerate.
+        inviteCard.isVisible = state.isOwner
+        btnRegen.isVisible = state.isOwner && !state.isMutating
+        // The owner deletes; everyone else leaves. Before the Circle has
+        // been read, neither is offered.
+        btnLeave.isVisible = circle != null && !state.isOwner
+        btnDelete.isVisible = circle != null && state.isOwner
+        // The owner cannot leave or hand the Circle over: it is built on
+        // their band (docs/circles.md §16). The line under Delete says why.
+        tvDeleteNote.isVisible = btnDelete.isVisible
         btnLeave.isEnabled = !state.isMutating
+        btnDelete.isEnabled = !state.isMutating
 
         val code = circle?.inviteCode.orEmpty()
-        tvCode.text = code
+        // XXXX-XXXX, as on the invite step and in the share message.
+        tvCode.text = InviteCode.display(code)
         btnCopy.isEnabled = code.isNotEmpty()
         btnShare.isEnabled = code.isNotEmpty()
 
@@ -139,11 +182,13 @@ class CircleManagementActivity : AppCompatActivity() {
             }
         }
 
+        renderDeleteDialog(state)
+
         tvMembersHeader.text = getString(R.string.label_circle_members_header, state.members.size)
         memberAdapter.submitMembers(
             members = state.members,
             selectedUid = null,
-            isAdmin = state.isCurrentUserAdmin
+            isAdmin = state.isOwner
         )
     }
 
@@ -156,17 +201,20 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private fun copyCode() {
+        if (!viewModel.uiState.value.isOwner) return
         val code = viewModel.uiState.value.circle?.inviteCode.orEmpty()
         if (code.isEmpty()) return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Circle Invite Code", code))
+        // Copied as shown; the join field takes it with or without the hyphen.
+        clipboard.setPrimaryClip(ClipData.newPlainText("Circle Invite Code", InviteCode.display(code)))
         Toast.makeText(this, R.string.toast_code_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun shareCode() {
+        if (!viewModel.uiState.value.isOwner) return
         val circle = viewModel.uiState.value.circle ?: return
         if (circle.inviteCode.isBlank()) return
-        val text = getString(R.string.share_circle_invite_text, circle.name, circle.inviteCode)
+        val text = InviteShareText.forCode(circle.inviteCode)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
@@ -202,20 +250,74 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private fun confirmLeaveCircle() {
-        val state = viewModel.uiState.value
-        val extra = when {
-            state.members.size <= 1 -> getString(R.string.dialog_circle_leave_last_member)
-            state.isCurrentUserAdmin -> getString(R.string.dialog_circle_leave_owner_transfer)
-            else -> getString(R.string.dialog_circle_leave_message)
-        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.dialog_circle_leave_title)
-            .setMessage(extra)
+            .setMessage(R.string.dialog_circle_leave_message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.btn_circle_leave) { _, _ ->
                 viewModel.onLeaveCircle()
             }
             .show()
+    }
+
+    /**
+     * The two delete confirmations, drawn from [CircleManagementUiState.deleteStep]
+     * (the ViewModel holds the flow, so it is tested there): the warning that
+     * members lose access, with Continue; then the last one, which names the
+     * Circle, says it cannot be undone and has the red Delete. Each dialog
+     * reports its own close, which the ViewModel ignores once a button has
+     * moved the flow on.
+     */
+    private fun renderDeleteDialog(state: CircleManagementUiState) {
+        val step = state.deleteStep
+        if (step == deleteDialogStep) return
+        closeDeleteDialog()
+        deleteDialogStep = step
+        deleteDialog = when (step) {
+            DeleteStep.NONE -> null
+            DeleteStep.WARNING -> MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.dialog_circle_delete_title)
+                .setMessage(R.string.dialog_circle_delete_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.btn_circle_delete_continue) { _, _ ->
+                    viewModel.onDeleteWarningAccepted()
+                }
+                .setOnDismissListener { viewModel.onDeleteDialogDismissed(DeleteStep.WARNING) }
+                .show()
+            DeleteStep.FINAL -> {
+                val name = state.circle?.name?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.title_circle_management)
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(getString(R.string.dialog_circle_delete_final_title, name))
+                    .setMessage(R.string.dialog_circle_delete_final_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.btn_circle_delete_final) { _, _ ->
+                        viewModel.onDeleteConfirmed()
+                    }
+                    .setOnDismissListener { viewModel.onDeleteDialogDismissed(DeleteStep.FINAL) }
+                    .show()
+                    .also {
+                        // Destructive. DESIGN: Jul (a placeholder red on the theme's text button).
+                        it.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(getColor(R.color.error_red))
+                    }
+            }
+        }
+    }
+
+    /** Closes the open delete dialog without reporting it as a Cancel. */
+    private fun closeDeleteDialog() {
+        deleteDialog?.let {
+            it.setOnDismissListener(null)
+            it.dismiss()
+        }
+        deleteDialog = null
+    }
+
+    override fun onDestroy() {
+        // A recreated screen reopens the same step from the state; this one
+        // must not leak its window or count as a Cancel.
+        closeDeleteDialog()
+        super.onDestroy()
     }
 
     companion object {

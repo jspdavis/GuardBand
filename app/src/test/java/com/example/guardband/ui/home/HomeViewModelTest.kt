@@ -4,9 +4,13 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeBandSelectionStore
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +45,9 @@ class HomeViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val profiles = FakeUserProfileRepository()
+    private val circles = FakeCircleRepository()
+    private val invites = FakePendingInviteStore()
+    private val bandStore = FakeBandSelectionStore("band-before")
     private val uid = FakeAuthRepository.DEFAULT_USER.id
 
     /** The gate under test and every event it has sent so far. */
@@ -58,7 +65,8 @@ class HomeViewModelTest {
         verified: Boolean = true,
         providers: Set<SignInProvider> = setOf(SignInProvider.PASSWORD),
         user: User = FakeAuthRepository.DEFAULT_USER,
-        settle: Boolean = true
+        settle: Boolean = true,
+        setUp: Boolean = true
     ): Opened {
         val auth = FakeAuthRepository(
             signedIn = signedIn,
@@ -66,7 +74,10 @@ class HomeViewModelTest {
             providers = providers,
             user = user
         )
-        val vm = HomeViewModel(auth, profiles)
+        // Set up, unless a test says otherwise: these tests are about the
+        // gates before onboarding (HomeViewModelOnboardingTest has its own).
+        if (setUp) profiles.roles.putIfAbsent(user.id, UserRole.GUARDIAN)
+        val vm = HomeViewModel(auth, profiles, circles, invites, bandSelectionStore = bandStore)
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }
@@ -96,20 +107,19 @@ class HomeViewModelTest {
 
     // ── Consent present ───────────────────────────────────────────────────────
 
-    /** Agreed before the notice was reworded: not re-prompted. */
+    /** Agreed before Circles (notice 1.5): asked again, once (ConsentGate.MINIMUM_VERSION). */
     @Test
-    fun `consent at 1_0 lets the user straight in`() = runTest {
+    fun `consent at 1_0 goes to the consent screen again`() = runTest {
         agreed("1.0")
 
         val opened = open()
 
-        assertTrue(opened.events.isEmpty())
-        assertEquals(HomeGateState.OPEN, opened.gate)
+        assertEquals(listOf<HomeEvent>(HomeEvent.RequireConsent), opened.events)
     }
 
     @Test
-    fun `consent at 1_1 lets the user straight in`() = runTest {
-        agreed("1.1")
+    fun `consent at 1_5 lets the user straight in`() = runTest {
+        agreed("1.5")
 
         val opened = open()
 
@@ -117,6 +127,7 @@ class HomeViewModelTest {
         assertEquals(HomeGateState.OPEN, opened.gate)
     }
 
+    /** The gate only reads: the consent screen's Agree is the one write. */
     @Test
     fun `an account with consent is never rewritten by the gate`() = runTest {
         agreed("1.0")
@@ -148,10 +159,20 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `a pinned consent record is honoured`() = runTest {
-        profiles.consentRecordResult = Result.success(ConsentRecord(version = "1.1"))
+    fun `a pinned consent record at the minimum version is honoured`() = runTest {
+        profiles.consentRecordResult = Result.success(ConsentRecord(version = "1.5"))
 
         assertEquals(HomeGateState.OPEN, open().gate)
+    }
+
+    /** Notice 1.5 changed what others see: an older agreement is asked again, once. */
+    @Test
+    fun `a consent record older than 1_5 goes to the consent screen`() = runTest {
+        profiles.consentRecordResult = Result.success(ConsentRecord(version = "1.4"))
+
+        val opened = open()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.RequireConsent), opened.events)
     }
 
     // ── Consent absent ────────────────────────────────────────────────────────
@@ -203,7 +224,7 @@ class HomeViewModelTest {
     @Test
     fun `switching to a different account that has agreed lets it in`() = runTest {
         profiles.saveProfile(uid, "Alex Rivera", "alex@guardband.com")
-        agreed("1.0", forUid = "uid-2")
+        agreed("1.5", forUid = "uid-2")
         val other = User(id = "uid-2", name = "Sam Cruz", email = "sam@guardband.com")
 
         assertEquals(HomeGateState.OPEN, open(user = other).gate)
@@ -262,7 +283,7 @@ class HomeViewModelTest {
 
     @Test
     fun `retry after a failure lets a consenting user in`() = runTest {
-        agreed("1.0")
+        agreed("1.5")
         profiles.consentRecordResult = Result.failure(AuthError.Network)
         val opened = open()
         assertEquals(HomeGateState.FAILED, opened.gate)
@@ -289,7 +310,7 @@ class HomeViewModelTest {
 
     @Test
     fun `retry is ignored unless the read failed`() = runTest {
-        agreed("1.0")
+        agreed("1.5")
         val opened = open()
         val readsBefore = profiles.consentRecordCalls
 
@@ -342,7 +363,7 @@ class HomeViewModelTest {
 
     @Test
     fun `another account's marker does not redirect this one`() = runTest {
-        agreed("1.0")
+        agreed("1.5")
         profiles.pendingDeletion += "uid-somebody-else"
 
         val opened = open()
@@ -371,7 +392,7 @@ class HomeViewModelTest {
     /** Google proved the address; there is no inbox step to wait for. */
     @Test
     fun `a google account is never gated on verification`() = runTest {
-        agreed("1.0")
+        agreed("1.5")
 
         val opened = open(verified = false, providers = setOf(SignInProvider.GOOGLE))
 
@@ -382,7 +403,7 @@ class HomeViewModelTest {
     /** No flow could verify it, so locking it out would strand it. */
     @Test
     fun `an account with no known provider is not gated on verification`() = runTest {
-        agreed("1.0")
+        agreed("1.5")
 
         assertTrue(open(verified = false, providers = emptySet()).events.isEmpty())
     }
@@ -415,7 +436,7 @@ class HomeViewModelTest {
 
     @Test
     fun `see all on the recent alerts panel asks the host for the alert history`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         val opened = open()
 
         opened.vm.onSeeAllAlertsClicked()
@@ -428,7 +449,7 @@ class HomeViewModelTest {
 
     @Test
     fun `the Device tab's contacts row asks the host for the Contacts tab`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         val opened = open()
 
         opened.vm.onContactsSummaryClicked()
@@ -442,7 +463,7 @@ class HomeViewModelTest {
 
     @Test
     fun `an alert notification opens alert history once the gate is open`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         val opened = open()
 
         opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY)
@@ -453,7 +474,7 @@ class HomeViewModelTest {
 
     @Test
     fun `the watch notification opens alert notifications`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         val opened = open()
 
         opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_NOTIFICATIONS)
@@ -465,7 +486,7 @@ class HomeViewModelTest {
     /** Tapped on a cold start: held while the record is read, then opened. */
     @Test
     fun `a target requested while the gate checks waits for it to open`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         val held = CompletableDeferred<Unit>()
         profiles.readsHeldUntil = held
         val opened = open(settle = false)
@@ -528,7 +549,7 @@ class HomeViewModelTest {
     /** "Could not tell" is not "no": the target survives for the Retry. */
     @Test
     fun `a held target survives a failed read and opens after retry`() = runTest {
-        agreed("1.1")
+        agreed("1.5")
         profiles.consentRecordResult = Result.failure(AuthError.Network)
         val opened = open()
         opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY)
@@ -540,5 +561,61 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)
+    }
+
+    // ── The band that alerted (2026-12-06) ────────────────────────────────────
+
+    @Test
+    fun `an alert's band is chosen before alert history opens`() = runTest {
+        agreed("1.5")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+        advanceUntilIdle()
+
+        assertEquals("band-ana", bandStore.selected.value)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)
+    }
+
+    @Test
+    fun `a held band is chosen only once the gate opens`() = runTest {
+        agreed("1.5")
+        val held = CompletableDeferred<Unit>()
+        profiles.readsHeldUntil = held
+        val opened = open(settle = false)
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+        runCurrent()
+        assertEquals("band-before", bandStore.selected.value)
+
+        held.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("band-ana", bandStore.selected.value)
+    }
+
+    @Test
+    fun `a held band is dropped with its target`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        profiles.readsHeldUntil = held
+        val opened = open(settle = false)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY, "band-ana")
+
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.RequireConsent), opened.events)
+        assertEquals("band-before", bandStore.selected.value)
+    }
+
+    @Test
+    fun `no band, or the watch notification, leaves the choice alone`() = runTest {
+        agreed("1.5")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_HISTORY)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.ALERT_NOTIFICATIONS, "band-ana")
+        advanceUntilIdle()
+
+        assertEquals("band-before", bandStore.selected.value)
     }
 }

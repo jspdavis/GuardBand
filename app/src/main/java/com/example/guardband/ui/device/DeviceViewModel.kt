@@ -10,6 +10,7 @@ import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.BandSelection
+import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.alert.AlertPlaces
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -51,8 +53,14 @@ import kotlinx.coroutines.launch
  * the account wears ([BandSelection.ownBandOf]): none is
  * [DevicePairing.Unpaired], even when it watches friends' bands, which
  * belong to Track. The id is for display only; which band the alert screens
- * read is the repository's wiring, never this ViewModel's. Today every
- * account wears the one hard-coded band, which answers without a listener.
+ * read is the repository's wiring, never this ViewModel's.
+ *
+ * **Only the own band's alerts count (2026-12-06).** The alert screens follow
+ * Track's switcher ([BandSelectionStore]), so while Track shows a guarded
+ * Circle's band their state is that band's. It is ignored then, and the card
+ * keeps what the own band last said, aging on the next state the tab does
+ * accept. Without this the card would show another wearer's battery and last
+ * seen under this account's band id.
  *
  * No events: the contacts row and the Settings row navigate through
  * [HomeViewModel][com.example.guardband.ui.home.HomeViewModel]. Nothing here
@@ -62,7 +70,8 @@ import kotlinx.coroutines.launch
 class DeviceViewModel(
     private val authRepository: AuthRepository,
     private val userProfileRepository: UserProfileRepository,
-    private val bandRepository: BandRepository
+    private val bandRepository: BandRepository,
+    private val bandSelectionStore: BandSelectionStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(sessionState())
@@ -80,6 +89,9 @@ class DeviceViewModel(
     /** The alert screens' last state, so a band arriving later has a card at once. */
     private var lastAlerts: AlertUiState? = null
 
+    /** Every band the account can open, so a stale switcher choice is told apart. */
+    private var bandIds: Set<String> = emptySet()
+
     init {
         loadProfile()
         observeOwnBand()
@@ -93,9 +105,22 @@ class DeviceViewModel(
      * alerts are a watched band's, and are ignored here.
      */
     fun onAlertsChanged(alerts: AlertUiState) {
+        if (!alertsAreOwnBand()) return
         lastAlerts = alerts
         if (ownBandId != null && !alerts.isLoading) band = band.after(alerts.newestReport)
         renderPairing()
+    }
+
+    /**
+     * Whether the alert screens are reading the own band: the switcher picked
+     * nothing, picked it, or picked a band no longer offered (the screens
+     * then fall back to the worn band, [BandSelection.watchedBandOf]). While
+     * Track shows a guarded band the card keeps its last values: a known
+     * limitation (docs/handoff.md), because the tab has no listener of its own.
+     */
+    private fun alertsAreOwnBand(): Boolean {
+        val picked = bandSelectionStore?.selected?.value ?: return true
+        return picked == ownBandId || picked !in bandIds
     }
 
     /**
@@ -106,6 +131,7 @@ class DeviceViewModel(
     private fun observeOwnBand() {
         viewModelScope.launch {
             bandRepository.observeBands()
+                .onEach { list -> bandIds = list.mapTo(mutableSetOf()) { it.deviceId } }
                 .map(BandSelection::ownBandOf)
                 .distinctUntilChanged()
                 .collect { bandId ->
@@ -241,7 +267,8 @@ class DeviceViewModel(
                 DeviceViewModel(
                     RepositoryProvider.authRepository,
                     RepositoryProvider.userProfileRepository,
-                    RepositoryProvider.bandRepository
+                    RepositoryProvider.bandRepository,
+                    RepositoryProvider.bandSelectionStore
                 )
             }
         }

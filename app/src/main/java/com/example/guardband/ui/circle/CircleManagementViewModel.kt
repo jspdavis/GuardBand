@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.CircleMember
-import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.CircleError
@@ -31,7 +30,14 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel for [CircleManagementActivity]: Circle metadata, invite code
- * management, member listing, renaming, member removal, and leaving.
+ * management, member listing, renaming, member removal, leaving (a guardian)
+ * and deleting (the owner).
+ *
+ * **Only the owner manages** (2026-12-07): renaming, removing a member, the
+ * invite code (seeing it, sharing it, making a new one) and deleting all
+ * check [CircleManagementUiState.isOwner], which is the Circle's `ownerUid`
+ * and nothing else. A member's role is not consulted: the rules decide by
+ * `ownerUid` too (database-rules.md §12).
  */
 class CircleManagementViewModel(
     private val circleId: String,
@@ -73,7 +79,7 @@ class CircleManagementViewModel(
     }
 
     fun onRenameCircle(newName: String) {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -103,7 +109,7 @@ class CircleManagementViewModel(
     }
 
     fun onRegenerateInviteCode() {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -128,7 +134,7 @@ class CircleManagementViewModel(
     }
 
     fun onRemoveMember(memberUid: String) {
-        if (!_uiState.value.isCurrentUserAdmin) {
+        if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
             return
         }
@@ -168,6 +174,71 @@ class CircleManagementViewModel(
         }
     }
 
+    /**
+     * Delete Circle, step one: the warning that every member loses access
+     * ([DeleteStep.WARNING]). Owner only. Nothing is deleted yet.
+     */
+    fun onDeleteCircleClicked() {
+        val state = _uiState.value
+        if (!state.isOwner) {
+            _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
+            return
+        }
+        if (state.isMutating || state.circle == null || state.deleteStep != DeleteStep.NONE) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.WARNING) }
+    }
+
+    /** The warning's Continue: on to the last confirmation ([DeleteStep.FINAL]). Still nothing deleted. */
+    fun onDeleteWarningAccepted() {
+        if (_uiState.value.deleteStep != DeleteStep.WARNING) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.FINAL) }
+    }
+
+    /** The last dialog's Delete: **the only thing that deletes**, and only from [DeleteStep.FINAL]. */
+    fun onDeleteConfirmed() {
+        if (_uiState.value.deleteStep != DeleteStep.FINAL) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.NONE) }
+        deleteCircle()
+    }
+
+    /**
+     * A delete dialog closed: Cancel, Back, or a tap outside it. [step] is
+     * the dialog's own, so a dialog closing **after** its own button moved
+     * the flow on (Continue, Delete) changes nothing; any other close ends
+     * the flow with nothing deleted.
+     */
+    fun onDeleteDialogDismissed(step: DeleteStep) {
+        if (_uiState.value.deleteStep != step) return
+        _uiState.update { it.copy(deleteStep = DeleteStep.NONE) }
+    }
+
+    /**
+     * Deletes the Circle: owner only, after both confirmations. Every member
+     * loses the band at once (their `deviceViewers` grants go in the same
+     * write). The screen closes; Track falls back to the owner's own band.
+     */
+    private fun deleteCircle() {
+        if (!_uiState.value.isOwner) {
+            _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
+            return
+        }
+        _uiState.update { it.copy(isMutating = true) }
+        viewModelScope.launch {
+            circleRepository.deleteCircle(circleId).fold(
+                onSuccess = {
+                    leftOrClosed = true
+                    _uiState.update { it.copy(isMutating = false) }
+                    _events.send(CircleManagementEvent.ShowMessage(MSG_CIRCLE_DELETED))
+                    _events.send(CircleManagementEvent.Close)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isMutating = false) }
+                    _events.send(CircleManagementEvent.ShowMessage(messageFor(err)))
+                }
+            )
+        }
+    }
+
     private fun startObserving() {
         circlesJob?.cancel()
         membersJob?.cancel()
@@ -181,11 +252,7 @@ class CircleManagementViewModel(
                     if (found != null) {
                         val myUid = authRepository.currentUser()?.id
                         _uiState.update {
-                            it.copy(
-                                circle = found,
-                                isCurrentUserAdmin = (myUid != null && found.ownerUid == myUid) ||
-                                    rawMembers.any { m -> m.isCurrentUser && m.role == CircleRole.ADMIN }
-                            )
+                            it.copy(circle = found, isOwner = myUid != null && found.ownerUid == myUid)
                         }
                     }
                 }
@@ -207,16 +274,7 @@ class CircleManagementViewModel(
                 }.onSuccess { members ->
                     rawMembers = members
                     syncDeviceListeners(members.mapNotNull { it.deviceId }.toSet())
-                    val myUid = authRepository.currentUser()?.id
-                    val isAdmin = members.any { it.isCurrentUser && it.role == CircleRole.ADMIN } ||
-                        (myUid != null && _uiState.value.circle?.ownerUid == myUid)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = null,
-                            isCurrentUserAdmin = isAdmin
-                        )
-                    }
+                    _uiState.update { it.copy(isLoading = false, errorMessage = null) }
                     rebuildMembers()
                 }
             }
@@ -290,8 +348,10 @@ class CircleManagementViewModel(
         CircleError.NotSignedIn -> MSG_NOT_SIGNED_IN
         CircleError.InvalidName -> MSG_INVALID_NAME
         CircleError.NotMember -> MSG_NO_LONGER_MEMBER
+        CircleError.OwnerCannotLeave -> MSG_OWNER_CANNOT_LEAVE
         CircleError.NotAuthorized,
         CircleError.PermissionDenied -> MSG_NOT_AUTHORIZED
+        CircleError.ClockUnavailable -> MSG_CHECK_CLOCK
         else -> MSG_NETWORK
     }
 
@@ -300,13 +360,16 @@ class CircleManagementViewModel(
 
         const val MSG_NOT_SIGNED_IN = "Please sign in again."
         const val MSG_INVALID_NAME = "Enter a Circle name (1–60 characters)."
-        const val MSG_NOT_AUTHORIZED = "Only the Circle admin can perform this action."
+        const val MSG_NOT_AUTHORIZED = "Only the Circle's owner can do that."
+        const val MSG_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
         const val MSG_NO_LONGER_MEMBER = "You are no longer a member of this Circle."
         const val MSG_NETWORK = "Couldn't reach Circle service. Check your connection."
+        const val MSG_CHECK_CLOCK = "Couldn't make a new code. Check your phone's date and time, then try again."
         const val MSG_RENAMED = "Circle renamed."
         const val MSG_CODE_REGENERATED = "New invitation code generated."
         const val MSG_MEMBER_REMOVED = "Member removed from Circle."
         const val MSG_LEFT_CIRCLE = "You left the Circle."
+        const val MSG_CIRCLE_DELETED = "Circle deleted."
 
         private fun defaultStaleTicks(): Flow<Unit> = flow {
             while (true) {

@@ -6,9 +6,9 @@ Every path the app touches, what the rules allow on each, the open decision on
 | | |
 |---|---|
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
-| **Live rules** | **Option A+ with band identity**, published by Jul on **2026-11-04**: append-only history, and any band id but `guardband-001` writable only by that band (§4.1). Their text is §9 |
-| **Proposed** | **Unclear since 2026-11-10.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
-| **Circles (3 Dec, 5 Dec)** | `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, **not published**. §11 |
+| **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
+| **Proposed** | Nothing pending. Historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
 
@@ -33,49 +33,73 @@ delete one. The proposal (§4.1, 2026-11-02) also lets only a band write its
 
 ## 2. Inventory: every path the app reads or writes
 
-Found by searching `app/src/main` and `app/src/debug` for every
-`getReference`, `child(...)` and REST path, and every caller of the
-repository methods behind them; refreshed 2026-11-11 for `653f29f` and
-`5f0b254`. `{uid}` is the signed-in user's own uid, except in the
-`users/{wearer}` row: **since 2026-11-10 a watcher reads another account's
-record.** The device id is no longer always `guardband-001` either; see
-[device-pairing.md](device-pairing.md) §9.
+**As of `feature/circles-roles`, 2026-12-06.** Found by reading every
+`child(...)`, `getReference` and REST path in `app/src/main` and
+`app/src/debug`, and the callers of the repository methods behind them, and
+checked against `RTDBS-RULES.md` (§12 has the rules in prose). `{uid}` is the
+signed-in account's own uid. `{band}` is a band id: the anonymous uid of the
+band (or of the debug Mock Sender) that writes it, never an account uid and
+never the retired `guardband-001`. "Owner" means the account whose uid is in
+`devices/{band}/ownerUid`; "viewer" means an account with an entry under
+`deviceViewers/{band}/{uid}`. An anonymous account writes nothing outside
+`devices/`.
 
-| Path | Read by | Written by | Auth | Class, screen |
+### The account's own record
+
+| Path | Read by | Written by | Rules | Screen |
 |---|---|---|---|---|
-| `users/{uid}` (whole record) | `FirebaseUserProfileRepository.fetchProfile` (Device tab's header; Profile tab until 2026-10-27); `.profileState` (`ProfileProvisioning` on every email or Google sign-in, `HomeViewModel`'s gate, `DeleteAccountViewModel` on start) | `.markDeletionPending`: one `setValue` replacing the record with `{ "deletion_pending": true }` (Delete account, step 2) | owner | Profile, Home gate, Account information |
-| `users/{uid}/name`, `/email` | (inside the record reads above) | `.saveProfile` (`updateChildren`, from `ProfileProvisioning` when the record is absent); `.finalizeSignUp` (one multi-path update from the root) | owner | Sign-in, sign-up Consent step |
-| `users/{uid}/emergency_contacts` | `FirebaseContactRepository.observeContacts` (a live listener) | `addContact`, `updateContact`, `deleteContact`: each a **transaction on the whole node** | owner | Contacts tab |
-| `users/{uid}/emergency_contacts/{pushId}/{name, phone, relationship}` | (inside the node above) | `.finalizeSignUp`, one path per contact | owner | Sign-up Consent step |
-| `users/{uid}/consent/{accepted, acceptedAt, version}` | `.consentRecord` (`HomeViewModel`'s consent gate) | `.finalizeSignUp`; `.recordConsent` (`ConsentRequiredViewModel`). Same three paths, `acceptedAt` a server timestamp | owner | Home gate, Before you continue |
+| `users/{uid}` (whole record) | `FirebaseUserProfileRepository.fetchProfile` (Device tab header), `.profileState` (`ProfileProvisioning`, the Home gate, Delete account on start) | `.markDeletionPending`: one `setValue` replacing the record with `{ deletion_pending: true, band? }` (Delete account, step 3) | owner reads and writes; never anonymous | Device tab, Home gate, Account information |
+| `users/{uid}/name`, `/email` | inside the record reads | `.saveProfile` (`updateChildren`, from `ProfileProvisioning` when the record is absent) | owner | every sign-in |
+| `users/{uid}/photoUrl` | `.fetchProfile` | `.updatePhotoUrl` (`HomeViewModel`, the Google photo, when the Home gate opens) | owner; `https://`, at most 512 characters | Home |
+| `users/{uid}/role` | `.role` (`OnboardingReader`: Home gate and onboarding) | `.saveRole` (onboarding's role step); `FirebaseBandRepository.claimBand` sets `wearer` | owner; `wearer` or `guardian`. A UI hint only: no rule trusts it | Onboarding |
+| `users/{uid}/band` | `.ownBand` (onboarding, Delete account), `FirebaseBandRepository.observeBands` (live), `FirebaseCircleRepository.createCircle` | `.claimBand` (with `ownerUid` in the same write); cleared by `.wipeOwnBandReports` | owner; must name a band whose `ownerUid` is this account | Onboarding pair step, Device → Pair a band |
+| `users/{uid}/bands` | **nobody** | `.claimBand` writes `null`: the 10 Nov to 5 Dec shape, removed on every claim | owner | (legacy) |
+| `users/{uid}/emergency_contacts/{pushId}` `{ name, phone, relationship, emergency }` | `FirebaseContactRepository.observeContacts` (live) | `addContact` (`setValue` of a new child); `updateContact`, `deleteContact` (transactions on the whole node); `toggleEmergency` (one child) | owner, never anonymous; `phone` E.164 (§3); no other field | Safety tab |
+| `users/{uid}/consent` `{ accepted, acceptedAt, version }` | `.consentRecord` (the Home gate) | `.recordConsent` (`ConsentRequiredViewModel`: Agree); `acceptedAt` a server timestamp | owner; `accepted` must be `true`, version `N.N` | Consent screen |
 | `users/{uid}/deletion_pending` | `.profileState` | `.markDeletionPending` | owner | Account information |
-| `devices/guardband-001/latest` | `FirebaseAlertRepository.observeLatestAlert` (`TrackViewModel`: the map marker) | **mock sender** `AlertSender.send`: `PUT latest.json`, **second**; the band, once firmware exists | read: a signed-in receiver, though the rules ask for none. Write: REST, signed in as the band (`?auth=`) when it can be, else unauthenticated (since 2026-11-02) | Track tab; Mock Sender (debug only) |
-| `devices/<band id>/latest`, `/history/{n}` | nobody in the app yet (pairing step 3) | the mock sender with its "own id" switch on; the firmware with `WRITE_TO_OWN_ID`. Always signed in as that band | the band itself (`auth.uid == $deviceId`) | Mock Sender, prototype firmware |
-| `devices/guardband-001/history` (the list) | `.observeAlertHistory(100)`: `orderByKey().limitToLast(100)`, shared by Track's recent-alerts panel, Alert history (`AlertViewModel`) and the Check-in pill (`observeLatestCheckIn`); **mock sender** `readHighestHistoryKey`: `GET history.json?shallow=true` | (none at list level) | read: receiver signed in; mock sender **unauthenticated** | Track, Alert history, Mock Sender |
-| `devices/guardband-001/history/{sequenceId}` | (inside the list) | **mock sender** `PUT history/{n}.json`, **first**; the band | **unauthenticated** | Mock Sender |
-| `devices/{id}/history` (whole node, delete) | | `FirebaseAlertRepository.clearAlertHistory` (`removeValue`, Alert history's trash button, 2026-11-05). **Refused by the rules:** nothing grants a write at or above `history` | signed-in receiver | Alert history |
-| `devices/{id}/status/{sequenceId}` `{ status, updatedAt }` | `.observeStatuses` (live listener on `status`): `AlertViewModel`, `IncidentViewModel`, `NotificationsViewModel` | `.updateStatus` (`setValue`, 10 s timeout): the status chip in Alert history and the Incident view (2026-11-10). **World-writable** (`status/.write: true`, the old LED node), so anyone can change a panic's status | signed-in receiver; the rules ask for none | Alert history, Incident view, inbox |
-| `devices/{id}/command` | **nobody** | **nobody** | | Old LED test node |
-| `invite_codes/{code}` `{ wearer_uid, created_at, expires_at, used }` | `FirebaseWearerConnectionRepository.redeemInviteCode` | `.generateInviteCode` (`setValue`) | any signed-in account, read and write | Connect dialog (2026-11-10) |
-| `wearer_watchers/{wearer}/{watcher}`, `watcher_wearers/{watcher}/{wearer}` | `observeConnectedWearers` and `FirebaseBandRepository.observeBands` (live, on `watcher_wearers/{uid}`) | `redeemInviteCode` (one multi-path update); `removeWatcher`, `stopWatching` (no caller yet) | either side of the link | Connect dialog, Track switcher |
-| `users/{wearer}` (another account's record) | `observeConnectedWearers` reads the whole record for `name` and `bands`; `observeBands` reads `users/{wearer}/bands` | | a watcher of that wearer (2026-11-10) | Track switcher |
-| `users/{uid}/bands` | `FirebaseBandRepository.observeBands` (live) | `.claimBand`: one `setValue` of `{ <band id>: "wearer" }`, replacing the node (Connect → My band, 2026-11-11). No `.validate` on it yet; worth one (keys `^[A-Za-z0-9_-]{4,64}$`, values `"wearer"`) | owner writes; owner or a watcher reads | every alert screen, the Device tab, Connect |
-| `password_resets`, `phone_index`, `email_index` | **nobody** | **nobody** | | Removed 2026-10-11 ([`privacy-and-consent.md`](privacy-and-consent.md) §3) |
 
-Circles (3 Dec) added `circles/{id}`, `user_circles/{uid}`,
-`circle_invites/{code}`, `user_peers/{uid}/{peer}`, `device_owners/{deviceId}`
-and `users/{uid}/photoUrl`; they are listed in §11, not in this table.
+### Bands
 
-Until 2026-11-10 the device id was always `DeviceConstants.DEFAULT_DEVICE_ID`.
-It now comes from `FirebaseBandRepository` and the Track switcher, and by
-default was the account's own uid until 2026-11-11; it is now the claimed
-band, else `guardband-001` ([device-pairing.md](device-pairing.md) §9).
-Firebase Auth and Hosting are not part of the database and are not covered
-here.
+| Path | Read by | Written by | Rules | Screen |
+|---|---|---|---|---|
+| `devices/{band}/ownerUid` | `FirebaseBandRepository.claimBand` (is it free?) | `.claimBand`, once, in the same write as `users/{uid}/band` and `role` | read while absent or by the owner; written once, by a Google account, never for `guardband-001` or the account's own uid | Onboarding pair step, Device → Pair a band |
+| `devices/{band}/latest` | `FirebaseAlertRepository.observeLatestAlert` (Track's status card and map) | **the band**: Mock Sender `AlertSender` `PUT latest.json`, second; the firmware. Deleted by `FirebaseBandRepository.wipeOwnBandReports` (Delete account, step 4) | read by the band, the owner and viewers. Written by the band only (anonymous, `auth.uid == {band}`), never deleted by it; payload checked against SCHEMA.md v1.0 (§12). Deleted only by the owner while `users/{uid}/deletion_pending` is true | Track; Mock Sender (debug) |
+| `devices/{band}/history/{sequenceId}` | `.observeAlertHistory` (`orderByKey().limitToLast(100)`, or unbounded for the inbox): Track's sheet, Alert history, the Check-in status, the Device tab, the inbox, the alert watch; `.observeIncident` (`startAt` + `limitToFirst(400)`); Mock Sender `GET history.json?shallow=true` (its next sequence id) | **the band**: `PUT history/{n}.json`, first. The whole node deleted by `.wipeOwnBandReports` | read as for `latest` (`history` has its own `.read`). Append-only: an entry is written once, by the band. The node is deleted only by the owner under the marker | every alert screen; Mock Sender |
+| `devices/{band}/command` | **nobody in the app** | **nobody in the app** | the owner writes, the band reads | (LED test node) |
+| `incidentStatus/{band}/{sequenceId}` `{ status, updatedAt }` | `.observeStatuses` (live): `AlertViewModel`, `IncidentViewModel`, `NotificationsViewModel` | `.updateStatus` (`setValue`): the status chip in Alert history and the Incident view. Each entry deleted by `FirebaseBandRepository.removeOwnBandRecords` (Delete account, step 2) | the owner and viewers read and write, never anonymous; `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED` | Alert history, Incident view, inbox |
+
+### Circles
+
+| Path | Read by | Written by | Rules | Screen |
+|---|---|---|---|---|
+| `circles/{id}` `{ name, ownerUid, bandId, createdAt, memberCount, activeInvite, activeInviteExpiresAt, members }` | `FirebaseCircleRepository.observeMyCircles` (one listener per Circle in `userCircles/{uid}`), `.observeCircleMembers`, and a one-shot read before every owner write, leave and Delete account | `.createCircle` (with `userCircles`); `.renameCircle`; `.regenerateInviteCode` and `.revokeInvite` (`activeInvite*`); `.deleteCircle`; `FirebaseBandRepository.claimBand` re-points an owned Circle's `bandId` | members read; created only by a wearer for a band it owns (`memberCount` 1); renamed, re-pointed and deleted by the owner | Track, Manage Circle, onboarding |
+| `circles/{id}/memberCount` | `.joinCircleByCode` (before joining) | every join (+1) and leave or removal (-1), in the same write as the member record | **readable by any signed-in account**, anonymous included (accepted, §12); 1 to 10 | Join |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | inside the Circle reads | `.joinCircleByCode` (yourself, as a guardian, carrying a live code for this Circle); `.refreshMyMemberships` (your own name and photo, once each time the Home gate opens); `.leaveCircle`, `.removeMember`, `.deleteCircle` | never anonymous; join, refresh and leave as in §12 | Join, Manage Circle |
+| `userCircles/{uid}/{circleId}` = `true` | `.observeMyCircles`, `.countMyCircles` (onboarding), `.joinCircleByCode` (already a member?), `FirebaseBandRepository.claimBand` | create, join, leave, removal, delete; `.refreshMyMemberships` drops entries for Circles that are gone | read by that account; written by it while a member, never anonymous; the Circle owner may delete it | everywhere Circles show |
+| `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | `.joinCircleByCode`; `.regenerateInviteCode` (is the code free?) | `.regenerateInviteCode` (the old code deleted in the same write); deleted by `.revokeInvite`, `.removeMember`, `.deleteCircle` and a re-pairing | **readable by any signed-in account that holds the code**, anonymous included (accepted, §12), never listable; created by the Circle's owner with the Circle's `bandId`; `createdAt` the server's now, `expiresAt` at most 25 h ahead | Manage Circle, Join |
+| `deviceViewers/{band}/{uid}/{circleId}` = `true` | `FirebaseBandRepository.removeOwnBandRecords` (the owner, Delete account); `.refreshMyMemberships` (your own entry) | `.joinCircleByCode`, `.refreshMyMemberships` (re-adds a missing one); removed with every leave, removal and Circle deletion; moved by `.claimBand` when an owner re-pairs; all of a band's removed by `.removeOwnBandRecords` | grants read access to the band. Read by the band's owner, or by `{uid}` itself. Written by yourself or the Circle owner while you are a member of a Circle on this band, never anonymous; deleted by yourself, the Circle owner or the band's owner | Join, Delete account |
+| `.info/serverTimeOffset` | `ServerTime`, via `FirebaseCircleRepository` (invite expiry) | (Firebase's own) | not a database path; no rule | Manage Circle, Join |
+
+### Nothing reads or writes
+
+`password_resets`, `phone_index`, `email_index` (removed 2026-10-11,
+[`privacy-and-consent.md`](privacy-and-consent.md) §3); and the nodes of the
+3 Dec Circles and 10 Nov watchers, which these rules no longer have:
+`circle_invites`, `user_circles`, `user_peers`, `device_owners`,
+`invite_codes`, `wearer_watchers`, `watcher_wearers`, `devices/{id}/status`.
+They are deleted by hand in the Console at rollout ([circles.md](circles.md)
+§7). Anything not listed above is denied by default.
+
+`mvvm-main` still has the old inventory (watchers, the shared demo band, the
+world-writable `status`); its text is in the history of this file.
 
 ---
 
 ## 3. The rules against the inventory
+
+> Written against the `mvvm-main` inventory and the live rules (§9). On
+> `feature/circles-roles` the rules were rechecked path by path in §12 and its
+> 253 emulator cases; the table below is kept as the record of the A+ review.
 
 **Paths the app uses with no rule:** none. `deletion_pending` has no rule of
 its own, which is deliberate: `users/$uid`'s `.write` covers it and there is
@@ -100,7 +124,7 @@ no `$other` at that level (CLAUDE.md, "Account deletion").
 | 6 | `users/{uid}` accepts any extra child from its owner (no `$other`); `name` may be an empty string; `email` has no format check. | Not changed: owner-only, so the owner can only clutter their own record. **Adding a `$other` at `users/$uid` needs a rule for `deletion_pending` first**, or Delete account fails at step 2. |
 | 7 | `emergency_contacts/$contactId` repeats its parent's `.read` and `.write`. | Not changed. Redundant and harmless; RTDB grants cascade down. |
 
-**Things the rules cannot enforce:** the contact minimum (1) and maximum (3).
+**Things the rules cannot enforce:** the contact minimum (1) and maximum (3), both since removed from the app (the minimum on 2026-12-06).
 RTDB rules cannot count children, so a 4th contact (test 16) and the last
 contact's deletion (test 21) are both allowed. The repository's transaction
 is the last line (CLAUDE.md, "Contacts and profile data").
@@ -754,3 +778,196 @@ another account; read the whole record, the contact list or one contact.
 Allowed: make a code; redeem; read name, bands and the band's alerts; read own
 list; stop watching; remove a watcher; owner reads own contacts. With the
 Circle cases above, 40 of 40 pass.
+
+---
+
+## 12. Circles and roles (`feature/circles-roles`, 2026-12-06): published
+
+**Live: confirmed 2026-12-07.** The team confirmed that the Console holds
+this ruleset, the stripped `RTDBS-RULES.md` of `7d779f7` (identical to
+`RTDBS-RULES-CONSOLE.json`, and unchanged through the branch's later
+commits). It is recorded on that word: no agent diffed the Console text.
+The text that was live before it was saved by the team outside the repo
+(2026-12-07), to roll back to; the last earlier text in this file is §9.
+The old 3 Dec Circle and 10 Nov watcher nodes were deleted from the
+Console the same day. A rule change from here on is a new publish: change the
+`.md`, regenerate the JSON, run the emulator cases, publish, and record
+the date in this section and the header table.
+
+This **replaces §11** in the files. The 3 Dec Circle nodes and the 10 Nov
+watcher nodes are gone from the rules. Nothing is migrated: the team deletes
+the old nodes in the Console, and publishes this ruleset only **after every
+team phone has the new build**. Older builds write nodes these rules don't
+have, so on those builds Circles, watching and claiming stop working.
+
+| Path | Who may |
+|---|---|
+| `users/{uid}` (`name`, `email`, `photoUrl`, `role`, `band`, `emergency_contacts`, `consent`) | **The owner only, and never an anonymous account** (2026-12-06). No cross-user reads. Circle members see a name and photo copied into the member record. `role` must be `guardian` or `wearer`. `band` must be a band whose `ownerUid` is this account. |
+| `devices/{id}/ownerUid` | Written once, by a Google account, and never for `guardband-001` or for the account's own uid. Readable while absent or by the owner. |
+| `devices/{id}/latest`, `history` | **Written only by the band itself** (`auth.uid == $deviceId`, anonymous sign-in), never deleted by it. History is append-only. **Deleted only by the band's owner while the account carries the deletion marker** (Delete account, 2026-12-06). The payload is checked against SCHEMA.md v1.0 (below). Readable by the band, its owner, and anyone with a `deviceViewers` entry. |
+| `devices/{id}/command` | The owner writes it and the band reads it. |
+| `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers, never an anonymous account. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
+| `circles/{id}` `{ name, ownerUid, bandId, memberCount, activeInvite, activeInviteExpiresAt, createdAt, members/{uid} }` | Members read it. `memberCount` is readable by anyone signed in, so a joiner can write +1; it is the **only** child of a circle a non-member can read. The id is a `push()` id (8 time characters, 12 random), hard to guess but not a cryptographic secret, and `circles/` cannot be listed. A wearer can create a circle only for a band they own: role `wearer`, `memberCount` 1. The owner renames it, re-points it and deletes it. |
+| `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Never an anonymous account. Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is live by **both** its times (2026-12-07): a numeric server `createdAt` under 24 h old **and** a numeric `expiresAt` still in the future. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
+| `userCircles/{uid}/{circleId}` | Read by that user. Written by that user while they are a member, never by an anonymous account. The circle owner may delete it. |
+| `invites/{code}` `{ circleId, bandId, createdBy, createdAt, expiresAt }` | Anyone signed in **who holds a code** may read that invite, but nobody can list them. So a non-member with a live code reads the circle id, the band id, the creator's uid and both times; the join needs them to be one write. **The code is the secret** (8 characters from 34, so 34^8). Created only by the circle's owner, with the circle's own `bandId`, and only for codes matching `^[A-Z2-9]{8}$`. Deleted by its creator or the owner. |
+| `deviceViewers/{band}/{uid}/{circleId}` = `true` | Grants read access to the band. Never written by an anonymous account. There is one entry per circle, so leaving one of two circles with the same band keeps access. It is set by yourself or the circle owner, while you are a member and the circle's `bandId` is this band. It is deleted by yourself, the circle owner or the band's owner. |
+
+**The rules enforce these, not just the app:**
+
+- **A guardian cannot create a circle:** creating one needs a band the account owns.
+- **The 10-member cap:** every join and leave moves `memberCount` by one in the same write.
+- **A member cannot join again or move `memberCount` up** (checked
+  2026-12-07, no rule change needed). The join branch of
+  `members/$uid` requires `!data.exists()`, and `memberCount`'s +1 branch
+  requires that the writer had **no** member record before the write and
+  has one after it, so a guardian or the owner who is already in cannot
+  re-write their record as a join (record and count +1), cannot write +1
+  alone, and the owner cannot join its own Circle as a guardian. A member
+  may still re-write its own record with the same role (that is the
+  name and photo refresh), which moves nothing. The app also stops it
+  sooner: Join is not offered for a code whose Circle the account is
+  already in ([circles.md](circles.md) §8).
+- **Expiry: both times must be live (2026-12-07, approved by James).**
+  Until then the join read only `createdAt`, so an `expiresAt` that said
+  the code was dead changed nothing; two times that can disagree was a
+  defect. A join is refused when the invite's `createdAt` is missing, not a
+  number, or 24 hours or more behind the server's `now` (it is written as
+  the server's `now`, so the phone cannot back-date it), **or** when
+  `expiresAt` is missing, not a number, or not after the server's `now`.
+  Whichever runs out first ends the code. Creation is unchanged: the code's
+  format, `createdAt === now`, and `expiresAt` at most the server's now +
+  **25 h** (90,000,000 ms; the app writes its server-time estimate + 24 h). Editing **either** field to an expired value in
+  the Console makes the join fail ([circles.md](circles.md) §8, step 8).
+- **Revoking an invite:** removing a member deletes the invite.
+- **Leaving versus removal** (2026-12-07, kept as built, no rule change).
+  A guardian who **leaves** keeps nothing but may rejoin with the same
+  code while it is live (until it expires, or the owner regenerates or
+  revokes it): leaving does not touch the invite, and the rejoin is an
+  ordinary join, record and `memberCount` +1 in one write (cases "G leaves
+  (member, count, list, viewer)" then "G rejoins with the live code").
+  **Removal** by the owner deletes the active invite in the same write, so
+  the removed member cannot rejoin with it (case "removed G rejoins with
+  the revoked code"). The owner can cut off a code at any time with
+  Regenerate ([circles.md](circles.md) §4, "Leaving versus removal").
+- **Only the owner makes, regenerates or revokes a code** (checked
+  2026-12-07, no rule change: the existing rules already refuse it). A
+  member who is not the owner cannot create an invite (naming itself or the
+  owner as `createdBy`), regenerate in the app's shape (old invite deleted,
+  new one created, `activeInvite` and `activeInviteExpiresAt` set), revoke
+  the live code (alone or in the app's shape), or write or clear
+  `circles/{id}/activeInvite` or `activeInviteExpiresAt`; afterwards the
+  owner's code is still live and `activeInvite` still names it. The
+  `invites/$code` write needs `circles/{circleId}/ownerUid === auth.uid`
+  (or, for a delete, the invite's `createdBy`, which only the owner can
+  have been), and the two `activeInvite` fields have owner-only `.write`s.
+- **What the rules cannot stop: a member can read the code.** Members read
+  `circles/{id}`, `activeInvite` included, so a guardian's phone can fetch
+  the live code at the data level even though the app no longer shows it to
+  them (Manage Circle shows the invite card to the owner only, 2026-12-07).
+  The rules stop a non-owner from **creating** a code; they cannot stop
+  someone repeating a code they have seen, any more than they could stop
+  the person the owner first sent it to. A code still dies after 24 hours,
+  and the owner can end it at once with Regenerate. No workaround is built:
+  hiding the code from members would mean moving it out of the Circle node,
+  which the owner's own screen reads.
+- **`guardband-001` is retired:** it can't be claimed or written, and its reads are closed.
+
+**Still open:**
+
+- **`ownerUid` goes to whoever claims a band id first.** Proof that you hold the band is pairing stage 2 ([device-pairing.md](device-pairing.md)).
+- **`ownerUid` is write-once, on purpose:** a new owner must never read the previous wearer's history. So a band whose owner deleted their account can't be paired again, and a re-provisioned physical band gets a **new identity** (a new anonymous uid) rather than a cleared owner.
+- **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design, and anyone can make an anonymous account once Anonymous sign-in is on. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload checks below, and never delete them. Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a member record, `userCircles`, `deviceViewers` or `incidentStatus`. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite. It **can still read** a circle's `memberCount` and, with a code, that invite (circle id, band id, creator uid, times), like any signed-in account. **Accepted (James, 2026-12-06):** an anonymous account can read nothing else, and neither read is closed. The member count is a number from 1 to 10; the invite gives away nothing a guardian holding the same code could not already read, and the code is the secret.
+- **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
+
+**Applied 2026-12-06 (approved by James), in the files; live since (confirmed 2026-12-07, above).**
+
+1. **The owner may wipe its band's reports, only while deleting the
+   account.** On `devices/$deviceId/latest` (its `.write`) and a new `.write`
+   on `devices/$deviceId/history`:
+
+   ```
+   "latest": {
+     ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && newData.exists()) || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))"
+   },
+   "history": {
+     ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true"
+   }
+   ```
+
+   This is the proposal as written, plus `&& newData.exists()` on the band's
+   branch of `latest`: the old rule let a band delete its own `latest`, and
+   the brief was that the band itself cannot. Only a delete
+   (`!newData.exists()`; `.validate` does not run on a delete), only by the
+   band's owner, and only once `users/{uid}` carries the deletion marker, so
+   Delete account wipes after its marker write and before the Auth delete.
+   The marker keeps the `band` link until the wipe has used it
+   ([circles.md](circles.md) §12). `ownerUid` stays write-once.
+
+   **Limits, and the residual risk.** The owner can write the marker
+   themselves at any time, so this is "the owner may wipe, after starting a
+   deletion", not a server-checked deletion: **a person holding the wearer's
+   unlocked phone could erase the band's history** (Delete account's Google
+   re-sign-in is usually one tap on the wearer's own phone). History stops
+   being append-only for its owner in that state, and only then. A band that
+   keeps running writes new reports afterwards, readable by nobody but the
+   band and the Console.
+
+2. **Anonymous accounts outside `devices/`.**
+   `&& auth.token.firebase.sign_in_provider !== 'anonymous'` is on the
+   `.write` of `users/$uid` (and of `emergency_contacts/$contactId`, which
+   grants on its own), `circles/$id/members/$uid` (join, refresh, leave),
+   `userCircles/$uid/$circleId`, `deviceViewers/$band/$uid/$circleId` and
+   `incidentStatus/$band/$seq`. A band can do nothing but report. No app path
+   writes those as an anonymous user (the Mock Sender only writes `devices/`).
+
+3. **The band's payload, as far as SCHEMA.md v1.0 allows.** Checked first
+   against the Mock Sender (`AlertSender.buildPayload`) and the Wi-Fi
+   prototype (`buildPayload` in `guardband_band.ino`); both send exactly the
+   v1.0 fields, the path's band id as `deviceId`, and a timestamp with
+   milliseconds. On `latest` and every `history` entry:
+   - `deviceId === $deviceId`;
+   - `timestamp`: ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SS` with optional `.s`,
+     `.ss` or `.sss`, then `Z` (no offset, month 01-12, day 01-31);
+   - `location`, **when present**: `lat` (-90..90), `lng` (-180..180) and
+     `accuracyMeters` (>= 0), all numbers, nothing else. **Not required**,
+     although SCHEMA.md lists it: the firmware leaves it out when it has no
+     GPS fix and `SIMULATE_WITHOUT_FIX` is false, and the app reads a report
+     without one. Requiring it would break that firmware;
+   - `battery` must have both `percent` and `isCharging`, nothing else;
+   - `schemaVersion` must be a string;
+   - **no field outside v1.0**, at the top level, in `location` or in
+     `battery` (`$other: false`): v1.0 defines none and neither sender writes
+     one.
+
+**Emulator cases.** The harness is `tools/rules-tests/` (`strip.mjs`, `test.mjs`, `firebase.json`). On 2026-12-07, **253 of 253 passed** against the stripped `RTDBS-RULES.md` (234 after the expiry change above, then the owner-only invite and the already-a-member cases, added with no rule change; 218 earlier that day, 199 on 2026-12-06, 125 before the changes above). One earlier run of the same rules failed the two "open listener is cancelled" checks and passed on both reruns: those checks wait a fixed 700 ms for the server's cancel event, so they can flake on a cold emulator. Run against the previous rules, every new refusal is allowed and the owner's wipe is refused, so the new cases test the changes. The cases cover:
+
+- Band writes: own band only, and anonymous sign-in only.
+- The retired demo band.
+- Claiming once, and the claim's guards.
+- `command`.
+- Creating a circle as a wearer, and the refusal for a guardian.
+- Invites: the owner only, and the matching `bandId`. A member who is not the owner (2026-12-07) cannot create a code (as itself or naming the owner), regenerate or revoke one (alone or in the app's shape), or write or clear `activeInvite` and `activeInviteExpiresAt`; it can read the active code; the owner's code is untouched afterwards.
+- Joining: with a valid code, an expired one, another circle's code, or a made-up one; plus the cap and a stale count. A member already in (2026-12-07): a guardian re-writing its record as a join with `memberCount` + 1, or + 1 alone, and the owner joining as a guardian, re-writing its record with + 1, or + 1 alone, are refused; a guardian's same-role refresh is allowed and the count stays 2. Expiry reads both times (2026-12-07): allowed only with both fresh; refused with an old `createdAt` and a future `expiresAt`, a fresh `createdAt` and a past `expiresAt`, both old, `expiresAt` missing, a string or `true`, `createdAt` missing or a string, and at the exact limits (`createdAt` exactly 24 h old, `expiresAt` exactly now, both at once); allowed 10 s inside either limit. Creation still caps `expiresAt` at now + 25 h (one case each side).
+- Incident status.
+- Leaving, which must decrement the count and drop the viewer entry.
+- Owner removal, which revokes the code. The removed member (2026-12-07): reads of the band's `latest`, `history`, `incidentStatus` (the list and one status) and the Circle (record, members, `bandId`) are refused, before and after the owner makes a new code, and listeners it had open on `latest` and the Circle are cancelled by the server and never receive the band's next alert.
+- Two circles sharing one band.
+- Re-pairing to a new band, which moves the viewers.
+- The owner deleting the circle.
+- `users/` reads by the owner only.
+- The payload: milliseconds and a missing location allowed; another band's `deviceId`, five bad timestamps, an incomplete or out-of-range location, extra fields at each level, an incomplete battery and a numeric `schemaVersion` refused, on `latest` and `history`.
+- Anonymous accounts: refused on `users/`, contacts, the marker, a join with a live code, `userCircles`, `deviceViewers`, `incidentStatus` and a member record; the same writes still allowed for Google accounts.
+- Delete account as the app writes it: a guardian leaving, the owner deleting its Circle, the band's statuses and a leftover grant, the marker with the `band` link, then the wipe (`latest`, `history`, the link), twice; afterwards only `ownerUid` is under the band and only the marker under the account.
+- The wipe's refusals: the owner without the marker, the band itself, a guardian (with and without its own marker) and a stranger with its own marker; the owner with the marker overwriting `latest`, adding a history row or clearing `ownerUid`.
+
+To run them:
+
+```
+cd tools/rules-tests
+node strip.mjs ../../RTDBS-RULES.md rules.json
+# JAVA_HOME unset: the emulator needs the Java on PATH, not Studio's JBR
+firebase emulators:exec --only database --project demo-guardband "node test.mjs rules.json"
+```
+
+On Windows the emulator's `java` process can outlive the run and hold port 9000. If the next run prints nothing, stop that process.

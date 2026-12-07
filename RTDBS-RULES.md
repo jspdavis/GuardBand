@@ -2,47 +2,41 @@
   "//": [
     "GuardBand Realtime Database Security Rules.",
     "",
-    "DEPLOYED 2026-11-04 (Jul), as the file stood then. Later changes have",
-    "no recorded publish: docs/database-rules.md sections 10 and 11.",
+    "CIRCLES AND ROLES (feature/circles-roles, 2026-12-06). PUBLISHED:",
+    "confirmed live on 2026-12-07 (the Console holds the ruleset of commit",
+    "7d779f7; confirmed by the team, not diffed by an agent). Builds older",
+    "than this branch read and write nodes these rules no longer have.",
+    "Section 12 of docs/database-rules.md describes this ruleset and its",
+    "emulator cases; section 9 is the last earlier text on record.",
     "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
-    "pasting (docs/database-rules.md section 7 has a one-line command).",
-    "Change the rules HERE first, then paste the whole stripped file over",
-    "the Console's and publish, so this file and the Console never drift.",
-    "",
-    "Every database path the app and the mock sender use, and who may read",
-    "or write it, is the inventory in docs/database-rules.md section 2.",
+    "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
+    "this file; never edit it by hand.",
     "",
     "Project guardband-aae65, asia-southeast1, Spark plan.",
-    "Related: CLAUDE.md, docs/privacy-and-consent.md, SCHEMA.md (the devices",
-    "payload contract, which is authoritative for that shape)."
+    "Related: CLAUDE.md, docs/circles.md, docs/privacy-and-consent.md,",
+    "SCHEMA.md (the devices payload contract, which is authoritative for",
+    "that shape)."
   ],
-  "// How the 2026-10-11 deploy was done": [
-    "The rules live before that date were read out of the Console and merged",
-    "with this file rather than pasted over:",
-    "- users/: taken from here wholesale. Live had owner-only access and no",
-    "  validation at all.",
-    "- devices/: live was identical to the block here, MINUS the '.read' on",
-    "  history itself, which is why the Alert tab and the mock sender were",
-    "  getting 401 on every history read. That one line was added.",
-    "- password_resets, phone_index, email_index: their rules were removed",
-    "  (password_resets was world-readable and world-writable). Removing a",
-    "  rule does not remove data, so the whole database was exported and the",
-    "  three nodes then deleted in the Data tab, also on 2026-10-11.",
+  "// The model in one paragraph": [
+    "Circles are the only way one account sees another account's band. A",
+    "Circle belongs to one wearer (ownerUid) and to that wearer's band",
+    "(bandId); everyone else in it is a guardian who joined with an invite",
+    "code. A band is a Firebase anonymous user whose uid is its device id; it",
+    "writes its own latest and history. The account that pairs it writes",
+    "devices/{id}/ownerUid once and nothing else under devices/. Who may read",
+    "a band is the band itself, its owner, and the guardians listed under",
+    "deviceViewers/{id}, one entry per Circle that gives them the access.",
     "",
-    "Before publishing, every test below was run against these rules in the",
-    "local Database Emulator under a demo- project id (never the real one), and",
-    "after publishing the history read was re-checked against the real",
-    "database: 401 before, 200 after. The project has no emulator suite of its",
-    "own, so the Playground list is still the test suite to run after any",
-    "change."
-  ],
-  "// Rules Playground tests": [
-    "The list lives in docs/database-rules.md section 5, one place only, so",
-    "it cannot drift from a copy here. Console -> Realtime Database -> Rules",
-    "-> Playground; run every test there before publishing. Tests 1 to 9",
-    "are the nine that used to be listed here, unchanged."
+    "Rules cannot search, so every 'is this account allowed' question is",
+    "answered by a record at a known path: devices/{id}/ownerUid,",
+    "circles/{c}/members/{uid}, userCircles/{uid}/{c}, invites/{code},",
+    "deviceViewers/{id}/{uid}/{c}.",
+    "",
+    "users/{role} is a UI hint and is never trusted here. 'Guardians cannot",
+    "create Circles' is enforced by requiring the creator to own the band the",
+    "Circle is for."
   ],
   "// Why consent is not required here": [
     "It is tempting to add",
@@ -51,83 +45,57 @@
     "legitimate path writes a profile with no consent child:",
     "ProfileProvisioning.ensureProfile calls saveProfile (name + email only)",
     "on any sign-in where users/{uid} is confirmed absent. That rule would",
-    "fail those writes and leave the user with no profile at all.",
-    "",
-    "Options are written up in docs/privacy-and-consent.md. Decide there",
-    "first; do not add the rule as a quick fix."
-  ],
-  "// devices": [
-    "DECIDED (Jul, 2026-11-04): Option A+, which is already live.",
-    "Options A, A+, B and C, what each breaks, and the full text of each",
-    "devices block are in docs/database-rules.md section 4. Switching",
-    "options means replacing the whole \"devices\" block with that one.",
-    "",
-    "A+ keeps reads and writes open, as deployed, with one change: a",
-    "history entry can be CREATED but never overwritten or deleted, its",
-    "key must be a whole number, and it gets the same field checks as",
-    "latest. latest, command and status are exactly as deployed.",
-    "",
-    "It is still world-readable AND world-writable: '.read': true and",
-    "'.write' open on the wearer's coordinates. That is not an oversight,",
-    "it is what the current design needs - the debug mock sender PUTs here",
-    "unauthenticated over REST, as the band's firmware will, and Track and",
-    "Alert history read it. There is one shared device id (guardband-001)",
-    "because nothing pairs a band to an account yet.",
-    "",
-    "Closing it needs pairing: a device id per account, an auth token for the",
-    "band, and AlertSender taught to send ?auth=. That is a separate piece of",
-    "work, and tightening the rules without it breaks both ends.",
-    "",
-    "BAND IDENTITY (2026-11-02, docs/device-pairing.md section 2): a band",
-    "signs in as a Firebase anonymous user, and that uid is its own band id.",
-    "So latest and history are writable by anyone ONLY under guardband-001,",
-    "the shared band the app and the demo still use; under every other id",
-    "only the band whose uid it is may write (auth.uid == $deviceId). The",
-    "firmware and the mock sender send ?auth= either way. Reads stay open.",
-    "",
-    "Until then the Privacy Notice says plainly that this data is open."
+    "fail those writes and leave the user with no profile at all."
   ],
   "rules": {
     "users": {
       "$uid": {
         "//": [
-          "Owner-only, and that single .write is also what lets the owner DELETE",
-          "their whole record: a removal is a write of null at this path.",
-          "RTDB does not evaluate .validate rules when newData is null, so none",
-          "of the validators below block Delete account. Re-test that in the",
-          "Playground after any edit here (test 2 in the list at the top).",
+          "Owner-only, and that single .write is also what lets the owner",
+          "DELETE their whole record (Delete account's marker write). RTDB",
+          "does not evaluate .validate rules when newData is null.",
           "",
-          "There is deliberately NO rule requiring a consent child. See the",
-          "'Why consent is not required here' note at the top of this file."
+          "Never by an anonymous account (2026-12-06): a band signs in",
+          "anonymously and has no profile; anyone can make an anonymous",
+          "account once Anonymous sign-in is on. Same on every write below",
+          "that an app account makes: a band only reports.",
+          "",
+          "Nobody else reads any of it: Circle members see each other's name",
+          "and photo through the copy each member keeps in its own member",
+          "record (circles/{c}/members/{uid}), so no cross-account read is",
+          "needed here."
         ],
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
         "name": {
-          ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
           ".validate": "newData.isString() && newData.val().length <= 100"
         },
         "email": {
           ".validate": "newData.isString() && newData.val().length <= 254"
         },
         "photoUrl": {
-          ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 512)"
+          ".validate": "newData.isString() && newData.val().length <= 512 && newData.val().beginsWith('https://')"
         },
-        "bands": {
-          ".read": "auth != null && (auth.uid == $uid || root.child('wearer_watchers').child($uid).child(auth.uid).exists() || (root.child('user_peers').child($uid).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child($uid).exists() && root.child('circles').child(root.child('user_peers').child($uid).child(auth.uid).val()).child('members').child(auth.uid).exists()))",
-          "$deviceId": {
-            ".validate": "newData.val() === 'wearer'"
-          }
+        "role": {
+          "//": "A UI hint chosen at first sign-in. Never trusted by a rule.",
+          ".validate": "newData.val() === 'guardian' || newData.val() === 'wearer'"
+        },
+        "band": {
+          "//": [
+            "The one band this account wears. It must be a band this account",
+            "owns, in the same write or already."
+          ],
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{4,64}$/) && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === $uid"
         },
         "emergency_contacts": {
           "$contactId": {
             "//": [
               "Counts cannot be enforced here: RTDB rules cannot count",
-              "children, so InputValidator.MIN_CONTACTS (1) stays the repository's",
-              "job (there is no upper cap). These rules only police the",
-              "shape of one contact."
+              "children, so InputValidator.MIN_CONTACTS (1) stays the",
+              "repository's job (there is no upper cap). These rules only",
+              "police the shape of one contact."
             ],
-            ".write": "auth != null && auth.uid == $uid",
+            ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
             ".validate": "newData.hasChildren(['name','phone'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
@@ -180,12 +148,10 @@
         },
         "consent": {
           "//": [
-            "Written once, by UserProfileRepository.finalizeSignUp, in the same",
-            "atomic updateChildren as the profile and the contacts - so a",
-            "profile cannot exist without a consent record on that path.",
-            "",
-            "All three children are required together. A partial write would",
-            "leave a record that cannot say what was agreed to, or when."
+            "Written by UserProfileRepository.recordConsent (or the dormant",
+            "finalizeSignUp) in one atomic write. All three children are",
+            "required together: a partial write would leave a record that",
+            "cannot say what was agreed to, or when."
           ],
           ".validate": "newData.hasChildren(['accepted','acceptedAt','version'])",
           "accepted": {
@@ -196,22 +162,16 @@
             "//": [
               "ServerValue.TIMESTAMP, which the server resolves to a number",
               "before these rules run. Bounded above by now so a client",
-              "cannot date its consent into the future; not bounded below,",
-              "because a legitimate record written moments ago and one",
-              "written last year are both valid."
+              "cannot date its consent into the future."
             ],
             ".validate": "newData.isNumber() && newData.val() <= now"
           },
           "version": {
             "//": [
-              "A STRING, matching UserProfileRepository.CONSENT_VERSION,",
-              "which is \"1.3\" today. A string rather than a number so that",
-              "\"1.10\" can follow \"1.9\" instead of sorting before it.",
-              "",
-              "The pattern is deliberately loose about the digits: pinning it",
-              "to the current version would reject every older record on any",
-              "future write, and existing records keep the version they were",
-              "actually given."
+              "A STRING, matching UserProfileRepository.CONSENT_VERSION, so",
+              "that \"1.10\" can follow \"1.9\" instead of sorting before it.",
+              "Deliberately loose about the digits: pinning it to the current",
+              "version would reject every older record on any future write."
             ],
             ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,3}\\.[0-9]{1,3}$/)"
           },
@@ -222,212 +182,363 @@
       }
     },
     "devices": {
+      "//": [
+        "The band writes its own data: latest and history only under its own",
+        "id, and only signed in anonymously (a band, never an app account).",
+        "The account that pairs it writes ownerUid, once. guardband-001, the",
+        "old shared demo band, is retired: no rule below lets anyone read or",
+        "write it (no account can be its owner, and no band has that uid)."
+      ],
       "$deviceId": {
+        ".validate": "$deviceId.matches(/^[A-Za-z0-9_-]{4,64}$/)",
+        "ownerUid": {
+          "//": [
+            "Write-once, by a signed-in app account (not a band, not the band",
+            "itself). Never cleared: a band that changes hands gets a new",
+            "identity, so a new owner can never read the old wearer's",
+            "history. Readable while unclaimed or by its owner, so the app",
+            "can tell 'free' from 'someone else's' before it tries."
+          ],
+          ".read": "auth != null && (!data.exists() || data.val() === auth.uid)",
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && auth.uid !== $deviceId && $deviceId !== 'guardband-001' && auth.token.firebase.sign_in_provider !== 'anonymous'",
+          ".validate": "newData.isString()"
+        },
         "latest": {
-          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
-          ".write": "$deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId)",
+          "//": [
+            "Written by the band itself, never deleted by it. Deleted only by",
+            "the band's owner while the account carries the deletion marker",
+            "(Delete account, after its marker write and before the Auth",
+            "delete). The owner can set that marker at any time, so this is",
+            "'the owner may wipe after starting a deletion', not a",
+            "server-checked deletion: docs/database-rules.md section 12."
+          ],
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+          ".write": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && newData.exists()) || (!newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true))",
           ".validate": "newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+          "schemaVersion": {
+            ".validate": "newData.isString()"
+          },
+          "deviceId": {
+            "//": "The band's own id, the same as the path (SCHEMA.md v1.0; both senders do).",
+            ".validate": "newData.val() === $deviceId"
+          },
           "type": {
             ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+          },
+          "timestamp": {
+            "//": "ISO 8601 UTC, with or without milliseconds: SCHEMA.md's example has none, the Mock Sender and the firmware send three.",
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$/)"
+          },
+          "location": {
+            "//": [
+              "Optional here, although SCHEMA.md lists it as required: the",
+              "firmware leaves it out when it has no GPS fix and",
+              "SIMULATE_WITHOUT_FIX is false, and the app reads a report",
+              "without one. When present it is complete and in range."
+            ],
+            ".validate": "newData.hasChildren(['lat','lng','accuracyMeters'])",
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "accuracyMeters": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "sequenceId": {
             ".validate": "newData.isNumber()"
           },
           "battery": {
+            ".validate": "newData.hasChildren(['percent','isCharging'])",
             "percent": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
             },
             "isCharging": {
               ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
             }
+          },
+          "$other": {
+            "//": "SCHEMA.md v1.0 defines no other field, and neither sender writes one.",
+            ".validate": false
           }
         },
         "history": {
           "//": [
-            "The .read HERE, on history itself, is load-bearing. A .read on",
-            "$sequenceId alone grants each entry but never the list: RTDB",
-            "permission on a child does not grant a read of its parent. The",
-            "Alert tab queries history (orderByKey().limitToLast) and the mock",
-            "sender reads history.json?shallow=true for its next sequence id;",
-            "without this line both got 401 Permission denied. It exposes",
-            "nothing new, since every entry is already readable one by one.",
-            "Writes stay per entry, so each one is still validated."
+            "The .read HERE, on history itself, is load-bearing: a child's",
+            ".read never grants the list, and the alert screens and the mock",
+            "sender both read the list.",
+            "",
+            "Append-only for the band. The .write here is only the owner's",
+            "wipe, under the same deletion-marker condition as latest."
           ],
-          ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+          ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true",
           "$sequenceId": {
-            "//": [
-              "Append-only (Option A+): '!data.exists()' lets a new entry be",
-              "written and refuses an overwrite or a delete, which would",
-              "otherwise let anyone erase a panic. SCHEMA.md already calls",
-              "history append-only, and the mock sender consumes each id once.",
-              "The Console bypasses rules, so a human can still clear it.",
-              "",
-              "The key must be a whole number: the app orders by key and",
-              "relies on integer-like keys (CLAUDE.md, 'Alert data'). The",
-              "field checks are latest's, which every valid payload already",
-              "passes there.",
-              "",
-              "Who may add one is latest's rule: anyone under guardband-001,",
-              "only the band itself under any other id."
-            ],
-            ".read": "$deviceId === 'guardband-001' || (auth != null && (auth.uid === $deviceId || root.child('device_owners').child($deviceId).val() === auth.uid || (root.child('device_owners').child($deviceId).isString() && (root.child('wearer_watchers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).exists() || (root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).isString() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(root.child('device_owners').child($deviceId).val()).exists() && root.child('circles').child(root.child('user_peers').child(root.child('device_owners').child($deviceId).val()).child(auth.uid).val()).child('members').child(auth.uid).exists())))))",
-            ".write": "!data.exists() && ($deviceId === 'guardband-001' || (auth != null && auth.uid === $deviceId))",
+            "//": "Append-only: a new entry may be written, never overwritten or deleted.",
+            ".write": "!data.exists() && auth != null && auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous'",
             ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['schemaVersion','deviceId','type','timestamp','battery','sequenceId'])",
+            "schemaVersion": {
+              ".validate": "newData.isString()"
+            },
+            "deviceId": {
+              "//": "The band's own id, the same as the path (SCHEMA.md v1.0; both senders do).",
+              ".validate": "newData.val() === $deviceId"
+            },
             "type": {
               ".validate": "newData.val() === 'PANIC' || newData.val() === 'CHECKIN' || newData.val() === 'LOW_BATTERY' || newData.val() === 'TRACKING_UPDATE'"
+            },
+            "timestamp": {
+              "//": "ISO 8601 UTC, with or without milliseconds: SCHEMA.md's example has none, the Mock Sender and the firmware send three.",
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$/)"
+            },
+            "location": {
+              "//": [
+                "Optional here, although SCHEMA.md lists it as required: the",
+                "firmware leaves it out when it has no GPS fix and",
+                "SIMULATE_WITHOUT_FIX is false, and the app reads a report",
+                "without one. When present it is complete and in range."
+              ],
+              ".validate": "newData.hasChildren(['lat','lng','accuracyMeters'])",
+              "lat": {
+                ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+              },
+              "lng": {
+                ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+              },
+              "accuracyMeters": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "$other": {
+                ".validate": false
+              }
             },
             "sequenceId": {
               ".validate": "newData.isNumber()"
             },
             "battery": {
+              ".validate": "newData.hasChildren(['percent','isCharging'])",
               "percent": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
               },
               "isCharging": {
                 ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
               }
+            },
+            "$other": {
+              "//": "SCHEMA.md v1.0 defines no other field, and neither sender writes one.",
+              ".validate": false
             }
           }
         },
         "command": {
-          ".read": true,
-          ".write": true,
-          "led": {
-            ".validate": "newData.isBoolean()"
-          }
-        },
-        "status": {
-          ".read": true,
-          ".write": true,
+          "//": "The firmware's LED node. Written by the owner, read by the band.",
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid",
           "led": {
             ".validate": "newData.isBoolean()"
           },
-          "online": {
-            ".validate": "newData.isBoolean()"
-          },
-          "lastUpdate": {
-            ".validate": "newData.isNumber()"
+          "$other": {
+            ".validate": false
           }
         }
       }
     },
-    "invite_codes": {
+    "incidentStatus": {
       "//": [
-        "A code is created by the wearer it names, and only they may change or",
-        "delete it. Any signed-in account may read one code (to redeem it).",
-        "Several watchers may redeem it until expires_at."
-      ],
-      "$code": {
-        ".read":  "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('wearer_uid').val() === auth.uid) || (data.child('wearer_uid').val() === auth.uid && (!newData.exists() || newData.child('wearer_uid').val() === auth.uid)))"
-      }
-    },
-    "wearer_watchers": {
-      "//": [
-        "The value of a link is the invite code that made it: a watcher can add",
-        "only itself, with an unexpired code of that wearer's. Either side may",
-        "remove the link. Links stored as 'true' before 2026-12-05 still count."
-      ],
-      "$wearer_uid": {
-        "$watcher_uid": {
-          ".read":  "auth != null && (auth.uid == $wearer_uid || auth.uid == $watcher_uid)",
-          ".write": "auth != null && ((!newData.exists() && (auth.uid == $watcher_uid || auth.uid == $wearer_uid)) || (auth.uid == $watcher_uid && auth.uid != $wearer_uid && newData.isString() && root.child('invite_codes').child(newData.val()).child('wearer_uid').val() === $wearer_uid && root.child('invite_codes').child(newData.val()).child('expires_at').val() > now))"
-        }
-      }
-    },
-    "watcher_wearers": {
-      "//": [
-        "Only the watcher reads their own list. An entry can only be written",
-        "while the matching wearer_watchers link exists (or is being written",
-        "in the same update); either side may remove it."
-      ],
-      "$watcher_uid": {
-        ".read":  "auth != null && auth.uid == $watcher_uid",
-        "$wearer_uid": {
-          ".write": "auth != null && (auth.uid == $watcher_uid || auth.uid == $wearer_uid) && (!newData.exists() || newData.parent().parent().parent().child('wearer_watchers').child($wearer_uid).child($watcher_uid).exists())"
-        }
-      }
-    },
-    "device_owners": {
-      "//": [
-        "Maps each claimed non-demo deviceId to its wearer uid so devices/{id}",
-        "read rules can verify watchers and Circle co-members."
+        "Active / Acknowledged / Resolved for a panic, set by the band's owner",
+        "or any guardian who may read the band. Moved here from",
+        "devices/{id}/status so that nothing but the band writes under",
+        "devices/."
       ],
       "$deviceId": {
-        ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
+        ".read": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+        "$sequenceId": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+          ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['status','updatedAt'])",
+          "status": {
+            ".validate": "newData.val() === 'ACTIVE' || newData.val() === 'ACKNOWLEDGED' || newData.val() === 'RESOLVED'"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     },
     "circles": {
-      "//": [
-        "Life360-style Circles. Only current members may read a Circle.",
-        "Only the owner/admin may rename, regenerate codes, or remove members.",
-        "Joining requires the Circle's own current, unexpired code, and a",
-        "member can only be added by itself (docs/database-rules.md 11)."
-      ],
       "$circleId": {
+        "//": [
+          "Only members read a Circle. Only an account that owns a band can",
+          "create one, for that band, with itself as its only member (the",
+          "wearer). Only the owner renames it, changes its band, manages its",
+          "invite or deletes it, and the owner never leaves: deleting is how",
+          "an owner goes. A guardian joins by adding itself, with an invite",
+          "for this Circle less than 24 hours old, in the same write as",
+          "memberCount + 1."
+        ],
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('owner_uid').val() === auth.uid && newData.child('members').child(auth.uid).child('role').val() === 'admin') || (!newData.exists() && data.child('owner_uid').val() === auth.uid))",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('bandId').isString() && root.child('devices').child(newData.child('bandId').val()).child('ownerUid').val() === auth.uid && newData.child('memberCount').val() === 1 && newData.child('members').child(auth.uid).child('role').val() === 'wearer') || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['name','ownerUid','bandId','createdAt','memberCount'])",
         "name": {
-          ".write": "auth != null && data.parent().child('owner_uid').val() === auth.uid",
+          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
         },
-        "owner_uid": {
-          ".write": "auth != null && data.val() === auth.uid",
-          ".validate": "newData.isString() && newData.val().length > 0"
+        "ownerUid": {
+          "//": "Set at creation only. There is no hand-over.",
+          ".validate": "newData.isString()"
         },
-        "invite_code": {
-          ".write": "auth != null && data.parent().child('owner_uid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.val().length === 6"
+        "bandId": {
+          "//": "The owner's band. Changes when the owner pairs a new one.",
+          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
+          ".validate": "newData.isString() && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === auth.uid"
         },
-        "invite_expires_at": {
-          ".write": "auth != null && data.parent().child('owner_uid').val() === auth.uid",
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "activeInvite": {
+          "//": "The owner's current code, so it can be shown and revoked.",
+          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Z2-9]{8}$/)"
+        },
+        "activeInviteExpiresAt": {
+          "//": "For display only. The join rule reads the invite's own createdAt and expiresAt.",
+          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
           ".validate": "newData.isNumber()"
         },
-        "created_at": {
-          ".validate": "newData.isNumber() && newData.val() <= now"
+        "memberCount": {
+          "//": [
+            "The 10-member cap. Rules cannot count children, so every join",
+            "must move this up by exactly one, in the same write as the new",
+            "member, and every leave down by one. Two joins at once: the",
+            "second fails and retries. Readable by any signed-in account,",
+            "because a guardian who is not yet a member has to read it to",
+            "join; it says nothing but a number."
+          ],
+          ".read": "auth != null",
+          ".write": "auth != null && ((newData.val() === data.val() + 1 && !data.parent().child('members').child(auth.uid).exists() && newData.parent().child('members').child(auth.uid).exists()) || (newData.val() === data.val() - 1 && data.parent().child('members').child(auth.uid).exists() && !newData.parent().child('members').child(auth.uid).exists()) || (newData.val() === data.val() - 1 && data.parent().child('ownerUid').val() === auth.uid))",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10"
         },
         "members": {
           "$uid": {
-            ".validate": "data.exists() || $uid === auth.uid",
-            ".write": "auth != null && ((!data.exists() && auth.uid === $uid && newData.child('role').val() === 'member' && newData.child('invite_code').isString() && root.child('circle_invites').child(newData.child('invite_code').val()).child('circle_id').val() === $circleId && root.child('circle_invites').child(newData.child('invite_code').val()).child('expires_at').val() > now && root.child('circles').child($circleId).child('invite_code').val() === newData.child('invite_code').val() && root.child('circles').child($circleId).child('invite_expires_at').val() > now) || (data.exists() && data.parent().parent().child('owner_uid').val() === auth.uid) || (auth.uid === $uid && !newData.exists()))"
+            "//": [
+              "Join: only yourself, as a guardian, with an invite for this",
+              "Circle that is live by both its times: a numeric server",
+              "createdAt under 24 hours old AND a numeric expiresAt still in",
+              "the future (2026-12-07: two times that can disagree must both",
+              "say live), and memberCount + 1 in the same write. Refresh: yourself, role unchanged (your name",
+              "and photo). Leave or remove: yourself (unless you are the",
+              "owner) or the owner, with memberCount - 1, and only once the",
+              "deviceViewers entry this membership gave is gone in the same",
+              "write - otherwise a guardian could leave and keep reading the",
+              "band. (Deleting the whole Circle is the owner's write at",
+              "circles/$circleId and is not held to this.)"
+            ],
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
+            ".validate": "newData.hasChildren(['role','joinedAt']) && (data.exists() || $uid === auth.uid)",
+            "role": {
+              ".validate": "newData.val() === 'wearer' || newData.val() === 'guardian'"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "inviteCode": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Z2-9]{8}$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 100"
+            },
+            "photoUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 512 && newData.val().beginsWith('https://')"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       }
     },
-    "user_circles": {
+    "userCircles": {
       "//": [
-        "Each user's own index of Circle IDs they belong to. Owner-readable;",
-        "writable by the user (join/leave) or the Circle owner (on remove)."
+        "Each account's own list of the Circles it is in. Written by the",
+        "account itself while it is a member (in the same write or already),",
+        "and removed by it or by the Circle's owner."
       ],
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$circleId": {
-          ".write": "auth != null && (auth.uid === $uid || root.child('circles').child($circleId).child('owner_uid').val() === auth.uid)"
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists())) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
+          ".validate": "newData.val() === true"
         }
       }
     },
-    "circle_invites": {
+    "invites": {
       "//": [
-        "Lookup table from 6-char invite code to Circle ID and expiry.",
-        "Individual codes are readable by signed-in users (no root listing).",
-        "Create-only by the Circle's owner; deletable by creator or owner."
+        "Code -> Circle. Eight characters from A-Z and 2-9 (32^8, about",
+        "10^12), because RTDB has no rate limiting and a guessed code gives a",
+        "stranger a wearer's location. Any signed-in account may read ONE",
+        "code (to redeem it); nobody can list them. Only the Circle's owner",
+        "creates one, for that Circle and its current band; the creator or",
+        "the owner deletes it (revoke). A join needs BOTH times live: under",
+        "24 hours since its SERVER createdAt (so a phone's clock cannot",
+        "extend it) and expiresAt, which the phone writes (at most now + 25 h),",
+        "still ahead of the server's now. Whichever expires first wins."
       ],
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('created_by').val() === auth.uid && newData.parent().parent().child('circles').child(newData.child('circle_id').val()).child('owner_uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('created_by').val() === auth.uid || root.child('circles').child(data.child('circle_id').val()).child('owner_uid').val() === auth.uid)))"
+        ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('circleId').isString() && root.child('circles').child(newData.child('circleId').val()).child('ownerUid').val() === auth.uid && root.child('circles').child(newData.child('circleId').val()).child('bandId').val() === newData.child('bandId').val()) || (data.exists() && !newData.exists() && (data.child('createdBy').val() === auth.uid || root.child('circles').child(data.child('circleId').val()).child('ownerUid').val() === auth.uid)))",
+        ".validate": "$code.matches(/^[A-Z2-9]{8}$/) && newData.hasChildren(['circleId','bandId','createdBy','createdAt','expiresAt'])",
+        "circleId": {
+          ".validate": "newData.isString()"
+        },
+        "bandId": {
+          ".validate": "newData.isString()"
+        },
+        "createdBy": {
+          ".validate": "newData.isString()"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() === now"
+        },
+        "expiresAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 90000000"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
-    "user_peers": {
+    "deviceViewers": {
       "//": [
-        "Maps pairs of users who share a Circle to that circleId so rules on",
-        "users/$uid/name|photoUrl|bands and devices/$deviceId can verify active",
-        "co-membership without exposing private user fields."
+        "deviceViewers/{band}/{guardian}/{circle} = true: this guardian may",
+        "read this band because of this Circle. One entry per Circle, so",
+        "leaving one of two Circles of the same wearer keeps the other's",
+        "access. Written by the guardian (when it joins) or the Circle's",
+        "owner (when it moves the Circle to a new band), and only while the",
+        "guardian is a member of a Circle whose band this is. Removed by the",
+        "guardian, the Circle's owner or the band's owner. A member cannot",
+        "leave without removing it (see circles/members)."
       ],
-      "$uid": {
-        "$peerUid": {
-          ".read": "auth != null && (auth.uid === $uid || auth.uid === $peerUid)",
-          ".write": "auth != null && (auth.uid === $uid || auth.uid === $peerUid) && (!newData.exists() || (newData.isString() && root.child('circles').child(newData.val()).child('members').child($uid).exists() && root.child('circles').child(newData.val()).child('members').child($peerUid).exists()))"
+      "$deviceId": {
+        ".read": "auth != null && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$circleId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && (auth.uid === $uid || newData.parent().parent().parent().parent().child('circles').child($circleId).child('ownerUid').val() === auth.uid) && newData.parent().parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists() && newData.parent().parent().parent().parent().child('circles').child($circleId).child('bandId').val() === $deviceId) || (!newData.exists() && (auth.uid === $uid || root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
+            ".validate": "newData.val() === true"
+          }
         }
       }
     }

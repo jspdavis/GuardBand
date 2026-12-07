@@ -42,4 +42,21 @@ class NotificationsViewModelTest {
             assertEquals("wording for $error", expected, state.errorMessage)
         }
     }
+
+    @Test
+    fun `losing the band clears the inbox instead of keeping it`() = runTest {
+        val repository = FakeAlertRepository(
+            com.example.guardband.data.repository.AlertHistory(
+                alerts = listOf(FakeAlertRepository.alert(1, "PANIC")), rawCount = 1, malformedCount = 0
+            )
+        )
+        val vm = NotificationsViewModel(repository, ticks = emptyFlow())
+        vm.uiState.first { !it.isLoading }
+
+        repository.failHistory(AlertError.PermissionDenied)
+        val state = vm.uiState.first { it.errorMessage != null }
+
+        assertEquals(emptyList<Any>(), state.history)
+        assertEquals(NotificationsViewModel.MSG_PERMISSION_DENIED, state.errorMessage)
+    }
 }

@@ -26,9 +26,11 @@ import kotlinx.coroutines.launch
  * ([onGoogleIdToken]) or a [GoogleIdTokenResult] describing what went wrong
  * ([onGoogleError]).
  *
- * Flow:
- *   Login  →  (Google, returning user)  →  LoadingActivity  →  HomeActivity
- *   Login  →  (Google, first-time user) →  SignUpContactsActivity (complete profile)
+ * Flow (2026-12-06): every Google sign-in goes Login → LoadingActivity →
+ * HomeActivity. A first-time account is not routed differently any more: the
+ * Home gate finds no consent record and asks for it, then sends the account
+ * to onboarding (role, band, Circle). Emergency contacts are no longer a
+ * sign-up step; they are added from the Safety tab.
  */
 class LoginViewModel(
     private val authRepository: AuthRepository
@@ -53,26 +55,17 @@ class LoginViewModel(
     }
 
     /**
-     * Exchanges [idToken] for a Firebase session and routes on the result: a
-     * returning user goes to Home, a first-time user into complete-profile.
+     * Exchanges [idToken] for a Firebase session and goes to Home, new
+     * account or not: Home's gates decide what a new account still owes.
      *
      * The token is never logged, and never kept after the call.
      */
     fun onGoogleIdToken(idToken: String) {
         viewModelScope.launch {
             authRepository.signInWithGoogle(idToken)
-                .onSuccess { outcome ->
+                .onSuccess {
                     _uiState.update { it.copy(isGoogleLoading = false) }
-                    _events.send(
-                        if (outcome.isNewUser) {
-                            LoginEvent.NavigateToCompleteProfile(
-                                name = outcome.user.name,
-                                email = outcome.user.email
-                            )
-                        } else {
-                            LoginEvent.NavigateToLoadingHome
-                        }
-                    )
+                    _events.send(LoginEvent.NavigateToLoadingHome)
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isGoogleLoading = false) }

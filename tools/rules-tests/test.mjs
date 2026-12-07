@@ -1,0 +1,500 @@
+// Emulator cases for the Circles + roles ruleset (feature/circles-roles).
+// How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
+// (the emulator needs the Java on PATH, not Studio's JBR):
+//   node strip.mjs ../../RTDBS-RULES.md rules.json
+//   firebase emulators:exec --only database --project demo-guardband "node test.mjs rules.json"
+// demo- project ids never reach a real Firebase project. The tokens are unsigned, which only the emulator accepts.
+import { readFileSync } from 'node:fs';
+
+const NS = 'demo-guardband-default-rtdb';
+const BASE = 'http://127.0.0.1:9000';
+const rules = readFileSync(process.argv[2], 'utf8');
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const token = (uid, provider = 'google.com') => {
+  const now = Math.floor(Date.now() / 1000);
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
+    iss: 'https://securetoken.google.com/demo-guardband', aud: 'demo-guardband',
+    sub: uid, user_id: uid, iat: now, exp: now + 3600, auth_time: now,
+    firebase: { sign_in_provider: provider, identities: {} },
+  })}.`;
+};
+const U = {
+  W: token('wearerW'), W2: token('wearerW2'), G: token('guardG'), G2: token('guardG2'),
+  G3: token('guardG3'), S: token('strangerS'),
+  B: token('bandW0001', 'anonymous'), B2: token('bandW0002', 'anonymous'),
+  BX: token('bandXXXX1', 'anonymous'), BN: token('bandWnew1', 'anonymous'),
+};
+const TS = { '.sv': 'timestamp' };
+
+async function call(method, path, body, who, query = '') {
+  const auth = who === 'owner' ? '' : who ? `&auth=${who}` : '';
+  const headers = who === 'owner' ? { Authorization: 'Bearer owner' } : {};
+  const res = await fetch(`${BASE}/${path}.json?ns=${NS}${auth}${query}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, text };
+}
+
+let pass = 0, fail = 0;
+async function expect(name, want, method, path, body, who, query) {
+  const r = await call(method, path, body, who, query);
+  const got = r.status === 200 ? 'allow' : r.status === 401 ? 'deny' : `status ${r.status}`;
+  if (got === want) { pass++; console.log(`ok    ${want.padEnd(5)} ${name}`); }
+  else { fail++; console.log(`FAIL  want ${want} got ${got}: ${name} ${r.text.slice(0, 160)}`); }
+}
+const allow = (n, ...a) => expect(n, 'allow', ...a);
+const deny = (n, ...a) => expect(n, 'deny', ...a);
+const check = (name, ok, detail = '') => {
+  if (ok) { pass++; console.log(`ok          ${name}`); }
+  else { fail++; console.log(`FAIL  ${name} ${detail}`); }
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A live listener, as the app's ValueEventListener is: the REST streaming API
+// (text/event-stream). Everything the server sends is kept in `text`.
+function listen(path, who) {
+  const ctl = new AbortController();
+  const live = { text: '', close: () => ctl.abort() };
+  fetch(`${BASE}/${path}.json?ns=${NS}&auth=${who}`, {
+    headers: { Accept: 'text/event-stream' }, signal: ctl.signal,
+  }).then(async (res) => {
+    const decoder = new TextDecoder();
+    for await (const chunk of res.body) live.text += decoder.decode(chunk, { stream: true });
+  }).catch(() => {});
+  return live;
+}
+const ownerSet = (path, v) => call('PUT', path, v, 'owner');
+const now = () => Date.now();
+
+const alert = (seq, dev = 'bandW0001') => ({
+  schemaVersion: '1.0', deviceId: dev, type: 'PANIC', timestamp: '2026-12-06T00:00:00Z',
+  location: { lat: 10.3, lng: 123.9, accuracyMeters: 5 }, battery: { percent: 80, isCharging: false },
+  sequenceId: seq,
+});
+const circle = (owner, band, extra = {}) => ({
+  name: 'My Circle', ownerUid: owner, bandId: band, createdAt: TS, memberCount: 1,
+  members: { [owner]: { role: 'wearer', joinedAt: TS, name: 'Wendy' } }, ...extra,
+});
+const invite = (circleId, band, by, extra = {}) => ({
+  circleId, bandId: band, createdBy: by, createdAt: TS, expiresAt: now() + 86400000, ...extra,
+});
+const join = (c, uid, code, count, band = 'bandW0001', extra = {}) => ({
+  [`circles/${c}/members/${uid}`]: { role: 'guardian', joinedAt: TS, inviteCode: code, name: 'Gus' },
+  [`circles/${c}/memberCount`]: count,
+  [`userCircles/${uid}/${c}`]: true,
+  [`deviceViewers/${band}/${uid}/${c}`]: true,
+  ...extra,
+});
+
+// ── setup ────────────────────────────────────────────────────────────────
+let r = await call('PUT', '.settings/rules', JSON.parse(rules), 'owner');
+if (r.status !== 200) { console.log('rules load failed', r.status, r.text); process.exit(1); }
+await ownerSet('', null);
+
+console.log('\n# devices: the band writes its own data');
+await allow('band writes own latest', 'PUT', 'devices/bandW0001/latest', alert(1), U.B);
+await allow('band appends own history', 'PUT', 'devices/bandW0001/history/1', alert(1), U.B);
+await deny('band overwrites own history row', 'PUT', 'devices/bandW0001/history/1', alert(1), U.B);
+await deny('band deletes own history row', 'DELETE', 'devices/bandW0001/history/1', undefined, U.B);
+await deny('another band writes this band', 'PUT', 'devices/bandW0001/latest', alert(2), U.BX);
+await deny('app account writes a band', 'PUT', 'devices/bandW0001/history/2', alert(2), U.W);
+await deny('google account writes devices/<own uid>', 'PUT', 'devices/wearerW/latest', alert(1, 'wearerW'), U.W);
+await deny('unsigned writes a band', 'PUT', 'devices/bandW0001/history/3', alert(3), null);
+await deny('bad type refused', 'PUT', 'devices/bandW0001/history/4', { ...alert(4), type: 'NOPE' }, U.B);
+await allow('band reads own history (shallow)', 'GET', 'devices/bandW0001/history', undefined, U.B, '&shallow=true');
+
+console.log('\n# devices: the payload (SCHEMA.md v1.0, as the Mock Sender and the firmware send it)');
+const bad = (n, seq, change) => deny(n, 'PUT', `devices/bandW0001/history/${seq}`, change(alert(seq)), U.B);
+const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+await allow('timestamp with milliseconds (both senders)', 'PUT', 'devices/bandW0001/history/10', { ...alert(10), timestamp: '2026-12-06T08:15:30.123Z' }, U.B);
+await allow('no location (firmware with no fix)', 'PUT', 'devices/bandW0001/history/11', without(alert(11), 'location'), U.B);
+await allow('latest with milliseconds and no location', 'PUT', 'devices/bandW0001/latest', without({ ...alert(11), timestamp: '2026-12-06T08:15:30.123Z' }, 'location'), U.B);
+await deny('latest naming another band', 'PUT', 'devices/bandW0001/latest', alert(12, 'bandW0002'), U.B);
+await bad('history naming another band', 12, (a) => ({ ...a, deviceId: 'bandW0002' }));
+await bad('deviceId missing', 13, (a) => without(a, 'deviceId'));
+await bad('timestamp without Z', 14, (a) => ({ ...a, timestamp: '2026-12-06T08:15:30' }));
+await bad('timestamp with an offset', 15, (a) => ({ ...a, timestamp: '2026-12-06T16:15:30+08:00' }));
+await bad('timestamp date only', 16, (a) => ({ ...a, timestamp: '2026-12-06' }));
+await bad('timestamp as a number', 17, (a) => ({ ...a, timestamp: 1765000000000 }));
+await bad('timestamp month 13', 18, (a) => ({ ...a, timestamp: '2026-13-06T08:15:30Z' }));
+await bad('timestamp missing', 19, (a) => without(a, 'timestamp'));
+await bad('location without lng', 20, (a) => ({ ...a, location: { lat: 10.3, accuracyMeters: 5 } }));
+await bad('location lat 91', 21, (a) => ({ ...a, location: { lat: 91, lng: 123.9, accuracyMeters: 5 } }));
+await bad('location lng 181', 22, (a) => ({ ...a, location: { lat: 10.3, lng: 181, accuracyMeters: 5 } }));
+await bad('location lng as a string', 23, (a) => ({ ...a, location: { lat: 10.3, lng: '123.9', accuracyMeters: 5 } }));
+await bad('location accuracy below 0', 24, (a) => ({ ...a, location: { lat: 10.3, lng: 123.9, accuracyMeters: -1 } }));
+await bad('location with an extra field', 25, (a) => ({ ...a, location: { ...a.location, altitude: 12 } }));
+await bad('an extra top-level field', 26, (a) => ({ ...a, note: 'hi' }));
+await bad('battery with an extra field', 27, (a) => ({ ...a, battery: { ...a.battery, volts: 3.7 } }));
+await bad('battery without isCharging', 28, (a) => ({ ...a, battery: { percent: 80 } }));
+await bad('schemaVersion as a number', 29, (a) => ({ ...a, schemaVersion: 1 }));
+await deny('latest with an extra field', 'PUT', 'devices/bandW0001/latest', { ...alert(30), note: 'hi' }, U.B);
+await deny('latest with a bad timestamp', 'PUT', 'devices/bandW0001/latest', { ...alert(30), timestamp: 'yesterday' }, U.B);
+await deny('band deletes its own latest', 'DELETE', 'devices/bandW0001/latest', undefined, U.B);
+await deny('band deletes its own history', 'DELETE', 'devices/bandW0001/history', undefined, U.B);
+
+console.log('\n# guardband-001 retired');
+await deny('unsigned writes guardband-001', 'PUT', 'devices/guardband-001/latest', alert(1, 'guardband-001'), null);
+await deny('signed-in band writes guardband-001', 'PUT', 'devices/guardband-001/history/1', alert(1, 'guardband-001'), U.B);
+await deny('unsigned reads guardband-001', 'GET', 'devices/guardband-001/latest', undefined, null);
+await deny('signed-in reads guardband-001', 'GET', 'devices/guardband-001/history', undefined, U.W);
+await deny('claim guardband-001', 'PUT', 'devices/guardband-001/ownerUid', 'wearerW', U.W);
+
+console.log('\n# claiming a band');
+await allow('read ownerUid of an unclaimed band', 'GET', 'devices/bandW0001/ownerUid', undefined, U.W);
+await deny('band claims itself', 'PUT', 'devices/bandW0001/ownerUid', 'bandW0001', U.B);
+await deny('another anonymous user claims', 'PUT', 'devices/bandW0001/ownerUid', 'bandXXXX1', U.BX);
+await deny('claim for someone else', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW2', U.W);
+await deny('users/band for a band you do not own', 'PATCH', '', { 'users/wearerW/band': 'bandW0001' }, U.W);
+await allow('claim: ownerUid + band + role in one write', 'PATCH', '', {
+  'devices/bandW0001/ownerUid': 'wearerW', 'users/wearerW/band': 'bandW0001', 'users/wearerW/role': 'wearer',
+}, U.W);
+await deny('second claim by another account', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW2', U.W2);
+await deny('re-write ownerUid by the owner', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW', U.W);
+await deny('owner clears ownerUid', 'DELETE', 'devices/bandW0001/ownerUid', undefined, U.W);
+await deny('another account reads a claimed ownerUid', 'GET', 'devices/bandW0001/ownerUid', undefined, U.W2);
+await allow('owner reads ownerUid', 'GET', 'devices/bandW0001/ownerUid', undefined, U.W);
+await allow('owner reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.W);
+await allow('owner reads history list', 'GET', 'devices/bandW0001/history', undefined, U.W, '&orderBy="$key"&limitToLast=100');
+await deny('stranger reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.S);
+await deny('stranger reads history', 'GET', 'devices/bandW0001/history', undefined, U.S);
+await deny('bad role value', 'PUT', 'users/wearerW/role', 'admin', U.W);
+await allow('W2 claims its own band', 'PATCH', '', {
+  'devices/bandW0002/ownerUid': 'wearerW2', 'users/wearerW2/band': 'bandW0002', 'users/wearerW2/role': 'wearer',
+}, U.W2);
+
+console.log('\n# command (LED)');
+await allow('owner writes command', 'PUT', 'devices/bandW0001/command/led', true, U.W);
+await deny('stranger writes command', 'PUT', 'devices/bandW0001/command/led', false, U.S);
+await allow('band reads its command', 'GET', 'devices/bandW0001/command', undefined, U.B);
+await deny('app writes the old status node', 'PUT', 'devices/bandW0001/status/1', { status: 'RESOLVED', updatedAt: TS }, U.W);
+
+console.log('\n# creating a Circle');
+await deny('guardian (no band) creates a Circle for W\'s band', 'PATCH', '', {
+  'circles/cG': circle('guardG', 'bandW0001'), 'userCircles/guardG/cG': true }, U.G);
+await deny('guardian creates a Circle for a made-up band', 'PATCH', '', {
+  'circles/cG': circle('guardG', 'bandNone1'), 'userCircles/guardG/cG': true }, U.G);
+await deny('W creates a Circle for W2\'s band', 'PATCH', '', {
+  'circles/cX': circle('wearerW', 'bandW0002') }, U.W);
+await deny('W creates a Circle that already includes G', 'PATCH', '', {
+  'circles/cX': circle('wearerW', 'bandW0001', { memberCount: 2, members: {
+    wearerW: { role: 'wearer', joinedAt: TS }, guardG: { role: 'guardian', joinedAt: TS } } }) }, U.W);
+await deny('W creates a Circle owned by W2', 'PATCH', '', { 'circles/cX': circle('wearerW2', 'bandW0001') }, U.W);
+await allow('W creates C1 for its own band', 'PATCH', '', {
+  'circles/c1': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/c1': true }, U.W);
+await deny('stranger reads C1', 'GET', 'circles/c1', undefined, U.S);
+await allow('stranger reads C1 memberCount only', 'GET', 'circles/c1/memberCount', undefined, U.S);
+await allow('owner reads C1', 'GET', 'circles/c1', undefined, U.W);
+await deny('stranger adds C1 to its own list', 'PUT', 'userCircles/strangerS/c1', true, U.S);
+
+console.log('\n# invites');
+const exp = now() + 86400000;
+await deny('guardian creates an invite for C1', 'PUT', 'invites/GGGGGGGG', invite('c1', 'bandW0001', 'guardG'), U.G);
+await deny('6-character code', 'PUT', 'invites/AAAAAA', invite('c1', 'bandW0001', 'wearerW'), U.W);
+await deny('code with a 1 in it', 'PUT', 'invites/AAAAAAA1', invite('c1', 'bandW0001', 'wearerW'), U.W);
+await deny('invite naming the wrong band', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0002', 'wearerW'), U.W);
+await deny('invite that claims 48 h', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 2 * 86400000 }), U.W);
+await deny('invite with a client createdAt', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW', { createdAt: now() }), U.W);
+await allow('owner creates an invite + activeInvite', 'PATCH', '', {
+  'invites/AAAAAAAA': invite('c1', 'bandW0001', 'wearerW'),
+  'circles/c1/activeInvite': 'AAAAAAAA', 'circles/c1/activeInviteExpiresAt': exp }, U.W);
+await deny('overwrite an existing invite', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW'), U.W);
+await allow('any signed-in account reads one code', 'GET', 'invites/AAAAAAAA', undefined, U.G);
+await deny('nobody lists invites', 'GET', 'invites', undefined, U.W);
+await deny('unsigned reads a code', 'GET', 'invites/AAAAAAAA', undefined, null);
+await deny('guardian sets activeInvite', 'PUT', 'circles/c1/activeInvite', 'BBBBBBBB', U.G);
+
+console.log('\n# joining');
+await deny('join without moving memberCount', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 1), U.G);
+await deny('join as a wearer', 'PATCH', '', {
+  ...join('c1', 'guardG', 'AAAAAAAA', 2), 'circles/c1/members/guardG': { role: 'wearer', joinedAt: TS, inviteCode: 'AAAAAAAA' } }, U.G);
+await deny('join with a made-up code', 'PATCH', '', join('c1', 'guardG', 'ZZZZZZZZ', 2), U.G);
+await deny('join without a code', 'PATCH', '', {
+  ...join('c1', 'guardG', 'AAAAAAAA', 2), 'circles/c1/members/guardG': { role: 'guardian', joinedAt: TS } }, U.G);
+await deny('add someone else', 'PATCH', '', join('c1', 'guardG3', 'AAAAAAAA', 2), U.G);
+await deny('viewer entry for a band that is not the Circle\'s', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 2, 'bandW0002'), U.G);
+await allow('G joins C1 (member + count + list + viewer)', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 2), U.G);
+await deny('G joins again', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+await allow('G reads C1', 'GET', 'circles/c1', undefined, U.G);
+await allow('G reads the band\'s latest', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await allow('G reads the band\'s history list', 'GET', 'devices/bandW0001/history', undefined, U.G, '&orderBy="$key"&limitToLast=100');
+await deny('G reads W2\'s band', 'GET', 'devices/bandW0002/latest', undefined, U.G);
+await deny('G reads W\'s profile name', 'GET', 'users/wearerW/name', undefined, U.G);
+await deny('G reads W\'s emergency contacts', 'GET', 'users/wearerW/emergency_contacts', undefined, U.G);
+await allow('G refreshes its own name and photo', 'PATCH', 'circles/c1/members/guardG', { name: 'Gus B', photoUrl: 'https://x.example/p.jpg' }, U.G);
+await deny('G photo that is not https', 'PATCH', 'circles/c1/members/guardG', { photoUrl: 'http://x.example/p.jpg' }, U.G);
+await deny('G promotes itself to wearer', 'PATCH', 'circles/c1/members/guardG', { role: 'wearer' }, U.G);
+await deny('G renames C1', 'PUT', 'circles/c1/name', 'Mine now', U.G);
+await deny('G changes C1\'s band', 'PUT', 'circles/c1/bandId', 'bandW0002', U.G);
+await deny('G gives a stranger a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/c1', true, U.G);
+await deny('stranger gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/c1', true, U.S);
+await deny('G removes W (the owner)', 'DELETE', 'circles/c1/members/wearerW', undefined, U.G);
+await deny('G deletes C1', 'DELETE', 'circles/c1', undefined, U.G);
+await allow('W renames C1', 'PUT', 'circles/c1/name', 'Family', U.W);
+
+console.log('\n# only the owner makes, regenerates or revokes a code (G is a member now)');
+await deny('member G creates an invite for C1', 'PUT', 'invites/GGGGGGG2', invite('c1', 'bandW0001', 'guardG'), U.G);
+await deny('member G creates an invite naming the owner as its creator', 'PUT', 'invites/GGGGGGG3', invite('c1', 'bandW0001', 'wearerW'), U.G);
+await deny('member G regenerates (revoke, new code, activeInvite)', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG4': invite('c1', 'bandW0001', 'guardG'),
+  'circles/c1/activeInvite': 'GGGGGGG4', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+await deny('member G regenerates in the app\'s shape, naming the owner', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG5': invite('c1', 'bandW0001', 'wearerW'),
+  'circles/c1/activeInvite': 'GGGGGGG5', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+await deny('member G revokes the live code', 'DELETE', 'invites/AAAAAAAA', undefined, U.G);
+await deny('member G revokes in the app\'s shape', 'PATCH', '', {
+  'invites/AAAAAAAA': null, 'circles/c1/activeInvite': null, 'circles/c1/activeInviteExpiresAt': null }, U.G);
+await deny('member G writes activeInvite', 'PUT', 'circles/c1/activeInvite', 'GGGGGGG6', U.G);
+await deny('member G clears activeInvite', 'DELETE', 'circles/c1/activeInvite', undefined, U.G);
+await deny('member G writes activeInviteExpiresAt', 'PUT', 'circles/c1/activeInviteExpiresAt', exp + 1000, U.G);
+// What the rules cannot stop: a member reads the Circle node, code included.
+await allow('member G reads the active code (members read the Circle)', 'GET', 'circles/c1/activeInvite', undefined, U.G);
+let code = await call('GET', 'invites/AAAAAAAA', undefined, 'owner');
+check('the owner\'s code is still live after every refused write', JSON.parse(code.text)?.circleId === 'c1', code.text.slice(0, 120));
+code = await call('GET', 'circles/c1/activeInvite', undefined, 'owner');
+check('activeInvite still names the owner\'s code', JSON.parse(code.text) === 'AAAAAAAA', code.text.slice(0, 120));
+
+console.log('\n# a member cannot join again or move memberCount up (G and the owner W)');
+await deny('member G rewrites its record as a join, memberCount + 1', 'PATCH', '', {
+  'circles/c1/members/guardG': { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' },
+  'circles/c1/memberCount': 3 }, U.G);
+await deny('member G moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.G);
+await deny('owner W joins its own Circle as a guardian', 'PATCH', '', join('c1', 'wearerW', 'AAAAAAAA', 3), U.W);
+await deny('owner W rewrites its record (as the wearer) with memberCount + 1', 'PATCH', '', {
+  'circles/c1/members/wearerW': { role: 'wearer', joinedAt: TS, name: 'Wendy' }, 'circles/c1/memberCount': 3 }, U.W);
+await deny('owner W moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.W);
+// A member refreshing its own record (name, photo) is allowed, and moves nothing.
+await allow('member G rewrites its own record with the count untouched (a refresh)', 'PUT', 'circles/c1/members/guardG',
+  { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' }, U.G);
+code = await call('GET', 'circles/c1/memberCount', undefined, 'owner');
+check('memberCount is still 2 (W and G)', JSON.parse(code.text) === 2, code.text.slice(0, 60));
+
+await deny('stale memberCount (race lost)', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 2), U.G2);
+await allow('G2 joins C1', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 3), U.G2);
+
+console.log('\n# incident status');
+await allow('viewer sets a panic status', 'PUT', 'incidentStatus/bandW0001/1', { status: 'ACKNOWLEDGED', updatedAt: TS }, U.G);
+await allow('owner sets a panic status', 'PUT', 'incidentStatus/bandW0001/1', { status: 'RESOLVED', updatedAt: TS }, U.W);
+await allow('viewer reads statuses', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+await deny('stranger sets a status', 'PUT', 'incidentStatus/bandW0001/1', { status: 'RESOLVED', updatedAt: TS }, U.S);
+await deny('stranger reads statuses', 'GET', 'incidentStatus/bandW0001', undefined, U.S);
+await deny('unknown status value', 'PUT', 'incidentStatus/bandW0001/1', { status: 'DONE', updatedAt: TS }, U.G);
+
+console.log('\n# leaving');
+await deny('G leaves but keeps its viewer entry', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null }, U.G);
+await deny('G leaves without moving memberCount', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'userCircles/guardG/c1': null, 'deviceViewers/bandW0001/guardG/c1': null }, U.G);
+await allow('G leaves (member, count, list, viewer)', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2,
+  'userCircles/guardG/c1': null, 'deviceViewers/bandW0001/guardG/c1': null }, U.G);
+await deny('G reads the band after leaving', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('G reads C1 after leaving', 'GET', 'circles/c1', undefined, U.G);
+await deny('owner leaves its own Circle', 'PATCH', '', {
+  'circles/c1/members/wearerW': null, 'circles/c1/memberCount': 1, 'userCircles/wearerW/c1': null }, U.W);
+
+console.log('\n# expiry: both times must be live (2026-12-07)');
+// A join needs a numeric createdAt under 24 h old by the server's clock AND a
+// numeric expiresAt still ahead of it. ownerSet bypasses the rules, standing in
+// for an edit in the Console, so a bad or missing field can be stored.
+const DAY = 86400000;
+const setInvite = (code, times) => ownerSet(`invites/${code}`, {
+  circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', ...times });
+const leaveG3 = () => allow('G3 leaves again', 'PATCH', '', {
+  'circles/c1/members/guardG3': null, 'circles/c1/memberCount': 2,
+  'userCircles/guardG3/c1': null, 'deviceViewers/bandW0001/guardG3/c1': null }, U.G3);
+const expiryCases = [
+  // [code, name, times, want]
+  ['BOTHLIVE', 'both fresh', () => ({ createdAt: now() - 60000, expiresAt: now() + DAY }), 'allow'],
+  ['OLDOLDOL', 'createdAt older than 24 h, expiresAt in the future', () => ({ createdAt: now() - DAY - 1000, expiresAt: now() + DAY }), 'deny'],
+  ['PASTPAST', 'createdAt fresh, expiresAt in the past', () => ({ createdAt: now() - 60000, expiresAt: now() - 60000 }), 'deny'],
+  ['BOTHOLDD', 'both old', () => ({ createdAt: now() - 2 * DAY, expiresAt: now() - DAY }), 'deny'],
+  ['NOEXPIRE', 'expiresAt missing', () => ({ createdAt: now() - 60000 }), 'deny'],
+  ['STREXPIR', 'expiresAt a numeric string, not a number', () => ({ createdAt: now() - 60000, expiresAt: String(now() + DAY) }), 'deny'],
+  ['BOOLEXPI', 'expiresAt true, not a number', () => ({ createdAt: now() - 60000, expiresAt: true }), 'deny'],
+  ['NOCREATE', 'createdAt missing, expiresAt in the future', () => ({ expiresAt: now() + DAY }), 'deny'],
+  ['STRCREAT', 'createdAt a numeric string', () => ({ createdAt: String(now() - 60000), expiresAt: now() + DAY }), 'deny'],
+  // Boundaries. The test and the emulator share this machine's clock, and the
+  // server's now at the join is never earlier than the test's now() before it,
+  // so "exactly at the limit" is at or past it by the time the join lands.
+  ['EDGECRTA', 'createdAt exactly 24 h old (createdAt + 24 h is not after now)', () => ({ createdAt: now() - DAY, expiresAt: now() + DAY }), 'deny'],
+  ['EDGECRTB', 'createdAt 10 s short of 24 h old', () => ({ createdAt: now() - DAY + 10000, expiresAt: now() + DAY }), 'allow'],
+  ['EDGEEXPA', 'expiresAt exactly now (not in the future)', () => ({ createdAt: now() - 60000, expiresAt: now() }), 'deny'],
+  ['EDGEEXPB', 'expiresAt 10 s ahead', () => ({ createdAt: now() - 60000, expiresAt: now() + 10000 }), 'allow'],
+  ['EDGEBOTH', 'both exactly at their limits', () => ({ createdAt: now() - DAY, expiresAt: now() }), 'deny'],
+];
+for (const [code, name, times, want] of expiryCases) {
+  await setInvite(code, times());
+  await expect(`join: ${name}`, want, 'PATCH', '', join('c1', 'guardG3', code, 3), U.G3);
+  if (want === 'allow') await leaveG3();
+  await ownerSet(`invites/${code}`, null);
+}
+// The creation constraints are unchanged: the code's format (above), and the
+// phone's expiresAt at most the server's now + 25 h.
+await allow('owner creates an invite with expiresAt just under 25 h ahead', 'PUT', 'invites/CAPCAPCA', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 - 5000 }), U.W);
+await deny('owner creates an invite with expiresAt just over 25 h ahead', 'PUT', 'invites/CAPCAPCB', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 + 60000 }), U.W);
+await ownerSet('invites/CAPCAPCA', null);
+
+console.log('\n# the cap');
+await ownerSet('circles/c1/memberCount', 10);
+await deny('join an 11th member', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 11), U.G);
+await ownerSet('circles/c1/memberCount', 2);
+
+console.log('\n# owner removes a member and revokes the code');
+await allow('G rejoins with the live code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+await allow('G reads the band\'s statuses as a member', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+// G's phone holds listeners open across the removal, as the app does.
+const liveLatest = listen('devices/bandW0001/latest', U.G);
+const liveCircle = listen('circles/c1', U.G);
+await sleep(500);
+await deny('owner removes G but leaves the viewer entry', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null }, U.W);
+await deny('owner removes G without moving memberCount', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'userCircles/guardG/c1': null,
+  'deviceViewers/bandW0001/guardG/c1': null }, U.W);
+await allow('owner removes G, its entries, and revokes the code', 'PATCH', '', {
+  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null,
+  'deviceViewers/bandW0001/guardG/c1': null, 'invites/AAAAAAAA': null, 'circles/c1/activeInvite': null,
+  'circles/c1/activeInviteExpiresAt': null }, U.W);
+await deny('removed G rejoins with the revoked code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+await deny('G reads the band after removal', 'GET', 'devices/bandW0001/history', undefined, U.G);
+await deny('removed G reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('removed G reads the history list', 'GET', 'devices/bandW0001/history', undefined, U.G, '&orderBy="$key"&limitToLast=100');
+await deny('removed G reads incidentStatus', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+await deny('removed G reads one status', 'GET', 'incidentStatus/bandW0001/1', undefined, U.G);
+await deny('removed G reads the Circle', 'GET', 'circles/c1', undefined, U.G);
+await deny('removed G reads the Circle\'s members', 'GET', 'circles/c1/members', undefined, U.G);
+await deny('removed G reads the Circle\'s band id', 'GET', 'circles/c1/bandId', undefined, U.G);
+// The listeners G already had open: the server cancels them, and the band's
+// next report never reaches G.
+await allow('the band reports after the removal', 'PUT', 'devices/bandW0001/latest', alert(41), U.B);
+await sleep(700);
+check('removed G\'s open latest listener is cancelled', /event: (cancel|auth_revoked)/.test(liveLatest.text), liveLatest.text.slice(-200));
+check('removed G\'s open listener never receives the next report', !liveLatest.text.includes('"sequenceId":41'), liveLatest.text.slice(-200));
+check('removed G\'s open Circle listener is cancelled', /event: (cancel|auth_revoked)/.test(liveCircle.text), liveCircle.text.slice(-200));
+liveLatest.close(); liveCircle.close();
+// The owner makes a new code: nothing about it reaches G.
+await allow('owner makes a new code after the removal', 'PATCH', '', {
+  'invites/RRRRRRRR': invite('c1', 'bandW0001', 'wearerW'),
+  'circles/c1/activeInvite': 'RRRRRRRR', 'circles/c1/activeInviteExpiresAt': exp }, U.W);
+await deny('removed G reads latest after the new code', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('removed G reads history after the new code', 'GET', 'devices/bandW0001/history', undefined, U.G);
+await deny('removed G reads incidentStatus after the new code', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
+await deny('removed G reads the Circle after the new code', 'GET', 'circles/c1', undefined, U.G);
+await ownerSet('invites/RRRRRRRR', null);
+await ownerSet('circles/c1/activeInvite', null);
+await ownerSet('circles/c1/activeInviteExpiresAt', null);
+
+console.log('\n# a guardian in two Circles of the same wearer');
+await allow('W creates C2 for the same band', 'PATCH', '', {
+  'circles/c2': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/c2': true }, U.W);
+await allow('W invites to C2', 'PATCH', '', { 'invites/CCCCCCCC': invite('c2', 'bandW0001', 'wearerW'), 'circles/c2/activeInvite': 'CCCCCCCC' }, U.W);
+await allow('W invites to C1 again', 'PATCH', '', { 'invites/DDDDDDDD': invite('c1', 'bandW0001', 'wearerW'), 'circles/c1/activeInvite': 'DDDDDDDD' }, U.W);
+await allow('G joins C1', 'PATCH', '', join('c1', 'guardG', 'DDDDDDDD', 3), U.G);
+await allow('G joins C2', 'PATCH', '', join('c2', 'guardG', 'CCCCCCCC', 2), U.G);
+await allow('G leaves C2', 'PATCH', '', {
+  'circles/c2/members/guardG': null, 'circles/c2/memberCount': 1,
+  'userCircles/guardG/c2': null, 'deviceViewers/bandW0001/guardG/c2': null }, U.G);
+await allow('G still reads the band through C1', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+
+console.log('\n# a wearer moves to a new band');
+await allow('W claims a new band and moves C1 and its viewers', 'PATCH', '', {
+  'devices/bandWnew1/ownerUid': 'wearerW', 'users/wearerW/band': 'bandWnew1',
+  'circles/c1/bandId': 'bandWnew1', 'circles/c2/bandId': 'bandWnew1',
+  'deviceViewers/bandWnew1/guardG/c1': true, 'deviceViewers/bandW0001/guardG/c1': null,
+  'deviceViewers/bandWnew1/guardG2/c1': true, 'deviceViewers/bandW0001/guardG2/c1': null,
+  'invites/DDDDDDDD': null, 'circles/c1/activeInvite': null }, U.W);
+await allow('G reads the new band', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
+await deny('G reads the old band', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('owner points C1 at a band it does not own', 'PUT', 'circles/c1/bandId', 'bandW0002', U.W);
+await deny('invite still naming the old band', 'PUT', 'invites/EEEEEEEE', invite('c1', 'bandW0001', 'wearerW'), U.W);
+await allow('owner lists the new band\'s viewers', 'GET', 'deviceViewers/bandWnew1', undefined, U.W);
+await deny('guardian lists a band\'s viewers', 'GET', 'deviceViewers/bandWnew1', undefined, U.G);
+
+console.log('\n# the owner deletes a Circle (also Delete account)');
+await allow('W deletes C1 with every member\'s entries', 'PATCH', '', {
+  'circles/c1': null, 'userCircles/wearerW/c1': null, 'userCircles/guardG/c1': null, 'userCircles/guardG2/c1': null,
+  'deviceViewers/bandWnew1/guardG/c1': null, 'deviceViewers/bandWnew1/guardG2/c1': null }, U.W);
+await deny('G reads the band after the Circle is gone', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
+await allow('G\'s own list no longer has C1', 'GET', 'userCircles/guardG', undefined, U.G);
+await deny('W2 deletes W\'s C2', 'DELETE', 'circles/c2', undefined, U.W2);
+
+console.log('\n# users/ is owner-only');
+await allow('owner writes contacts', 'PUT', 'users/wearerW/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.W);
+await deny('stranger reads a profile', 'GET', 'users/wearerW', undefined, U.S);
+await allow('owner writes the deletion marker', 'PUT', 'users/wearerW', { deletion_pending: true }, U.W);
+
+console.log('\n# anonymous accounts outside devices/ (a band, or anyone once Anonymous sign-in is on)');
+// W2 owns bandW0002 (claimed above). C3 is its Circle, with a live code.
+await allow('W2 creates C3 for its band', 'PATCH', '', {
+  'circles/c3': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/c3': true }, U.W2);
+await allow('W2 invites to C3', 'PATCH', '', {
+  'invites/FFFFFFFF': invite('c3', 'bandW0002', 'wearerW2'), 'circles/c3/activeInvite': 'FFFFFFFF' }, U.W2);
+await deny('anonymous writes its own users/ name', 'PUT', 'users/bandXXXX1/name', 'Band', U.BX);
+await deny('anonymous writes its own users/ record', 'PUT', 'users/bandXXXX1', { name: 'Band', email: 'b@x.example' }, U.BX);
+await deny('anonymous writes an emergency contact', 'PUT', 'users/bandXXXX1/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.BX);
+await deny('anonymous writes a deletion marker', 'PUT', 'users/bandXXXX1', { deletion_pending: true }, U.BX);
+await deny('anonymous joins C3 with the live code', 'PATCH', '', join('c3', 'bandXXXX1', 'FFFFFFFF', 2, 'bandW0002'), U.BX);
+await deny('anonymous adds C3 to its own list', 'PUT', 'userCircles/bandXXXX1/c3', true, U.BX);
+await deny('anonymous gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0002/bandXXXX1/c3', true, U.BX);
+await deny('the band sets a panic status on itself', 'PUT', 'incidentStatus/bandW0002/1', { status: 'RESOLVED', updatedAt: TS }, U.B2);
+await deny('anonymous refreshes a member record', 'PATCH', 'circles/c3/members/bandXXXX1', { name: 'X' }, U.BX);
+await allow('a Google account still writes its own users/ name', 'PUT', 'users/guardG3/name', 'Gia', U.G3);
+await allow('G3 (Google) joins C3 with the same code', 'PATCH', '', join('c3', 'guardG3', 'FFFFFFFF', 2, 'bandW0002'), U.G3);
+await allow('G2 (Google) joins C3', 'PATCH', '', join('c3', 'guardG2', 'FFFFFFFF', 3, 'bandW0002'), U.G2);
+
+console.log('\n# Delete account: the band\'s reports (approved 2026-12-06) and the writes it already made');
+await allow('bandW0002 writes latest', 'PUT', 'devices/bandW0002/latest', alert(2, 'bandW0002'), U.B2);
+await allow('bandW0002 writes history 1', 'PUT', 'devices/bandW0002/history/1', alert(1, 'bandW0002'), U.B2);
+await allow('bandW0002 writes history 2', 'PUT', 'devices/bandW0002/history/2', alert(2, 'bandW0002'), U.B2);
+await allow('G3 sets a panic status on bandW0002', 'PUT', 'incidentStatus/bandW0002/1', { status: 'ACKNOWLEDGED', updatedAt: TS }, U.G3);
+await deny('owner without the marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.W2);
+await deny('owner without the marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.W2);
+await deny('owner without the marker deletes one history row', 'DELETE', 'devices/bandW0002/history/1', undefined, U.W2);
+await deny('the band deletes its latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.B2);
+await deny('the band deletes its history', 'DELETE', 'devices/bandW0002/history', undefined, U.B2);
+await deny('a guardian deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
+await deny('a guardian deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
+// A guardian's Delete account: leave (as leaveCircle writes it), then the marker.
+await allow('guardian G3 leaves C3 (Delete account)', 'PATCH', '', {
+  'circles/c3/members/guardG3': null, 'circles/c3/memberCount': 2,
+  'userCircles/guardG3/c3': null, 'deviceViewers/bandW0002/guardG3/c3': null }, U.G3);
+await allow('guardian G3 writes its marker', 'PUT', 'users/guardG3', { deletion_pending: true }, U.G3);
+await deny('a guardian with a marker deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
+await deny('a guardian with a marker deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
+await allow('stranger writes its own marker', 'PUT', 'users/strangerS', { deletion_pending: true }, U.S);
+await deny('a non-owner with a marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.S);
+await deny('a non-owner with a marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.S);
+await deny('a non-owner with a marker wipes in the app\'s shape', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null }, U.S);
+// The wearer's Delete account, step by step as the app writes it.
+await ownerSet('deviceViewers/bandW0002/guardG/cOld', true);
+await allow('W2 deletes C3 (circleDeletion: Circle, lists, viewers, invite)', 'PATCH', '', {
+  'circles/c3': null, 'userCircles/wearerW2/c3': null, 'userCircles/guardG2/c3': null,
+  'deviceViewers/bandW0002/guardG2/c3': null, 'invites/FFFFFFFF': null }, U.W2);
+await allow('W2 removes its band\'s statuses and leftover grants (removeOwnBandRecords)', 'PATCH', '', {
+  'incidentStatus/bandW0002/1': null, 'deviceViewers/bandW0002/guardG/cOld': null }, U.W2);
+await deny('a guardian removes the band\'s statuses', 'PATCH', '', { 'incidentStatus/bandW0002/1': null }, U.G2);
+await allow('W2 writes the marker, keeping the band link', 'PUT', 'users/wearerW2', { deletion_pending: true, band: 'bandW0002' }, U.W2);
+await deny('owner with the marker overwrites latest', 'PUT', 'devices/bandW0002/latest', alert(3, 'bandW0002'), U.W2);
+await deny('owner with the marker adds a history row', 'PUT', 'devices/bandW0002/history/3', alert(3, 'bandW0002'), U.W2);
+await deny('owner with the marker clears ownerUid', 'DELETE', 'devices/bandW0002/ownerUid', undefined, U.W2);
+await allow('owner with the marker deletes latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.W2);
+await allow('owner with the marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.W2);
+await allow('bandW0002 keeps reporting afterwards', 'PUT', 'devices/bandW0002/history/3', alert(3, 'bandW0002'), U.B2);
+await allow('bandW0002 writes latest again', 'PUT', 'devices/bandW0002/latest', alert(3, 'bandW0002'), U.B2);
+await allow('W2 wipes in the app\'s shape (latest, history, band link)', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+await allow('the wipe again is harmless (Retry)', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+let left = await call('GET', 'devices/bandW0002', undefined, 'owner');
+if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ ownerUid: 'wearerW2' })) { pass++; console.log('ok    only ownerUid is left under the band'); }
+else { fail++; console.log(`FAIL  band after the wipe: ${left.text.slice(0, 160)}`); }
+left = await call('GET', 'users/wearerW2', undefined, 'owner');
+if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ deletion_pending: true })) { pass++; console.log('ok    only the marker is left under the account'); }
+else { fail++; console.log(`FAIL  account after the wipe: ${left.text.slice(0, 160)}`); }
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -8,7 +8,6 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -25,13 +24,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.ui.home.HomeViewModel
-import com.example.guardband.utils.InputValidator
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +55,7 @@ import kotlinx.coroutines.launch
  * et_contacts_search, ib_contacts_search_clear, contacts_chip_group,
  * cv_contacts_guardian, tv_contacts_guardian_title, tv_contacts_guardian_name,
  * tv_contacts_guardian_relationship, tv_contacts_guardian_phone,
- * tv_contacts_guardian_empty, btn_contacts_guardian_call, contacts_min_notice, progress_contacts, ll_contacts_empty, tv_contacts_empty,
+ * tv_contacts_guardian_empty, btn_contacts_guardian_call, progress_contacts, ll_contacts_empty, tv_contacts_empty,
  * rv_contacts, contacts_add_button.
  */
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
@@ -70,7 +66,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var progressBar: ProgressBar
     private lateinit var llEmpty: LinearLayout
     private lateinit var tvEmpty: TextView
-    private lateinit var tvMinNotice: TextView
     private lateinit var btnAdd: FloatingActionButton
     private lateinit var cvGuardian: MaterialCardView
     private lateinit var tvGuardianName: TextView
@@ -108,7 +103,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         progressBar   = view.findViewById(R.id.progress_contacts)
         llEmpty       = view.findViewById(R.id.ll_contacts_empty)
         tvEmpty       = view.findViewById(R.id.tv_contacts_empty)
-        tvMinNotice   = view.findViewById(R.id.contacts_min_notice)
         btnAdd        = view.findViewById(R.id.contacts_add_button)
 
         cvGuardian             = view.findViewById(R.id.cv_contacts_guardian)
@@ -212,15 +206,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             if (state.isLoading || state.isMutating) View.VISIBLE else View.GONE
         btnAdd.isEnabled = !state.isMutating
 
-        tvMinNotice.visibility = if (state.showMinimumNotice) View.VISIBLE else View.GONE
-        if (state.showMinimumNotice) {
-            tvMinNotice.text = getString(
-                R.string.label_contacts_min_notice,
-                state.contacts.size,
-                InputValidator.MIN_CONTACTS
-            )
-        }
-
         renderGuardian(state)
         syncChipSelection(state.selectedRelationship)
 
@@ -279,90 +264,22 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         }
     }
 
-    // ── Add / edit dialog ────────────────────────────────────────────────
+    // Add / edit and delete: shared with onboarding (ContactDialogs).
 
     private fun showEditor(contact: EmergencyContact?) {
-        val content = LayoutInflater.from(requireContext())
-            .inflate(R.layout.dialog_contact_editor, null)
-
-        val etName = content.findViewById<TextInputEditText>(R.id.contact_name_input)
-        val etPhone = content.findViewById<TextInputEditText>(R.id.contact_phone_input)
-        val acRelationship =
-            content.findViewById<android.widget.AutoCompleteTextView>(
-                R.id.contact_relationship_input
-            )
-
-        val relationshipOptions = listOf(
-            getString(R.string.contact_relationship_parent),
-            getString(R.string.contact_relationship_sibling),
-            getString(R.string.contact_relationship_relative),
-            getString(R.string.contact_relationship_friend),
-            getString(R.string.contact_relationship_partner),
-            getString(R.string.contact_relationship_guardian),
-            getString(R.string.contact_relationship_other),
-        )
-
-        val adapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_dropdown_item_1line,
-            relationshipOptions
-        )
-        acRelationship.setAdapter(adapter)
-
-        etName.setText(contact?.name.orEmpty())
-        etPhone.setText(contact?.phone.orEmpty())
-
-        val storedRelationship = contact?.relationship.orEmpty()
-        val matchedOption = relationshipOptions.find {
-            it.equals(storedRelationship, ignoreCase = true)
-        }
-        if (matchedOption != null) {
-            acRelationship.setText(matchedOption, false)
-        }
-
-        val tvTitle = content.findViewById<TextView>(R.id.tv_dialog_contact_title)
-        val btnCancel = content.findViewById<View>(R.id.btn_dialog_contact_cancel)
-        val btnSave = content.findViewById<View>(R.id.btn_dialog_contact_save)
-
-        tvTitle.setText(
-            if (contact == null) R.string.dialog_contact_add_title
-            else R.string.dialog_contact_edit_title
-        )
-
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setView(content)
-            .create()
-
-        btnCancel.setOnClickListener {
-            dialog.dismiss()
-        }
-
-        btnSave.setOnClickListener {
+        ContactDialogs.showEditor(requireContext(), contact) { name, phone, relationship ->
             viewModel.onEditorSubmitted(
                 contactId    = contact?.id.orEmpty(),
-                name         = etName.text.toString(),
-                phone        = etPhone.text.toString(),
-                relationship = acRelationship.text.toString()
+                name         = name,
+                phone        = phone,
+                relationship = relationship
             )
-            dialog.dismiss()
         }
-
-        // Remove the default system window background overlay so the card's surface and geometry shine through
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        dialog.show()
     }
 
-    // ── Delete confirmation ───────────────────────────────────────────────────
-
     private fun confirmDelete(contact: EmergencyContact) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.dialog_delete_contact_title)
-            .setMessage(getString(R.string.dialog_delete_contact_message, contact.name))
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_delete) { _, _ ->
-                viewModel.onDeleteConfirmed(contact.id)
-            }
-            .show()
+        ContactDialogs.confirmDelete(requireContext(), contact) {
+            viewModel.onDeleteConfirmed(contact.id)
+        }
     }
 }

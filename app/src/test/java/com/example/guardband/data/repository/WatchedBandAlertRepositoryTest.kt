@@ -175,15 +175,4 @@ class WatchedBandAlertRepositoryTest {
 
         assertEquals("band-b", seen.last().getOrThrow().alerts.single().deviceId)
     }
-
-    @Test
-    fun `clearAlertHistory goes to the watched band, and fails with no band`() = runTest {
-        assertTrue(repository.clearAlertHistory().isSuccess)
-        assertEquals(1, bandA.clearAlertHistoryCalls)
-
-        bands.bands.value = emptyList()
-
-        assertEquals(AlertError.NoBand, repository.clearAlertHistory().exceptionOrNull())
-        assertEquals(1, bandA.clearAlertHistoryCalls)
-    }
 }

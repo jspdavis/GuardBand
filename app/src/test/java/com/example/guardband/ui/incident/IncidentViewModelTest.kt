@@ -245,12 +245,29 @@ class IncidentViewModelTest {
         repository.emitIncident(history(panic))
         advanceUntilIdle()
 
-        repository.failIncident(AlertError.PermissionDenied)
+        repository.failIncident(AlertError.Network)
         advanceUntilIdle()
 
         assertEquals(10L, vm.uiState.value.incident?.panic?.sequenceId)
         assertNull(vm.uiState.value.errorMessage)
-        assertEquals(listOf(IncidentEvent.ShowMessage(IncidentViewModel.MSG_PERMISSION_DENIED)), events)
+        assertEquals(listOf(IncidentEvent.ShowMessage(IncidentViewModel.MSG_NETWORK)), events)
+    }
+
+    @Test
+    fun `a read the rules take away (removed from the Circle) clears the path`() = runTest {
+        val repository = FakeAlertRepository()
+        val vm = viewModel(repository)
+        val events = mutableListOf<IncidentEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        repository.emitIncident(history(panic))
+        advanceUntilIdle()
+
+        repository.failIncident(AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.incident)
+        assertEquals(IncidentViewModel.MSG_PERMISSION_DENIED, vm.uiState.value.errorMessage)
+        assertTrue(events.isEmpty())
     }
 
     // ── Place, time, listener ─────────────────────────────────────────────────

@@ -10,11 +10,9 @@ import com.example.guardband.utils.PasswordCriteria
 /**
  * Binds `view_password_criteria.xml` to a [PasswordCriteria].
  *
- * The same shape as
- * [SignUpStepHeader][com.example.guardband.ui.signup.SignUpStepHeader]: an
- * object that binds an `<include>`, because an include cannot vary its
- * children per use site and the tinting has to live somewhere that is not four
- * copies of a layout.
+ * An object that binds an `<include>`, because an include cannot vary its
+ * children per use site and the tinting has to live somewhere that is not
+ * copied into every layout.
  *
  * View-layer only — it touches Views and a Context and nothing else, so it
  * stays out of the ViewModels. The rules themselves are

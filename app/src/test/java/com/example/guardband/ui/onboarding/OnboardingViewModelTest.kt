@@ -1,0 +1,998 @@
+package com.example.guardband.ui.onboarding
+
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.ConsentRecord
+import com.example.guardband.data.model.UserRole
+import com.example.guardband.data.repository.AuthError
+import com.example.guardband.data.repository.BandError
+import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.ContactError
+import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeBandRepository
+import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakeContactPromptPrefs
+import com.example.guardband.testing.FakeContactRepository
+import com.example.guardband.testing.FakeMockBandSource
+import com.example.guardband.testing.FakePendingInviteStore
+import com.example.guardband.testing.FakeUserProfileRepository
+import com.example.guardband.testing.MainDispatcherRule
+import com.example.guardband.ui.contacts.ContactsViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Onboarding: which panel shows, what each action writes, and where it
+ * leaves. The next step always comes from the stored data ([OnboardingGate]),
+ * so these tests seed the fakes and read what the screen does.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnboardingViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val uid = FakeAuthRepository.DEFAULT_USER.id
+    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.5" }
+    private val circles = FakeCircleRepository(currentUid = uid)
+    private val invites = FakePendingInviteStore()
+    private val contacts = FakeContactRepository()
+    private val prompt = FakeContactPromptPrefs()
+    private val bands = FakeBandRepository(emptyList()).apply {
+        // What the real claim also stores, in the same write.
+        onClaimed = { id ->
+            profiles.bands[uid] = id
+            profiles.roles[uid] = UserRole.WEARER
+        }
+    }
+
+    private val now = 1_000_000L
+
+    private class Opened(val vm: OnboardingViewModel, val events: List<OnboardingEvent>) {
+        val state: OnboardingUiState get() = vm.uiState.value
+        val finished: Boolean get() = OnboardingEvent.Finish in events
+
+        /** Every message the screen was told to show, Toast or Snackbar. */
+        fun messages(): List<OnboardingEvent> =
+            events.filter { it is OnboardingEvent.ShowMessage || it is OnboardingEvent.ShowBriefMessage }
+    }
+
+    private fun TestScope.open(
+        mode: OnboardingMode = OnboardingMode.GATE,
+        signedIn: Boolean = true,
+        mockBand: MockBandSource? = null,
+        settle: Boolean = true
+    ): Opened {
+        val vm = OnboardingViewModel(
+            mode = mode,
+            authRepository = FakeAuthRepository(signedIn = signedIn),
+            userProfileRepository = profiles,
+            bandRepository = bands,
+            circleRepository = circles,
+            pendingInvites = invites,
+            mockBand = mockBand,
+            contactRepository = contacts,
+            contactPrompt = prompt,
+            clock = { now }
+        )
+        val seen = mutableListOf<OnboardingEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
+        if (settle) advanceUntilIdle() else runCurrent()
+        return Opened(vm, seen)
+    }
+
+    private fun aCircle(id: String = "c1") =
+        Circle(id = id, name = "Family", ownerUid = uid, createdAt = 1L, memberCount = 1, bandId = "bandA")
+
+    // ── Where it starts ──────────────────────────────────────────────────────
+
+    @Test
+    fun `an account with no role starts on the role choice`() = runTest {
+        assertEquals(OnboardingScreen.ROLE, open().state.screen)
+    }
+
+    @Test
+    fun `a wearer with no band starts on the pair step`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        assertEquals(OnboardingScreen.PAIR_BAND, open().state.screen)
+    }
+
+    @Test
+    fun `a wearer with a band and no Circle is done, never sent to create one`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        val opened = open()
+        assertTrue(opened.finished)
+        assertTrue(circles.createdNames.isEmpty())
+    }
+
+    @Test
+    fun `an account already set up leaves at once`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        assertTrue(open().finished)
+    }
+
+    @Test
+    fun `no consent leaves too, for the Home gate to ask`() = runTest {
+        profiles.recordedConsent.clear()
+        profiles.roles[uid] = UserRole.WEARER
+        assertTrue(open().finished)
+    }
+
+    @Test
+    fun `no session leaves`() = runTest {
+        assertTrue(open(signedIn = false).finished)
+    }
+
+    @Test
+    fun `a failed read is a retry, never a step`() = runTest {
+        profiles.roleResult = Result.failure(AuthError.Network)
+        val opened = open()
+        assertEquals(OnboardingScreen.FAILED, opened.state.screen)
+        assertFalse(opened.finished)
+
+        profiles.roleResult = null
+        opened.vm.onRetryClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.ROLE, opened.state.screen)
+    }
+
+    @Test
+    fun `a read that never answers times out into the retry`() = runTest {
+        profiles.readsHeldUntil = CompletableDeferred()
+        val opened = open(settle = false)
+        assertEquals(OnboardingScreen.CHECKING, opened.state.screen)
+
+        advanceTimeBy(OnboardingViewModel.READ_TIMEOUT_MS + 1)
+        assertEquals(OnboardingScreen.FAILED, opened.state.screen)
+    }
+
+    @Test
+    fun `the pair mode starts on the pair step without reading`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        val opened = open(mode = OnboardingMode.PAIR)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `the join mode starts on the join step with the waiting code`() = runTest {
+        invites.save("ABCD2345", now)
+        val opened = open(mode = OnboardingMode.JOIN)
+        assertEquals(OnboardingScreen.JOIN, opened.state.screen)
+        assertEquals("ABCD-2345", opened.state.joinCode)
+    }
+
+    @Test
+    fun `a waiting code older than a day is not offered`() = runTest {
+        invites.save("ABCD2345", now - InviteCode.TTL_MS)
+        assertEquals("", open(mode = OnboardingMode.JOIN).state.joinCode)
+    }
+
+    // ── Role ─────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `choosing wearer stores the role and goes to pairing`() = runTest {
+        val opened = open()
+        opened.vm.onRoleChosen(UserRole.WEARER)
+        advanceUntilIdle()
+
+        assertEquals(UserRole.WEARER, profiles.roles[uid])
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+    }
+
+    @Test
+    fun `choosing guardian stores the role and offers a join`() = runTest {
+        val opened = open()
+        opened.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+
+        assertEquals(UserRole.GUARDIAN, profiles.roles[uid])
+        assertEquals(OnboardingScreen.JOIN, opened.state.screen)
+    }
+
+    @Test
+    fun `a role that does not save stays on the choice with a message`() = runTest {
+        profiles.saveRoleResult = Result.failure(AuthError.Network)
+        val opened = open()
+        opened.vm.onRoleChosen(UserRole.WEARER)
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.ROLE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_NO_CONNECTION, opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `Back from pairing and joining returns to the role choice`() = runTest {
+        val opened = open()
+        opened.vm.onRoleChosen(UserRole.WEARER)
+        advanceUntilIdle()
+        assertTrue(opened.vm.onBack())
+        assertEquals(OnboardingScreen.ROLE, opened.state.screen)
+
+        opened.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+        assertTrue(opened.vm.onBack())
+        assertEquals(OnboardingScreen.ROLE, opened.state.screen)
+    }
+
+    @Test
+    fun `Back on the role choice is not handled, so the screen closes`() = runTest {
+        assertFalse(open().vm.onBack())
+    }
+
+    @Test
+    fun `Back in the pair mode closes rather than offering a role`() = runTest {
+        assertFalse(open(mode = OnboardingMode.PAIR).vm.onBack())
+    }
+
+    // ── Pair ─────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `pairing a typed id claims it and offers the optional Circle`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandIdChanged("  BandAbc123  ")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("BandAbc123"), bands.claimed)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+    }
+
+    @Test
+    fun `an id that cannot be a band id is refused before any write`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandIdChanged("no spaces/allowed")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertTrue(bands.claimed.isEmpty())
+        assertEquals(OnboardingViewModel.MSG_BAND_ID_INVALID, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `a band someone else owns is worded as taken`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.claimResult = Result.failure(BandError.AlreadyClaimed)
+        val opened = open()
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_BAND_TAKEN, opened.state.errorMessage)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+    }
+
+    @Test
+    fun `the retired demo band is worded as not available`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.claimResult = Result.failure(BandError.NotAvailable)
+        val opened = open()
+        opened.vm.onBandIdChanged("guardband-001")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_BAND_NOT_AVAILABLE, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `an upgraded guardian already in a Circle is done after pairing`() = runTest {
+        profiles.roles[uid] = UserRole.GUARDIAN
+        circles.circlesFlow.value = Result.success(listOf(aCircle()))
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `pairing from the Device tab ends at the tabs and makes no Circle, even with none`() = runTest {
+        // The two-phone test's path: removed from A's Circle, B pairs its own band.
+        profiles.roles[uid] = UserRole.GUARDIAN
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertTrue(opened.finished)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+        assertTrue(circles.createdNames.isEmpty())
+        assertTrue(OnboardingEvent.ShowMessage(OnboardingViewModel.MSG_PAIRED) in opened.events)
+    }
+
+    // ── The debug mock band ──────────────────────────────────────────────────
+
+    @Test
+    fun `the mock band buttons are offered only when there is a mock band`() = runTest {
+        assertFalse(open().state.isMockBandAvailable)
+        assertTrue(open(mockBand = FakeMockBandSource()).state.isMockBandAvailable)
+    }
+
+    @Test
+    fun `the mock band's own id is what gets claimed`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("MockUid123"), bands.claimed)
+        assertEquals("MockUid123", opened.state.bandIdText)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(0, mock.newBandIdCalls)
+    }
+
+    @Test
+    fun `a mock identity Firebase no longer knows is replaced, and pairing goes on without a word`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource("MockUid123").apply { signInFailures += MockBandError.IdentityGone }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+        assertEquals("NewMockUid1", profiles.bands[uid])
+        assertEquals("NewMockUid1", opened.state.bandIdText)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `when the new identity fails too, one brief message and no second try`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource().apply {
+            signInFailures += MockBandError.IdentityGone
+            newIdFailures += MockBandError.Unavailable
+            newIdFailures += MockBandError.Unavailable
+        }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.bandIdCalls)
+        assertEquals(1, mock.newBandIdCalls)
+        assertTrue(bands.claimed.isEmpty())
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        // Nothing stays on the screen, and it can be tapped again.
+        assertNull(opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+    }
+
+    @Test
+    fun `other sign-in failures keep the stored identity and say so briefly`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        // Offline, Anonymous sign-in turned off, a disabled identity: all Unavailable.
+        val mock = FakeMockBandSource("MockUid123").apply { signInFailures += MockBandError.Unavailable }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(0, mock.newBandIdCalls)
+        assertEquals("MockUid123", mock.storedId)
+        assertTrue(bands.claimed.isEmpty())
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `an id another account owns is never taken, one silent retry with a new identity instead`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["MockUid123"] = "someone-else"
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("MockUid123", "NewMockUid1"), bands.claimed)
+        assertEquals("someone-else", bands.ownedByOthers["MockUid123"])
+        assertEquals("NewMockUid1", profiles.bands[uid])
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `when the new id is taken as well, one brief message and no third claim`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["MockUid123"] = "someone-else"
+        bands.ownedByOthers["NewMockUid1"] = "another-one"
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("MockUid123", "NewMockUid1"), bands.claimed)
+        assertEquals(1, mock.newBandIdCalls)
+        assertNull(profiles.bands[uid])
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `a replaced identity whose id is taken is not replaced a second time`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.ownedByOthers["NewMockUid1"] = "someone-else"
+        val mock = FakeMockBandSource().apply { signInFailures += MockBandError.IdentityGone }
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+    }
+
+    @Test
+    fun `a claim the rules refuse is worded as for a typed id`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        bands.claimResult = Result.failure(BandError.PermissionDenied)
+        val mock = FakeMockBandSource()
+        val opened = open(mockBand = mock)
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(0, mock.newBandIdCalls)
+        assertEquals(OnboardingViewModel.MSG_BAND_REFUSED, opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `Reset mock band makes a new identity with a different id, and pairs nothing`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource("MockUid123")
+        val opened = open(mockBand = mock)
+        opened.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, mock.newBandIdCalls)
+        assertEquals("NewMockUid1", opened.state.bandIdText)
+        assertTrue(opened.state.bandIdText != "MockUid123")
+        assertTrue(bands.claimed.isEmpty())
+        assertFalse(opened.state.isBusy)
+        assertTrue(opened.messages().isEmpty())
+
+        // The next "Use this phone's mock band" pairs the new one.
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("NewMockUid1"), bands.claimed)
+    }
+
+    @Test
+    fun `a Reset that cannot sign in says so briefly`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val mock = FakeMockBandSource().apply { newIdFailures += MockBandError.Unavailable }
+        val opened = open(mockBand = mock)
+        opened.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf(OnboardingEvent.ShowBriefMessage(OnboardingViewModel.MSG_MOCK_BAND_FAILED)), opened.messages())
+        assertNull(opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `the Mock Sender link and Reset do nothing without a mock band`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val without = open()
+        without.vm.onOpenMockSenderClicked()
+        without.vm.onResetMockBandClicked()
+        advanceUntilIdle()
+        assertTrue(OnboardingEvent.OpenMockSender !in without.events)
+        assertFalse(without.state.isBusy)
+
+        val with = open(mockBand = FakeMockBandSource())
+        with.vm.onOpenMockSenderClicked()
+        assertTrue(OnboardingEvent.OpenMockSender in with.events)
+    }
+
+    // ── Create and invite ────────────────────────────────────────────────────
+
+    /** A wearer who just paired, in the gate mode: the optional create step. */
+    private fun TestScope.atCreate(): Opened {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandIdChanged("bandA")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        return opened
+    }
+
+    @Test
+    fun `creating a Circle makes its invite and shows the code`() = runTest {
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Family"), circles.createdNames)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertEquals("ABCD2345", opened.state.inviteCode)
+        assertEquals("ABCD-2345", opened.state.inviteCodeDisplay)
+    }
+
+    @Test
+    fun `the name starts empty, so one tap on Create makes nothing`() = runTest {
+        val opened = atCreate()
+        assertEquals("", opened.state.circleName)
+
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_CIRCLE_NAME_INVALID, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `Skip for now on the create step makes nothing and goes on to contacts`() = runTest {
+        val opened = atCreate()
+        opened.vm.onSkipCreateClicked()
+        advanceUntilIdle()
+
+        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `a Circle whose invite fails stays made, with Try again`() = runTest {
+        circles.regenerateResult = Result.failure(CircleError.Network)
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertEquals(OnboardingViewModel.MSG_INVITE_FAILED, opened.state.errorMessage)
+
+        circles.regenerateResult = Result.success("ABCD2345")
+        opened.vm.onRetryInviteClicked()
+        advanceUntilIdle()
+        assertEquals("ABCD2345", opened.state.inviteCode)
+        assertEquals(1, circles.createdNames.size)
+    }
+
+    @Test
+    fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
+        circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertEquals(OnboardingViewModel.MSG_CHECK_CLOCK, opened.state.errorMessage)
+        assertTrue(opened.state.errorMessage!!.contains("Check your phone's date and time"))
+    }
+
+    @Test
+    fun `a bad name is worded and nothing moves on`() = runTest {
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("   ")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_CIRCLE_NAME_INVALID, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `sharing sends the link and the readable code`() = runTest {
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+        opened.vm.onShareInviteClicked()
+
+        val share = opened.events.filterIsInstance<OnboardingEvent.ShareInvite>().single()
+        assertTrue(share.text.contains("/join?c=ABCD2345"))
+        assertTrue(share.text.contains("ABCD-2345"))
+    }
+
+    @Test
+    fun `Done on the invite leads a wearer to the optional contacts step`() = runTest {
+        val opened = atInvite()
+        opened.vm.onInviteDoneClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertFalse(opened.finished)
+        assertTrue(opened.state.contactsButtonSkips)
+    }
+
+
+
+    @Test
+    fun `the create mode starts on the create step without reading, and Done on its invite leaves`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c-first")))
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = open(mode = OnboardingMode.CREATE)
+        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+
+        opened.vm.onCircleNameChanged("Work friends")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("Work friends"), circles.createdNames)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+
+        opened.vm.onInviteDoneClicked()
+        assertTrue(opened.finished)
+        assertTrue(prompt.dismissed.isEmpty())
+    }
+
+    @Test
+    fun `Not now on the create step from Track leaves and makes nothing`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        val opened = open(mode = OnboardingMode.CREATE)
+
+        opened.vm.onSkipCreateClicked()
+
+        assertTrue(opened.finished)
+        assertTrue(circles.createdNames.isEmpty())
+    }
+
+    @Test
+    fun `Back on the create step from Track closes the screen`() = runTest {
+        assertFalse(open(mode = OnboardingMode.CREATE).vm.onBack())
+    }
+
+    // ── Emergency contacts (optional) ────────────────────────────────────────
+
+    /** A wearer on the invite step, in the gate mode. */
+    private fun TestScope.atInvite(): Opened {
+        val opened = atCreate()
+        opened.vm.onCircleNameChanged("Family")
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        return opened
+    }
+
+    private fun TestScope.atContacts(): Opened =
+        atInvite().also {
+            it.vm.onInviteDoneClicked()
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun `Skip for now with no contacts goes on to Track, with no error`() = runTest {
+        val opened = atContacts()
+        assertTrue(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactsDoneClicked()
+        advanceUntilIdle()
+
+        assertTrue(opened.finished)
+        assertTrue(contacts.added.isEmpty())
+        assertNull(opened.state.errorMessage)
+        assertTrue(opened.messages().isEmpty())
+    }
+
+    @Test
+    fun `Continue with a contact goes on to Track too`() = runTest {
+        val opened = atContacts()
+        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        advanceUntilIdle()
+        assertFalse(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactsDoneClicked()
+
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `adding one turns Skip for now into Continue, and removing it turns it back`() = runTest {
+        val opened = atContacts()
+        assertTrue(opened.state.contactsButtonSkips)
+
+        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        advanceUntilIdle()
+        assertFalse(opened.state.contactsButtonSkips)
+        assertEquals(listOf("Ana"), opened.state.contacts.map { it.name })
+
+        opened.vm.onContactSubmitted("Ben", "09181234567", "")
+        advanceUntilIdle()
+        assertEquals(2, opened.state.contacts.size)
+
+        for (contact in opened.state.contacts.toList()) opened.vm.onRemoveContactConfirmed(contact.id).also { advanceUntilIdle() }
+        assertTrue(opened.state.contacts.isEmpty())
+        assertTrue(opened.state.contactsButtonSkips)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `a contact goes to the repository as typed, through the Safety tab's checks`() = runTest {
+        val opened = atContacts()
+
+        opened.vm.onContactSubmitted("Ana", "0917 123 4567", "Parent")
+        advanceUntilIdle()
+        assertEquals("0917 123 4567", contacts.added.single().phone)
+
+        opened.vm.onContactSubmitted("Ben", "12", "")
+        advanceUntilIdle()
+        assertEquals(1, contacts.added.size)
+        assertEquals(
+            listOf(OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_PHONE_INVALID)),
+            opened.messages()
+        )
+    }
+
+    @Test
+    fun `Add a contact opens the shared editor`() = runTest {
+        val opened = atContacts()
+        opened.vm.onAddContactClicked()
+
+        assertTrue(OnboardingEvent.ShowContactEditor in opened.events)
+    }
+
+    @Test
+    fun `a failed save says so briefly and keeps the step`() = runTest {
+        contacts.addResult = Result.failure(ContactError.Network)
+        val opened = atContacts()
+
+        opened.vm.onContactSubmitted("Ana", "09171234567", "")
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertFalse(opened.state.isBusy)
+        assertEquals(
+            listOf(OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_NO_CONNECTION)),
+            opened.messages()
+        )
+    }
+
+    @Test
+    fun `leaving the step counts as having seen Track's prompt, either way`() = runTest {
+        val skipped = atContacts()
+        skipped.vm.onContactsDoneClicked()
+        assertEquals(setOf(uid), prompt.dismissed)
+
+        prompt.dismissed.clear()
+        val continued = atContacts()
+        continued.vm.onContactSubmitted("Ana", "09171234567", "")
+        advanceUntilIdle()
+        continued.vm.onContactsDoneClicked()
+        assertEquals(setOf(uid), prompt.dismissed)
+    }
+
+    @Test
+    fun `a guardian never meets the contacts step`() = runTest {
+        val joining = open()
+        joining.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.JOIN, joining.state.screen)
+        joining.vm.onSkipJoinClicked()
+        assertTrue(joining.finished)
+
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        val joined = open(mode = OnboardingMode.JOIN)
+        joined.vm.onJoinCodeChanged("ABCD2345")
+        joined.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertTrue(joined.finished)
+
+        for (opened in listOf(joining, joined)) {
+            assertTrue(opened.state.screen != OnboardingScreen.CONTACTS)
+            opened.vm.onContactsDoneClicked()
+            opened.vm.onAddContactClicked()
+            assertTrue(OnboardingEvent.ShowContactEditor !in opened.events)
+        }
+        assertTrue(prompt.dismissed.isEmpty())
+    }
+
+    @Test
+    fun `a wearer already set up is never sent to the contacts step, even with no contacts`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.circlesFlow.value = Result.success(listOf(aCircle()))
+
+        val opened = open()
+
+        assertTrue(opened.finished)
+        assertTrue(opened.state.screen != OnboardingScreen.CONTACTS)
+        assertTrue(contacts.stored.isEmpty())
+        assertEquals(
+            OnboardingGate.Step.DONE,
+            OnboardingGate.nextStep(ConsentRecord("1.5"), UserRole.WEARER, "bandA")
+        )
+    }
+
+    // ── Join ─────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `joining with a typed code joins, clears the waiting link and leaves`() = runTest {
+        invites.save("ZZZZ2222", now)
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("abcd-2345")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf("ABCD2345"), circles.joinedCodes)
+        assertNull(invites.code)
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `a code of the wrong shape is refused before any read`() = runTest {
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABC123")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertTrue(circles.joinedCodes.isEmpty())
+        assertEquals(OnboardingViewModel.MSG_CODE_FORMAT, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `an expired code is worded and the waiting link dropped`() = runTest {
+        invites.save("ABCD2345", now)
+        circles.inviteCodes["ABCD2345"] = "c9" to true
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_CODE_EXPIRED, opened.state.errorMessage)
+        assertNull(invites.code)
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `a full Circle is worded and the screen stays`() = runTest {
+        circles.joinResultOverride = Result.failure(CircleError.CircleFull)
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_CIRCLE_FULL, opened.state.errorMessage)
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `a join refused as already a member says so inline and the screen stays`() = runTest {
+        // The look-up found nothing (the race: joined on another phone since).
+        circles.joinResultOverride = Result.failure(CircleError.AlreadyMember)
+        invites.save("ABCD2345", now)
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertFalse(opened.finished)
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertNull(opened.state.errorMessage)
+        assertNull(invites.code)
+    }
+
+    // ── Already in the Circle: Join is never offered (2026-12-07) ────────────
+
+    @Test
+    fun `a typed code for a Circle the account guards hides Join and says so`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+        )
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        opened.vm.onJoinCodeChanged("abcd-2345")
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertEquals(listOf("ABCD2345"), circles.alreadyJoinedChecks)
+        // Join is not offered, and a stray tap joins nothing.
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertTrue(circles.joinedCodes.isEmpty())
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `the owner's own code is refused the same way`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c1" to false
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c1")))
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertTrue(circles.joinedCodes.isEmpty())
+    }
+
+    @Test
+    fun `a code for another Circle offers Join, and editing the code clears the line`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c1" to false
+        circles.inviteCodes["WXYZ6789"] = "c9" to false
+        circles.circlesFlow.value = Result.success(listOf(aCircle("c1")))
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+
+        // Half a code: no line, and no look-up.
+        opened.vm.onJoinCodeChanged("ABCD")
+        advanceUntilIdle()
+        assertNull(opened.state.alreadyMemberNotice)
+
+        opened.vm.onJoinCodeChanged("WXYZ6789")
+        advanceUntilIdle()
+        assertNull(opened.state.alreadyMemberNotice)
+        assertEquals(listOf("ABCD2345", "WXYZ6789"), circles.alreadyJoinedChecks)
+
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("WXYZ6789"), circles.joinedCodes)
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `a waiting link's code for a Circle already joined is checked on open, and dropped`() = runTest {
+        invites.save("ABCD2345", now)
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.circlesFlow.value = Result.success(
+            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+        )
+
+        val opened = open(mode = OnboardingMode.JOIN)
+
+        assertEquals(OnboardingViewModel.MSG_ALREADY_MEMBER, opened.state.alreadyMemberNotice)
+        assertNull(invites.code)
+    }
+
+    @Test
+    fun `a failed look-up says nothing and leaves Join to decide`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        circles.alreadyJoinedOverride = Result.failure(CircleError.Network)
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        advanceUntilIdle()
+
+        assertNull(opened.state.alreadyMemberNotice)
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertEquals(listOf("ABCD2345"), circles.joinedCodes)
+    }
+
+    @Test
+    fun `Not now drops the waiting link and leaves`() = runTest {
+        invites.save("ABCD2345", now)
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onSkipJoinClicked()
+
+        assertNull(invites.code)
+        assertTrue(opened.finished)
+    }
+}

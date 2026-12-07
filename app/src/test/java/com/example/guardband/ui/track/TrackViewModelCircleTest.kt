@@ -4,13 +4,13 @@ import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
-import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
-import com.example.guardband.data.repository.AlertError
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleSelectionStore
+import com.example.guardband.testing.FakeContactPromptPrefs
 import com.example.guardband.testing.FakeAlertRepository
 import com.example.guardband.testing.FakeAuthRepository
+import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeBandSelectionStore
 import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakeCircleSelectionStore
@@ -19,6 +19,7 @@ import com.example.guardband.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -33,6 +34,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/**
+ * Track's one-band-at-a-time model (2026-12-06, docs/circles.md): which views
+ * it offers, which it opens on, which band the alert screens follow, whose
+ * members are listed, and when the map shows (status first).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrackViewModelCircleTest {
 
@@ -40,6 +46,7 @@ class TrackViewModelCircleTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val t0 = 1_760_000_000_000L
+    private val me = "uid-1"
 
     private class FakeClock(var millis: Long) : Clock {
         override fun nowMillis(): Long = millis
@@ -50,233 +57,1077 @@ class TrackViewModelCircleTest {
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(millis))
 
-    private fun alertAt(
-        deviceId: String,
-        millis: Long,
-        lat: Double,
-        lng: Double,
-        type: String = "TRACKING_UPDATE",
-        seq: Long = 1L
-    ) = Alert(
+    private fun alertAt(millis: Long, type: String, seq: Long, deviceId: String = "band-me") = Alert(
         schemaVersion = "1.0",
         deviceId = deviceId,
         type = type,
         timestamp = isoAt(millis),
-        location = Alert.Location(lat, lng, 5.0),
+        location = Alert.Location(10.3, 123.9, 5.0),
         battery = Alert.Battery(80, false),
         sequenceId = seq
     )
 
-    @Test
-    fun `creating and joining a Circle validates codes and opens the Circle`() = runTest {
-        val circleRepo = FakeCircleRepository("uid-1", "User A")
-        circleRepo.inviteCodes["VALID6"] = "circle-ext" to false
-        circleRepo.inviteCodes["EXP999"] = "circle-exp" to true
-        val store = FakeCircleSelectionStore()
-        val vm = TrackViewModel(
-            FakeAlertRepository(),
-            FakeAuthRepository(signedIn = true, user = User("uid-1", "User A", "a@g.com")),
-            FakeMapLayerPrefs(),
-            clock = FakeClock(t0),
-            staleTicks = MutableSharedFlow(),
-            circleRepository = circleRepo,
-            circleSelectionStore = store,
-            alertRepositoryForBand = { FakeAlertRepository() }
-        )
-        val events = mutableListOf<TrackEvent>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
 
-        vm.createCircle("Family Circle")
-        advanceUntilIdle()
+    /** The account's own Circle, for its own band. */
+    private val owned = Circle(id = "c-own", name = "My Circle", ownerUid = me, memberCount = 2, bandId = "band-me")
 
-        assertEquals(1, vm.uiState.value.circles.size)
-        assertTrue(vm.uiState.value.isCircleMode)
-        assertEquals("Family Circle", vm.uiState.value.activeCircle?.name)
-        assertTrue(events.any { it is TrackEvent.CircleDialogSucceeded })
+    /** A Circle the account guards: someone else's band. */
+    private val guarded = Circle(id = "c-ana", name = "Ana's Circle", ownerUid = "uid-ana", memberCount = 3, bandId = "band-ana")
 
-        // Invalid format rejected
-        vm.joinCircle("AB")
-        assertEquals(TrackViewModel.MSG_CIRCLE_CODE_INVALID_FORMAT, vm.uiState.value.circleDialogError)
+    private val ana = CircleMember(uid = "uid-ana", displayName = "Ana Reyes", role = CircleRole.WEARER, deviceId = "band-ana")
+    private val meAsGuardian = CircleMember(uid = me, displayName = "User A", role = CircleRole.GUARDIAN, isCurrentUser = true)
 
-        // Unknown code rejected
-        vm.joinCircle("NOPE01")
-        advanceUntilIdle()
-        assertEquals(TrackViewModel.MSG_CIRCLE_CODE_NOT_FOUND, vm.uiState.value.circleDialogError)
+    private class Setup(
+        val vm: TrackViewModel,
+        val alerts: FakeAlertRepository,
+        val circles: FakeCircleRepository,
+        val bands: FakeBandRepository,
+        val bandStore: FakeBandSelectionStore,
+        val circleStore: FakeCircleSelectionStore,
+        val clock: FakeClock,
+        val ticks: MutableSharedFlow<Unit>,
+        val events: MutableList<TrackEvent>
+    )
 
-        // Expired code rejected
-        vm.joinCircle("EXP999")
-        advanceUntilIdle()
-        assertEquals(TrackViewModel.MSG_CIRCLE_CODE_EXPIRED, vm.uiState.value.circleDialogError)
-
-        // Valid code succeeds
-        vm.joinCircle("valid6")
-        advanceUntilIdle()
-        assertEquals("circle-ext", vm.uiState.value.selectedCircleId)
-
-        // Duplicate membership rejected
-        vm.joinCircle("VALID6")
-        advanceUntilIdle()
-        assertEquals(TrackViewModel.MSG_CIRCLE_ALREADY_MEMBER, vm.uiState.value.circleDialogError)
-    }
-
-    @Test
-    fun `opening Circle displays all wearers simultaneously with own faces and live vs offline states`() = runTest {
-        val circleRepo = FakeCircleRepository("uid-1", "Alice")
-        val bandRepos = mutableMapOf<String, FakeAlertRepository>()
-        val repoA = FakeAlertRepository(latest = alertAt("band-a", t0 - 30_000L, 10.31, 123.88, "CHECKIN", 1))
-        val repoB = FakeAlertRepository(latest = alertAt("band-b", t0 - 600_000L, 10.32, 123.89, "TRACKING_UPDATE", 2))
-        val repoC = FakeAlertRepository(latest = null) // no location yet
-        bandRepos["band-a"] = repoA
-        bandRepos["band-b"] = repoB
-        bandRepos["band-c"] = repoC
-
-        val family = Circle(id = "c1", name = "Family Circle", ownerUid = "uid-1", memberCount = 3)
-        circleRepo.circlesFlow.value = Result.success(listOf(family))
-        circleRepo.setMembers(
-            "c1",
-            listOf(
-                CircleMember("uid-1", "Alice", "https://example.com/alice.jpg", CircleRole.ADMIN, "band-a", isCurrentUser = true),
-                CircleMember("uid-2", "Bob", "https://example.com/bob.jpg", CircleRole.MEMBER, "band-b"),
-                CircleMember("uid-3", "Cara", null, CircleRole.MEMBER, "band-c"),
-                CircleMember("uid-4", "Dan", null, CircleRole.MEMBER, null) // no band paired
-            )
-        )
-
+    private fun TestScope.setUp(
+        ownBand: String? = "band-me",
+        circles: List<Circle> = listOf(owned, guarded),
+        storedView: String? = null,
+        storedBand: String? = null,
+        latest: Alert? = null,
+        promptPrefs: ContactPromptPrefs = FakeContactPromptPrefs()
+    ): Setup {
+        val alerts = FakeAlertRepository(latest = latest)
+        val circleRepo = FakeCircleRepository(me, "User A")
+        circleRepo.circlesFlow.value = Result.success(circles)
+        circleRepo.setMembers(guarded.id, listOf(ana, meAsGuardian))
+        val bandRepo = FakeBandRepository(listOfNotNull(ownBand?.let { FakeBandRepository.wearer(it) }))
+        val bandStore = FakeBandSelectionStore(storedBand)
+        val circleStore = FakeCircleSelectionStore(storedView)
         val clock = FakeClock(t0)
-        val ticks = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
-        val bandStore = FakeBandSelectionStore()
+        val ticks = MutableSharedFlow<Unit>()
         val vm = TrackViewModel(
-            FakeAlertRepository(),
-            FakeAuthRepository(signedIn = true, providers = setOf(SignInProvider.GOOGLE), user = User("uid-1", "Alice", "a@g.com")),
+            alerts,
+            FakeAuthRepository(signedIn = true, user = User(me, "User A", "a@example.com")),
             FakeMapLayerPrefs(),
             clock = clock,
             staleTicks = ticks,
             bandSelectionStore = bandStore,
             circleRepository = circleRepo,
-            circleSelectionStore = FakeCircleSelectionStore(),
-            alertRepositoryForBand = { id -> bandRepos.getValue(id) }
+            circleSelectionStore = circleStore,
+            bandRepository = bandRepo,
+            contactPromptPrefs = promptPrefs
         )
+        val events = mutableListOf<TrackEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
         advanceUntilIdle()
+        return Setup(vm, alerts, circleRepo, bandRepo, bandStore, circleStore, clock, ticks, events)
+    }
 
-        val members = vm.uiState.value.circleMembers
-        assertEquals(4, members.size)
+    // ── Which views, and which one opens ──────────────────────────────────────
 
-        // All wearers with valid fixes appear simultaneously; missing locations excluded safely
-        val located = vm.uiState.value.circleMembersWithLocation
-        assertEquals(listOf("uid-1", "uid-2"), located.map { it.uid })
+    @Test
+    fun `the own band comes first, then each Circle guarded, and the own band opens`() = runTest {
+        val s = setUp()
+        val state = s.vm.uiState.value
 
-        // Distinct profile pictures per wearer (never watcher's photo for everyone)
-        val alice = members.first { it.uid == "uid-1" }
-        val bob = members.first { it.uid == "uid-2" }
-        val cara = members.first { it.uid == "uid-3" }
-        assertEquals("https://example.com/alice.jpg", alice.face.photoUrl)
-        assertEquals("https://example.com/bob.jpg", bob.face.photoUrl)
-        assertNull(cara.face.photoUrl)
-        assertEquals("C", cara.face.initials)
-
-        // Live vs offline staleness
-        assertTrue(alice.isOnline)
-        assertFalse(bob.isOnline)
-        assertEquals(Elapsed.Minutes(10), bob.elapsed)
-
-        // Selecting Bob highlights Bob WITHOUT removing Alice or anyone else
-        vm.onCircleMemberSelected("uid-2")
-        assertEquals("uid-2", vm.uiState.value.selectedCircleMemberUid)
-        assertEquals(4, vm.uiState.value.circleMembers.size)
-        assertEquals(2, vm.uiState.value.circleMembersWithLocation.size)
-        assertEquals("band-b", bandStore.selected.value)
-
-        // Live update for Bob refreshes Bob's location & flips him online
-        repoB.emitLatest(alertAt("band-b", t0, 10.35, 123.91, "PANIC", 3))
-        advanceUntilIdle()
-        val updatedBob = vm.uiState.value.circleMembers.first { it.uid == "uid-2" }
-        assertEquals(10.35, updatedBob.location?.lat)
-        assertTrue(updatedBob.isOnline)
-        assertTrue(updatedBob.isPanic)
-
-        // Failure on repoB retains Bob's last known location
-        repoB.failLatest(AlertError.Network)
-        advanceUntilIdle()
-        val offlineBob = vm.uiState.value.circleMembers.first { it.uid == "uid-2" }
-        assertEquals(10.35, offlineBob.location?.lat)
-        assertTrue(offlineBob.hasError)
+        assertEquals(listOf(TrackView.Own("band-me"), TrackView.Guarding(guarded)), state.views)
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+        assertTrue(state.viewsResolved)
+        assertFalse(state.isViewsLoading)
     }
 
     @Test
-    fun `switching Circles or switching to Personal mode detaches previous Circle listeners`() = runTest {
-        val circleRepo = FakeCircleRepository("uid-1", "Alice")
-        val repoA = FakeAlertRepository()
-        val repoB = FakeAlertRepository()
-        val c1 = Circle(id = "c1", name = "Family", ownerUid = "uid-1", memberCount = 1)
-        val c2 = Circle(id = "c2", name = "Work", ownerUid = "uid-1", memberCount = 1)
-        circleRepo.circlesFlow.value = Result.success(listOf(c1, c2))
-        circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-a", isCurrentUser = true)))
-        circleRepo.setMembers("c2", listOf(CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-b", isCurrentUser = true)))
-
-        val store = FakeCircleSelectionStore()
-        val vm = TrackViewModel(
-            FakeAlertRepository(),
-            FakeAuthRepository(signedIn = true),
-            FakeMapLayerPrefs(),
-            clock = FakeClock(t0),
-            staleTicks = MutableSharedFlow(),
-            circleRepository = circleRepo,
-            circleSelectionStore = store,
-            alertRepositoryForBand = { id -> if (id == "band-a") repoA else repoB }
-        )
+    fun `the own view lists the members of the Circle the account owns`() = runTest {
+        val s = setUp()
+        s.circles.setMembers(owned.id, listOf(CircleMember(uid = me, displayName = "User A", role = CircleRole.WEARER, isCurrentUser = true)))
         advanceUntilIdle()
 
-        assertEquals(1, repoA.activeLatestCollectors)
-        assertEquals(0, repoB.activeLatestCollectors)
-
-        // Switch to c2 -> c1 listener detached, c2 attached
-        vm.onCircleSelected("c2")
-        advanceUntilIdle()
-        assertEquals(0, repoA.activeLatestCollectors)
-        assertEquals(1, repoB.activeLatestCollectors)
-
-        // Switch to Personal mode -> all Circle listeners detached
-        vm.onCircleSelected(null)
-        advanceUntilIdle()
-        assertEquals(CircleSelectionStore.PERSONAL_MODE_ID, store.selected.value)
-        assertFalse(vm.uiState.value.isCircleMode)
-        assertEquals(0, repoA.activeLatestCollectors)
-        assertEquals(0, repoB.activeLatestCollectors)
+        assertEquals(owned.id, s.vm.uiState.value.membersCircleId)
+        assertEquals(1, s.vm.uiState.value.circleMembers.size)
+        assertEquals(1, s.circles.activeMemberCollectors(owned.id))
+        // "You": the own view has no wearer name of its own.
+        assertNull(s.vm.uiState.value.wearerName)
     }
 
     @Test
-    fun `removed member loses access to Circle members and locations immediately`() = runTest {
-        val circleRepo = FakeCircleRepository("uid-2", "Bob")
-        val repoA = FakeAlertRepository(latest = alertAt("band-a", t0, 10.31, 123.88))
-        val c1 = Circle(id = "c1", name = "Family", ownerUid = "uid-1", memberCount = 2)
-        circleRepo.circlesFlow.value = Result.success(listOf(c1))
-        circleRepo.setMembers(
-            "c1",
-            listOf(
-                CircleMember("uid-1", "Alice", null, CircleRole.ADMIN, "band-a"),
-                CircleMember("uid-2", "Bob", null, CircleRole.MEMBER, null, isCurrentUser = true)
-            )
-        )
+    fun `picking a guarded Circle follows its band, lists its members and is remembered`() = runTest {
+        val s = setUp()
 
-        val vm = TrackViewModel(
-            FakeAlertRepository(),
-            FakeAuthRepository(signedIn = true, user = User("uid-2", "Bob", "b@g.com")),
-            FakeMapLayerPrefs(),
-            clock = FakeClock(t0),
-            staleTicks = MutableSharedFlow(),
-            circleRepository = circleRepo,
-            circleSelectionStore = FakeCircleSelectionStore(),
-            alertRepositoryForBand = { repoA }
-        )
+        s.vm.onViewSelected(guarded.id)
         advanceUntilIdle()
-        assertEquals(1, repoA.activeLatestCollectors)
+        val state = s.vm.uiState.value
 
-        // Admin removes Bob
-        circleRepo.failMembers("c1", CircleError.NotMember)
+        assertEquals(TrackView.Guarding(guarded), state.selectedView)
+        assertEquals("band-ana", s.bandStore.selected.value)
+        assertEquals(guarded.id, s.circleStore.selected.value)
+        assertEquals(guarded.id, state.membersCircleId)
+        assertEquals(listOf(ana, meAsGuardian), state.circleMembers)
+        assertEquals("Ana Reyes", state.wearerName)
+        // The marker is the wearer's face, not the viewer's.
+        assertEquals("AR", state.markerFace.initials)
+        // The owned Circle's members are no longer followed.
+        assertEquals(0, s.circles.activeMemberCollectors(owned.id))
+        assertEquals(1, s.circles.activeMemberCollectors(guarded.id))
+    }
+
+    @Test
+    fun `switching band starts the new band's reads from nothing`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "CHECKIN", 4))
+        assertTrue(s.vm.uiState.value.hasReported)
+        val subscriptionsBefore = s.alerts.latestSubscriptions
+
+        s.vm.onViewSelected(guarded.id)
         advanceUntilIdle()
 
-        assertEquals(0, repoA.activeLatestCollectors)
-        assertTrue(vm.uiState.value.circleMembers.isEmpty())
-        assertEquals(TrackViewModel.MSG_CIRCLE_NOT_MEMBER, vm.uiState.value.circleMembersError)
+        assertTrue(s.alerts.latestSubscriptions > subscriptionsBefore)
+    }
+
+    @Test
+    fun `a stored choice still offered reopens on it`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals("band-ana", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `leaving the Circle on screen falls back to the own band`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `a guardian with no band of their own opens on the first Circle guarded`() = runTest {
+        val s = setUp(ownBand = null, circles = listOf(guarded))
+
+        assertEquals(listOf(TrackView.Guarding(guarded)), s.vm.uiState.value.views)
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+    }
+
+    @Test
+    fun `no band and no Circle guarded is the no-band status, not loading`() = runTest {
+        val s = setUp(ownBand = null, circles = emptyList())
+        val state = s.vm.uiState.value
+
+        assertNull(state.selectedView)
+        assertEquals(WearerStatus.NO_BAND, state.wearerStatus)
+        assertNull(s.bandStore.selected.value)
+        assertNull(state.membersCircleId)
+    }
+
+    @Test
+    fun `a Circle with no band is not a view`() = runTest {
+        val bandless = guarded.copy(id = "c-none", bandId = null)
+        val s = setUp(circles = listOf(owned, bandless))
+
+        assertEquals(listOf(TrackView.Own("band-me")), s.vm.uiState.value.views)
+    }
+
+    @Test
+    fun `an unknown view key changes nothing`() = runTest {
+        val s = setUp()
+
+        s.vm.onViewSelected("c-gone")
+
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertNull(s.circleStore.selected.value)
+    }
+
+    @Test
+    fun `a members read that fails says so and lists nobody`() = runTest {
+        val s = setUp()
+        s.circles.failMembers(guarded.id, CircleError.Network)
+
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+
+        assertTrue(s.vm.uiState.value.circleMembers.isEmpty())
+        assertEquals(TrackViewModel.MSG_CIRCLE_NETWORK, s.vm.uiState.value.circleMembersError)
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+    }
+
+    // ── Removed from a Circle (2026-12-07, the device test's 1.1) ─────────────
+
+    private fun anaPanic() = alertAt(t0 - 5 * 60_000L, "PANIC", 8, deviceId = "band-ana")
+
+    @Test
+    fun `removal from the Circle on screen drops its view, pins and panic, and forgets the choice`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        assertTrue(s.vm.uiState.value.mapActive)
+
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+        assertEquals(CircleSelectionStore.PERSONAL_MODE_ID, s.circleStore.selected.value)
+        assertNull(state.bandPanic)
+        assertFalse(state.mapActive)
+        assertTrue(state.alertPins.isEmpty())
+        assertEquals(0, s.circles.activeMemberCollectors(guarded.id))
+    }
+
+    @Test
+    fun `the removed band's alerts handed over again (the 30 s tick) never bring its map back`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        // The host's alert list still held the old band's alerts for a moment.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        // And the owner making a new invite changes nothing for a non-member.
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertNull(state.bandPanic)
+        assertFalse(state.panicActive)
+        assertFalse(state.mapActive)
+        assertTrue(state.alertPins.isEmpty())
+    }
+
+    @Test
+    fun `a guardian with no band removed from its only Circle lands on the empty state`() = runTest {
+        val s = setUp(ownBand = null, circles = listOf(guarded), storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        s.circles.circlesFlow.value = Result.success(emptyList())
+        advanceUntilIdle()
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        val state = s.vm.uiState.value
+        assertNull(state.selectedView)
+        assertEquals(WearerStatus.NO_BAND, state.wearerStatus)
+        assertNull(s.bandStore.selected.value)
+        assertNull(s.circleStore.selected.value)
+        assertTrue(state.alertPins.isEmpty())
+        assertNull(state.bandPanic)
+    }
+
+    // ── Leaving, then rejoining with the same code (2026-12-07) ──────────────
+
+    @Test
+    fun `leaving the Circle on screen clears its signal, pins, panic and the face`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertTrue(s.vm.uiState.value.mapActive)
+        assertTrue(s.vm.uiState.value.focusedSignal != null)
+
+        assertTrue(s.circles.leaveCircle(guarded.id).isSuccess)
+        advanceUntilIdle()
+        // The host's list still held the old band's alerts for a moment.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        val state = s.vm.uiState.value
+        assertEquals(listOf<TrackView>(TrackView.Own("band-me")), state.views)
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+        // The old band's alert is filtered out, never shown as the own band's.
+        assertFalse(state.signal is TrackSignal.Latest)
+        assertNull(state.focusedSignal)
+        assertNull(state.checkInOnMap)
+        assertNull(state.bandPanic)
+        assertFalse(state.mapActive)
+        assertFalse(state.bandOnMap)
+        assertTrue(state.alertPins.isEmpty())
+        assertTrue(state.mapPins.isEmpty())
+        assertEquals(0, s.circles.activeMemberCollectors(guarded.id))
+    }
+
+    @Test
+    fun `rejoining with the same code offers the Circle once and reads its band afresh`() = runTest {
+        val s = setUp(storedView = guarded.id)
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        s.vm.onSignalClicked()
+        s.circles.leaveCircle(guarded.id)
+        advanceUntilIdle()
+
+        // The rejoin: the account's Circle list has it again.
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded))
+        advanceUntilIdle()
+
+        // Offered once, and Track stays where it is until the Circle is picked.
+        assertEquals(listOf(TrackView.Own("band-me"), TrackView.Guarding(guarded)), s.vm.uiState.value.views)
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+        val opened = s.vm.uiState.value
+        assertEquals("band-ana", s.bandStore.selected.value)
+        // Nothing carried over from before leaving: no tapped signal, no pins,
+        // no panic until the band's alerts are read again.
+        assertEquals(TrackSignal.Loading, opened.signal)
+        assertNull(opened.focusedSignal)
+        assertNull(opened.bandPanic)
+        assertTrue(opened.alertPins.isEmpty())
+        assertEquals(listOf(ana, meAsGuardian), opened.circleMembers)
+        assertEquals(1, s.circles.activeMemberCollectors(guarded.id))
+
+        // The band's history read again is what shows.
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+        val state = s.vm.uiState.value
+        assertEquals(anaPanic(), state.bandPanic)
+        assertEquals(1, state.alertPins.size)
+        assertNull(state.focusedSignal)
+    }
+
+    @Test
+    fun `a members read saying not a member drops the view before the Circle list catches up`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        s.circles.failMembers(guarded.id, CircleError.NotMember)
+        advanceUntilIdle()
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertEquals(listOf<TrackView>(TrackView.Own("band-me")), s.vm.uiState.value.views)
+
+        // A stale list that still carries it does not bring it back...
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded.copy(memberCount = 2)))
+        advanceUntilIdle()
+        assertEquals(1, s.vm.uiState.value.views.size)
+
+        // ...but once the list has dropped it, a rejoin shows it again.
+        s.circles.circlesFlow.value = Result.success(listOf(owned))
+        advanceUntilIdle()
+        s.circles.setMembers(guarded.id, listOf(ana, meAsGuardian))
+        s.circles.circlesFlow.value = Result.success(listOf(owned, guarded))
+        advanceUntilIdle()
+        assertEquals(2, s.vm.uiState.value.views.size)
+    }
+
+    @Test
+    fun `a refused latest read clears the retained position instead of keeping it`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9))
+        assertTrue(s.vm.uiState.value.hasFix)
+
+        s.alerts.failLatest(com.example.guardband.data.repository.AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertFalse(state.hasFix)
+        assertFalse(state.hasReported)
+        assertFalse(state.mapActive)
+        assertTrue(s.events.none { it is TrackEvent.ShowMessage })
+    }
+
+    @Test
+    fun `a failed Circles read never forgets the stored view`() = runTest {
+        val s = setUp(storedView = guarded.id)
+
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+
+        assertEquals(guarded.id, s.circleStore.selected.value)
+    }
+
+    @Test
+    fun `pins only ever come from the band on screen`() = runTest {
+        val s = setUp()
+
+        s.vm.onAlertsChanged(listOf(anaPanic(), alertAt(t0 - 60_000, "CHECKIN", 3)))
+
+        assertEquals(listOf(3L), s.vm.uiState.value.alertPins.map { it.alert.sequenceId })
+        assertNull(s.vm.uiState.value.bandPanic)
+    }
+
+    @Test
+    fun `a Circles read that fails keeps the views and says so`() = runTest {
+        val s = setUp()
+
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+
+        assertEquals(2, s.vm.uiState.value.views.size)
+        assertEquals(TrackViewModel.MSG_CIRCLE_NETWORK, s.vm.uiState.value.circlesError)
+    }
+
+    // ── Manage and Join ───────────────────────────────────────────────────────
+
+    @Test
+    fun `Manage opens the Circle behind the view`() = runTest {
+        val s = setUp()
+
+        s.vm.onManageCircleClicked()
+        s.vm.onViewSelected(guarded.id)
+        s.vm.onManageCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(TrackEvent.OpenCircleManagement(owned.id), TrackEvent.OpenCircleManagement(guarded.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+        )
+    }
+
+    @Test
+    fun `Manage does nothing when the own band has no Circle`() = runTest {
+        val s = setUp(circles = listOf(guarded))
+
+        s.vm.onManageCircleClicked()
+        advanceUntilIdle()
+
+        assertTrue(s.events.none { it is TrackEvent.OpenCircleManagement })
+    }
+
+    @Test
+    fun `the own band offers a Manage for every Circle it owns, and only those`() = runTest {
+        val second = owned.copy(id = "c-own-2", name = "Work")
+        val s = setUp(circles = listOf(owned, second, guarded))
+        assertEquals(listOf(owned, second), s.vm.uiState.value.ownedCircles)
+        assertEquals(owned.id, s.vm.uiState.value.ownedCircleId)
+
+        s.vm.onManageOwnedCircleClicked(second.id)
+        s.vm.onManageOwnedCircleClicked(guarded.id)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(TrackEvent.OpenCircleManagement(second.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+        )
+    }
+
+    @Test
+    fun `a wearer can make a new Circle, a guardian with no band cannot`() = runTest {
+        val wearer = setUp()
+        assertTrue(wearer.vm.uiState.value.canCreateCircle)
+        wearer.vm.onNewCircleClicked()
+        advanceUntilIdle()
+        assertEquals(listOf<TrackEvent>(TrackEvent.OpenCreateCircle), wearer.events)
+
+        val guardian = setUp(ownBand = null, circles = listOf(guarded))
+        assertFalse(guardian.vm.uiState.value.canCreateCircle)
+        guardian.vm.onNewCircleClicked()
+        advanceUntilIdle()
+        assertTrue(guardian.events.isEmpty())
+    }
+
+    @Test
+    fun `the own band with no Circle offers Create a Circle, and deleting the last one brings it back`() = runTest {
+        val s = setUp()
+        assertFalse(s.vm.uiState.value.showCreateCircle)
+
+        s.circles.deleteCircle(owned.id)
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(TrackView.Own("band-me"), state.selectedView)
+        assertTrue(state.ownedCircles.isEmpty())
+        assertTrue(state.showCreateCircle)
+        assertEquals(WearerStatus.NO_REPORTS, state.wearerStatus)
+    }
+
+    @Test
+    fun `Create a Circle is never offered on a guarded band or when the Circles read failed`() = runTest {
+        val s = setUp(circles = listOf(guarded))
+        assertTrue(s.vm.uiState.value.showCreateCircle)
+        s.vm.onViewSelected(guarded.id)
+        assertFalse(s.vm.uiState.value.showCreateCircle)
+
+        s.vm.onViewSelected(TrackView.Own("band-me").key)
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+        assertFalse(s.vm.uiState.value.showCreateCircle)
+    }
+
+    @Test
+    fun `My band says which Circles its alerts go to, only the ones the account owns`() = runTest {
+        val second = owned.copy(id = "c-own-2", name = "Work")
+        val s = setUp(circles = listOf(owned, guarded, second))
+
+        assertEquals(listOf("My Circle", "Work"), s.vm.uiState.value.alertAudience)
+
+        // Ana's Circle is guarded, not shared: it never receives this band's alerts.
+        s.vm.onViewSelected(guarded.id)
+        assertNull(s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
+    fun `My band with no Circle of its own says so, even while guarding someone`() = runTest {
+        val s = setUp(circles = listOf(guarded))
+        assertEquals(emptyList<String>(), s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
+    fun `the audience line waits for a good Circles read`() = runTest {
+        val s = setUp()
+        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.alertAudience)
+    }
+
+    @Test
+    fun `Join opens the join step`() = runTest {
+        val s = setUp(ownBand = null, circles = emptyList())
+
+        s.vm.onJoinCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<TrackEvent>(TrackEvent.OpenJoinCircle), s.events)
+    }
+
+    // ── Status first: when the map shows ──────────────────────────────────────
+
+    @Test
+    fun `a quiet band shows no map`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3))
+        val state = s.vm.uiState.value
+
+        assertFalse(state.mapActive)
+        assertEquals(WearerStatus.QUIET, state.wearerStatus)
+    }
+
+    @Test
+    fun `the empty map never draws a quiet wearer's last position or pins`() = runTest {
+        val checkIn = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        // Somewhere else, so its pin is not hidden under the face.
+        val earlier = alertAt(t0 - 3 * 60 * 60_000L, "CHECKIN", 2)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn, earlier))
+        val state = s.vm.uiState.value
+
+        // Kept for when the map is active again (D3), never drawn meanwhile.
+        assertTrue(state.hasFix)
+        assertTrue(state.alertPins.isNotEmpty())
+        assertNull(state.mapLocation)
+        assertTrue(state.mapPins.isEmpty())
+        assertFalse(state.navigateEnabled)
+    }
+
+    @Test
+    fun `a tracking session puts the position and pins on the map, and the ticker takes them off`() = runTest {
+        val tracking = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9)
+        val checkIn = alertAt(t0 - 5 * 60_000L, "CHECKIN", 8)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = tracking)
+        s.vm.onAlertsChanged(listOf(tracking, checkIn))
+        s.vm.onAlertPinTapped(checkIn)
+
+        var state = s.vm.uiState.value
+        assertEquals(tracking.location, state.mapLocation)
+        assertEquals(state.alertPins, state.mapPins)
+        assertTrue(state.mapPins.isNotEmpty())
+        assertEquals(state.pinLabel, state.mapPinLabel)
+
+        s.clock.millis = t0 + 60 * 60_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+
+        state = s.vm.uiState.value
+        assertFalse(state.mapActive)
+        assertNull(state.mapLocation)
+        assertTrue(state.mapPins.isEmpty())
+        assertNull(state.mapPinLabel)
+    }
+
+    @Test
+    fun `a band reporting recently, but not tracking, still shows no map`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "CHECKIN", 3))
+
+        assertFalse(s.vm.uiState.value.mapActive)
+        assertEquals(WearerStatus.REPORTING, s.vm.uiState.value.wearerStatus)
+    }
+
+    @Test
+    fun `a tracking update under 30 minutes old opens the map, and the ticker closes it`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 7))
+        assertTrue(s.vm.uiState.value.trackingActive)
+        assertTrue(s.vm.uiState.value.mapActive)
+
+        s.clock.millis = t0 + 30 * 60_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+
+        assertFalse(s.vm.uiState.value.trackingActive)
+        assertFalse(s.vm.uiState.value.mapActive)
+    }
+
+    @Test
+    fun `a panic under 30 minutes old opens the map and leads the status`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9))
+        val panic = alertAt(t0 - 5 * 60_000L, "PANIC", 8)
+
+        s.vm.onAlertsChanged(listOf(alertAt(t0 - 60_000, "TRACKING_UPDATE", 9), panic))
+
+        val state = s.vm.uiState.value
+        assertTrue(state.panicActive)
+        assertTrue(state.mapActive)
+        assertEquals(WearerStatus.PANIC, state.wearerStatus)
+        assertEquals(panic, state.bandPanic)
+    }
+
+    @Test
+    fun `an old panic still offers its incident but neither opens the map nor leads`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 2 * 60 * 60_000L, "PANIC", 8))
+        val panic = alertAt(t0 - 2 * 60 * 60_000L, "PANIC", 8)
+
+        s.vm.onAlertsChanged(listOf(panic))
+
+        val state = s.vm.uiState.value
+        assertEquals(panic, state.bandPanic)
+        assertFalse(state.panicActive)
+        assertFalse(state.mapActive)
+        assertEquals(WearerStatus.QUIET, state.wearerStatus)
+    }
+
+    @Test
+    fun `a band that has never reported says so`() = runTest {
+        val s = setUp(latest = null)
+
+        assertEquals(WearerStatus.NO_REPORTS, s.vm.uiState.value.wearerStatus)
+        assertFalse(s.vm.uiState.value.mapActive)
+    }
+
+    @Test
+    fun `switching view drops the previous band's pins and panic`() = runTest {
+        val s = setUp(latest = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9))
+        s.vm.onAlertsChanged(listOf(alertAt(t0 - 5 * 60_000L, "PANIC", 8)))
+        assertTrue(s.vm.uiState.value.panicActive)
+
+        s.vm.onViewSelected(guarded.id)
+
+        assertNull(s.vm.uiState.value.bandPanic)
+        assertFalse(s.vm.uiState.value.panicActive)
+        assertTrue(s.vm.uiState.value.alertPins.isEmpty())
+    }
+
+    // ── The signal stub: a tap shows it on the map (2026-12-07) ───────────────
+
+    @Test
+    fun `no band and no Circle makes the stub the way to Join`() = runTest {
+        val s = setUp(ownBand = null, circles = emptyList())
+        assertEquals(TrackSignal.NoBand, s.vm.uiState.value.signal)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<TrackEvent>(TrackEvent.OpenJoinCircle), s.events)
+    }
+
+    @Test
+    fun `tapping a quiet wearer's check-in puts the face at its place`() = runTest {
+        val checkIn = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+            .copy(location = Alert.Location(10.4, 124.0, 5.0))
+        val s = setUp(latest = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3))
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.mapLocation)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(checkIn, state.focusedSignal)
+        assertEquals(checkIn.location, state.mapLocation)
+        assertTrue(state.bandOnMap)
+        assertTrue(state.navigateEnabled)
+        // Only the face: a quiet band's pins stay off the map.
+        assertTrue(state.mapPins.isEmpty())
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
+    @Test
+    fun `tapping a panic during the panic follows the band and offers its incident`() = runTest {
+        val tracking = alertAt(t0 - 60_000, "TRACKING_UPDATE", 9)
+            .copy(location = Alert.Location(10.5, 124.1, 5.0))
+        val panic = alertAt(t0 - 5 * 60_000L, "PANIC", 8)
+        val s = setUp(latest = tracking)
+        s.vm.onAlertsChanged(listOf(tracking, panic))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(TrackSignal.Latest(panic, Elapsed.Minutes(5)), state.signal)
+        // Where the band is now, not where the panic began.
+        assertEquals(tracking.location, state.mapLocation)
+        // The face's bubble offers View incident from this.
+        assertEquals(panic, state.bandPanic)
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
+    @Test
+    fun `a signal with no location says so and leaves the map empty`() = runTest {
+        val checkIn = alertAt(t0 - 60 * 60_000L, "CHECKIN", 3).copy(location = null)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+        assertEquals(
+            listOf<TrackEvent>(TrackEvent.ShowMessage(TrackViewModel.MSG_SIGNAL_NO_LOCATION)),
+            s.events
+        )
+    }
+
+    @Test
+    fun `a newer signal takes the tapped one off the map`() = runTest {
+        val old = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        val s = setUp(latest = old)
+        s.vm.onAlertsChanged(listOf(old))
+        s.vm.onSignalClicked()
+        assertTrue(s.vm.uiState.value.bandOnMap)
+
+        // The same list again (the 30 s tick) keeps it.
+        s.vm.onAlertsChanged(listOf(old))
+        assertEquals(old, s.vm.uiState.value.focusedSignal)
+
+        s.vm.onAlertsChanged(listOf(old, alertAt(t0 - 60_000L, "LOW_BATTERY", 4)))
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `leaving Track or switching band takes the tapped signal off the map`() = runTest {
+        val old = alertAt(t0 - 2 * 60 * 60_000L, "CHECKIN", 3)
+        val s = setUp(latest = old)
+        s.vm.onAlertsChanged(listOf(old))
+        s.vm.onSignalClicked()
+
+        s.vm.onTrackHidden()
+        assertNull(s.vm.uiState.value.focusedSignal)
+
+        s.vm.onSignalClicked()
+        assertEquals(old, s.vm.uiState.value.focusedSignal)
+        s.vm.onViewSelected(guarded.id)
+
+        assertNull(s.vm.uiState.value.focusedSignal)
+        assertEquals(TrackSignal.Loading, s.vm.uiState.value.signal)
+    }
+
+    @Test
+    fun `a band chosen elsewhere opens the stored Circle when two show that band`() = runTest {
+        val second = guarded.copy(id = "c-ana-2", name = "Ana's other Circle")
+        val s = setUp(circles = listOf(owned, guarded, second))
+        assertTrue(s.vm.uiState.value.selectedView is TrackView.Own)
+
+        // What HomeViewModel writes for a /join link to a Circle already joined.
+        s.circleStore.select(second.id)
+        s.bandStore.select("band-ana")
+        advanceUntilIdle()
+
+        assertEquals(second.id, s.vm.uiState.value.selectedView?.key)
+    }
+
+    // ── A recent check-in is on the map without a tap (2026-12-07) ───────────
+
+    private val checkInPlace = Alert.Location(10.4, 124.0, 5.0)
+
+    private fun checkInAt(millis: Long, seq: Long, deviceId: String = "band-me") =
+        alertAt(millis, "CHECKIN", seq, deviceId).copy(location = checkInPlace)
+
+    @Test
+    fun `a check-in under 30 minutes old puts the face at its place without a tap`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+        advanceUntilIdle()
+
+        val state = s.vm.uiState.value
+        assertEquals(checkIn, state.checkInOnMap)
+        assertEquals(checkInPlace, state.mapLocation)
+        assertTrue(state.bandOnMap)
+        assertTrue(state.navigateEnabled)
+        // The face alone: no panic or tracking, so no pins and no "active" map.
+        assertFalse(state.mapActive)
+        assertTrue(state.mapPins.isEmpty())
+        assertNull(state.focusedSignal)
+        assertTrue(s.events.isEmpty())
+    }
+
+    @Test
+    fun `the check-in leaves the map at 30 minutes, and a tap still shows it`() = runTest {
+        val checkIn = checkInAt(t0 - 20 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        // 29 min 59 s old: still on.
+        s.clock.millis = t0 + 10 * 60_000L - 1_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        // Exactly 30 minutes old: off, by the ticker alone.
+        s.clock.millis = t0 + 10 * 60_000L
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertNull(s.vm.uiState.value.mapLocation)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertEquals(checkIn, s.vm.uiState.value.focusedSignal)
+        assertEquals(checkInPlace, s.vm.uiState.value.mapLocation)
+    }
+
+    @Test
+    fun `a check-in exactly 30 minutes old is not put on the map`() = runTest {
+        val checkIn = checkInAt(t0 - 30 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `a newer alert takes the check-in off the map, and a low battery is never put on`() = runTest {
+        val checkIn = checkInAt(t0 - 10 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        val lowBattery = alertAt(t0 - 60_000L, "LOW_BATTERY", 4)
+        s.vm.onAlertsChanged(listOf(checkIn, lowBattery))
+
+        val state = s.vm.uiState.value
+        assertNull(state.checkInOnMap)
+        assertFalse(state.bandOnMap)
+        assertEquals(TrackSignal.Latest(lowBattery, Elapsed.Minutes(1)), state.signal)
+    }
+
+    @Test
+    fun `a newer check-in replaces the one on the map`() = runTest {
+        val first = checkInAt(t0 - 10 * 60_000L, 3)
+        val second = checkInAt(t0 - 60_000L, 4).copy(location = Alert.Location(10.5, 124.1, 5.0))
+        val s = setUp(latest = second)
+        s.vm.onAlertsChanged(listOf(first))
+
+        s.vm.onAlertsChanged(listOf(first, second))
+
+        assertEquals(second, s.vm.uiState.value.checkInOnMap)
+        assertEquals(second.location, s.vm.uiState.value.mapLocation)
+    }
+
+    @Test
+    fun `leaving Track takes the check-in off the map, and it stays off on return`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onTrackHidden()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+
+        // Back on Track: the same list again (and the tick) does not bring it back.
+        s.vm.onAlertsChanged(listOf(checkIn))
+        s.ticks.emit(Unit)
+        advanceUntilIdle()
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        // A newer check-in does show.
+        val next = checkInAt(t0 - 60_000L, 4)
+        s.vm.onAlertsChanged(listOf(checkIn, next))
+        assertEquals(next, s.vm.uiState.value.checkInOnMap)
+    }
+
+    @Test
+    fun `switching band takes the check-in off the map, and switching back does not restore it`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertEquals(checkIn, s.vm.uiState.value.checkInOnMap)
+
+        s.vm.onViewSelected(guarded.id)
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        // The guarded band's own recent check-in shows there.
+        val anaCheckIn = checkInAt(t0 - 2 * 60_000L, 9, deviceId = "band-ana")
+        s.vm.onAlertsChanged(listOf(anaCheckIn))
+        assertEquals(anaCheckIn, s.vm.uiState.value.checkInOnMap)
+
+        s.vm.onViewSelected(CircleSelectionStore.PERSONAL_MODE_ID)
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `a check-in with no location puts nothing on the map, and its tap says so`() = runTest {
+        val checkIn = alertAt(t0 - 5 * 60_000L, "CHECKIN", 3).copy(location = null)
+        val s = setUp(latest = checkIn)
+
+        s.vm.onAlertsChanged(listOf(checkIn))
+        assertNull(s.vm.uiState.value.checkInOnMap)
+        assertFalse(s.vm.uiState.value.bandOnMap)
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+        assertEquals(
+            listOf<TrackEvent>(TrackEvent.ShowMessage(TrackViewModel.MSG_SIGNAL_NO_LOCATION)),
+            s.events
+        )
+        assertFalse(s.vm.uiState.value.bandOnMap)
+    }
+
+    @Test
+    fun `tapping the stub on a check-in already on the map opens its bubble there`() = runTest {
+        val checkIn = checkInAt(t0 - 5 * 60_000L, 3)
+        val s = setUp(latest = checkIn)
+        s.vm.onAlertsChanged(listOf(checkIn))
+
+        s.vm.onSignalClicked()
+        advanceUntilIdle()
+
+        assertEquals(checkIn, s.vm.uiState.value.focusedSignal)
+        assertEquals(checkInPlace, s.vm.uiState.value.mapLocation)
+        assertEquals(listOf<TrackEvent>(TrackEvent.ShowBandOnMap), s.events)
+    }
+
+    @Test
+    fun `the stub only ever shows the band on screen`() = runTest {
+        val s = setUp()
+
+        s.vm.onAlertsChanged(listOf(anaPanic()))
+
+        assertEquals(TrackSignal.None, s.vm.uiState.value.signal)
+    }
+
+    // ── "Add an emergency contact" (never a gate) ─────────────────────────────
+
+    @Test
+    fun `the prompt shows on the own band once contacts have loaded empty`() = runTest {
+        val s = setUp()
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertTrue(s.vm.uiState.value.showContactPrompt)
+
+        s.vm.onContactsChanged(loaded = true, count = 1)
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `a failed or unfinished contacts read is not a missing contact`() = runTest {
+        val s = setUp()
+
+        s.vm.onContactsChanged(loaded = false, count = 0)
+
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `the prompt is the wearer's only, never on a guarded Circle`() = runTest {
+        val s = setUp()
+        s.vm.onContactsChanged(loaded = true, count = 0)
+
+        s.vm.onViewSelected(guarded.id)
+
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `dismissing it is remembered for this account`() = runTest {
+        val prefs = FakeContactPromptPrefs()
+        val s = setUp(promptPrefs = prefs)
+        s.vm.onContactsChanged(loaded = true, count = 0)
+
+        s.vm.onContactPromptDismissed()
+
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+        assertEquals(setOf(me), prefs.dismissed)
+        val again = setUp(promptPrefs = prefs)
+        again.vm.onContactsChanged(loaded = true, count = 0)
+        assertFalse(again.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `a dismissal lasts until a contact is added, then deleting down to none brings it back`() = runTest {
+        val prefs = FakeContactPromptPrefs()
+        val s = setUp(promptPrefs = prefs)
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        s.vm.onContactPromptDismissed()
+
+        s.vm.onContactsChanged(loaded = true, count = 1)
+        assertTrue(prefs.dismissed.isEmpty())
+
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertTrue(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `after onboarding's contacts step the prompt waits, until a contact comes and goes`() = runTest {
+        // What Skip for now or Continue on onboarding's contacts step leaves behind.
+        val prefs = FakeContactPromptPrefs(mutableSetOf(me))
+        val s = setUp(promptPrefs = prefs)
+
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertFalse(s.vm.uiState.value.showContactPrompt)
+
+        s.vm.onContactsChanged(loaded = true, count = 1)
+        s.vm.onContactsChanged(loaded = true, count = 0)
+        assertTrue(s.vm.uiState.value.showContactPrompt)
+    }
+
+    @Test
+    fun `a failed contacts read keeps a dismissal`() = runTest {
+        val prefs = FakeContactPromptPrefs(mutableSetOf(me))
+        val s = setUp(promptPrefs = prefs)
+
+        s.vm.onContactsChanged(loaded = false, count = 0)
+
+        assertEquals(setOf(me), prefs.dismissed)
+    }
+
+    @Test
+    fun `the stored key is a hash, not the account id`() {
+        assertFalse(ContactPromptPrefs.keyFor("uid-secret").contains("uid-secret"))
+    }
+
+    // ── A band chosen outside Track (a tapped notification, 2026-12-06) ───────
+
+    @Test
+    fun `a band chosen from a notification switches Track to its view and remembers it`() = runTest {
+        val s = setUp()
+
+        s.bandStore.select("band-ana")
+        advanceUntilIdle()
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals(guarded.id, s.circleStore.selected.value)
+        assertEquals("band-ana", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `a band no view has is refused and Track's band written back`() = runTest {
+        val s = setUp()
+
+        s.bandStore.select("band-left-behind")
+        advanceUntilIdle()
+
+        assertEquals(TrackView.Own("band-me"), s.vm.uiState.value.selectedView)
+        assertEquals("band-me", s.bandStore.selected.value)
+    }
+
+    @Test
+    fun `a band chosen before Track opened wins over the stored view`() = runTest {
+        val s = setUp(storedView = com.example.guardband.data.repository.CircleSelectionStore.PERSONAL_MODE_ID, storedBand = "band-ana")
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals(guarded.id, s.circleStore.selected.value)
+    }
+
+    @Test
+    fun `a stored band no view has leaves the stored view in charge`() = runTest {
+        val s = setUp(storedView = guarded.id, storedBand = "band-gone")
+
+        assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
+        assertEquals("band-ana", s.bandStore.selected.value)
     }
 }

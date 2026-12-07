@@ -49,12 +49,19 @@ class FakeCircleRepository(
 
     override fun observeMyCircles(): Flow<Result<List<Circle>>> = circlesFlow
 
+    /** The codes [joinCircleByCode] was called with, in order. */
+    val joinedCodes = mutableListOf<String>()
+
+    /** The names [createCircle] was called with, in order. */
+    val createdNames = mutableListOf<String>()
+
     override fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>> =
         membersByCircle.getOrPut(circleId) {
             MutableStateFlow(Result.success(emptyList()))
         }.map { it }
 
     override suspend fun createCircle(name: String): Result<Circle> {
+        createdNames += name
         createResultOverride?.let { return it }
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(CircleError.InvalidName)
@@ -77,7 +84,7 @@ class FakeCircleRepository(
                 CircleMember(
                     uid = currentUid,
                     displayName = currentName,
-                    role = CircleRole.ADMIN,
+                    role = CircleRole.WEARER,
                     isCurrentUser = true
                 )
             )
@@ -88,6 +95,7 @@ class FakeCircleRepository(
     }
 
     override suspend fun joinCircleByCode(code: String): Result<Circle> {
+        joinedCodes += code
         joinResultOverride?.let { return it }
         val normalized = code.trim().uppercase()
         val entry = inviteCodes[normalized] ?: return Result.failure(CircleError.CodeNotFound)
@@ -107,6 +115,18 @@ class FakeCircleRepository(
         )
         circlesFlow.value = Result.success(existingCircles + circle)
         return Result.success(circle)
+    }
+
+    /** The codes [circleAlreadyJoined] was asked about, in order. */
+    val alreadyJoinedChecks = mutableListOf<String>()
+    var alreadyJoinedOverride: Result<Circle?>? = null
+
+    /** The Circle the code names, if [circlesFlow] has it (the account is in it). */
+    override suspend fun circleAlreadyJoined(code: String): Result<Circle?> {
+        alreadyJoinedChecks += code
+        alreadyJoinedOverride?.let { return it }
+        val circleId = inviteCodes[code.trim().uppercase()]?.first ?: return Result.success(null)
+        return Result.success(circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId })
     }
 
     override suspend fun renameCircle(circleId: String, newName: String): Result<Unit> {
@@ -144,5 +164,41 @@ class FakeCircleRepository(
             circlesFlow.value = Result.success(current.filterNot { it.id == circleId })
         }
         return leaveResult
+    }
+
+    var revokeResult: Result<Unit> = Result.success(Unit)
+    var deleteResult: Result<Unit> = Result.success(Unit)
+    var refreshResult: Result<Unit> = Result.success(Unit)
+    var removeAccountResult: Result<Unit> = Result.success(Unit)
+    var refreshCalls = 0
+    var removeAccountCalls = 0
+
+    override suspend fun revokeInvite(circleId: String): Result<Unit> {
+        if (revokeResult.isSuccess) {
+            val current = circlesFlow.value.getOrNull().orEmpty()
+            circlesFlow.value = Result.success(
+                current.map { if (it.id == circleId) it.copy(inviteCode = "", inviteExpiresAt = 0L) else it }
+            )
+        }
+        return revokeResult
+    }
+
+    override suspend fun deleteCircle(circleId: String): Result<Unit> {
+        if (deleteResult.isSuccess) {
+            val current = circlesFlow.value.getOrNull().orEmpty()
+            circlesFlow.value = Result.success(current.filterNot { it.id == circleId })
+        }
+        return deleteResult
+    }
+
+    override suspend fun refreshMyMemberships(): Result<Unit> {
+        refreshCalls++
+        return refreshResult
+    }
+
+    override suspend fun removeAccountFromCircles(): Result<Unit> {
+        removeAccountCalls++
+        if (removeAccountResult.isSuccess) circlesFlow.value = Result.success(emptyList())
+        return removeAccountResult
     }
 }

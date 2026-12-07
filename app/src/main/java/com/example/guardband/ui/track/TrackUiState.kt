@@ -2,6 +2,8 @@ package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.CircleMember
+import com.example.guardband.data.model.CircleRole
 
 /**
  * Render state for [TrackFragment].
@@ -52,12 +54,30 @@ data class TrackUiState(
     val errorMessage: String? = null,
 
     /**
-     * The Check-in pill: the wearer's latest check-in, from the history
-     * window rather than `latest`. Independent of everything above - a
-     * failed check-in read never touches the map, and a failed `latest`
-     * read never touches the pill.
+     * The signal stub over the map (2026-12-07): the band's latest check-in
+     * or alert, from the list the alert screens read. It replaced the status
+     * card and the check-in pill.
      */
-    val checkIn: CheckInStatus = CheckInStatus.Loading,
+    val signal: TrackSignal = TrackSignal.Loading,
+
+    /**
+     * The signal the stub's tap put on the map, or null. While set, the
+     * band's face is drawn at its place even with no panic or tracking
+     * session ([mapLocation]): the user asked to see where it was sent. It
+     * goes when a newer signal arrives, the band changes, or Track is left.
+     */
+    val focusedSignal: Alert? = null,
+
+    /**
+     * A check-in shown on the map **without a tap** (2026-12-07), or null:
+     * the band's latest signal, when it is a `CHECKIN` with a location under
+     * [TrackViewModel.ACTIVE_WINDOW_MS] old. The face alone, at its place,
+     * like [focusedSignal]. It goes after 30 minutes (on the ticker), when a
+     * newer alert arrives, when the band changes or when Track is left, and
+     * does not come back for that check-in; the stub's tap still shows it.
+     * A low-battery alert is never shown this way, only on a tap.
+     */
+    val checkInOnMap: Alert? = null,
 
     /**
      * The selected base map (D7), kept here so it survives a theme change: the
@@ -99,87 +119,184 @@ data class TrackUiState(
      */
     val bandPanic: Alert? = null,
 
-    /**
-     * The wearers this watcher is monitoring. Empty when only the account's
-     * own band is linked, or while loading. The switcher chips are hidden when
-     * this list has one or fewer entries.
-     */
-    val connectedWearers: List<com.example.guardband.data.model.ConnectedWearer> = emptyList(),
+    // ── Which band, and whose (2026-12-06, docs/circles.md) ─────────────────
+
+    /** What Track can show: the own band, then each Circle guarded ([TrackViews]). */
+    val views: List<TrackView> = emptyList(),
+
+    /** True until the account's band and Circles have both been read once. */
+    val isViewsLoading: Boolean = false,
+
+    /** True once [views] has been worked out at least once, so "no band" can be told apart from "not read yet". */
+    val viewsResolved: Boolean = false,
+
+    /** The view on screen, or null when there is none ([WearerStatus.NO_BAND]). */
+    val selectedView: TrackView? = null,
 
     /**
-     * The uid of the wearer whose band is currently shown. Null means the
-     * account's own band (or the default fallback). The switcher highlights
-     * the chip whose wearer matches this uid.
+     * Every Circle the account owns ([TrackViews.ownedCirclesOf]). They all
+     * share the account's own band; the first is the one whose members the
+     * own view lists.
      */
-    val selectedWearerUid: String? = null,
+    val ownedCircles: List<Circle> = emptyList(),
 
-    // ── Life360-style Circles ─────────────────────────────────────────────────
+    /** Members of the Circle behind [selectedView] (see [membersCircleId]). */
+    val circleMembers: List<CircleMember> = emptyList(),
 
-    /** All Circles the signed-in user belongs to. */
-    val circles: List<Circle> = emptyList(),
-
-    /** True while loading the user's Circles list. */
-    val isCirclesLoading: Boolean = false,
-
-    /** Non-null when loading the user's Circles failed. */
+    /** Non-null when reading the Circles failed; the last list read stays. */
     val circlesError: String? = null,
 
-    /**
-     * Currently active Circle ID, or null when viewing Personal ("My Band") mode.
-     */
-    val selectedCircleId: String? = null,
-
-    /** Members of [selectedCircleId] with their live/retained band statuses. */
-    val circleMembers: List<CircleMemberUi> = emptyList(),
-
-    /** True while loading members of [selectedCircleId]. */
-    val isCircleMembersLoading: Boolean = false,
-
-    /** Non-null when observing [selectedCircleId] failed (e.g. removed or offline). */
+    /** Non-null when reading the members failed (removed from the Circle, or offline). */
     val circleMembersError: String? = null,
 
     /**
-     * Highlighted/focused member inside [selectedCircleId]. Selecting a member
-     * shows their detail card and focuses the map without hiding other members.
+     * The band is tracking: `latest` is a `TRACKING_UPDATE` under
+     * [TrackViewModel.ACTIVE_WINDOW_MS] old. Recomputed on the ticker.
      */
-    val selectedCircleMemberUid: String? = null,
+    val trackingActive: Boolean = false,
 
-    /** Inline state for Create/Join Circle dialogs driven from Track. */
-    val circleDialogBusy: Boolean = false,
-    val circleDialogError: String? = null
+    /** [bandPanic] is under [TrackViewModel.ACTIVE_WINDOW_MS] old. Recomputed on the ticker. */
+    val panicActive: Boolean = false,
+
+    /**
+     * The account's emergency contacts have loaded, and there are none. A
+     * failed read is not "none" ([TrackViewModel.onContactsChanged]).
+     */
+    val contactsMissing: Boolean = false,
+
+    /** The contact prompt was dismissed for this account on this phone ([ContactPromptPrefs]). */
+    val contactPromptDismissed: Boolean = false
 ) {
-    /** Whether Track is currently displaying a shared Circle overview. */
-    val isCircleMode: Boolean get() = selectedCircleId != null
+    /**
+     * "Add an emergency contact" (2026-12-06): on the account's own band
+     * only, since only a wearer's band texts anyone, while it has no
+     * contacts, until dismissed (a dismissal lasts until the account has a
+     * contact again). A nudge, never a gate.
+     */
+    val showContactPrompt: Boolean
+        get() = selectedView is TrackView.Own && contactsMissing && !contactPromptDismissed
 
-    /** The active [Circle] object when in Circle mode, or null. */
-    val activeCircle: Circle?
-        get() = selectedCircleId?.let { id -> circles.firstOrNull { it.id == id } }
+    /** The Circle the account owns whose members the own view lists. */
+    val ownedCircleId: String? get() = ownedCircles.firstOrNull()?.id
 
-    /** The currently selected member inside the active Circle, if any. */
-    val selectedCircleMember: CircleMemberUi?
-        get() = selectedCircleMemberUid?.let { uid -> circleMembers.firstOrNull { it.uid == uid } }
+    /**
+     * "New circle" in the switcher: the account wears a band. Only a band's
+     * owner can make a Circle (the rules check it), so a guardian with no band
+     * is never offered one.
+     */
+    val canCreateCircle: Boolean get() = views.any { it is TrackView.Own }
 
-    /** All Circle members who currently have a valid GPS fix to display on the map. */
-    val circleMembersWithLocation: List<CircleMemberUi>
-        get() = circleMembers.filter { it.hasFix }
+    /**
+     * The status card's "Create a circle": the own band is showing and the
+     * account owns no Circle for it yet (after deleting its last one, say).
+     * Not while the Circles read is failing, since that says nothing.
+     */
+    val showCreateCircle: Boolean
+        get() = viewsResolved && selectedView is TrackView.Own && ownedCircles.isEmpty() && circlesError == null
+
+    /**
+     * Whose phones the own band's alerts reach (2026-12-07): the names of the
+     * Circles the account owns, on the My band view, or empty when it owns
+     * none ("No circle yet"). Null when the line is not shown: on a guarded
+     * band, before the Circles are read, or while that read is failing.
+     *
+     * Only the Circles the account **owns** for its band: being a guardian
+     * in someone else's Circle shares nothing of one's own, so two people
+     * who look out for each other need a Circle each.
+     */
+    val alertAudience: List<String>?
+        get() = if (viewsResolved && selectedView is TrackView.Own && circlesError == null) {
+            ownedCircles.map { it.name }
+        } else {
+            null
+        }
 
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
 
     /**
-     * The round re-centre button (D4) needs a last known position to go back
+     * **The map is always there (2026-12-07); what is on it is not.** The
+     * band's position, its face and the alert pins show only while there is
+     * something to follow, a panic or a tracking session under
+     * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
+     * the default Cebu view, labelled "No active alert": it never shows a
+     * quiet wearer's last position, which is what the wearer agreed to. The
+     * two exceptions show the face alone at one alert's place, never the
+     * pins: a tapped signal ([focusedSignal]) and a check-in under 30
+     * minutes old ([checkInOnMap]); that place is already on the alert's row.
+     */
+    val mapActive: Boolean get() = panicActive || trackingActive
+
+    /**
+     * The position the map may put the face on: [location] while
+     * [mapActive]; otherwise the place of the signal the user tapped
+     * ([focusedSignal]), or of a recent check-in ([checkInOnMap]); otherwise
+     * null. [location] itself is kept (D3) for the moment the map is active
+     * again; nothing draws it in between, so an untouched empty map never
+     * shows a quiet wearer's last position.
+     */
+    val mapLocation: Alert.Location?
+        get() = when {
+            mapActive -> location ?: focusedSignal?.location ?: checkInOnMap?.location
+            else -> focusedSignal?.location ?: checkInOnMap?.location
+        }
+
+    /** The band's face is on the map: a panic or tracking session, a tapped signal, or a recent check-in. */
+    val bandOnMap: Boolean get() = mapActive || focusedSignal != null || checkInOnMap != null
+
+    /** The pins the map may draw: [alertPins] while [mapActive], else none. */
+    val mapPins: List<AlertPin> get() = if (mapActive) alertPins else emptyList()
+
+    /** The open pin label, only while its pin can be on the map. */
+    val mapPinLabel: AlertPinLabel? get() = pinLabel.takeIf { mapActive }
+
+    /** The status card's headline. */
+    val wearerStatus: WearerStatus
+        get() = when {
+            viewsResolved && selectedView == null -> WearerStatus.NO_BAND
+            isLoading -> WearerStatus.LOADING
+            panicActive -> WearerStatus.PANIC
+            !hasReported -> WearerStatus.NO_REPORTS
+            isOnline -> WearerStatus.REPORTING
+            else -> WearerStatus.QUIET
+        }
+
+    /** The Circle whose members are listed and managed: the guarded one, or the one owned. */
+    val membersCircleId: String?
+        get() = when (val view = selectedView) {
+            is TrackView.Guarding -> view.circle.id
+            is TrackView.Own -> ownedCircleId
+            null -> null
+        }
+
+    /** The wearer's name in a guarded Circle; null for the own band ("My band"). */
+    val wearerName: String?
+        get() = if (selectedView is TrackView.Guarding) {
+            circleMembers.firstOrNull { it.role == CircleRole.WEARER }?.displayName?.ifBlank { null }
+        } else {
+            null
+        }
+
+    /**
+     * The round re-centre button (D4) needs a position on the map to go back
      * to. Named for its view id, `track_navigate_button`.
      */
-    val navigateEnabled: Boolean
-        get() = if (isCircleMode) circleMembersWithLocation.isNotEmpty() else location != null
+    val navigateEnabled: Boolean get() = mapLocation != null
+}
 
-    /** The display name of the currently selected wearer, or null for default "My Band". */
-    val currentWearerName: String?
-        get() = if (selectedWearerUid == null) {
-            null
-        } else {
-            connectedWearers.firstOrNull { it.wearerUid == selectedWearerUid }?.displayName?.ifEmpty { null }
-        }
+/** The status card's headline, in the order [TrackUiState.wearerStatus] checks them. */
+enum class WearerStatus {
+    /** No own band and no Circle guarded: nothing to show. */
+    NO_BAND,
+    LOADING,
+    /** A panic under [TrackViewModel.ACTIVE_WINDOW_MS] old. */
+    PANIC,
+    /** The band has never written `latest`. */
+    NO_REPORTS,
+    /** Reported within [BandStatus.ONLINE_THRESHOLD_MS]. */
+    REPORTING,
+    /** Quiet: an idle band legitimately sends nothing (FR-09). */
+    QUIET
 }
 
 /** Live status options for the Life360-style wearer switcher. */

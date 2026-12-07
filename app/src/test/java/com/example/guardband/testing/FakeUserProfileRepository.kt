@@ -4,6 +4,7 @@ import com.example.guardband.data.model.ConsentRecord
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.model.User
+import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.UserProfileRepository
 import kotlinx.coroutines.CompletableDeferred
 
@@ -129,6 +130,36 @@ class FakeUserProfileRepository(
         return recordConsentResult
     }
 
+    /** uid → stored role. A test may seed it. */
+    val roles = mutableMapOf<String, UserRole>()
+
+    /** Pins [role]'s answer, e.g. a failed read. */
+    var roleResult: Result<UserRole?>? = null
+    var saveRoleResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun role(uid: String): Result<UserRole?> {
+        readsHeldUntil?.await()
+        roleResult?.let { return it }
+        return Result.success(roles[uid])
+    }
+
+    /** uid → the band it wears. A test may seed it. */
+    val bands = mutableMapOf<String, String>()
+
+    /** Pins [ownBand]'s answer, e.g. a failed read. */
+    var ownBandResult: Result<String?>? = null
+
+    override suspend fun ownBand(uid: String): Result<String?> {
+        readsHeldUntil?.await()
+        ownBandResult?.let { return it }
+        return Result.success(bands[uid])
+    }
+
+    override suspend fun saveRole(uid: String, role: UserRole): Result<Unit> {
+        if (saveRoleResult.isSuccess) roles[uid] = role
+        return saveRoleResult
+    }
+
     /**
      * On success, removes everything recorded for [uid] and leaves only the
      * marker - one step, as the real write is one commit - so a later
@@ -136,9 +167,13 @@ class FakeUserProfileRepository(
      *
      * Marking twice still succeeds, which the retry path relies on.
      */
-    override suspend fun markDeletionPending(uid: String): Result<Unit> {
+    /** uid → the band kept in its marker ([markDeletionPending]'s keepBand). */
+    val keptBands = mutableMapOf<String, String?>()
+
+    override suspend fun markDeletionPending(uid: String, keepBand: String?): Result<Unit> {
         markDeletionPendingCalls++
         markedUids += uid
+        keptBands[uid] = keepBand
         if (markDeletionPendingResult.isSuccess) {
             saved.remove(uid)
             finalizedContacts.remove(uid)

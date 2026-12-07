@@ -39,12 +39,6 @@ sealed class ContactError : Exception() {
     object SelfPhone : ContactError()
 
     /**
-     * Deleting would leave fewer than
-     * [MIN_CONTACTS][com.example.guardband.utils.InputValidator.MIN_CONTACTS].
-     */
-    object MinimumContacts : ContactError()
-
-    /**
      * Already at [MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS].
      */
     object MaximumContacts : ContactError()

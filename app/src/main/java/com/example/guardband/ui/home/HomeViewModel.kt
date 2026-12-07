@@ -9,11 +9,17 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.BandSelectionStore
+import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.CircleSelectionStore
+import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
 import com.example.guardband.ui.incident.IncidentEntry
+import com.example.guardband.ui.onboarding.OnboardingGate
+import com.example.guardband.ui.onboarding.OnboardingReader
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +81,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * without special treatment, because sign-up's own write stored their consent
  * before they got here - no flag is passed in, so none can go stale.
  *
+ * **Fifth check: onboarding (2026-12-06).** An account with consent but no
+ * role, or a wearer with no band ([OnboardingGate]), is sent to
+ * the onboarding screen ([HomeEvent.RequireOnboarding]). Read after consent,
+ * under the same timeout and with the same rule: a failed read is a Retry,
+ * never onboarding and never the tabs.
+ *
  * **The record is read before the tabs show** ([gate]). Both reads - the
  * deletion marker, then consent - run while [HomeGateState.CHECKING] keeps
  * the tabs covered, so nobody sees the app and is then taken out of it. A read
@@ -93,8 +105,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class HomeViewModel(
     private val authRepository: AuthRepository,
-    private val userProfileRepository: UserProfileRepository
+    private val userProfileRepository: UserProfileRepository,
+    private val circleRepository: CircleRepository,
+    private val pendingInvites: PendingInviteStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val bandSelectionStore: BandSelectionStore? = null,
+    private val circleSelectionStore: CircleSelectionStore? = null
 ) : ViewModel() {
+
+    private val onboarding = OnboardingReader(userProfileRepository)
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()
@@ -106,6 +125,9 @@ class HomeViewModel(
 
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
+
+    /** The band whose alert was tapped, held with [pendingTarget]. */
+    private var pendingBand: String? = null
 
     init {
         runGate()
@@ -142,11 +164,15 @@ class HomeViewModel(
             when (withTimeoutOrNull(GATE_READ_TIMEOUT_MS) { readRecord(uid) }) {
                 RecordOutcome.DELETION_PENDING -> leave(HomeEvent.ResumeDeletion)
                 RecordOutcome.NEEDS_CONSENT -> leave(HomeEvent.RequireConsent)
+                RecordOutcome.NEEDS_ONBOARDING -> leave(HomeEvent.RequireOnboarding)
                 RecordOutcome.OPEN -> {
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
-                    pendingTarget?.let(::openTarget)
+                    refreshMemberships()
+                    pendingTarget?.let { openTarget(it, pendingBand) }
                     pendingTarget = null
+                    pendingBand = null
+                    offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
                 RecordOutcome.FAILED, null -> _gate.value = HomeGateState.FAILED
@@ -168,10 +194,53 @@ class HomeViewModel(
         val consent = userProfileRepository.consentRecord(uid).getOrElse {
             return RecordOutcome.FAILED
         }
-        return if (ConsentGate.needsConsent(consent)) {
-            RecordOutcome.NEEDS_CONSENT
-        } else {
-            RecordOutcome.OPEN
+        if (ConsentGate.needsConsent(consent)) return RecordOutcome.NEEDS_CONSENT
+
+        return when (onboarding.nextStep(uid, consent).getOrElse { return RecordOutcome.FAILED }) {
+            OnboardingGate.Step.DONE -> RecordOutcome.OPEN
+            // Consent was checked just above, so this is never CONSENT.
+            else -> RecordOutcome.NEEDS_ONBOARDING
+        }
+    }
+
+    /**
+     * Best effort, once per open gate: the account's name and photo in each
+     * member record, and a guardian's read access healed after a band change.
+     * A failure changes nothing on screen.
+     */
+    private fun refreshMemberships() {
+        viewModelScope.launch { circleRepository.refreshMyMemberships() }
+    }
+
+    /**
+     * A `/join` link tapped before the account was set up, or while it was
+     * signed out: offered once the tabs are open. The join screen clears it
+     * when it is used or declined.
+     *
+     * **Not for a Circle the account is already in (2026-12-07).** The invite
+     * is looked up first; for a Circle it is in (as owner or guardian) the
+     * link is dropped and Track opens on that Circle's band instead
+     * ([HomeEvent.ShowCircleOnTrack]): the owner's own band, or the guarded
+     * Circle. A failed or slow look-up falls back to the join screen, which
+     * checks again.
+     */
+    private fun offerPendingInvite() {
+        val code = pendingInvites.peek(clock()) ?: return
+        viewModelScope.launch {
+            val circle = withTimeoutOrNull(GATE_READ_TIMEOUT_MS) {
+                circleRepository.circleAlreadyJoined(code).getOrNull()
+            }
+            if (circle == null) {
+                _events.trySend(HomeEvent.ShowJoinCircle)
+                return@launch
+            }
+            pendingInvites.clear()
+            val myUid = authRepository.currentUser()?.id
+            circleSelectionStore?.select(
+                if (circle.ownerUid == myUid) CircleSelectionStore.PERSONAL_MODE_ID else circle.id
+            )
+            circle.bandId?.let { bandSelectionStore?.select(it) }
+            _events.trySend(HomeEvent.ShowCircleOnTrack(MSG_ALREADY_MEMBER))
         }
     }
 
@@ -183,23 +252,39 @@ class HomeViewModel(
         }
     }
 
-    private enum class RecordOutcome { DELETION_PENDING, NEEDS_CONSENT, OPEN, FAILED }
+    private enum class RecordOutcome { DELETION_PENDING, NEEDS_CONSENT, NEEDS_ONBOARDING, OPEN, FAILED }
 
     /** Leaving the tabs: a held notification target goes with them. */
     private fun leave(event: HomeEvent) {
         pendingTarget = null
+        pendingBand = null
         _events.trySend(event)
     }
 
     /**
      * A notification was tapped. Opens [target] now if the gate is open,
      * otherwise once it opens; dropped if the gate sends the user elsewhere.
+     *
+     * [bandId] is the band whose alert it was (2026-12-06). Alert history
+     * opens on it: the choice goes into [BandSelectionStore], which the alert
+     * screens follow and Track turns into the view that shows that band
+     * ([com.example.guardband.ui.track.TrackViewModel]). A band the account no
+     * longer sees is not honoured there: Track keeps its own view and writes
+     * it back, so nothing opens that the account could not open itself.
      */
-    fun onLaunchTargetRequested(target: HomeLaunchTarget) {
-        if (_gate.value == HomeGateState.OPEN) openTarget(target) else pendingTarget = target
+    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null) {
+        if (_gate.value == HomeGateState.OPEN) {
+            openTarget(target, bandId)
+        } else {
+            pendingTarget = target
+            pendingBand = bandId
+        }
     }
 
-    private fun openTarget(target: HomeLaunchTarget) {
+    private fun openTarget(target: HomeLaunchTarget, bandId: String?) {
+        if (target == HomeLaunchTarget.ALERT_HISTORY && !bandId.isNullOrBlank()) {
+            bandSelectionStore?.select(bandId)
+        }
         _events.trySend(
             when (target) {
                 HomeLaunchTarget.ALERT_HISTORY -> HomeEvent.ShowAlertHistory
@@ -246,11 +331,18 @@ class HomeViewModel(
          */
         const val GATE_READ_TIMEOUT_MS = 10_000L
 
+        /** A `/join` link for a Circle the account is already in. */
+        const val MSG_ALREADY_MEMBER = "You're already in this Circle."
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
                     RepositoryProvider.authRepository,
-                    RepositoryProvider.userProfileRepository
+                    RepositoryProvider.userProfileRepository,
+                    RepositoryProvider.circleRepository,
+                    RepositoryProvider.pendingInviteStore,
+                    bandSelectionStore = RepositoryProvider.bandSelectionStore,
+                    circleSelectionStore = RepositoryProvider.circleSelectionStore
                 )
             }
         }
