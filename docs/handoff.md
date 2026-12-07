@@ -31,7 +31,7 @@ only during a panic or tracking (circles.md §10); the alert watch covers
 each guarded Circle's band (§11); Delete account removes Circles, the
 band's shared records and, after the marker, the band's `latest`/`history`
 (§12; the owner-wipe rule and the anonymous and payload tightening are in
-the rules files, emulator-tested, not published: database-rules.md §12);
+the rules files, emulator-tested, live since 2026-12-07: database-rules.md §12);
 accounts on consent older than 1.5 agree again
 (§13); Clear history is gone. A tapped alert notification opens Alert
 history on the band that alerted (§11). **Known limitation:** while Track
@@ -85,9 +85,10 @@ above). **The rows below describe this branch**, not `mvvm-main`.
   keeps it in the window for 100 minutes, longer than the 30-minute
   session. `bandPanic` (the bubble's View incident) has the same window;
   the Incident view reads its own query.
-- **The invite expiry rule** (database-rules.md §12) must be published with
-  the rest of the branch's rules. The last notes changed no rule, so the
-  ruleset to publish is still the one in `7d779f7`.
+- **The branch's rules are live** (confirmed 2026-12-07): the Console holds
+  the ruleset of `7d779f7`, invite expiry included (database-rules.md §12).
+  Recorded on the team's word; no agent diffed the Console. Still open from
+  the rollout (circles.md §7): deleting the old nodes in the Console.
 - **The owner can lower `memberCount` without removing anyone** (found
   2026-12-07, not changed). `memberCount`'s third `.write` branch lets the
   owner write count − 1 on its own, so an owner could make room past the

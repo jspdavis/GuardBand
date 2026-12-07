@@ -1,7 +1,7 @@
 # Circles and roles
 
-> Branch `feature/circles-roles` (2026-12-06). **Not merged and the rules are
-> not published.** Batches 1 to 4 are in (§10 to §14 are batch 3; batch 4
+> Branch `feature/circles-roles` (2026-12-06). **Not merged; the rules are
+> published** (confirmed live 2026-12-07, the ruleset of `7d779f7`). Batches 1 to 4 are in (§10 to §14 are batch 3; batch 4
 > removed the watcher code, the Connect dialog and the old sign-up screens). Rules and
 > their emulator cases are in [database-rules.md](database-rules.md) §12.
 
@@ -226,8 +226,11 @@ describes. That is firmware work, outside this branch.
 
 1. Every team phone gets a build of this branch.
 2. Publish the rules (stripped `RTDBS-RULES.md` = `RTDBS-RULES-CONSOLE.json`).
-   Save the live text first, to roll back to.
+   Save the live text first, to roll back to. **Done:** confirmed live on
+   2026-12-07 (the ruleset of `7d779f7`); the earlier text was not saved
+   here (database-rules.md §12).
 3. Deploy Hosting: Privacy Notice 1.4 and 1.5 together, and `/join`.
+   **Done** 2026-12-07.
 4. Delete the old nodes in the Console: `circle_invites`, `user_circles`,
    `user_peers`, `device_owners`, `invite_codes`, `wearer_watchers`,
    `watcher_wearers`, `devices/*/status`, and `users/*/bands`.

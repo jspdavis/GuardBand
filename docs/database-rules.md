@@ -6,9 +6,9 @@ Every path the app touches, what the rules allow on each, the open decision on
 | | |
 |---|---|
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
-| **Live rules** | **Option A+ with band identity**, published by Jul on **2026-11-04**: append-only history, and any band id but `guardband-001` writable only by that band (§4.1). Their text is §9 |
-| **Proposed** | **Unclear since 2026-11-10.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
-| **Circles (3 Dec, 5 Dec)** | `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, **not published**. §11 |
+| **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
+| **Proposed** | Nothing pending. Historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
 
@@ -781,7 +781,16 @@ Circle cases above, 40 of 40 pass.
 
 ---
 
-## 12. Circles and roles (`feature/circles-roles`, 2026-12-06): not published
+## 12. Circles and roles (`feature/circles-roles`, 2026-12-06): published
+
+**Live: confirmed 2026-12-07.** The team confirmed that the Console holds
+this ruleset, the stripped `RTDBS-RULES.md` of `7d779f7` (identical to
+`RTDBS-RULES-CONSOLE.json`, and unchanged through the branch's later
+commits). It is recorded on that word: no agent diffed the Console text.
+The text that was live before it was not saved here; the last earlier text
+on record is §9. A rule change from here on is a new publish: change the
+`.md`, regenerate the JSON, run the emulator cases, publish, and record
+the date in this section and the header table.
 
 This **replaces §11** in the files. The 3 Dec Circle nodes and the 10 Nov
 watcher nodes are gone from the rules. Nothing is migrated: the team deletes
@@ -869,7 +878,7 @@ have, so on those builds Circles, watching and claiming stop working.
 - **An anonymous account can write any band id equal to its own uid.** That is the band's identity, by design, and anyone can make an anonymous account once Anonymous sign-in is on. Under `devices/` it can write only `devices/<its uid>/latest` and `history`, with the payload checks below, and never delete them. Outside `devices/` it can write nothing (2026-12-06): not `users/`, not a member record, `userCircles`, `deviceViewers` or `incidentStatus`. It can't claim a band (`ownerUid` refuses anonymous), so it can't create a circle or an invite. It **can still read** a circle's `memberCount` and, with a code, that invite (circle id, band id, creator uid, times), like any signed-in account. **Accepted (James, 2026-12-06):** an anonymous account can read nothing else, and neither read is closed. The member count is a number from 1 to 10; the invite gives away nothing a guardian holding the same code could not already read, and the code is the secret.
 - **The Wi-Fi prototype firmware still writes `guardband-001`.** It can't be paired until it writes under its own id, which is firmware work.
 
-**Applied 2026-12-06 (approved by James), in the files, not published.**
+**Applied 2026-12-06 (approved by James), in the files; live since (confirmed 2026-12-07, above).**
 
 1. **The owner may wipe its band's reports, only while deleting the
    account.** On `devices/$deviceId/latest` (its `.write`) and a new `.write`
