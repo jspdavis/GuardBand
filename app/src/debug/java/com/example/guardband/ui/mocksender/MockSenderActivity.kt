@@ -14,6 +14,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.widget.Button
@@ -83,8 +84,17 @@ import kotlinx.coroutines.launch
  * must pair it before the app shows anything. "New band id" forgets the
  * identity, like the firmware's RESETID, and the new id has to be paired again.
  *
+ * **The band's contacts (2026-12-09, docs/mock-sender-and-receiver.md §9):**
+ * the harness reads the band's copy, `devices/{id}/contacts`, as the band
+ * (on resume, then every [CONTACTS_SYNC_INTERVAL_MS] while on screen, and on
+ * "Sync contacts"), and keeps it in [BandContactsCache]. A panic shows, at
+ * once and from the cache, the text the band would send each contact
+ * ([PanicSmsSimulation]), offline too. No SMS is sent: there is no
+ * `SEND_SMS`. The full lines are on screen; Logcat gets masked numbers and
+ * placeholders only.
+ *
  * View IDs: ibBack, btnBand, tvTracking, tvBattery, sbBattery, tvBandId, tvBandIdHint,
- * btnCopyBandId, btnNewBandId, tvStatus, tvGpsStatus.
+ * btnCopyBandId, btnNewBandId, tvContactsSync, btnSyncContacts, tvSms, tvStatus, tvGpsStatus.
  */
 class MockSenderActivity : AppCompatActivity() {
 
@@ -97,8 +107,21 @@ class MockSenderActivity : AppCompatActivity() {
     private lateinit var btnCopyBandId: Button
     private lateinit var tvStatus: TextView
     private lateinit var tvGpsStatus: TextView
+    private lateinit var tvContactsSync: TextView
+    private lateinit var btnSyncContacts: Button
+    private lateinit var tvSms: TextView
 
     private val alertSender by lazy { AlertSender(applicationContext) }
+
+    private val contactsCache by lazy {
+        BandContactsCache(getSharedPreferences(BandContactsCache.PREFS_NAME, MODE_PRIVATE))
+    }
+
+    /** Re-reads the contacts copy while the harness is on screen; see [onResume]. */
+    private var contactsSyncJob: Job? = null
+
+    /** Why the last read of the copy failed, or null. The cache is kept either way. */
+    private var contactsSyncFailure: String? = null
 
     /** Why the last sign-in failed, or null when signed in (or not tried yet). */
     private var signInFailure: String? = null
@@ -197,11 +220,14 @@ class MockSenderActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startLocationUpdatesIfPermitted()
+        startContactsSync()
     }
 
     override fun onPause() {
         super.onPause()
         locationManager.removeUpdates(locationListener)
+        contactsSyncJob?.cancel()
+        contactsSyncJob = null
 
         if (trackingJob != null) {
             stopTracking()
@@ -240,6 +266,11 @@ class MockSenderActivity : AppCompatActivity() {
         btnCopyBandId = findViewById(R.id.btnCopyBandId)
         tvStatus = findViewById(R.id.tvStatus)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
+        tvContactsSync = findViewById(R.id.tvContactsSync)
+        btnSyncContacts = findViewById(R.id.btnSyncContacts)
+        tvSms = findViewById(R.id.tvSms)
+        btnSyncContacts.setOnClickListener { lifecycleScope.launch { syncContacts() } }
+        renderContacts()
 
         // Back to where it was opened: Settings' Mock Sender row, or the pair
         // step's link (both through MockSenderLink). Through the dispatcher
@@ -269,11 +300,15 @@ class MockSenderActivity : AppCompatActivity() {
                 tvTracking.text = getString(R.string.mock_sender_tracking_switched)
             }
             renderBandId(signingIn = true)
+            contactsCache.clear()
+            tvSms.text = ""
+            renderContacts()
             lifecycleScope.launch {
                 alertSender.forgetBandId()
                 signInFailure = alertSender.signIn()
                 renderBandId()
                 tvStatus.text = getString(R.string.mock_sender_band_id_replaced)
+                syncContacts()
             }
         }
     }
@@ -546,10 +581,17 @@ class MockSenderActivity : AppCompatActivity() {
         when (gesture) {
             Gesture.PANIC -> {
                 btnBand.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                // One point for both the texts and the payload: the fix, or
+                // a simulated one (the Mock Sender always sends a location).
+                val fix = lastFix
+                val point = PanicPoint.of(fix)
+                // From the cache, at once: the band texts before, and
+                // whether or not, the alert reaches the database.
+                simulatePanicSms(point)
                 lifecycleScope.launch {
                     // Tracking starts once the panic has landed, so the first
                     // position always follows it in the history.
-                    if (send(AlertType.PANIC).isSuccess) startTracking()
+                    if (send(AlertType.PANIC, point).isSuccess) startTracking()
                 }
             }
             Gesture.CHECK_IN -> sendAlert(AlertType.CHECKIN)
@@ -571,24 +613,24 @@ class MockSenderActivity : AppCompatActivity() {
         lifecycleScope.launch { send(type) }
     }
 
-    /** Sends one alert at the GPS fix and the slider's battery, and reports it. */
-    private suspend fun send(type: AlertType): Result<AlertSender.Sent> {
+    /** Sends one alert at [point] (by default the GPS fix) and the slider's battery, and reports it. */
+    private suspend fun send(type: AlertType, point: PanicPoint? = null): Result<AlertSender.Sent> {
         tvStatus.text = "Sending ${type.name}..."
         val fix = lastFix
         val battery = batteryPercent
 
         val result = alertSender.sendAlert(
             type = type,
-            lat = fix?.latitude,
-            lng = fix?.longitude,
-            accuracy = fix?.accuracy?.toDouble(),
+            lat = point?.lat ?: fix?.latitude,
+            lng = point?.lng ?: fix?.longitude,
+            accuracy = point?.accuracy ?: fix?.accuracy?.toDouble(),
             batteryPercent = battery,
             isCharging = false
         )
 
         result.onSuccess { sent ->
             signInFailure = null
-            val source = if (fix != null) "real GPS" else "simulated"
+            val source = if (point?.simulated ?: (fix == null)) "simulated" else "real GPS"
             tvStatus.text = "✓ Sent ${type.name} as #${sent.sequenceId} ($source · 🔋$battery%)"
         }.onFailure { error ->
             tvStatus.text = "✗ Failed: ${error.message}"
@@ -596,6 +638,84 @@ class MockSenderActivity : AppCompatActivity() {
         // The first send may be the one that signed the band up.
         renderBandId()
         return result
+    }
+
+    // ── The band's contacts and its texts ─────────────────────────────────────
+
+    /** Where a panic is: the GPS fix, or a simulated point picked once. */
+    private data class PanicPoint(val lat: Double, val lng: Double, val accuracy: Double?, val simulated: Boolean) {
+        companion object {
+            fun of(fix: Location?): PanicPoint =
+                if (fix != null) {
+                    PanicPoint(fix.latitude, fix.longitude, fix.accuracy.toDouble(), simulated = false)
+                } else {
+                    val (lat, lng) = AlertSender.fallbackPoint()
+                    PanicPoint(lat, lng, accuracy = null, simulated = true)
+                }
+        }
+    }
+
+    /** Reads the copy now, then every [CONTACTS_SYNC_INTERVAL_MS] until [onPause]. */
+    private fun startContactsSync() {
+        contactsSyncJob?.cancel()
+        contactsSyncJob = lifecycleScope.launch {
+            while (isActive) {
+                syncContacts()
+                delay(CONTACTS_SYNC_INTERVAL_MS)
+            }
+        }
+    }
+
+    /**
+     * One read of `devices/{id}/contacts`. A failure (offline, refused)
+     * keeps the cache, so a panic still texts the last copy. Nothing about a
+     * contact is logged here; the reasons an entry was skipped are, by
+     * position only.
+     */
+    private suspend fun syncContacts() {
+        btnSyncContacts.isEnabled = false
+        alertSender.readContactsCopy()
+            .onSuccess { read ->
+                contactsSyncFailure = runCatching { contactsCache.store(read.deviceId, read.body) }
+                    .exceptionOrNull()?.let { "the copy could not be read" }
+            }
+            .onFailure { error -> contactsSyncFailure = error.message ?: "no connection" }
+        btnSyncContacts.isEnabled = true
+        renderContacts(logSkipped = true)
+    }
+
+    private fun renderContacts(logSkipped: Boolean = false) {
+        val state = contactsCache.state(alertSender.bandId)
+        if (logSkipped) skippedOf(state).forEach { Log.w(SMS_TAG, "contacts copy: $it") }
+        val line = BandContactsCache.describe(state, System.currentTimeMillis())
+        val failure = contactsSyncFailure
+        tvContactsSync.text = if (failure != null) "$line\nLast check failed ($failure): using the copy above." else line
+    }
+
+    private fun skippedOf(state: BandContactsCache.State): List<String> = when (state) {
+        is BandContactsCache.State.Synced -> state.skipped
+        is BandContactsCache.State.Empty -> state.skipped
+        BandContactsCache.State.NeverSynced -> emptyList()
+    }
+
+    /**
+     * What the band would text on this panic, from the cache only. The full
+     * lines go on screen; Logcat gets [PanicSmsSimulation.Result.log], which
+     * holds no name, no full number and no coordinate.
+     */
+    private fun simulatePanicSms(point: PanicPoint) {
+        val state = contactsCache.state(alertSender.bandId)
+        val recipients = (state as? BandContactsCache.State.Synced)?.recipients.orEmpty()
+        val wearerName = (state as? BandContactsCache.State.Synced)?.wearerName
+        skippedOf(state).forEach { Log.w(SMS_TAG, "contacts copy: $it") }
+
+        val result = PanicSmsSimulation.simulate(recipients, wearerName, point.lat, point.lng)
+        result.log.forEach { Log.i(SMS_TAG, it) }
+
+        val heading = BandContactsCache.describe(state, System.currentTimeMillis()) +
+            if (point.simulated) "\n(No GPS fix: the link uses the simulated point.)" else ""
+        tvSms.text = (listOf(heading) + result.screen).joinToString("\n\n")
+        renderContacts()
     }
 
     // ── Tracking after a panic (FR-09) ────────────────────────────────────────
@@ -665,6 +785,12 @@ class MockSenderActivity : AppCompatActivity() {
 
         /** FR-09: tracking runs for 30 minutes after the panic. */
         const val TRACKING_DURATION_MS = 30 * 60_000L
+
+        /** How often the band re-reads its contacts copy while on screen. */
+        const val CONTACTS_SYNC_INTERVAL_MS = 60_000L
+
+        /** Logcat tag for the simulated texts: masked numbers and placeholders only. */
+        const val SMS_TAG = "MockBandSms"
 
         /** FR-11: the band sends a low-battery alert at 20%. */
         const val LOW_BATTERY_PERCENT = 20

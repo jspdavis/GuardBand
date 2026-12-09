@@ -160,6 +160,51 @@
 
             </LinearLayout>
 
+            <!-- The band's copy of its contacts (BandContactsCache) and, after
+                 a panic, the texts it would send (PanicSmsSimulation). -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="16dp"
+                android:background="#E0E0E0" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="@font/poppins_semibold"
+                android:text="@string/mock_sender_contacts_heading"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvContactsSync"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/poppins_extralight"
+                android:textSize="13sp"
+                tools:text="Synced 2 min ago: 2 contacts on the band." />
+
+            <Button
+                android:id="@+id/btnSyncContacts"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:text="@string/mock_sender_sync_contacts" />
+
+            <TextView
+                android:id="@+id/tvSms"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#F5F5F5"
+                android:fontFamily="@font/poppins_extralight"
+                android:hint="@string/mock_sender_sms_hint"
+                android:padding="12dp"
+                android:textIsSelectable="true"
+                android:textSize="13sp" />
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
