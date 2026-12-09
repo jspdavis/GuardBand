@@ -23,7 +23,10 @@ interface BandRepository {
      * replacing any band worn before) and becomes a wearer
      * (`users/{uid}/role`). Circles the account owns move to the new band,
      * with their guardians' read access and without the old invite code
-     * (an invite names the band it was made for).
+     * (an invite names the band it was made for). The account's emergency
+     * contacts are copied onto the band (`devices/{id}/contacts`, the same
+     * selection as every contact write) and removed from the band it wore
+     * before, in the same write.
      *
      * Fails with [BandError.AlreadyClaimed] when another account owns the
      * band, [BandError.NotAvailable] for an id that can never be paired (the
@@ -54,9 +57,9 @@ interface BandRepository {
 
     /**
      * For Delete account, **after** the deletion marker and before the Auth
-     * user is deleted (2026-12-06): deletes the account's band's `latest` and
-     * `history`, location history included, and the `band` link the marker
-     * kept ([UserProfileRepository.markDeletionPending]), in one write. The
+     * user is deleted (2026-12-06): deletes the account's band's `latest`,
+     * `history` (location history included) and `contacts` (2026-12-09), and
+     * the `band` link the marker kept ([UserProfileRepository.markDeletionPending]), in one write. The
      * rules allow it only to the band's owner while `users/{uid}` carries the
      * marker (docs/database-rules.md §12). `ownerUid` stays.
      *

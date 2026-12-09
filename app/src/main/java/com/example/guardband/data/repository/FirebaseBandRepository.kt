@@ -8,6 +8,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -67,8 +68,9 @@ class FirebaseBandRepository(
 
     /**
      * One multi-path write, so a pairing cannot half-land: the claim, the
-     * account's band and role, and every owned Circle moved to the new band
-     * with its guardians' read access. RTDBS-RULES.md accepts `users/{uid}/band`
+     * account's band and role, every owned Circle moved to the new band
+     * with its guardians' read access, and the account's contacts copied onto
+     * the band ([ContactWritePlan.pairingPaths]; off the old band, if any). RTDBS-RULES.md accepts `users/{uid}/band`
      * only for a band the account owns in the same write, and `ownerUid` only
      * once, which is why an already-owned band skips that path.
      */
@@ -88,6 +90,14 @@ class FirebaseBandRepository(
                 }
                 if (currentOwner != null && currentOwner != uid) throw BandError.AlreadyClaimed
 
+                // The account's contacts go onto the band in the same write,
+                // picked as every contact write picks them, and leave the band
+                // it wore before (2026-12-09).
+                val user = root.child(NODE_USERS).child(uid).readOnce()
+                val contacts = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
+                val oldBand = user.child(FIELD_BAND).value as? String
+                val profileName = user.child(FIELD_NAME).value as? String
+
                 val updates = mutableMapOf<String, Any?>(
                     "$NODE_USERS/$uid/$FIELD_BAND" to deviceId,
                     "$NODE_USERS/$uid/$FIELD_ROLE" to UserRole.WEARER.wire,
@@ -95,6 +105,7 @@ class FirebaseBandRepository(
                     "$NODE_USERS/$uid/$FIELD_LEGACY_BANDS" to null
                 )
                 if (currentOwner == null) updates["$NODE_DEVICES/$deviceId/$FIELD_OWNER_UID"] = uid
+                updates += ContactWritePlan.pairingPaths(deviceId, oldBand, contacts, profileName, ServerValue.TIMESTAMP)
                 moveOwnedCirclesInto(updates, uid, deviceId)
                 root.updatePaths(updates)
                 Result.success(Unit)
@@ -151,6 +162,7 @@ class FirebaseBandRepository(
                     mapOf(
                         "$NODE_DEVICES/$band/$FIELD_LATEST" to null,
                         "$NODE_DEVICES/$band/$FIELD_HISTORY" to null,
+                        ContactWritePlan.bandPath(band) to null,
                         "$NODE_USERS/$uid/$FIELD_BAND" to null
                     )
                 )
@@ -235,6 +247,7 @@ class FirebaseBandRepository(
         const val NODE_INCIDENT_STATUS = "incidentStatus"
         const val NODE_MEMBERS = "members"
         const val FIELD_BAND = "band"
+        const val FIELD_NAME = "name"
         const val FIELD_LEGACY_BANDS = "bands"
         const val FIELD_ROLE = "role"
         const val FIELD_OWNER_UID = "ownerUid"
