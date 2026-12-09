@@ -1,4 +1,5 @@
-// Emulator cases for the Circles + roles ruleset (feature/circles-roles).
+// Emulator cases for the Circles + roles ruleset (feature/circles-roles), with the
+// Safety tab's devices/{band}/contacts (feature/safety-tab).
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -80,6 +81,13 @@ const circle = (owner, band, extra = {}) => ({
 const invite = (circleId, band, by, extra = {}) => ({
   circleId, bandId: band, createdBy: by, createdAt: TS, expiresAt: now() + 86400000, ...extra,
 });
+// The band's copy of the contacts, as BandContactsCopy.toWire writes it: n entries keyed 0..n-1.
+const copy = (n, extra = {}) => ({
+  updatedAt: TS, wearerName: 'Ana',
+  ...(n ? { list: Object.fromEntries([...Array(n)].map((_, i) => [String(i), { name: `C${i}`, phone: `+63917000000${i}` }])) } : {}),
+  ...extra,
+});
+const entry = (i, e) => ({ updatedAt: TS, list: { [String(i)]: e } });
 const join = (c, uid, code, count, band = 'bandW0001', extra = {}) => ({
   [`circles/${c}/members/${uid}`]: { role: 'guardian', joinedAt: TS, inviteCode: code, name: 'Gus' },
   [`circles/${c}/memberCount`]: count,
@@ -148,8 +156,10 @@ await deny('band claims itself', 'PUT', 'devices/bandW0001/ownerUid', 'bandW0001
 await deny('another anonymous user claims', 'PUT', 'devices/bandW0001/ownerUid', 'bandXXXX1', U.BX);
 await deny('claim for someone else', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW2', U.W);
 await deny('users/band for a band you do not own', 'PATCH', '', { 'users/wearerW/band': 'bandW0001' }, U.W);
-await allow('claim: ownerUid + band + role in one write', 'PATCH', '', {
+await deny('contacts copy on an unclaimed band, without the claim', 'PUT', 'devices/bandW0001/contacts', copy(1), U.W);
+await allow('claim: ownerUid + band + role + the contacts copy in one write', 'PATCH', '', {
   'devices/bandW0001/ownerUid': 'wearerW', 'users/wearerW/band': 'bandW0001', 'users/wearerW/role': 'wearer',
+  'devices/bandW0001/contacts': copy(2),
 }, U.W);
 await deny('second claim by another account', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW2', U.W2);
 await deny('re-write ownerUid by the owner', 'PUT', 'devices/bandW0001/ownerUid', 'wearerW', U.W);
@@ -161,8 +171,9 @@ await allow('owner reads history list', 'GET', 'devices/bandW0001/history', unde
 await deny('stranger reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.S);
 await deny('stranger reads history', 'GET', 'devices/bandW0001/history', undefined, U.S);
 await deny('bad role value', 'PUT', 'users/wearerW/role', 'admin', U.W);
-await allow('W2 claims its own band', 'PATCH', '', {
+await allow('W2 claims its own band, with an empty contacts copy', 'PATCH', '', {
   'devices/bandW0002/ownerUid': 'wearerW2', 'users/wearerW2/band': 'bandW0002', 'users/wearerW2/role': 'wearer',
+  'devices/bandW0002/contacts': copy(0),
 }, U.W2);
 
 console.log('\n# command (LED)');
@@ -170,6 +181,70 @@ await allow('owner writes command', 'PUT', 'devices/bandW0001/command/led', true
 await deny('stranger writes command', 'PUT', 'devices/bandW0001/command/led', false, U.S);
 await allow('band reads its command', 'GET', 'devices/bandW0001/command', undefined, U.B);
 await deny('app writes the old status node', 'PUT', 'devices/bandW0001/status/1', { status: 'RESOLVED', updatedAt: TS }, U.W);
+
+console.log('\n# contacts: the band\'s copy (Safety tab, 2026-12-09)');
+const C = 'devices/bandW0001/contacts';
+// Reads: the band and its owner, nobody else.
+await allow('the claim stored the copy (owner reads it)', 'GET', C, undefined, U.W);
+await allow('band reads its contacts', 'GET', C, undefined, U.B);
+await deny('another band reads them', 'GET', C, undefined, U.B2);
+await deny('an unpaired anonymous account reads them', 'GET', C, undefined, U.BX);
+await deny('another wearer reads them', 'GET', C, undefined, U.W2);
+await deny('stranger reads them', 'GET', C, undefined, U.S);
+await deny('unsigned reads them', 'GET', C, undefined, null);
+await deny('band reads the whole devices/ node of its id', 'GET', 'devices/bandW0001', undefined, U.B);
+// Writes: the owner only, whole node, the v1 shape.
+await allow('owner writes three contacts', 'PUT', C, copy(3), U.W);
+await allow('owner writes an empty list (present, no list)', 'PUT', C, copy(0), U.W);
+await allow('owner writes a copy with no wearerName', 'PUT', C, without(copy(1), 'wearerName'), U.W);
+await deny('non-owner (another wearer) writes', 'PUT', C, copy(1), U.W2);
+await deny('stranger writes', 'PUT', C, copy(1), U.S);
+await deny('the band writes its own contacts', 'PUT', C, copy(1), U.B);
+await deny('the band changes one entry', 'PUT', `${C}/list/0/phone`, '+639179999999', U.B);
+await deny('another anonymous account writes', 'PUT', C, copy(1), U.BX);
+await deny('unsigned writes', 'PUT', C, copy(1), null);
+await deny('a fourth entry (key 3)', 'PUT', C, copy(4), U.W);
+await deny('a fourth entry added on its own', 'PUT', `${C}/list/3`, { name: 'D', phone: '+639170000003' }, U.W);
+await deny('a key that is not 0 to 2', 'PUT', C, entry('01', { name: 'A', phone: '+639170000001' }), U.W);
+await deny('a push-id key', 'PUT', C, entry('-Nabc', { name: 'A', phone: '+639170000001' }), U.W);
+await deny('a phone as typed (09...)', 'PUT', C, entry(0, { name: 'A', phone: '09171234567' }), U.W);
+await deny('a phone without the +', 'PUT', C, entry(0, { name: 'A', phone: '639171234567' }), U.W);
+await deny('a phone from abroad', 'PUT', C, entry(0, { name: 'A', phone: '+14155550123' }), U.W);
+await deny('a PH landline', 'PUT', C, entry(0, { name: 'A', phone: '+6321234567' }), U.W);
+await deny('a phone one digit short', 'PUT', C, entry(0, { name: 'A', phone: '+63917123456' }), U.W);
+await deny('a phone as a number', 'PUT', C, entry(0, { name: 'A', phone: 639171234567 }), U.W);
+await deny('an entry without a phone', 'PUT', C, entry(0, { name: 'A' }), U.W);
+await deny('an empty name', 'PUT', C, entry(0, { name: '', phone: '+639170000001' }), U.W);
+await deny('a 101-character name', 'PUT', C, entry(0, { name: 'x'.repeat(101), phone: '+639170000001' }), U.W);
+await allow('a 100-character name', 'PUT', C, entry(0, { name: 'x'.repeat(100), phone: '+639170000001' }), U.W);
+await deny('an entry with a relationship', 'PUT', C, entry(0, { name: 'A', phone: '+639170000001', relationship: 'Mother' }), U.W);
+await deny('a 41-character wearerName', 'PUT', C, copy(1, { wearerName: 'x'.repeat(41) }), U.W);
+await deny('an empty wearerName', 'PUT', C, copy(1, { wearerName: '' }), U.W);
+await deny('wearerName as a number', 'PUT', C, copy(1, { wearerName: 7 }), U.W);
+await deny('an extra top-level field', 'PUT', C, copy(1, { note: 'hi' }), U.W);
+await deny('no updatedAt', 'PUT', C, without(copy(1), 'updatedAt'), U.W);
+await deny('a client-supplied updatedAt', 'PUT', C, copy(1, { updatedAt: now() }), U.W);
+// The parent's id rule still applies, and nothing above devices/$deviceId refuses the new child.
+await deny('contacts under an id the device rule refuses', 'PUT', 'devices/ab/contacts', copy(1), U.W);
+// The app's write: both copies in one update, all or nothing.
+await allow('owner writes both copies in one update (the app\'s shape)', 'PATCH', '', {
+  'users/wearerW/emergency_contacts': { '-Na': { name: 'C0', phone: '+639170000000' }, '-Nb': { name: 'C1', phone: '+639170000001' } },
+  [C]: copy(2),
+}, U.W);
+await deny('both copies, with a bad band copy', 'PATCH', '', {
+  'users/wearerW/emergency_contacts': { '-Nz': { name: 'Z', phone: '+639170000009' } },
+  [C]: copy(4),
+}, U.W);
+r = await call('GET', 'users/wearerW/emergency_contacts', undefined, 'owner');
+check('the refused update stored nothing in the private copy', Object.keys(JSON.parse(r.text) || {}).join() === '-Na,-Nb', r.text.slice(0, 120));
+r = await call('GET', C, undefined, 'owner');
+check('...nor in the band copy', Object.keys(JSON.parse(r.text).list || {}).join() === '0,1', r.text.slice(0, 120));
+await allow('owner deletes the copy at any time (no marker)', 'DELETE', C, undefined, U.W);
+await allow('owner writes it again', 'PUT', C, copy(2), U.W);
+// Anonymous accounts, the band included, stay outside users/.
+await deny('band reads its owner\'s profile', 'GET', 'users/wearerW', undefined, U.B);
+await deny('band reads its owner\'s private contacts', 'GET', 'users/wearerW/emergency_contacts', undefined, U.B);
+await deny('band writes its owner\'s private contacts', 'PUT', 'users/wearerW/emergency_contacts/k9', { name: 'X', phone: '+639170000009' }, U.B);
 
 console.log('\n# creating a Circle');
 await deny('guardian (no band) creates a Circle for W\'s band', 'PATCH', '', {
@@ -398,15 +473,25 @@ await allow('G leaves C2', 'PATCH', '', {
   'circles/c2/members/guardG': null, 'circles/c2/memberCount': 1,
   'userCircles/guardG/c2': null, 'deviceViewers/bandW0001/guardG/c2': null }, U.G);
 await allow('G still reads the band through C1', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('G, a guardian of the band, reads its contacts', 'GET', C, undefined, U.G);
+await deny('G, a guardian of the band, writes its contacts', 'PUT', C, copy(1), U.G);
 
 console.log('\n# a wearer moves to a new band');
-await allow('W claims a new band and moves C1 and its viewers', 'PATCH', '', {
+await allow('W claims a new band, moves C1 and its viewers, and moves its contacts copy', 'PATCH', '', {
   'devices/bandWnew1/ownerUid': 'wearerW', 'users/wearerW/band': 'bandWnew1',
+  'devices/bandWnew1/contacts': copy(2), 'devices/bandW0001/contacts': null,
   'circles/c1/bandId': 'bandWnew1', 'circles/c2/bandId': 'bandWnew1',
   'deviceViewers/bandWnew1/guardG/c1': true, 'deviceViewers/bandW0001/guardG/c1': null,
   'deviceViewers/bandWnew1/guardG2/c1': true, 'deviceViewers/bandW0001/guardG2/c1': null,
   'invites/DDDDDDDD': null, 'circles/c1/activeInvite': null }, U.W);
 await allow('G reads the new band', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
+r = await call('GET', 'devices/bandW0001/contacts', undefined, 'owner');
+check('the old band\'s contacts copy is gone after the move', r.text === 'null', r.text.slice(0, 120));
+await allow('the new band reads the copy it was given', 'GET', 'devices/bandWnew1/contacts', undefined, U.BN);
+await deny('the old band reads the new band\'s copy', 'GET', 'devices/bandWnew1/contacts', undefined, U.B);
+await deny('G reads the new band\'s contacts', 'GET', 'devices/bandWnew1/contacts', undefined, U.G);
+await allow('the owner removes an old band\'s copy on its own (a re-pair\'s Retry)', 'DELETE', 'devices/bandW0001/contacts', undefined, U.W);
+await deny('another account removes a band\'s copy', 'DELETE', 'devices/bandWnew1/contacts', undefined, U.W2);
 await deny('G reads the old band', 'GET', 'devices/bandW0001/latest', undefined, U.G);
 await deny('owner points C1 at a band it does not own', 'PUT', 'circles/c1/bandId', 'bandW0002', U.W);
 await deny('invite still naming the old band', 'PUT', 'invites/EEEEEEEE', invite('c1', 'bandW0001', 'wearerW'), U.W);
@@ -457,6 +542,7 @@ await deny('the band deletes its latest', 'DELETE', 'devices/bandW0002/latest', 
 await deny('the band deletes its history', 'DELETE', 'devices/bandW0002/history', undefined, U.B2);
 await deny('a guardian deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
 await deny('a guardian deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
+await deny('a guardian deletes the band\'s contacts', 'DELETE', 'devices/bandW0002/contacts', undefined, U.G3);
 // A guardian's Delete account: leave (as leaveCircle writes it), then the marker.
 await allow('guardian G3 leaves C3 (Delete account)', 'PATCH', '', {
   'circles/c3/members/guardG3': null, 'circles/c3/memberCount': 2,
@@ -485,10 +571,12 @@ await allow('owner with the marker deletes latest', 'DELETE', 'devices/bandW0002
 await allow('owner with the marker deletes history', 'DELETE', 'devices/bandW0002/history', undefined, U.W2);
 await allow('bandW0002 keeps reporting afterwards', 'PUT', 'devices/bandW0002/history/3', alert(3, 'bandW0002'), U.B2);
 await allow('bandW0002 writes latest again', 'PUT', 'devices/bandW0002/latest', alert(3, 'bandW0002'), U.B2);
-await allow('W2 wipes in the app\'s shape (latest, history, band link)', 'PATCH', '', {
-  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+await allow('W2 wipes in the app\'s shape (latest, history, contacts, band link)', 'PATCH', '', {
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null,
+  'devices/bandW0002/contacts': null, 'users/wearerW2/band': null }, U.W2);
 await allow('the wipe again is harmless (Retry)', 'PATCH', '', {
-  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null, 'users/wearerW2/band': null }, U.W2);
+  'devices/bandW0002/latest': null, 'devices/bandW0002/history': null,
+  'devices/bandW0002/contacts': null, 'users/wearerW2/band': null }, U.W2);
 let left = await call('GET', 'devices/bandW0002', undefined, 'owner');
 if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ ownerUid: 'wearerW2' })) { pass++; console.log('ok    only ownerUid is left under the band'); }
 else { fail++; console.log(`FAIL  band after the wipe: ${left.text.slice(0, 160)}`); }

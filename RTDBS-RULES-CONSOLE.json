@@ -180,6 +180,34 @@
           "$other": {
             ".validate": false
           }
+        },
+        "contacts": {
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['updatedAt'])",
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "wearerName": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          },
+          "list": {
+            "$index": {
+              ".validate": "$index.matches(/^[0-2]$/) && newData.hasChildren(['name','phone'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+              },
+              "phone": {
+                ".validate": "newData.isString() && newData.val().matches(/^\\+(639[0-9]{9})$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },

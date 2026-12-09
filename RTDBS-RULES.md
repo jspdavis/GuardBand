@@ -9,6 +9,11 @@
     "Section 12 of docs/database-rules.md describes this ruleset and its",
     "emulator cases; section 9 is the last earlier text on record.",
     "",
+    "SAFETY TAB (feature/safety-tab, 2026-12-09). NOT YET PUBLISHED: adds",
+    "devices/$deviceId/contacts and nothing else. Until it is published the",
+    "live rules refuse that node, so a contact change from a band-wearing",
+    "account fails as a whole and stores nothing (section 12).",
+    "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
     "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
@@ -25,9 +30,11 @@
     "(bandId); everyone else in it is a guardian who joined with an invite",
     "code. A band is a Firebase anonymous user whose uid is its device id; it",
     "writes its own latest and history. The account that pairs it writes",
-    "devices/{id}/ownerUid once and nothing else under devices/. Who may read",
-    "a band is the band itself, its owner, and the guardians listed under",
-    "deviceViewers/{id}, one entry per Circle that gives them the access.",
+    "devices/{id}/ownerUid once, and then the band's command and contacts",
+    "(the copy the band texts from). Who may read a band's reports is the",
+    "band itself, its owner, and the guardians listed under",
+    "deviceViewers/{id}, one entry per Circle that gives them the access;",
+    "its command and contacts, only the band and its owner.",
     "",
     "Rules cannot search, so every 'is this account allowed' question is",
     "answered by a record at a known path: devices/{id}/ownerUid,",
@@ -347,6 +354,64 @@
           ".write": "auth != null && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid",
           "led": {
             ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "contacts": {
+          "//": [
+            "The band's copy of its wearer's emergency contacts (Safety tab,",
+            "2026-12-09): the people the band texts when its panic button is",
+            "pressed. The app writes it whole, in the same multi-path update as",
+            "users/{uid}/emergency_contacts, so the two cannot drift apart.",
+            "",
+            "Read by the band itself and its owner only: no deviceViewers",
+            "branch, so guardians cannot read it, and no other band can.",
+            "Written by the owner only, never by the band (it is anonymous),",
+            "and deleted by the owner at any time, which is all Delete account",
+            "needs: no deletion-marker condition, unlike latest and history.",
+            "",
+            "Owner is read from newData, not root, so the claim that writes",
+            "ownerUid may write the first copy in the same commit. ownerUid is",
+            "write-once, so newData and root agree on every later write.",
+            "",
+            "At most three entries: rules cannot count children, so the list",
+            "has fixed keys 0, 1 and 2 and nothing else. updatedAt must be the",
+            "server's time, so a present-but-empty copy (no list) still says",
+            "when the owner last wrote it. Two phones writing at once: the last",
+            "write wins (docs/database-rules.md section 12)."
+          ],
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['updatedAt'])",
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "wearerName": {
+            "//": "The wearer's first name only, for the alert text. In step with BandContactsCopy.MAX_WEARER_NAME_LENGTH.",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          },
+          "list": {
+            "$index": {
+              ".validate": "$index.matches(/^[0-2]$/) && newData.hasChildren(['name','phone'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+              },
+              "phone": {
+                "//": [
+                  "MUST stay in step with SafetyContactRules.normalizePhone:",
+                  "the stored form only, one branch per country inside the",
+                  "group. Today: Philippine mobiles, +639 and nine digits.",
+                  "Add a country as another '|' branch, and as another",
+                  "SafetyContactRules.PhoneCountry, in the same commit."
+                ],
+                ".validate": "newData.isString() && newData.val().matches(/^\\+(639[0-9]{9})$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           },
           "$other": {
             ".validate": false
