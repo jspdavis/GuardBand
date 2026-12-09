@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Add/edit emergency contact (D6). One dialog serves both add and edit:
-    the title and the pre-filled values differ; ContactsFragment sets those.
-
-    The relationship field is a Material ExposedDropdownMenu so users pick
-    from a predefined list (Parent, Sibling, Relative, Friend, Partner,
-    Guardian, Other) rather than typing free text. The stored value is still
-    a plain String — no model change required.
+    Add/edit a Safety contact. One dialog serves both add and edit:
+    the title and the pre-filled values differ; ContactDialogs sets those.
+    Name and phone only since 2026-12-09 (the relationship field is gone).
+    The phone field's helper text shows the stored form as it is typed.
 
     Restructured with smooth card geometry, embedded header title and action buttons,
     and adaptive input styling matching dialog_map_type.xml by ishi.
@@ -15,9 +12,9 @@
         tv_dialog_contact_title,
         til_contact_name_input / contact_name_input,
         til_contact_phone_input / contact_phone_input,
-        til_contact_relationship_input / contact_relationship_input,
         btn_dialog_contact_cancel,
         btn_dialog_contact_save
+    DESIGN: Jul (helper text style)
 -->
 <!-- Unified card container matching dialog_map_type.xml surface and geometry by ishi -->
 <com.google.android.material.card.MaterialCardView
@@ -97,34 +94,6 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/poppins"
                 android:inputType="phone"
-                android:maxLines="1"
-                android:textColor="@color/text_primary" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Relationship ExposedDropdownMenu with ic_group start icon and 16dp rounded corners by ishi -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/til_contact_relationship_input"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:hint="@string/hint_contact_relationship_dropdown"
-            app:boxCornerRadiusTopStart="16dp"
-            app:boxCornerRadiusTopEnd="16dp"
-            app:boxCornerRadiusBottomStart="16dp"
-            app:boxCornerRadiusBottomEnd="16dp"
-            app:boxStrokeColor="@color/input_box_stroke"
-            app:hintTextColor="@color/brand_primary"
-            app:startIconDrawable="@drawable/ic_group"
-            app:startIconTint="@color/text_secondary">
-
-            <AutoCompleteTextView
-                android:id="@+id/contact_relationship_input"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:focusable="false"
-                android:fontFamily="@font/poppins"
-                android:inputType="none"
                 android:maxLines="1"
                 android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>

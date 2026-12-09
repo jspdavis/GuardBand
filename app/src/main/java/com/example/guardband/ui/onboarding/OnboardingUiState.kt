@@ -1,6 +1,8 @@
 package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.ui.contacts.AddBlock
+import com.example.guardband.ui.contacts.ContactRow
 import com.example.guardband.data.repository.InviteCode
 
 /** Why the onboarding screen was opened; decides where it starts and where Done goes. */
@@ -64,6 +66,12 @@ data class OnboardingUiState(
      */
     val contactsButtonSkips: Boolean get() = contacts.isEmpty()
 
+    /** The contacts step's rows, each with its reason when the band does not text it. */
+    val contactRows: List<ContactRow> get() = ContactRow.rowsOf(contacts)
+
+    /** Null while the contacts step may add one (up to 3); otherwise why not. */
+    val contactsAddBlock: AddBlock? get() = AddBlock.of(contacts)
+
     /** The code as people read it aloud: `ABCD-2345`. */
     val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
 }
@@ -85,6 +93,12 @@ sealed interface OnboardingEvent {
     /** Debug builds only: open the Mock Sender harness. */
     object OpenMockSender : OnboardingEvent
 
-    /** Open the shared contact editor (`ContactDialogs.showEditor`) for a new contact. */
-    object ShowContactEditor : OnboardingEvent
+    /**
+     * Open the shared contact editor (`ContactDialogs.showEditor`) for a new
+     * contact: blank, or prefilled from the picker ([contact] with no id).
+     */
+    data class ShowContactEditor(val contact: EmergencyContact?) : OnboardingEvent
+
+    /** Open the system contact picker (`PhoneContactPicker`). */
+    object LaunchContactPicker : OnboardingEvent
 }

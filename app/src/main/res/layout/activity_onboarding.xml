@@ -322,13 +322,34 @@
                 android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
                 android:textColor="@color/text_secondary" />
 
+            <!-- The Safety tab's two ways to add, off at 3 with the reason
+                 below (2026-12-09). DESIGN: Jul -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_contacts_add"
+                android:id="@+id/btn_onboarding_contacts_pick"
                 style="@style/Widget.GuardBand.Button.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="@string/btn_onboarding_contacts_add" />
+                android:text="@string/btn_contacts_pick" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_onboarding_contacts_type"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_contacts_type" />
+
+            <TextView
+                android:id="@+id/tv_onboarding_contacts_blocked"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                tools:text="@string/label_contacts_full"
+                tools:visibility="visible" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_onboarding_contacts_done"

@@ -1,10 +1,12 @@
 package com.example.guardband.ui.contacts
 
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.data.repository.BandContactsCopy
 import com.example.guardband.data.repository.ContactError
+import com.example.guardband.data.repository.SafetyContactRules
+import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeContactRepository
 import com.example.guardband.testing.MainDispatcherRule
-import com.example.guardband.utils.InputValidator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,7 +17,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Contacts tab logic.
+ * Safety tab logic (2026-12-09): up to three contacts, the picker, the
+ * editor, the reasons the add buttons are off and the rows' "not texted".
  *
  * No Robolectric: nothing here reaches `android.util.Patterns`, because the
  * contact rules are pure Kotlin.
@@ -25,13 +28,22 @@ class ContactsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val valid = EmergencyContact(
-        name = "Jordan Lee",
-        phone = "09171234567",
-        relationship = "Friend"
+    private val valid = EmergencyContact(name = "Jordan Lee", phone = "09171234567")
+
+    private fun contact(id: String, phone: String, name: String = "Contact $id") =
+        EmergencyContact(id = id, name = name, phone = phone)
+
+    /** Three texted contacts. */
+    private val three = listOf(
+        contact("a", "+639171234561"),
+        contact("b", "+639171234562"),
+        contact("c", "+639171234563")
     )
 
-    private fun viewModel(repository: FakeContactRepository) = ContactsViewModel(repository)
+    private fun viewModel(
+        repository: FakeContactRepository,
+        bands: FakeBandRepository = FakeBandRepository()
+    ) = ContactsViewModel(repository, bands)
 
     // ── Reads ─────────────────────────────────────────────────────────────────
 
@@ -43,6 +55,7 @@ class ContactsViewModelTest {
         val state = vm.uiState.first { !it.isLoading }
 
         assertEquals(1, state.contacts.size)
+        assertEquals(1, state.count)
         assertFalse(state.loadFailed)
     }
 
@@ -59,6 +72,7 @@ class ContactsViewModelTest {
         val state = vm.uiState.first { it.loadFailed }
         // Stale contacts are more use in an emergency than none.
         assertEquals(1, state.contacts.size)
+        assertFalse(state.showEmpty)
     }
 
     @Test
@@ -75,36 +89,178 @@ class ContactsViewModelTest {
     fun `the empty state is not shown while the first read is still running`() = runTest {
         val vm = viewModel(FakeContactRepository(emptyList()))
 
-        // While loading, emptyReason must be null (spinner is showing, not empty state).
-        assertNull(vm.uiState.value.emptyReason)
-        // Once loading completes with no contacts, NO_CONTACTS reason is set.
+        assertFalse(ContactsUiState(isLoading = true).showEmpty)
+        assertTrue(vm.uiState.first { !it.isLoading }.showEmpty)
+    }
+
+    @Test
+    fun `the rows are the stored list in order, each with its reason when not texted`() = runTest {
+        val stored = listOf(
+            contact("a", "+639171234561"),
+            contact("b", "+6322345678"),        // a Manila landline
+            contact("c", "09171234561"),        // the same number as a, another spelling
+            contact("d", "+639171234564", name = " "),
+            contact("e", "+639171234565"),
+            contact("f", "+639171234566"),
+            contact("g", "+639171234567")       // the band already has three
+        )
+        val vm = viewModel(FakeContactRepository(stored))
+
+        val rows = vm.uiState.first { !it.isLoading }.rows
+
+        assertEquals(stored.map { it.id }, rows.map { it.contact.id })
         assertEquals(
-            ContactsEmptyReason.NO_CONTACTS,
-            vm.uiState.first { !it.isLoading }.emptyReason
+            listOf(
+                null,
+                BandContactsCopy.NotTexted.NOT_PH_MOBILE,
+                BandContactsCopy.NotTexted.DUPLICATE,
+                BandContactsCopy.NotTexted.NAME_INVALID,
+                null,
+                null,
+                BandContactsCopy.NotTexted.OVER_LIMIT
+            ),
+            rows.map { it.notTexted }
         )
     }
 
-    // ── Add ───────────────────────────────────────────────────────────────────
+    // ── Not on a band yet ─────────────────────────────────────────────────────
 
     @Test
-    fun `the add button opens the editor with no contact to edit`() = runTest {
+    fun `an account that wears no band sees the not-on-a-band line`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()), FakeBandRepository(emptyList()))
+
+        assertTrue(vm.uiState.first { it.wearsBand != null }.showNoBand)
+    }
+
+    @Test
+    fun `a guardian with only a Circle's band still sees it, a wearer does not`() = runTest {
+        val bands = FakeBandRepository(listOf(FakeBandRepository.watcher("bandW0001")))
+        val vm = viewModel(FakeContactRepository(emptyList()), bands)
+        assertTrue(vm.uiState.first { it.wearsBand != null }.showNoBand)
+
+        bands.bands.value = listOf(FakeBandRepository.wearer("bandW0002"))
+
+        assertFalse(vm.uiState.first { it.wearsBand == true }.showNoBand)
+    }
+
+    @Test
+    fun `the line waits for the bands to be read`() {
+        assertFalse(ContactsUiState().showNoBand)
+    }
+
+    // ── The add buttons ───────────────────────────────────────────────────────
+
+    @Test
+    fun `Type a number opens the editor with no contact`() = runTest {
         val vm = viewModel(FakeContactRepository(FakeContactRepository.oneContact()))
         vm.uiState.first { !it.isLoading }
 
-        vm.onAddClicked()
+        vm.onTypeClicked()
 
         assertEquals(ContactsEvent.ShowContactEditor(null), vm.events.first())
     }
 
     @Test
-    fun `the add button always opens the editor regardless of list size`() = runTest {
-        val vm = viewModel(FakeContactRepository(FakeContactRepository.oneContact()))
+    fun `Pick from contacts launches the picker`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()))
         vm.uiState.first { !it.isLoading }
 
-        vm.onAddClicked()
+        vm.onPickClicked()
 
-        assertEquals(ContactsEvent.ShowContactEditor(null), vm.events.first())
+        assertEquals(ContactsEvent.LaunchContactPicker, vm.events.first())
     }
+
+    @Test
+    fun `at three contacts both buttons are refused with the reason`() = runTest {
+        val vm = viewModel(FakeContactRepository(three))
+        val state = vm.uiState.first { !it.isLoading }
+        assertFalse(state.canAdd)
+        assertEquals(AddBlock.Full, state.addBlock)
+
+        vm.onTypeClicked()
+        assertEquals(ContactsViewModel.MSG_CONTACTS_FULL, firstMessage(vm))
+        vm.onPickClicked()
+        assertEquals(ContactsViewModel.MSG_CONTACTS_FULL, firstMessage(vm))
+    }
+
+    @Test
+    fun `the cap counts a stored contact the band does not text`() = runTest {
+        val stored = three.dropLast(1) + contact("c", "+6322345678")
+        val vm = viewModel(FakeContactRepository(stored))
+
+        val state = vm.uiState.first { !it.isLoading }
+
+        assertEquals(AddBlock.FullWithUntexted, state.addBlock)
+        assertTrue(state.hasFlagged)
+    }
+
+    @Test
+    fun `over the cap says how many to remove, and keeps every contact`() {
+        val five = three + contact("d", "+639171234564") + contact("e", "+639171234565")
+
+        assertEquals(AddBlock.OverCap(toRemove = 3), AddBlock.of(five))
+        assertEquals(AddBlock.OverCap(toRemove = 2), AddBlock.of(five.take(4)))
+        assertEquals(5, ContactsUiState(contacts = five).rows.size)
+    }
+
+    @Test
+    fun `below the cap the buttons are live once loaded and idle`() {
+        assertNull(AddBlock.of(three.take(2)))
+        assertTrue(ContactsUiState(contacts = three.take(2)).canAdd)
+        assertFalse(ContactsUiState(isLoading = true).canAdd)
+        assertFalse(ContactsUiState(isMutating = true).canAdd)
+    }
+
+    // ── The picker ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a picked Philippine mobile opens the editor in its stored form, as a new contact`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()))
+        vm.uiState.first { !it.isLoading }
+
+        vm.onContactPicked(" Ana Cruz ", "0917 123 4567")
+
+        assertEquals(
+            ContactsEvent.ShowContactEditor(EmergencyContact(name = "Ana Cruz", phone = "+639171234567")),
+            vm.events.first()
+        )
+    }
+
+    @Test
+    fun `a picked number from abroad opens the editor as the phone had it, to be fixed`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()))
+        vm.uiState.first { !it.isLoading }
+
+        vm.onContactPicked("Sam", " +1 202 555 0123 ")
+
+        val event = vm.events.first() as ContactsEvent.ShowContactEditor
+        assertEquals("+1 202 555 0123", event.contact?.phone)
+        assertEquals("", event.contact?.id)
+    }
+
+    @Test
+    fun `a picked contact with no number says so, and backing out says nothing`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()))
+        vm.uiState.first { !it.isLoading }
+
+        vm.onContactPicked(null, null)
+        vm.onContactPicked("Sam", "  ")
+
+        assertEquals(ContactsViewModel.MSG_PICKED_NO_NUMBER, firstMessage(vm))
+    }
+
+    @Test
+    fun `no picker app and an unreadable pick each have their own message`() = runTest {
+        val vm = viewModel(FakeContactRepository(emptyList()))
+        vm.uiState.first { !it.isLoading }
+
+        vm.onPickerUnavailable()
+        assertEquals(ContactsViewModel.MSG_NO_PICKER, firstMessage(vm))
+        vm.onPickFailed()
+        assertEquals(ContactsViewModel.MSG_PICK_FAILED, firstMessage(vm))
+    }
+
+    // ── Saving a new contact ──────────────────────────────────────────────────
 
     @Test
     fun `submitting a new contact adds it and confirms`() = runTest {
@@ -112,11 +268,15 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("", "Jordan Lee", "09171234567", "Friend")
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
 
         assertEquals(ContactsViewModel.MSG_CONTACT_ADDED, firstMessage(vm))
         assertEquals(1, repository.added.size)
         assertEquals(0, repository.updated.size)
+        // Stored in its one form, with no relationship.
+        val saved = repository.stored.last()
+        assertEquals("+639171234567", saved.phone)
+        assertEquals("", saved.relationship)
     }
 
     @Test
@@ -125,7 +285,7 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("", "Jordan Lee", "0917 123 4567", "Friend")
+        vm.onEditorSubmitted("", "Jordan Lee", "0917 123 4567")
         firstMessage(vm)
 
         // Normalising is the repository's job and only its job.
@@ -138,36 +298,49 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("", "Jordan Lee", "0912", "Friend")
-
+        vm.onEditorSubmitted("", "Jordan Lee", "0912")
         assertEquals(ContactsViewModel.MSG_PHONE_INVALID, firstMessage(vm))
+        vm.onEditorSubmitted("", "Jordan Lee", "+12025550123")
+        assertEquals(ContactsViewModel.MSG_PHONE_INVALID, firstMessage(vm))
+
         assertEquals(0, repository.added.size)
     }
 
     @Test
-    fun `a blank name is refused before the repository is called`() = runTest {
+    fun `a blank or over-long name is refused before the repository is called`() = runTest {
         val repository = FakeContactRepository(FakeContactRepository.oneContact())
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("", "   ", "09171234567", "Friend")
-
+        vm.onEditorSubmitted("", "   ", "09171234567")
         assertEquals(ContactsViewModel.MSG_NAME_INVALID, firstMessage(vm))
+        vm.onEditorSubmitted("", "a".repeat(SafetyContactRules.MAX_NAME_LENGTH + 1), "09171234567")
+        assertEquals(ContactsViewModel.MSG_NAME_TOO_LONG, firstMessage(vm))
+
         assertEquals(0, repository.added.size)
     }
 
     @Test
-    fun `an over-long relationship is refused`() = runTest {
-        val repository = FakeContactRepository(FakeContactRepository.oneContact())
+    fun `a number already on the list is refused in any spelling`() = runTest {
+        val repository = FakeContactRepository(FakeContactRepository.oneContact()) // +639171234560
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted(
-            "", "Jordan Lee", "09171234567",
-            "a".repeat(InputValidator.MAX_RELATIONSHIP_LENGTH + 1)
-        )
+        vm.onEditorSubmitted("", "Someone Else", "0917-123-4560")
 
-        assertEquals(ContactsViewModel.MSG_RELATIONSHIP_INVALID, firstMessage(vm))
+        assertEquals(ContactsViewModel.MSG_DUPLICATE, firstMessage(vm))
+        assertEquals(0, repository.added.size)
+    }
+
+    @Test
+    fun `a fourth contact is refused before the repository is called`() = runTest {
+        val repository = FakeContactRepository(three)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("", "Jordan Lee", "09181234567")
+
+        assertEquals(ContactsViewModel.MSG_CONTACTS_FULL, firstMessage(vm))
         assertEquals(0, repository.added.size)
     }
 
@@ -178,18 +351,68 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("", "Jordan Lee", "09171234567", "Friend")
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
         assertEquals(ContactsViewModel.MSG_CONTACTS_FULL, firstMessage(vm))
 
         repository.addResult = Result.failure(ContactError.Duplicate)
-        vm.onEditorSubmitted("", "Jordan Lee", "09171234567", "Friend")
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
         assertEquals(ContactsViewModel.MSG_DUPLICATE, firstMessage(vm))
+    }
+
+    @Test
+    fun `a write that does not land in time may still save, and says so`() = runTest {
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
+        repository.addResult = Result.failure(ContactError.Unconfirmed)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
+
+        assertEquals(ContactsViewModel.MSG_UNCONFIRMED, firstMessage(vm))
+    }
+
+    // ── A refused rewrite ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a refused rewrite with a flagged row points at that row`() = runTest {
+        val repository = FakeContactRepository(listOf(contact("a", "+639171234561"), contact("b", "+6322345678")))
+        repository.addResult = Result.failure(ContactError.PermissionDenied)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
+
+        assertEquals(ContactsViewModel.MSG_LIST_REFUSED, firstMessage(vm))
+    }
+
+    @Test
+    fun `a refused rewrite with nothing flagged is a plain refusal`() = runTest {
+        val repository = FakeContactRepository(FakeContactRepository.oneContact())
+        repository.deleteResult = Result.failure(ContactError.PermissionDenied)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onDeleteConfirmed("seed-0")
+
+        assertEquals(ContactsViewModel.MSG_REFUSED, firstMessage(vm))
+    }
+
+    @Test
+    fun `the flagged row can be deleted, which is the way out`() = runTest {
+        val repository = FakeContactRepository(listOf(contact("a", "+639171234561"), contact("b", "+6322345678")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onDeleteConfirmed("b")
+
+        assertEquals(ContactsViewModel.MSG_CONTACT_DELETED, firstMessage(vm))
+        assertFalse(vm.uiState.first { it.contacts.size == 1 }.hasFlagged)
     }
 
     // ── Edit ──────────────────────────────────────────────────────────────────
 
     @Test
-    fun `the edit button opens the editor on that contact`() = runTest {
+    fun `a tap on a row opens the editor on that contact`() = runTest {
         val stored = valid.copy(id = "c-1")
         val vm = viewModel(FakeContactRepository(listOf(stored)))
         vm.uiState.first { !it.isLoading }
@@ -205,11 +428,37 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("c-1", "Morgan Smith", "09181234568", "Family")
+        vm.onEditorSubmitted("c-1", "Morgan Smith", "09181234568")
 
         assertEquals(ContactsViewModel.MSG_CONTACT_SAVED, firstMessage(vm))
         assertEquals(0, repository.added.size)
         assertEquals("Morgan Smith", repository.updated.single().name)
+    }
+
+    @Test
+    fun `a contact keeps its own number when edited`() = runTest {
+        val repository = FakeContactRepository(three)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("b", "New Name", "0917 123 4562")
+
+        assertEquals(ContactsViewModel.MSG_CONTACT_SAVED, firstMessage(vm))
+    }
+
+    @Test
+    fun `an edit is allowed over the cap`() = runTest {
+        val four = three + contact("d", "+639171234564")
+        val repository = FakeContactRepository(four)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditClicked(four[3])
+        assertEquals(ContactsEvent.ShowContactEditor(four[3]), vm.events.first())
+        vm.onEditorSubmitted("d", "Fixed Name", "09171234564")
+
+        assertEquals(ContactsViewModel.MSG_CONTACT_SAVED, firstMessage(vm))
+        assertEquals(4, repository.stored.size)
     }
 
     @Test
@@ -218,7 +467,7 @@ class ContactsViewModelTest {
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
-        vm.onEditorSubmitted("c-gone", "Morgan Smith", "09181234568", "Family")
+        vm.onEditorSubmitted("c-gone", "Morgan Smith", "09181234568")
 
         assertEquals(ContactsViewModel.MSG_CONTACT_GONE, firstMessage(vm))
     }
@@ -249,7 +498,17 @@ class ContactsViewModelTest {
 
         assertEquals(ContactsViewModel.MSG_CONTACT_DELETED, firstMessage(vm))
         assertTrue(repository.stored.isEmpty())
-        assertEquals(ContactsEmptyReason.NO_CONTACTS, vm.uiState.first { it.contacts.isEmpty() }.emptyReason)
+        assertTrue(vm.uiState.first { it.contacts.isEmpty() }.showEmpty)
+    }
+
+    @Test
+    fun `deleting at the cap turns the buttons back on`() = runTest {
+        val vm = viewModel(FakeContactRepository(three))
+        assertFalse(vm.uiState.first { !it.isLoading }.canAdd)
+
+        vm.onDeleteConfirmed("a")
+
+        assertTrue(vm.uiState.first { it.contacts.size == 2 && !it.isMutating }.canAdd)
     }
 
     @Test
@@ -286,92 +545,6 @@ class ContactsViewModelTest {
         vm.onDeleteConfirmed("seed-0")
 
         assertEquals(ContactsViewModel.MSG_SESSION_EXPIRED, firstMessage(vm))
-    }
-
-    @Test
-    fun `emergency filter matches only designated emergency contacts`() = runTest {
-        val contact1 = EmergencyContact(id = "1", name = "Alex", phone = "09171234567", relationship = "Friend", isEmergency = true)
-        val contact2 = EmergencyContact(id = "2", name = "Sam", phone = "09181234567", relationship = "Parent", isEmergency = false)
-        val repository = FakeContactRepository(listOf(contact1, contact2))
-        val vm = viewModel(repository)
-        vm.uiState.first { !it.isLoading }
-
-        vm.onRelationshipFilterSelected(ContactRelationshipFilter.Emergency)
-
-        val filtered = vm.uiState.value.filteredContacts
-        assertEquals(1, filtered.size)
-        assertEquals("Alex", filtered.first().name)
-        assertTrue(filtered.first().isEmergency)
-    }
-
-    // ── Guardian card ─────────────────────────────────────────────────────────
-
-    private val unstarred = EmergencyContact(id = "1", name = "Sam", phone = "+639181234567", relationship = "Friend")
-    private val starredFirst = EmergencyContact(id = "2", name = "Alex", phone = "+639171234567", relationship = "Parent", isEmergency = true)
-    private val starredSecond = EmergencyContact(id = "3", name = "Riley", phone = "+639191234567", relationship = "Sibling", isEmergency = true)
-
-    @Test
-    fun `no starred contact means no guardian, never an arbitrary contact`() = runTest {
-        val vm = viewModel(FakeContactRepository(listOf(unstarred)))
-
-        val state = vm.uiState.first { !it.isLoading }
-
-        assertNull(state.guardian)
-        assertTrue(state.showGuardianCard)
-    }
-
-    @Test
-    fun `the guardian is the first starred contact`() = runTest {
-        val vm = viewModel(FakeContactRepository(listOf(unstarred, starredFirst, starredSecond)))
-
-        val state = vm.uiState.first { !it.isLoading }
-
-        assertEquals("Alex", state.guardian?.name)
-    }
-
-    @Test
-    fun `a search or a chip hides the card but never changes the guardian`() = runTest {
-        val vm = viewModel(FakeContactRepository(listOf(unstarred, starredFirst)))
-        vm.uiState.first { !it.isLoading }
-
-        vm.onSearchChanged("Sam")
-        assertFalse(vm.uiState.value.showGuardianCard)
-        assertEquals("Alex", vm.uiState.value.guardian?.name)
-
-        vm.onSearchChanged("")
-        vm.onRelationshipFilterSelected(ContactRelationshipFilter.Specific("Friend"))
-        assertFalse(vm.uiState.value.showGuardianCard)
-        assertEquals("Alex", vm.uiState.value.guardian?.name)
-
-        vm.onRelationshipFilterSelected(ContactRelationshipFilter.All)
-        assertTrue(vm.uiState.value.showGuardianCard)
-    }
-
-    @Test
-    fun `the card waits for the first read`() {
-        assertFalse(ContactsUiState(isLoading = true).showGuardianCard)
-    }
-
-    @Test
-    fun `call opens the dialer on the guardian's number`() = runTest {
-        val vm = viewModel(FakeContactRepository(listOf(unstarred, starredFirst)))
-        vm.uiState.first { !it.isLoading }
-
-        vm.onCallGuardianClicked()
-
-        assertEquals(ContactsEvent.Dial("+639171234567"), vm.events.first())
-    }
-
-    @Test
-    fun `call with no guardian does nothing`() = runTest {
-        val vm = viewModel(FakeContactRepository(listOf(unstarred)))
-        vm.uiState.first { !it.isLoading }
-
-        vm.onCallGuardianClicked()
-        vm.onDialerUnavailable()
-
-        // The first event is the later message, so the call sent nothing.
-        assertEquals(ContactsViewModel.MSG_NO_DIALER, firstMessage(vm))
     }
 
     private suspend fun firstMessage(vm: ContactsViewModel): String =

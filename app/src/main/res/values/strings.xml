@@ -41,8 +41,6 @@
     <!-- Contact editor (Safety tab) -->
     <string name="hint_contact_name">Contact name</string>
     <string name="hint_contact_phone">Phone number</string>
-    <string name="hint_contact_relationship">Relationship (e.g. Friend)</string>
-    <string name="cd_add_contact">Add contact</string>
     <string name="btn_submit">Submit</string>
 
     <!-- Forgot – Request -->
@@ -125,11 +123,9 @@
 
     <!-- Contacts -->
     <string name="label_contacts_title">Safety</string>
-    <string name="label_contacts_empty">No contacts added yet.</string>
+    <string name="label_contacts_empty">No contacts yet. When you press your band\'s panic button, it texts each person here your first name and a map link to where you are.</string>
     <string name="cd_delete_contact">Delete contact</string>
     <string name="cd_edit_contact">Edit contact</string>
-    <string name="cd_toggle_favorite">Toggle emergency designation</string>
-    <string name="label_contact_emergency_tag">Emergency</string>
     <string name="dialog_delete_contact_title">Delete contact?</string>
     <string name="dialog_delete_contact_message">%1$s will no longer receive your alerts.</string>
     <string name="btn_delete">Delete</string>
@@ -139,36 +135,25 @@
     <string name="dialog_contact_add_title">Add contact</string>
     <string name="dialog_contact_edit_title">Edit contact</string>
 
-    <!-- Contacts – search and filter chips -->
-    <string name="hint_contacts_search">Search contacts…</string>
-    <string name="cd_contacts_search_clear">Clear search</string>
-    <string name="label_contacts_filter_all">All</string>
-    <string name="label_contacts_filter_family">Family</string>
-    <string name="label_contacts_filter_parent">Parent</string>
-    <string name="label_contacts_filter_sibling">Sibling</string>
-    <string name="label_contacts_filter_relative">Relative</string>
-    <string name="label_contacts_filter_friend">Friend</string>
-    <string name="label_contacts_filter_partner">Partner</string>
-    <string name="label_contacts_filter_guardian">Guardian</string>
-    <string name="label_contacts_filter_emergency">Emergency</string>
-    <string name="label_contacts_filter_other">Other</string>
-
-    <!-- Contacts – relationship options shown in the editor dropdown -->
-    <string name="contact_relationship_parent">Parent</string>
-    <string name="contact_relationship_sibling">Sibling</string>
-    <string name="contact_relationship_relative">Relative</string>
-    <string name="contact_relationship_friend">Friend</string>
-    <string name="contact_relationship_partner">Partner</string>
-    <string name="contact_relationship_guardian">Guardian</string>
-    <string name="contact_relationship_other">Other</string>
-
-    <!-- Contacts – empty states -->
-    <string name="label_contacts_empty_search">No contacts match your search.</string>
-    <string name="label_contacts_empty_filter">No contacts in this category yet.</string>
-    <string name="cd_contacts_add">Add your first contact</string>
-
-    <!-- Contacts – hint for the relationship dropdown -->
-    <string name="hint_contact_relationship_dropdown">Relationship</string>
+    <!-- Safety tab (2026-12-09). DESIGN: Jul (all wording is a placeholder) -->
+    <string name="label_contacts_count">%1$d of %2$d contacts</string>
+    <string name="label_contacts_no_band">Not on a band yet: pair a band and these go to it.</string>
+    <string name="btn_contacts_pick">Pick from contacts</string>
+    <string name="btn_contacts_type">Type a number</string>
+    <string name="label_contacts_full">3 of 3 contacts. Remove one to add another.</string>
+    <string name="label_contacts_full_untexted">3 of 3 contacts. A contact the band does not text still counts: remove one to add another.</string>
+    <plurals name="label_contacts_over_cap">
+        <item quantity="one">You have more than 3 contacts. Remove %d to add another.</item>
+        <item quantity="other">You have more than 3 contacts. Remove %d to add another.</item>
+    </plurals>
+    <!-- A row the band does not text, and why. -->
+    <string name="label_contact_not_texted_over_limit">Not texted: over the limit of 3</string>
+    <string name="label_contact_not_texted_not_ph">Not texted: not a Philippine mobile number. Edit to fix.</string>
+    <string name="label_contact_not_texted_duplicate">Not texted: same number as an earlier contact</string>
+    <string name="label_contact_not_texted_name">Not texted: name is missing. Edit to fix.</string>
+    <!-- The editor: under the number, what it will be stored as. -->
+    <string name="label_contact_phone_saved_as">Saved as %1$s</string>
+    <string name="label_contact_phone_ph_only">Philippine mobile numbers only, like 09171234567</string>
 
     <!-- Alert history, and the rows Track's recent-alerts panel shares -->
     <string name="label_alert_title">Alert history</string>
@@ -239,7 +224,7 @@
     <string name="label_device_sign_in_both">Email and password, Google</string>
     <string name="label_device_sign_in_unknown">Unknown</string>
     <string name="label_device_email_status">Email</string>
-    <string name="label_device_contacts">Emergency contacts: %1$d, %2$d starred</string>
+    <string name="label_device_contacts">Emergency contacts: %1$d</string>
     <string name="label_device_contacts_loading">Emergency contacts: loading…</string>
     <string name="label_device_contacts_unavailable">Emergency contacts: couldn\'t load</string>
     <string name="label_device_pair">Pair a band</string>
@@ -403,12 +388,6 @@
 
     <!-- Own phone, and the parked panic SMS -->
     <string name="sms_panic_body">[GuardBand Alert] EMERGENCY: Panic button activated! Track live location here: %1$s (Lat: %2$f, Lng: %3$f)</string>
-    <!-- Contacts tab: the assigned guardian, the first starred contact. -->
-    <string name="label_contacts_guardian_title">Assigned guardian</string>
-    <string name="label_contacts_guardian_empty">Star a contact to make them your guardian.</string>
-    <string name="btn_contacts_guardian_call">Call</string>
-    <!-- TalkBack, on the Call button: who it calls. -->
-    <string name="cd_contacts_guardian_call">Call %1$s</string>
 
     <!-- Invite codes and the Track switcher -->
     <string name="toast_code_copied">Code copied to clipboard</string>
@@ -509,10 +488,9 @@
     <string name="btn_onboarding_share">Share invite</string>
     <string name="btn_onboarding_done">Done</string>
     <string name="title_onboarding_contacts">Emergency contacts</string>
-    <string name="subtitle_onboarding_contacts">These are the numbers your band texts when you press panic. Add as many as you like, or none for now.</string>
-    <string name="label_onboarding_contacts_privacy">Type each number in yourself: GuardBand never reads your phone\'s contacts. You can add or change them any time in the Safety tab.</string>
+    <string name="subtitle_onboarding_contacts">These are the people your band texts when you press panic. Add up to 3, or none for now.</string>
+    <string name="label_onboarding_contacts_privacy">Pick a contact or type a number. GuardBand keeps only the name and number you choose, never the rest of your phone\'s contacts. Up to 3; you can change them any time in the Safety tab.</string>
     <string name="label_onboarding_contacts_empty">No contacts added yet.</string>
-    <string name="btn_onboarding_contacts_add">Add a contact</string>
     <string name="btn_onboarding_contacts_skip">Skip for now</string>
     <string name="btn_onboarding_contacts_continue">Continue</string>
     <string name="title_onboarding_join">Join a Circle</string>

@@ -1,40 +1,35 @@
 package com.example.guardband.ui.contacts
 
-import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
-import com.google.android.material.chip.Chip
+import com.example.guardband.data.repository.BandContactsCopy
 
 /**
- * Contact rows for the Contacts tab (`item_contact.xml`).
+ * Contact rows for the Safety tab and onboarding (`item_contact.xml`).
  *
- * The star button toggles the emergency designation ([EmergencyContact.isEmergency]).
- * When a contact is designated as emergency:
- *  - The star shows filled and amber.
- *  - The "Emergency" chip becomes visible on the row.
- *  - The contact sorts to the top of the list.
+ * Each row is a name and a phone number, and, when the band does not text
+ * that contact, one line saying why ([ContactRow.notTexted], 2026-12-09).
+ * The Emergency star and its badge are gone with the relationship.
  *
- * Tapping the star calls [onEmergencyClicked]; the ViewModel flips the value
- * and the repository persists it via a single RTDB field write.
- *
- * Onboarding's emergency contacts step (2026-12-06) shows the same rows with
- * remove only: a null [onEditClicked] makes the row inert, and a null
- * [onEmergencyClicked] hides the star (the Emergency badge still shows).
+ * A tap on the row edits it; the trash icon and a long-press delete it.
+ * Onboarding's step shows the same rows with remove only: a null
+ * [onEditClicked] makes the row inert.
  */
 class ContactAdapter(
     private val onEditClicked: ((EmergencyContact) -> Unit)?,
     private val onDeleteClicked: (EmergencyContact) -> Unit,
-    private val onEmergencyClicked: ((EmergencyContact) -> Unit)?,
     private val onItemLongClicked: ((EmergencyContact) -> Unit)? = null,
-) : ListAdapter<EmergencyContact, ContactAdapter.ContactViewHolder>(ContactDiff) {
+) : ListAdapter<ContactRow, ContactAdapter.ContactViewHolder>(ContactDiff) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ContactViewHolder {
         val view = LayoutInflater.from(parent.context)
@@ -47,40 +42,21 @@ class ContactAdapter(
     }
 
     inner class ContactViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val tvName: TextView         = itemView.findViewById(R.id.tv_item_contact_name)
-        private val tvRelationship: TextView = itemView.findViewById(R.id.tv_item_contact_relationship)
-        private val tvPhone: TextView        = itemView.findViewById(R.id.tv_item_contact_phone)
-        private val chipEmergency: Chip      = itemView.findViewById(R.id.chip_item_contact_emergency)
-        private val ibEmergency: ImageButton = itemView.findViewById(R.id.ib_item_contact_favorite)
-        private val ibEdit: ImageButton      = itemView.findViewById(R.id.ib_item_contact_edit)
-        private val ibDelete: ImageButton    = itemView.findViewById(R.id.ib_item_contact_delete)
+        private val tvName: TextView      = itemView.findViewById(R.id.tv_item_contact_name)
+        private val tvPhone: TextView     = itemView.findViewById(R.id.tv_item_contact_phone)
+        private val tvNotTexted: TextView = itemView.findViewById(R.id.tv_item_contact_not_texted)
+        private val ibDelete: ImageButton = itemView.findViewById(R.id.ib_item_contact_delete)
 
-        fun bind(contact: EmergencyContact) {
+        fun bind(row: ContactRow) {
+            val contact = row.contact
             tvName.text = contact.name
-            tvRelationship.text = contact.relationship
-            tvRelationship.visibility =
-                if (contact.relationship.isBlank()) View.GONE else View.VISIBLE
             tvPhone.text = contact.phone
 
-            // Emergency badge chip — visible only when designated.
-            chipEmergency.visibility = if (contact.isEmergency) View.VISIBLE else View.GONE
+            val reason = row.notTexted
+            tvNotTexted.visibility = if (reason == null) View.GONE else View.VISIBLE
+            if (reason != null) tvNotTexted.setText(wordingOf(reason))
 
-            // Star: filled amber when emergency, outlined grey when not.
-            if (contact.isEmergency) {
-                ibEmergency.setImageResource(R.drawable.ic_star_filled)
-                ibEmergency.imageTintList = ColorStateList.valueOf(
-                    itemView.context.getColor(R.color.contact_favorite_tint)
-                )
-            } else {
-                ibEmergency.setImageResource(R.drawable.ic_star)
-                ibEmergency.imageTintList = ColorStateList.valueOf(
-                    itemView.context.getColor(R.color.text_hint)
-                )
-            }
-
-            ibEmergency.visibility = if (onEmergencyClicked == null) View.GONE else View.VISIBLE
-            ibEmergency.setOnClickListener { onEmergencyClicked?.invoke(contact) }
-            ibDelete.setOnClickListener    { onDeleteClicked(contact) }
+            ibDelete.setOnClickListener { onDeleteClicked(contact) }
 
             // Clicking anywhere on the contact card triggers the edit action
             if (onEditClicked != null) {
@@ -98,11 +74,30 @@ class ContactAdapter(
         }
     }
 
-    private object ContactDiff : DiffUtil.ItemCallback<EmergencyContact>() {
-        override fun areItemsTheSame(oldItem: EmergencyContact, newItem: EmergencyContact) =
-            oldItem.id == newItem.id
+    private object ContactDiff : DiffUtil.ItemCallback<ContactRow>() {
+        override fun areItemsTheSame(oldItem: ContactRow, newItem: ContactRow) =
+            oldItem.contact.id == newItem.contact.id
 
-        override fun areContentsTheSame(oldItem: EmergencyContact, newItem: EmergencyContact) =
+        override fun areContentsTheSame(oldItem: ContactRow, newItem: ContactRow) =
             oldItem == newItem
+    }
+
+    companion object {
+        /** The row's "Not texted: …" line for each reason. */
+        @StringRes
+        fun wordingOf(reason: BandContactsCopy.NotTexted): Int = when (reason) {
+            BandContactsCopy.NotTexted.OVER_LIMIT -> R.string.label_contact_not_texted_over_limit
+            BandContactsCopy.NotTexted.NOT_PH_MOBILE -> R.string.label_contact_not_texted_not_ph
+            BandContactsCopy.NotTexted.DUPLICATE -> R.string.label_contact_not_texted_duplicate
+            BandContactsCopy.NotTexted.NAME_INVALID -> R.string.label_contact_not_texted_name
+        }
+
+        /** The one line under the off add buttons (Safety tab and onboarding). */
+        fun wordingOf(resources: Resources, block: AddBlock): String = when (block) {
+            AddBlock.Full -> resources.getString(R.string.label_contacts_full)
+            AddBlock.FullWithUntexted -> resources.getString(R.string.label_contacts_full_untexted)
+            is AddBlock.OverCap ->
+                resources.getQuantityString(R.plurals.label_contacts_over_cap, block.toRemove, block.toRemove)
+        }
     }
 }

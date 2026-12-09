@@ -54,14 +54,6 @@ class InMemoryContactRepository(
     override suspend fun deleteContact(contactId: String): Result<Unit> =
         commit(ContactWritePlan.Change.Delete(contactId)).map { }
 
-    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> {
-        if (contactId.isBlank()) return Result.failure(ContactError.NotFound)
-        val current = InMemoryStore.getContacts()
-        if (current.none { it.id == contactId }) return Result.failure(ContactError.NotFound)
-        InMemoryStore.replaceContacts(current.map { if (it.id == contactId) it.copy(isEmergency = emergency) else it })
-        return Result.success(Unit)
-    }
-
     private fun commit(change: ContactWritePlan.Change): Result<List<EmergencyContact>> =
         ContactWritePlan.apply(InMemoryStore.getContacts(), change).mapCatching { next ->
             failNextWrite?.let { failNextWrite = null; throw it }

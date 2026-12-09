@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,8 +43,7 @@ class InMemoryContactRepositoryTest {
             id = "seed-$index",
             name = "Contact $index",
             phone = "+63917123456$index",
-            relationship = "Friend",
-            isEmergency = index == 0
+            relationship = "Friend"
         )
     }
 
@@ -162,7 +160,6 @@ class InMemoryContactRepositoryTest {
         assertEquals("Morgan Smith", stored.name)
         assertEquals("+639181234568", stored.phone)
         assertEquals("", stored.relationship)
-        assertFalse(stored.isEmergency)
     }
 
     @Test

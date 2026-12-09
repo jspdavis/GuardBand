@@ -91,24 +91,6 @@ class FirebaseContactRepository(
         Unit
     }
 
-    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> =
-        contactResult {
-            if (contactId.isBlank()) throw ContactError.NotFound
-            val ref = contactsRef(requireUid()).child(contactId)
-
-            suspendCancellableCoroutine { continuation ->
-                ref.child(ContactFields.FIELD_EMERGENCY)
-                    .setValue(emergency) { error, _ ->
-                        if (!continuation.isActive) return@setValue
-                        if (error != null) {
-                            continuation.resumeWithException(FirebaseDatabaseErrorMapper.map(error))
-                        } else {
-                            continuation.resume(Unit)
-                        }
-                    }
-            }
-        }
-
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
     private fun contactsRef(uid: String): DatabaseReference =
@@ -125,25 +107,30 @@ class FirebaseContactRepository(
      *
      * The read gives the stored list, the band the account wears and its
      * name (the band copy's first name). A refused change throws its
-     * [ContactError] before anything is written. With no answer within
-     * [TIMEOUT_MS] it fails with [ContactError.Network]: an RTDB read made
-     * offline waits rather than failing. A write that times out may still land
-     * once the phone reconnects, both copies together, and the list on screen
-     * then follows the listener.
+     * [ContactError] before anything is written.
+     *
+     * Each half has its own [TIMEOUT_MS], because they mean different things
+     * (2026-12-09). A read with no answer is [ContactError.Network]: an RTDB
+     * read made offline waits rather than failing, and nothing has been sent.
+     * A write with no answer is [ContactError.Unconfirmed]: the update is
+     * queued and may still land, both copies together, once the phone
+     * reconnects, and the list on screen then follows the listener. Nothing
+     * retries it.
      */
-    private suspend fun commit(uid: String, change: ContactWritePlan.Change): List<EmergencyContact> =
-        withTimeoutOrNull(TIMEOUT_MS) {
-            val user = database.getReference(NODE_USERS).child(uid).readOnce()
-            val current = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
-            val band = user.child(FIELD_BAND).value as? String
-            val name = user.child(FIELD_NAME).value as? String
-
-            val next = ContactWritePlan.apply(current, change).getOrThrow()
-            database.reference.updatePaths(
-                ContactWritePlan.paths(uid, band, next, name, ServerValue.TIMESTAMP)
-            )
-            next
+    private suspend fun commit(uid: String, change: ContactWritePlan.Change): List<EmergencyContact> {
+        val user = withTimeoutOrNull(TIMEOUT_MS) {
+            database.getReference(NODE_USERS).child(uid).readOnce()
         } ?: throw ContactError.Network
+        val current = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
+        val band = user.child(FIELD_BAND).value as? String
+        val name = user.child(FIELD_NAME).value as? String
+
+        val next = ContactWritePlan.apply(current, change).getOrThrow()
+        withTimeoutOrNull(TIMEOUT_MS) {
+            database.reference.updatePaths(ContactWritePlan.paths(uid, band, next, name, ServerValue.TIMESTAMP))
+        } ?: throw ContactError.Unconfirmed
+        return next
+    }
 
     private suspend fun DatabaseReference.readOnce(): DataSnapshot =
         suspendCancellableCoroutine { continuation ->

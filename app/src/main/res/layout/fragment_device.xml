@@ -506,7 +506,7 @@
                         android:id="@+id/row_device_contacts"
                         style="@style/Widget.GuardBand.SettingsRow"
                         android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                        tools:text="Emergency contacts: 3, 1 starred" />
+                        tools:text="Emergency contacts: 3" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

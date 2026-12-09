@@ -220,7 +220,7 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
             ContactsSummary.Loading -> getString(R.string.label_device_contacts_loading)
             ContactsSummary.Unavailable -> getString(R.string.label_device_contacts_unavailable)
             is ContactsSummary.Counted ->
-                getString(R.string.label_device_contacts, contacts.total, contacts.starred)
+                getString(R.string.label_device_contacts, contacts.total)
         }
     }
 

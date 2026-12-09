@@ -1,70 +1,56 @@
 package com.example.guardband.ui.contacts
 
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.data.repository.BandContactsCopy
+import com.example.guardband.data.repository.SafetyContactRules
 
 /**
- * Which relationship category the chip row is filtering by.
- *
- * [All] shows every contact. [Family] is a convenience alias for the three
- * family sub-types. Each named filter matches by its [label] against the
- * contact's [EmergencyContact.relationship] field (case-insensitive). [All]
- * skips the match entirely.
- *
- * The labels here must stay in sync with the string resources used in
- * [ContactsFragment] to populate the chip row.
+ * One row of the Safety tab: a stored contact, and why the band does not text
+ * it ([notTexted], null when it does).
  */
-sealed class ContactRelationshipFilter(val label: String) {
-
-    /** Show all contacts regardless of relationship. */
-    object All : ContactRelationshipFilter("")
-
-    /**
-     * Convenience alias: matches contacts whose relationship is one of the
-     * three family sub-types (Parent, Sibling, Relative). Case-insensitive.
-     */
-        object Family : ContactRelationshipFilter("Family")
-
-    /**
-     * Matches contacts designated as primary emergency contact (starred / favorited).
-     */
-    object Emergency : ContactRelationshipFilter("Emergency")
-
-    data class Specific(val relationship: String) : ContactRelationshipFilter(relationship)
-
-    /**
-     * True when [contact] should be included under this filter.
-     *
-     * [All] always returns true. [Family] accepts Parent, Sibling or Relative.
-     * [Emergency] matches contacts designated as emergency contacts (isEmergency = true).
-     * [Specific] requires a case-insensitive exact match against the stored
-     * relationship.
-     */
-    fun matches(contact: EmergencyContact): Boolean = when (this) {
-        All -> true
-        Family -> contact.relationship.trim().lowercase() in FAMILY_LABELS
-        Emergency -> contact.isEmergency
-        is Specific -> contact.relationship.trim().equals(relationship.trim(), ignoreCase = true)
-    }
-
+data class ContactRow(
+    val contact: EmergencyContact,
+    val notTexted: BandContactsCopy.NotTexted? = null
+) {
     companion object {
-        /** The relationship labels that count as "Family". */
-        private val FAMILY_LABELS = setOf("parent", "sibling", "relative")
+        /** Every stored contact, with its reason when the band does not text it. */
+        fun rowsOf(contacts: List<EmergencyContact>): List<ContactRow> {
+            val notTexted = BandContactsCopy.select(contacts).notTexted
+            return contacts.map { ContactRow(it, notTexted[it.id]) }
+        }
     }
 }
 
 /**
- * Why the list is showing nothing — distinguishes three distinct empty states
- * so the Fragment can show the right message and the right action.
+ * Why the add buttons are off (2026-12-09). The cap counts **stored**
+ * contacts, texted or not, so each case says what to remove.
  */
-enum class ContactsEmptyReason {
-    /** No contacts have been added yet. */
-    NO_CONTACTS,
+sealed interface AddBlock {
+    /** Three stored, all texted. */
+    object Full : AddBlock
 
-    /** Contacts exist but none match the current search query. */
-    NO_SEARCH_RESULTS,
+    /** Three stored, and at least one of them is not texted: it still counts. */
+    object FullWithUntexted : AddBlock
 
-    /** Contacts exist but none belong to the active relationship filter. */
-    NO_FILTER_RESULTS,
+    /** More than three stored from before the cap; [toRemove] must go before one can be added. */
+    data class OverCap(val toRemove: Int) : AddBlock
+
+    companion object {
+        /**
+         * Null while a contact may be added to [contacts]; otherwise why not.
+         * Shared by the Safety tab and onboarding's contacts step.
+         */
+        fun of(contacts: List<EmergencyContact>): AddBlock? {
+            val count = contacts.size
+            return when {
+                SafetyContactRules.canAdd(count) -> null
+                count > SafetyContactRules.MAX_CONTACTS ->
+                    OverCap(toRemove = count - SafetyContactRules.MAX_CONTACTS + 1)
+                BandContactsCopy.select(contacts).notTexted.isNotEmpty() -> FullWithUntexted
+                else -> Full
+            }
+        }
+    }
 }
 
 /** Render state for [ContactsFragment]. */
@@ -73,15 +59,14 @@ data class ContactsUiState(
     val isLoading: Boolean = false,
 
     /**
-     * True while an add, edit or delete is in flight.
-     *
-     * Separate from [isLoading] so a mutation does not make the list look like
-     * it is reloading, and so the double-submit guard does not also block on a
+     * True while an add, edit or delete is in flight. Separate from
+     * [isLoading] so a mutation does not make the list look like it is
+     * reloading, and so the double-submit guard does not also block on a
      * slow first read.
      */
     val isMutating: Boolean = false,
 
-    /** The raw, unfiltered list as it arrives from the repository. */
+    /** The stored list, in the order the contacts were added. */
     val contacts: List<EmergencyContact> = emptyList(),
 
     /**
@@ -91,72 +76,33 @@ data class ContactsUiState(
      */
     val loadFailed: Boolean = false,
 
-    /** The current search query. Empty string means no active search. */
-    val query: String = "",
-
-    /** The active relationship chip filter. Defaults to showing all contacts. */
-    val selectedRelationship: ContactRelationshipFilter = ContactRelationshipFilter.All,
+    /**
+     * Whether the account wears a band, so the contacts reach one; null until
+     * the bands have been read. False shows "Not on a band yet".
+     */
+    val wearsBand: Boolean? = null
 ) {
-    /**
-     * Contacts after applying both [selectedRelationship] and [query].
-     *
-     * Filtering is purely in-memory: the full list already arrived via
-     * [observeContacts], so there is no database read per keystroke.
-     *
-     * The query matches case-insensitively against name and phone, matching
-     * the prompt "Search by name or phone number."
-     */
-    val filteredContacts: List<EmergencyContact>
-        get() {
-            var result = contacts.filter { selectedRelationship.matches(it) }
-            val trimmed = query.trim()
-            if (trimmed.isNotEmpty()) {
-                result = result.filter { contact ->
-                    contact.name.contains(trimmed, ignoreCase = true) ||
-                        contact.phone.contains(trimmed, ignoreCase = true)
-                }
-            }
-            return result
-        }
+    /** Every stored contact, with its reason when the band does not text it. */
+    val rows: List<ContactRow> get() = ContactRow.rowsOf(contacts)
+
+    /** How many are stored: the header's "n of 3", the Device tab's count, Track's prompt. */
+    val count: Int get() = contacts.size
+
+    /** Whether any stored contact is not on the band. */
+    val hasFlagged: Boolean get() = ContactInput.hasFlagged(contacts)
+
+    /** Null while a contact may be added; otherwise why the add buttons are off. */
+    val addBlock: AddBlock? get() = AddBlock.of(contacts)
+
+    /** The add buttons are live: the list has loaded, nothing is in flight, and there is room. */
+    val canAdd: Boolean get() = !isLoading && !isMutating && addBlock == null
 
     /**
-     * The assigned guardian: the first starred (Emergency) contact, or null
-     * when none is starred. There is no fallback to an unstarred contact, so
-     * the card never names someone the user did not choose.
-     *
-     * Read from the raw [contacts], so a search or a chip never changes who
-     * the guardian is. Being the guardian changes nothing stored or sent: the
-     * star still only sorts and badges (Privacy Notice 1.2).
+     * The empty state: loaded, and nothing stored. Not after a failed read,
+     * where the last good list (or nothing) stays on screen instead.
      */
-    val guardian: EmergencyContact?
-        get() = contacts.firstOrNull { it.isEmergency }
+    val showEmpty: Boolean get() = !isLoading && !loadFailed && contacts.isEmpty()
 
-    /**
-     * The guardian card shows only over the unfiltered list, once it has
-     * loaded, so a search result never has an unrelated card above it.
-     */
-    val showGuardianCard: Boolean
-        get() = !isLoading &&
-            query.isBlank() &&
-            selectedRelationship == ContactRelationshipFilter.All
-
-    /**
-     * Non-null when the filtered list is empty and we should show an empty
-     * state; null when the list has content (or is still loading).
-     *
-     * Deliberately does NOT fire when [loadFailed]: the Fragment should keep
-     * the stale list visible rather than replacing it with an empty-state view.
-     */
-    val emptyReason: ContactsEmptyReason?
-        get() {
-            if (isLoading || loadFailed) return null
-            if (contacts.isEmpty()) return ContactsEmptyReason.NO_CONTACTS
-            if (filteredContacts.isNotEmpty()) return null
-            // Contacts exist but are filtered out — determine which filter caused it.
-            return if (query.trim().isNotEmpty()) {
-                ContactsEmptyReason.NO_SEARCH_RESULTS
-            } else {
-                ContactsEmptyReason.NO_FILTER_RESULTS
-            }
-        }
+    /** "Not on a band yet": the account wears no band, so the list reaches nobody yet. */
+    val showNoBand: Boolean get() = wearsBand == false
 }

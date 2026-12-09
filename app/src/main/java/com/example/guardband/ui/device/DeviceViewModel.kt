@@ -158,18 +158,16 @@ class DeviceViewModel(
     }
 
     /**
-     * The Contacts tab's list changed. The count is of every contact, not
-     * the search's or the chips' slice. A failed read keeps the last count;
-     * only a first read that failed has nothing to say.
+     * The Safety tab's list changed. The count is of every stored contact,
+     * texted or not (the Track prompt uses the same stored count). A failed
+     * read keeps the last count; only a first read that failed has nothing
+     * to say.
      */
     fun onContactsChanged(contacts: ContactsUiState) {
         val summary = when {
             contacts.isLoading -> ContactsSummary.Loading
             contacts.loadFailed && contacts.contacts.isEmpty() -> ContactsSummary.Unavailable
-            else -> ContactsSummary.Counted(
-                total = contacts.contacts.size,
-                starred = contacts.contacts.count { it.isEmergency }
-            )
+            else -> ContactsSummary.Counted(total = contacts.count)
         }
         _uiState.update { it.copy(contacts = summary) }
     }

@@ -22,6 +22,7 @@ import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.contacts.ContactInput
+import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import com.example.guardband.ui.track.ContactPromptPrefs
@@ -39,7 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Setting an account up after consent (2026-12-06): pick a role, then a
  * wearer pairs a band, may create a Circle with an invite to share ("Skip for
- * now"), then may add emergency contacts (optional, skippable, no minimum); a
+ * now"), then may add emergency contacts (optional, skippable, up to 3); a
  * guardian may join a Circle with a code, or skip.
  *
  * **Where it starts is [OnboardingGate]'s answer**, read through
@@ -362,9 +363,47 @@ class OnboardingViewModel(
         }
     }
 
-    fun onAddContactClicked() {
-        if (_uiState.value.screen != OnboardingScreen.CONTACTS || _uiState.value.isBusy) return
-        _events.trySend(OnboardingEvent.ShowContactEditor)
+    /** "Type a number": the shared editor, empty. At 3, the reason instead. */
+    fun onTypeContactClicked() {
+        if (refuseContactAdd()) return
+        _events.trySend(OnboardingEvent.ShowContactEditor(null))
+    }
+
+    /** "Pick from contacts": the system picker (no permission). At 3, the reason instead. */
+    fun onPickContactClicked() {
+        if (refuseContactAdd()) return
+        _events.trySend(OnboardingEvent.LaunchContactPicker)
+    }
+
+    /**
+     * The picker's answer, as on the Safety tab: only the name and the tapped
+     * number, which prefill the editor (the number in its stored form when it
+     * is a Philippine mobile).
+     */
+    fun onContactPicked(name: String?, phone: String?) {
+        if (phone.isNullOrBlank()) {
+            if (name != null) brief(ContactsViewModel.MSG_PICKED_NO_NUMBER)
+            return
+        }
+        _events.trySend(
+            OnboardingEvent.ShowContactEditor(
+                EmergencyContact(name = name.orEmpty().trim(), phone = ContactInput.prefillPhone(phone))
+            )
+        )
+    }
+
+    fun onPickerUnavailable() = brief(ContactsViewModel.MSG_NO_PICKER)
+
+    fun onPickFailed() = brief(ContactsViewModel.MSG_PICK_FAILED)
+
+    private fun refuseContactAdd(): Boolean {
+        val state = _uiState.value
+        if (state.screen != OnboardingScreen.CONTACTS || state.isBusy) return true
+        if (state.contactsAddBlock != null) {
+            brief(ContactsViewModel.MSG_CONTACTS_FULL)
+            return true
+        }
+        return false
     }
 
     /**
@@ -372,12 +411,12 @@ class OnboardingViewModel(
      * tab ([ContactInput]); the phone goes to the repository as typed, which
      * normalises it. The new contact arrives through the list's flow.
      */
-    fun onContactSubmitted(name: String, phone: String, relationship: String) {
+    fun onContactSubmitted(name: String, phone: String) {
         if (_uiState.value.isBusy) return
-        ContactInput.problemWith(name, phone, relationship)?.let { return brief(it) }
+        ContactInput.problemWith(name, phone, _uiState.value.contacts)?.let { return brief(it) }
         busy()
         viewModelScope.launch {
-            contactRepository.addContact(EmergencyContact(name = name, phone = phone, relationship = relationship))
+            contactRepository.addContact(EmergencyContact(name = name, phone = phone))
                 .onSuccess { _uiState.update { it.copy(isBusy = false) } }
                 .onFailure { error -> contactWriteFailed(error) }
         }
@@ -409,7 +448,7 @@ class OnboardingViewModel(
 
     private fun contactWriteFailed(error: Throwable) {
         _uiState.update { it.copy(isBusy = false) }
-        brief(ContactInput.messageFor(error))
+        brief(ContactInput.messageFor(error, hasFlaggedContact = ContactInput.hasFlagged(_uiState.value.contacts)))
     }
 
     private fun brief(text: String) {

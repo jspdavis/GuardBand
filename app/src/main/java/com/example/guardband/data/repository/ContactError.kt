@@ -55,6 +55,13 @@ sealed class ContactError : Exception() {
     object Network : ContactError()
 
     /**
+     * The write was sent but not confirmed in time (2026-12-09). It is
+     * queued, and may still land when the phone reconnects; it may not. Not
+     * a failure for certain, so it is worded as such, and nothing retries it.
+     */
+    object Unconfirmed : ContactError()
+
+    /**
      * Anything unmapped. [code] is the Realtime Database's numeric error code
      * when there was one; it is never shown to the user and never logged.
      */

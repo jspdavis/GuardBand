@@ -12,7 +12,7 @@ import org.junit.Test
 class BandContactsCopyTest {
 
     private fun contact(id: String, phone: String, name: String = "Name $id") =
-        EmergencyContact(id = id, name = name, phone = phone, relationship = "Friend", isEmergency = true)
+        EmergencyContact(id = id, name = name, phone = phone, relationship = "Friend")
 
     private val TS = mapOf(".sv" to "timestamp")
 

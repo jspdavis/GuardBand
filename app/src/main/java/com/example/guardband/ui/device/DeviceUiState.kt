@@ -22,7 +22,7 @@ data class DeviceUiState(
     /** How the account signs in, and whether its email is verified. */
     val account: ConnectedAccount,
 
-    /** "Emergency contacts: N, M starred". */
+    /** "Emergency contacts: N", the stored count. */
     val contacts: ContactsSummary = ContactsSummary.Loading
 )
 
@@ -150,6 +150,6 @@ sealed interface ContactsSummary {
     /** The first read failed, so there is no count to give. */
     object Unavailable : ContactsSummary
 
-    /** [total] contacts, [starred] of them marked Emergency. */
-    data class Counted(val total: Int, val starred: Int) : ContactsSummary
+    /** [total] contacts stored (texted by the band or not: the Safety tab says which). */
+    data class Counted(val total: Int) : ContactsSummary
 }

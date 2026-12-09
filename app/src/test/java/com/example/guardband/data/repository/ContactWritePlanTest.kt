@@ -17,7 +17,7 @@ class ContactWritePlanTest {
     private val TS = mapOf(".sv" to "timestamp")
 
     private fun contact(id: String, phone: String, name: String = "N$id") =
-        EmergencyContact(id = id, name = name, phone = phone, relationship = "Friend", isEmergency = true)
+        EmergencyContact(id = id, name = name, phone = phone, relationship = "Friend")
 
     @Suppress("UNCHECKED_CAST")
     private fun bandPhones(copy: Any?): List<String>? =

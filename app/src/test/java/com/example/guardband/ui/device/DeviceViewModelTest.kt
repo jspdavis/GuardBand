@@ -92,8 +92,8 @@ class DeviceViewModelTest {
         nowMillis = nowMillis
     )
 
-    private fun contact(id: String, emergency: Boolean = false) =
-        EmergencyContact(id = id, name = "Contact $id", phone = "+639171234567", isEmergency = emergency)
+    private fun contact(id: String, phone: String = "+639171234567") =
+        EmergencyContact(id = id, name = "Contact $id", phone = phone)
 
     // ── Pairing ───────────────────────────────────────────────────────────────
 
@@ -379,28 +379,26 @@ class DeviceViewModelTest {
     }
 
     @Test
-    fun `contacts are counted, with how many are starred`() {
+    fun `contacts are counted`() {
         val vm = viewModel()
 
         vm.onContactsChanged(
-            ContactsUiState(contacts = listOf(contact("a", emergency = true), contact("b"), contact("c")))
+            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+639171234568"), contact("c", "+639171234569")))
         )
 
-        assertEquals(ContactsSummary.Counted(total = 3, starred = 1), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
     }
 
     @Test
-    fun `the count is of every contact, not the search's slice`() {
+    fun `the count is of every stored contact, texted or not`() {
         val vm = viewModel()
 
         vm.onContactsChanged(
-            ContactsUiState(
-                contacts = listOf(contact("a", emergency = true), contact("b", emergency = true)),
-                query = "nobody matches this"
-            )
+            // The second is a landline and the third a duplicate: neither is texted, both count.
+            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+6322345678"), contact("c")))
         )
 
-        assertEquals(ContactsSummary.Counted(total = 2, starred = 2), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
     }
 
     @Test
@@ -418,7 +416,7 @@ class DeviceViewModelTest {
 
         vm.onContactsChanged(ContactsUiState(contacts = listOf(contact("a")), loadFailed = true))
 
-        assertEquals(ContactsSummary.Counted(total = 1, starred = 0), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 1), vm.uiState.value.contacts)
     }
 
     // ── Sign-in method and verification ───────────────────────────────────────

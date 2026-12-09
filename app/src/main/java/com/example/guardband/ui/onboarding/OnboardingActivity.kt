@@ -1,12 +1,15 @@
 package com.example.guardband.ui.onboarding
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -21,6 +24,7 @@ import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
+import com.example.guardband.ui.contacts.PhoneContactPicker
 import com.example.guardband.ui.home.HomeActivity
 import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
@@ -44,8 +48,8 @@ import kotlinx.coroutines.launch
  * btn_onboarding_create, btn_onboarding_create_skip, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
  * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
- * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_add,
- * btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
+ * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_pick,
+ * btn_onboarding_contacts_type, tv_onboarding_contacts_blocked, btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
  * btn_onboarding_join, btn_onboarding_join_skip, tv_onboarding_error,
  * progress_onboarding_busy.
  */
@@ -73,6 +77,9 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var mockTools: View
     private lateinit var contactsEmpty: View
     private lateinit var contactsDone: MaterialButton
+    private lateinit var contactsPick: View
+    private lateinit var contactsType: View
+    private lateinit var contactsBlocked: TextView
     private lateinit var joinButton: View
     private lateinit var alreadyMember: TextView
     private lateinit var contactAdapter: ContactAdapter
@@ -97,13 +104,13 @@ class OnboardingActivity : AppCompatActivity() {
         mockTools = findViewById(R.id.ll_onboarding_mock_tools)
         contactsEmpty = findViewById(R.id.tv_onboarding_contacts_empty)
         contactsDone = findViewById(R.id.btn_onboarding_contacts_done)
+        contactsBlocked = findViewById(R.id.tv_onboarding_contacts_blocked)
         joinButton = findViewById(R.id.btn_onboarding_join)
         alreadyMember = findViewById(R.id.tv_onboarding_join_already_member)
         // The Safety tab's rows, remove only; the confirmation is its dialog too.
         contactAdapter = ContactAdapter(
             onEditClicked = null,
-            onDeleteClicked = ::confirmRemove,
-            onEmergencyClicked = null
+            onDeleteClicked = ::confirmRemove
         )
         findViewById<RecyclerView>(R.id.rv_onboarding_contacts).adapter = contactAdapter
         panels = mapOf(
@@ -132,11 +139,13 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
             click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
             click(R.id.btn_onboarding_invite_done, viewModel::onInviteDoneClicked),
-            click(R.id.btn_onboarding_contacts_add, viewModel::onAddContactClicked),
             click(R.id.btn_onboarding_contacts_done, viewModel::onContactsDoneClicked),
             click(R.id.btn_onboarding_join, viewModel::onJoinClicked),
             click(R.id.btn_onboarding_join_skip, viewModel::onSkipJoinClicked)
         )
+        // Off while busy, and also at 3 contacts: rendered on their own.
+        contactsPick = click(R.id.btn_onboarding_contacts_pick, viewModel::onPickContactClicked)
+        contactsType = click(R.id.btn_onboarding_contacts_type, viewModel::onTypeContactClicked)
 
         // The create step can always be left without making anything: "Skip
         // for now" during setup, "Not now" from Track.
@@ -204,8 +213,13 @@ class OnboardingActivity : AppCompatActivity() {
         inviteCode.text = state.inviteCodeDisplay.orEmpty()
         shareButton.isVisible = state.inviteCode != null
         inviteRetry.isVisible = state.screen == OnboardingScreen.INVITE && state.inviteCode == null
-        contactAdapter.submitList(state.contacts)
+        contactAdapter.submitList(state.contactRows)
         contactsEmpty.isVisible = state.contacts.isEmpty()
+        val block = state.contactsAddBlock
+        contactsPick.isEnabled = !state.isBusy && block == null
+        contactsType.isEnabled = !state.isBusy && block == null
+        contactsBlocked.isVisible = block != null
+        contactsBlocked.text = block?.let { ContactAdapter.wordingOf(resources, it) }
         contactsDone.setText(
             if (state.contactsButtonSkips) R.string.btn_onboarding_contacts_skip
             else R.string.btn_onboarding_contacts_continue
@@ -230,8 +244,9 @@ class OnboardingActivity : AppCompatActivity() {
                 Snackbar.make(findViewById(android.R.id.content), event.text, Snackbar.LENGTH_LONG).show()
             // Debug builds only: the ViewModel sends it only when there is a mock band.
             OnboardingEvent.OpenMockSender -> startActivity(MockSenderLink.intent(packageName))
-            OnboardingEvent.ShowContactEditor ->
-                ContactDialogs.showEditor(this, contact = null, onSave = viewModel::onContactSubmitted)
+            is OnboardingEvent.ShowContactEditor ->
+                ContactDialogs.showEditor(this, contact = event.contact, onSave = viewModel::onContactSubmitted)
+            OnboardingEvent.LaunchContactPicker -> launchPicker()
             is OnboardingEvent.ShareInvite -> {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -240,6 +255,25 @@ class OnboardingActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(send, getString(R.string.btn_onboarding_share)))
             }
         }
+    }
+
+    /** Registered before the Activity starts, as the Activity Result API requires. */
+    private val pickContact: ActivityResultLauncher<Unit> =
+        registerForActivityResult(PhoneContactPicker.Contract()) { uri -> onPicked(uri) }
+
+    private fun launchPicker() {
+        try {
+            pickContact.launch(Unit)
+        } catch (e: ActivityNotFoundException) {
+            viewModel.onPickerUnavailable()
+        }
+    }
+
+    /** Only the name and the number leave here; the URI is dropped. */
+    private fun onPicked(uri: Uri?) {
+        if (uri == null) return
+        val picked = PhoneContactPicker.read(contentResolver, uri)
+        if (picked == null) viewModel.onPickFailed() else viewModel.onContactPicked(picked.name, picked.phone)
     }
 
     private fun confirmRemove(contact: EmergencyContact) {

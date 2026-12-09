@@ -1,19 +1,15 @@
 package com.example.guardband.ui.contacts
 
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.LayoutInflater
 import android.view.View
-import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -23,56 +19,41 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.data.repository.SafetyContactRules
 import com.example.guardband.ui.home.HomeViewModel
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 
 /**
- * Contacts tab: emergency-contact list with search, relationship filter chips,
- * add, edit and delete (FR-06).
+ * Safety tab (2026-12-09): the up to three people the band texts when its
+ * wearer presses the panic button (FR-05, FR-06).
  *
- * **Search and filter are purely in-memory.** The full contact list arrives
- * once from the repository and is held in [ContactsUiState.contacts].
- * [ContactsUiState.filteredContacts] applies both the active
- * [ContactsUiState.selectedRelationship] chip and the current
- * [ContactsUiState.query] without any additional database reads.
+ * The header says "n of 3 contacts"; with none, the empty state says what a
+ * contact receives. Two buttons add one: **Pick from contacts** (the system
+ * picker, [PhoneContactPicker], no permission) and **Type a number**. Both
+ * open the same editor, which shows the number as it will be stored. With
+ * three stored the buttons are off and one line says why
+ * ([ContactsUiState.addBlock]). A row the band does not text says so.
+ * Tap a row to edit it; the trash icon or a long-press deletes it, after a
+ * confirmation.
  *
- * The relationship field in the add/edit dialog is a Material
- * ExposedDropdownMenu with predefined options; the stored value is still a
- * plain String so existing records (possibly with free-text values) are never
- * broken.
+ * Search, the relationship filters, the Emergency star and the Assigned
+ * guardian card were removed on 2026-12-09.
  *
- * **The assigned guardian card** sits above the list: the first starred
- * contact ([ContactsUiState.guardian]) with a Call button that opens the
- * dialer. It replaced the Dependent's Guardian tab when roles were rolled back
- * (2026-11-02): anyone can be a guardian and a wearer at once, so the card is
- * for everyone.
- *
- * View ids: ib_contacts_settings, ib_contacts_notifications, tv_contacts_title,
- * et_contacts_search, ib_contacts_search_clear, contacts_chip_group,
- * cv_contacts_guardian, tv_contacts_guardian_title, tv_contacts_guardian_name,
- * tv_contacts_guardian_relationship, tv_contacts_guardian_phone,
- * tv_contacts_guardian_empty, btn_contacts_guardian_call, progress_contacts, ll_contacts_empty, tv_contacts_empty,
- * rv_contacts, contacts_add_button.
+ * View ids: ib_contacts_settings, ib_contacts_notifications,
+ * tv_contacts_title, tv_contacts_count, tv_contacts_no_band,
+ * progress_contacts, ll_contacts_empty, tv_contacts_empty, rv_contacts,
+ * btn_contacts_pick, btn_contacts_type, tv_contacts_add_blocked.
  */
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
-    private lateinit var etSearch: EditText
-    private lateinit var ibSearchClear: ImageButton
-    private lateinit var chipGroup: ChipGroup
+    private lateinit var tvCount: TextView
+    private lateinit var tvNoBand: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var llEmpty: LinearLayout
-    private lateinit var tvEmpty: TextView
-    private lateinit var btnAdd: FloatingActionButton
-    private lateinit var cvGuardian: MaterialCardView
-    private lateinit var tvGuardianName: TextView
-    private lateinit var tvGuardianRelationship: TextView
-    private lateinit var tvGuardianPhone: TextView
-    private lateinit var tvGuardianEmpty: TextView
-    private lateinit var btnCallGuardian: View
+    private lateinit var btnPick: MaterialButton
+    private lateinit var btnType: MaterialButton
+    private lateinit var tvAddBlocked: TextView
     private lateinit var adapter: ContactAdapter
 
     /**
@@ -83,11 +64,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private val viewModel: ContactsViewModel by activityViewModels { ContactsViewModel.Factory }
     private val homeViewModel: HomeViewModel by activityViewModels { HomeViewModel.Factory }
 
-    /**
-     * The chip tags and their corresponding filters, built once in
-     * [buildFilterChips] and used in [render] to sync the selected state.
-     */
-    private val chipFilters = mutableListOf<Pair<Chip, ContactRelationshipFilter>>()
+    /** Registered before the view exists, as the Activity Result API requires. */
+    private val pickContact: ActivityResultLauncher<Unit> =
+        registerForActivityResult(PhoneContactPicker.Contract()) { uri -> onPicked(uri) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -97,34 +76,23 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         view.findViewById<ImageButton>(R.id.ib_contacts_notifications)
             .setOnClickListener { homeViewModel.onNotificationsClicked() }
 
-        etSearch      = view.findViewById(R.id.et_contacts_search)
-        ibSearchClear = view.findViewById(R.id.ib_contacts_search_clear)
-        chipGroup     = view.findViewById(R.id.contacts_chip_group)
-        progressBar   = view.findViewById(R.id.progress_contacts)
-        llEmpty       = view.findViewById(R.id.ll_contacts_empty)
-        tvEmpty       = view.findViewById(R.id.tv_contacts_empty)
-        btnAdd        = view.findViewById(R.id.contacts_add_button)
-
-        cvGuardian             = view.findViewById(R.id.cv_contacts_guardian)
-        tvGuardianName         = view.findViewById(R.id.tv_contacts_guardian_name)
-        tvGuardianRelationship = view.findViewById(R.id.tv_contacts_guardian_relationship)
-        tvGuardianPhone        = view.findViewById(R.id.tv_contacts_guardian_phone)
-        tvGuardianEmpty        = view.findViewById(R.id.tv_contacts_guardian_empty)
-        btnCallGuardian        = view.findViewById(R.id.btn_contacts_guardian_call)
-        btnCallGuardian.setOnClickListener { viewModel.onCallGuardianClicked() }
+        tvCount      = view.findViewById(R.id.tv_contacts_count)
+        tvNoBand     = view.findViewById(R.id.tv_contacts_no_band)
+        progressBar  = view.findViewById(R.id.progress_contacts)
+        llEmpty      = view.findViewById(R.id.ll_contacts_empty)
+        btnPick      = view.findViewById(R.id.btn_contacts_pick)
+        btnType      = view.findViewById(R.id.btn_contacts_type)
+        tvAddBlocked = view.findViewById(R.id.tv_contacts_add_blocked)
 
         adapter = ContactAdapter(
-            onEditClicked      = viewModel::onEditClicked,
-            onDeleteClicked    = ::confirmDelete,
-            onEmergencyClicked = viewModel::onEmergencyToggled,
-            onItemLongClicked  = ::confirmDelete
+            onEditClicked     = viewModel::onEditClicked,
+            onDeleteClicked   = ::confirmDelete,
+            onItemLongClicked = ::confirmDelete
         )
         view.findViewById<RecyclerView>(R.id.rv_contacts).adapter = adapter
 
-        buildFilterChips()
-        wireSearch()
-
-        btnAdd.setOnClickListener { viewModel.onAddClicked() }
+        btnPick.setOnClickListener { viewModel.onPickClicked() }
+        btnType.setOnClickListener { viewModel.onTypeClicked() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -138,110 +106,24 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         }
     }
 
-    // ── Filter chips ──────────────────────────────────────────────────────────
-
-    /**
-     * Inflates one [Chip] per filter category into [chipGroup] and registers
-     * click listeners. All chips use the Material FilterChip style so the
-     * selected one is visually distinguished by a checkmark and tint.
-     */
-    private fun buildFilterChips() {
-        val filters: List<Pair<Int, ContactRelationshipFilter>> = listOf(
-            R.string.label_contacts_filter_all       to ContactRelationshipFilter.All,
-            R.string.label_contacts_filter_emergency to ContactRelationshipFilter.Emergency,
-            R.string.label_contacts_filter_family    to ContactRelationshipFilter.Family,
-            R.string.label_contacts_filter_parent    to ContactRelationshipFilter.Specific("Parent"),
-            R.string.label_contacts_filter_sibling   to ContactRelationshipFilter.Specific("Sibling"),
-            R.string.label_contacts_filter_relative  to ContactRelationshipFilter.Specific("Relative"),
-            R.string.label_contacts_filter_friend    to ContactRelationshipFilter.Specific("Friend"),
-            R.string.label_contacts_filter_partner   to ContactRelationshipFilter.Specific("Partner"),
-            R.string.label_contacts_filter_guardian  to ContactRelationshipFilter.Specific("Guardian"),
-        )
-
-        filters.forEach { (stringRes, filter) ->
-            val chip = LayoutInflater.from(requireContext())
-                .inflate(R.layout.item_filter_chip, chipGroup, false) as Chip
-            chip.text = getString(stringRes)
-            // Start the "All" chip selected.
-            chip.isChecked = filter is ContactRelationshipFilter.All
-            chip.setOnClickListener { viewModel.onRelationshipFilterSelected(filter) }
-            chipGroup.addView(chip)
-            chipFilters += chip to filter
-        }
-    }
-
-    /**
-     * Keeps the chip selection in sync with [ContactsUiState.selectedRelationship].
-     * Called from [render] so any external state change (e.g. process death
-     * restore) also syncs correctly.
-     */
-    private fun syncChipSelection(selected: ContactRelationshipFilter) {
-        chipFilters.forEach { (chip, filter) ->
-            chip.isChecked = filter.label == selected.label
-        }
-    }
-
-    // ── Search bar ────────────────────────────────────────────────────────────
-
-    private fun wireSearch() {
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val query = s?.toString().orEmpty()
-                viewModel.onSearchChanged(query)
-                ibSearchClear.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
-            }
-        })
-
-        ibSearchClear.setOnClickListener {
-            etSearch.setText("")
-        }
-    }
-
     // ── Rendering ─────────────────────────────────────────────────────────────
 
     private fun render(state: ContactsUiState) {
-        progressBar.visibility =
-            if (state.isLoading || state.isMutating) View.VISIBLE else View.GONE
-        btnAdd.isEnabled = !state.isMutating
+        progressBar.isVisible = state.isLoading || state.isMutating
 
-        renderGuardian(state)
-        syncChipSelection(state.selectedRelationship)
+        tvCount.isVisible = !state.isLoading
+        tvCount.text = getString(R.string.label_contacts_count, state.count, SafetyContactRules.MAX_CONTACTS)
 
-        val reason = state.emptyReason
-        llEmpty.visibility = if (reason != null) View.VISIBLE else View.GONE
-        if (reason != null) {
-            tvEmpty.text = when (reason) {
-                ContactsEmptyReason.NO_CONTACTS ->
-                    getString(R.string.label_contacts_empty)
-                ContactsEmptyReason.NO_SEARCH_RESULTS ->
-                    getString(R.string.label_contacts_empty_search)
-                ContactsEmptyReason.NO_FILTER_RESULTS ->
-                    getString(R.string.label_contacts_empty_filter)
-            }
-        }
+        tvNoBand.isVisible = state.showNoBand
+        llEmpty.isVisible = state.showEmpty
 
-        adapter.submitList(state.filteredContacts)
-    }
+        btnPick.isEnabled = state.canAdd
+        btnType.isEnabled = state.canAdd
+        val block = state.addBlock
+        tvAddBlocked.isVisible = block != null && !state.isLoading
+        tvAddBlocked.text = block?.let { ContactAdapter.wordingOf(resources, it) }
 
-    private fun renderGuardian(state: ContactsUiState) {
-        cvGuardian.isVisible = state.showGuardianCard
-        val guardian = state.guardian
-
-        tvGuardianName.isVisible = guardian != null
-        tvGuardianPhone.isVisible = guardian != null
-        btnCallGuardian.isVisible = guardian != null
-        tvGuardianEmpty.isVisible = guardian == null
-        tvGuardianRelationship.isVisible = guardian?.relationship?.isNotBlank() == true
-
-        if (guardian != null) {
-            tvGuardianName.text = guardian.name
-            tvGuardianRelationship.text = guardian.relationship
-            tvGuardianPhone.text = guardian.phone
-            btnCallGuardian.contentDescription =
-                getString(R.string.cd_contacts_guardian_call, guardian.name)
-        }
+        adapter.submitList(state.rows)
     }
 
     private fun handleEvent(event: ContactsEvent) {
@@ -251,29 +133,32 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
             is ContactsEvent.ShowContactEditor -> showEditor(event.contact)
 
-            is ContactsEvent.Dial -> dial(event.phone)
+            ContactsEvent.LaunchContactPicker -> launchPicker()
         }
     }
 
-    /** ACTION_DIAL fills the number in; the user places the call, so no permission. */
-    private fun dial(phone: String) {
+    // ── The picker ────────────────────────────────────────────────────────────
+
+    private fun launchPicker() {
         try {
-            startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+            pickContact.launch(Unit)
         } catch (e: ActivityNotFoundException) {
-            viewModel.onDialerUnavailable()
+            viewModel.onPickerUnavailable()
         }
+    }
+
+    /** Only the name and the number leave here; the URI is dropped. */
+    private fun onPicked(uri: Uri?) {
+        if (uri == null) return
+        val picked = PhoneContactPicker.read(requireContext().contentResolver, uri)
+        if (picked == null) viewModel.onPickFailed() else viewModel.onContactPicked(picked.name, picked.phone)
     }
 
     // Add / edit and delete: shared with onboarding (ContactDialogs).
 
     private fun showEditor(contact: EmergencyContact?) {
-        ContactDialogs.showEditor(requireContext(), contact) { name, phone, relationship ->
-            viewModel.onEditorSubmitted(
-                contactId    = contact?.id.orEmpty(),
-                name         = name,
-                phone        = phone,
-                relationship = relationship
-            )
+        ContactDialogs.showEditor(requireContext(), contact) { name, phone ->
+            viewModel.onEditorSubmitted(contactId = contact?.id.orEmpty(), name = name, phone = phone)
         }
     }
 

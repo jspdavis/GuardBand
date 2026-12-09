@@ -9,16 +9,15 @@ sealed interface ContactsEvent {
     /**
      * Open the add/edit dialog.
      *
-     * [contact] is null for a new contact and the existing record for an edit,
-     * which is the only difference between the two uses of one dialog (D6).
+     * [contact] is null for a blank new contact, a contact with no id for a
+     * new one filled in from the phone's contacts, and a stored record for an
+     * edit: one dialog for all three.
      */
     data class ShowContactEditor(val contact: EmergencyContact?) : ContactsEvent
 
     /**
-     * Open the phone's dialer on [phone], the guardian card's Call button.
-     *
-     * The dialer only fills the number in; the user still places the call,
-     * so the app needs no phone permission.
+     * Open the system contact picker ([PhoneContactPicker]): it returns only
+     * the one number the user taps, so the app needs no contacts permission.
      */
-    data class Dial(val phone: String) : ContactsEvent
+    object LaunchContactPicker : ContactsEvent
 }

@@ -2,6 +2,7 @@ package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.ConsentRecord
+import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.BandError
@@ -17,6 +18,7 @@ import com.example.guardband.testing.FakeMockBandSource
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
+import com.example.guardband.ui.contacts.AddBlock
 import com.example.guardband.ui.contacts.ContactsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -701,7 +703,7 @@ class OnboardingViewModelTest {
     @Test
     fun `Continue with a contact goes on to Track too`() = runTest {
         val opened = atContacts()
-        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        opened.vm.onContactSubmitted("Ana", "09171234567")
         advanceUntilIdle()
         assertFalse(opened.state.contactsButtonSkips)
 
@@ -715,12 +717,12 @@ class OnboardingViewModelTest {
         val opened = atContacts()
         assertTrue(opened.state.contactsButtonSkips)
 
-        opened.vm.onContactSubmitted("Ana", "09171234567", "Parent")
+        opened.vm.onContactSubmitted("Ana", "09171234567")
         advanceUntilIdle()
         assertFalse(opened.state.contactsButtonSkips)
         assertEquals(listOf("Ana"), opened.state.contacts.map { it.name })
 
-        opened.vm.onContactSubmitted("Ben", "09181234567", "")
+        opened.vm.onContactSubmitted("Ben", "09181234567")
         advanceUntilIdle()
         assertEquals(2, opened.state.contacts.size)
 
@@ -734,11 +736,11 @@ class OnboardingViewModelTest {
     fun `a contact goes to the repository as typed, through the Safety tab's checks`() = runTest {
         val opened = atContacts()
 
-        opened.vm.onContactSubmitted("Ana", "0917 123 4567", "Parent")
+        opened.vm.onContactSubmitted("Ana", "0917 123 4567")
         advanceUntilIdle()
         assertEquals("0917 123 4567", contacts.added.single().phone)
 
-        opened.vm.onContactSubmitted("Ben", "12", "")
+        opened.vm.onContactSubmitted("Ben", "12")
         advanceUntilIdle()
         assertEquals(1, contacts.added.size)
         assertEquals(
@@ -748,11 +750,53 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `Add a contact opens the shared editor`() = runTest {
+    fun `Type a number opens the shared editor, Pick from contacts the picker`() = runTest {
         val opened = atContacts()
-        opened.vm.onAddContactClicked()
+        opened.vm.onTypeContactClicked()
+        opened.vm.onPickContactClicked()
 
-        assertTrue(OnboardingEvent.ShowContactEditor in opened.events)
+        assertTrue(OnboardingEvent.ShowContactEditor(null) in opened.events)
+        assertTrue(OnboardingEvent.LaunchContactPicker in opened.events)
+    }
+
+    @Test
+    fun `a picked contact prefills the editor with its stored form`() = runTest {
+        val opened = atContacts()
+
+        opened.vm.onContactPicked("Ana Cruz", "+63 917 123 4567")
+        opened.vm.onContactPicked("Ben", null)
+
+        assertTrue(
+            OnboardingEvent.ShowContactEditor(EmergencyContact(name = "Ana Cruz", phone = "+639171234567")) in opened.events
+        )
+        assertEquals(
+            listOf(OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_PICKED_NO_NUMBER)),
+            opened.messages()
+        )
+    }
+
+    @Test
+    fun `at three contacts the step adds no more, and says why`() = runTest {
+        val opened = atContacts()
+        opened.vm.onContactSubmitted("Ana", "09171234561")
+        advanceUntilIdle()
+        opened.vm.onContactSubmitted("Ben", "09171234562")
+        advanceUntilIdle()
+        opened.vm.onContactSubmitted("Cal", "09171234563")
+        advanceUntilIdle()
+        assertEquals(AddBlock.Full, opened.state.contactsAddBlock)
+
+        opened.vm.onTypeContactClicked()
+        opened.vm.onPickContactClicked()
+        opened.vm.onContactSubmitted("Dee", "09171234564")
+        advanceUntilIdle()
+
+        assertEquals(3, contacts.stored.size)
+        assertTrue(opened.events.none { it is OnboardingEvent.ShowContactEditor || it == OnboardingEvent.LaunchContactPicker })
+        assertEquals(
+            List(3) { OnboardingEvent.ShowBriefMessage(ContactsViewModel.MSG_CONTACTS_FULL) },
+            opened.messages()
+        )
     }
 
     @Test
@@ -760,7 +804,7 @@ class OnboardingViewModelTest {
         contacts.addResult = Result.failure(ContactError.Network)
         val opened = atContacts()
 
-        opened.vm.onContactSubmitted("Ana", "09171234567", "")
+        opened.vm.onContactSubmitted("Ana", "09171234567")
         advanceUntilIdle()
 
         assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
@@ -779,7 +823,7 @@ class OnboardingViewModelTest {
 
         prompt.dismissed.clear()
         val continued = atContacts()
-        continued.vm.onContactSubmitted("Ana", "09171234567", "")
+        continued.vm.onContactSubmitted("Ana", "09171234567")
         advanceUntilIdle()
         continued.vm.onContactsDoneClicked()
         assertEquals(setOf(uid), prompt.dismissed)
@@ -804,8 +848,9 @@ class OnboardingViewModelTest {
         for (opened in listOf(joining, joined)) {
             assertTrue(opened.state.screen != OnboardingScreen.CONTACTS)
             opened.vm.onContactsDoneClicked()
-            opened.vm.onAddContactClicked()
-            assertTrue(OnboardingEvent.ShowContactEditor !in opened.events)
+            opened.vm.onTypeContactClicked()
+            opened.vm.onPickContactClicked()
+            assertTrue(opened.events.none { it is OnboardingEvent.ShowContactEditor || it == OnboardingEvent.LaunchContactPicker })
         }
         assertTrue(prompt.dismissed.isEmpty())
     }
