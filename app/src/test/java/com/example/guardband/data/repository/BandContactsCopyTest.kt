@@ -75,6 +75,16 @@ class BandContactsCopyTest {
     }
 
     @Test
+    fun `an old record with a name over the limit gets the same reason`() {
+        val long = "a".repeat(SafetyContactRules.MAX_NAME_LENGTH + 1)
+        val selection = BandContactsCopy.select(
+            listOf(contact("-N1", "+639171234567", name = long), contact("-N2", "+639171234568"))
+        )
+        assertEquals(listOf("-N2"), selection.onBand.map { it.id })
+        assertEquals(NotTexted.NAME_INVALID, selection.notTexted["-N1"])
+    }
+
+    @Test
     fun `names go on the band trimmed`() {
         val selection = BandContactsCopy.select(listOf(contact("-N1", "+639171234567", name = "  Lola ")))
         assertEquals("Lola", selection.onBand.single().name)

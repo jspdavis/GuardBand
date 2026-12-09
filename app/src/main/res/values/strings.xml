@@ -150,7 +150,7 @@
     <string name="label_contact_not_texted_over_limit">Not texted: over the limit of 3</string>
     <string name="label_contact_not_texted_not_ph">Not texted: not a Philippine mobile number. Edit to fix.</string>
     <string name="label_contact_not_texted_duplicate">Not texted: same number as an earlier contact</string>
-    <string name="label_contact_not_texted_name">Not texted: name is missing. Edit to fix.</string>
+    <string name="label_contact_not_texted_name">Not texted: name is missing or too long. Edit to fix.</string>
     <!-- The editor: under the number, what it will be stored as. -->
     <string name="label_contact_phone_saved_as">Saved as %1$s</string>
     <string name="label_contact_phone_ph_only">Philippine mobile numbers only, like 09171234567</string>
