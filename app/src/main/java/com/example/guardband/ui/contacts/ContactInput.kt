@@ -24,7 +24,8 @@ object ContactInput {
 
     /** Wording for a [ContactError]. Never shows the exception text. */
     fun messageFor(error: Throwable): String = when (error) {
-        ContactError.MaximumContacts -> ContactsViewModel.MSG_GENERIC_FAILURE
+        ContactError.MaximumContacts -> ContactsViewModel.MSG_CONTACTS_FULL
+        ContactError.Duplicate -> ContactsViewModel.MSG_DUPLICATE
         ContactError.Validation -> ContactsViewModel.MSG_PHONE_INVALID
         ContactError.NotFound -> ContactsViewModel.MSG_CONTACT_GONE
         ContactError.Network -> ContactsViewModel.MSG_NO_CONNECTION

@@ -11,54 +11,70 @@ import kotlinx.coroutines.flow.map
  * [ContactRepository] backed by [InMemoryStore].
  *
  * Kept as the test double for [FirebaseContactRepository] - nothing in the app
- * wires it any more. It enforces the same D2 bounds and returns the same
- * [ContactError]s, so the two are interchangeable; what it does not reproduce
- * is the transaction, because a single-threaded store cannot race with itself.
+ * wires it any more. Every change goes through the same [ContactWritePlan]
+ * (the rules, the cap, duplicates, the band's selection), so the two return
+ * the same [ContactError]s and build the same multi-path update.
+ *
+ * What it adds for tests: the account wears [band] (none by default), each
+ * update the Firebase one would send is kept in [writes], and [failNextWrite]
+ * makes the next write fail as a whole, as a refused or dropped
+ * `updateChildren` does, leaving both copies untouched.
  *
  * Contacts are one global list, not per user, which is why
  * [ContactError.NotSignedIn] never comes out of here.
  */
-class InMemoryContactRepository : ContactRepository {
+class InMemoryContactRepository(
+    private val band: () -> String? = { null },
+    private val profileName: () -> String? = { null }
+) : ContactRepository {
+
+    /** Every multi-path update that landed, in order. */
+    val writes = mutableListOf<Map<String, Any?>>()
+
+    /** When set, the next write fails with it and nothing is stored. Cleared once used. */
+    var failNextWrite: ContactError? = null
+
+    private var nextId = 0
 
     override fun observeContacts(): Flow<Result<List<EmergencyContact>>> = flow {
         delay(InMemoryStore.SIMULATED_DELAY_MS)
         emitAll(InMemoryStore.contacts.map { Result.success(it) })
     }
 
-    override suspend fun addContact(contact: EmergencyContact): Result<EmergencyContact> =
-        contactResult {
-            val stored = ContactFields.validated(contact)
-            InMemoryStore.addContact(stored)
-        }
-
-    override suspend fun updateContact(contact: EmergencyContact): Result<Unit> = contactResult {
-        if (contact.id.isBlank()) throw ContactError.NotFound
-        val stored = ContactFields.validated(contact)
-        if (!InMemoryStore.updateContact(stored)) throw ContactError.NotFound
+    override suspend fun addContact(contact: EmergencyContact): Result<EmergencyContact> {
+        // Sorts after any seeded id ("c-01", a test's "seed-0"), in the order
+        // added, as a push id sorts after every older one.
+        val id = "z-%013d-%04d".format(System.currentTimeMillis(), nextId++)
+        return commit(ContactWritePlan.Change.Add(contact, id)).map { list -> list.first { it.id == id } }
     }
 
-    override suspend fun deleteContact(contactId: String): Result<Unit> = contactResult {
-        if (contactId.isBlank()) throw ContactError.NotFound
-        if (InMemoryStore.getContacts().none { it.id == contactId }) {
-            throw ContactError.NotFound
-        }
-        if (!InMemoryStore.removeContact(contactId)) throw ContactError.NotFound
+    override suspend fun updateContact(contact: EmergencyContact): Result<Unit> =
+        commit(ContactWritePlan.Change.Update(contact)).map { }
+
+    override suspend fun deleteContact(contactId: String): Result<Unit> =
+        commit(ContactWritePlan.Change.Delete(contactId)).map { }
+
+    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> {
+        if (contactId.isBlank()) return Result.failure(ContactError.NotFound)
+        val current = InMemoryStore.getContacts()
+        if (current.none { it.id == contactId }) return Result.failure(ContactError.NotFound)
+        InMemoryStore.replaceContacts(current.map { if (it.id == contactId) it.copy(isEmergency = emergency) else it })
+        return Result.success(Unit)
     }
 
-    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> =
-        contactResult {
-            if (contactId.isBlank()) throw ContactError.NotFound
-            val updated = InMemoryStore.getContacts()
-                .map { if (it.id == contactId) it.copy(isEmergency = emergency) else it }
-            if (updated.none { it.id == contactId }) throw ContactError.NotFound
-            InMemoryStore.replaceContacts(updated)
+    private fun commit(change: ContactWritePlan.Change): Result<List<EmergencyContact>> =
+        ContactWritePlan.apply(InMemoryStore.getContacts(), change).mapCatching { next ->
+            failNextWrite?.let { failNextWrite = null; throw it }
+            writes += ContactWritePlan.paths(UID, band(), next, profileName(), TIMESTAMP)
+            InMemoryStore.replaceContacts(next)
+            next
         }
 
-    /** Mirrors [FirebaseContactRepository]'s wrapper, minus the Firebase mapping. */
-    private inline fun <T> contactResult(block: () -> T): Result<T> =
-        try {
-            Result.success(block())
-        } catch (e: ContactError) {
-            Result.failure(e)
-        }
+    companion object {
+        /** The uid the recorded writes are made under. */
+        const val UID = "in-memory-user"
+
+        /** Stands in for the server timestamp in [writes]. */
+        val TIMESTAMP: Map<String, String> = mapOf(".sv" to "timestamp")
+    }
 }

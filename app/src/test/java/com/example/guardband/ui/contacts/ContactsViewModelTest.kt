@@ -172,15 +172,18 @@ class ContactsViewModelTest {
     }
 
     @Test
-    fun `a repository failure on add is reported with the generic message`() = runTest {
+    fun `the repository's cap and duplicate refusals are worded as such`() = runTest {
         val repository = FakeContactRepository(FakeContactRepository.oneContact())
         repository.addResult = Result.failure(ContactError.MaximumContacts)
         val vm = viewModel(repository)
         vm.uiState.first { !it.isLoading }
 
         vm.onEditorSubmitted("", "Jordan Lee", "09171234567", "Friend")
+        assertEquals(ContactsViewModel.MSG_CONTACTS_FULL, firstMessage(vm))
 
-        assertEquals(ContactsViewModel.MSG_GENERIC_FAILURE, firstMessage(vm))
+        repository.addResult = Result.failure(ContactError.Duplicate)
+        vm.onEditorSubmitted("", "Jordan Lee", "09171234567", "Friend")
+        assertEquals(ContactsViewModel.MSG_DUPLICATE, firstMessage(vm))
     }
 
     // ── Edit ──────────────────────────────────────────────────────────────────

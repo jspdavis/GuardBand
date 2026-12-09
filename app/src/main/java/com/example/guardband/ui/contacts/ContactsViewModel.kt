@@ -215,6 +215,8 @@ class ContactsViewModel(
         const val MSG_PHONE_INVALID = "Enter a valid mobile number, like 09171234567."
         const val MSG_RELATIONSHIP_INVALID = "That relationship is too long."
 
+        const val MSG_CONTACTS_FULL = "You can have up to 3 contacts. Remove one to add another."
+        const val MSG_DUPLICATE = "That number is already one of your contacts."
         const val MSG_CONTACT_GONE = "That contact no longer exists."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
         const val MSG_REFUSED = "You don't have permission to change these contacts."

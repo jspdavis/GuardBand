@@ -4,17 +4,21 @@ import com.example.guardband.data.model.EmergencyContact
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Emergency contacts for the signed-in user (FR-06).
+ * Emergency contacts for the signed-in user (FR-06): the people the band
+ * texts when its wearer presses the panic button.
  *
  * Failures are returned as [Result.failure] carrying a [ContactError], which
  * has no message: each screen words its own errors. Suspend functions may be
  * called from the main thread (e.g. viewModelScope).
  *
- * There is no lower bound (2026-12-06: contacts are optional, so the last one
- * can be deleted) and no upper one
- * ([MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS] is
- * `Int.MAX_VALUE`). Security Rules cannot count children, so any bound added
- * again has to be enforced here, not only in the dialog.
+ * **Every add, edit and delete stores two copies in one write** (2026-12-09,
+ * [ContactWritePlan]): `users/{uid}/emergency_contacts`, and the band's copy
+ * at `devices/{band}/contacts` when the account wears a band. The rules for a
+ * contact are [SafetyContactRules]': at most
+ * [MAX_CONTACTS][SafetyContactRules.MAX_CONTACTS] stored, PH mobile numbers
+ * only, no duplicates. Security Rules cannot count children, so the cap on
+ * the private copy is enforced here; the band's copy is capped by its rules
+ * too (fixed keys 0 to 2).
  */
 interface ContactRepository {
 
@@ -32,18 +36,21 @@ interface ContactRepository {
      * Stores [contact] under a new key and returns it with that key in
      * [EmergencyContact.id].
      *
-     * The phone is normalised to E.164 before it is written; a number
-     * [normalizePhoneToE164][com.example.guardband.utils.InputValidator.normalizePhoneToE164]
-     * rejects fails with [ContactError.Validation]. Fails with
-     * [ContactError.MaximumContacts] at the cap.
+     * The phone is normalised to `+639XXXXXXXXX` before it is written
+     * ([SafetyContactRules.normalizePhone]); a number it refuses, or a blank
+     * name, fails with [ContactError.Validation]. Fails with
+     * [ContactError.MaximumContacts] when three or more are stored, and with
+     * [ContactError.Duplicate] for a number already stored. Only the name and
+     * the number are stored; [EmergencyContact.relationship] is ignored.
      */
     suspend fun addContact(contact: EmergencyContact): Result<EmergencyContact>
 
     /**
-     * Replaces the stored fields of [EmergencyContact.id] with [contact]'s.
+     * Replaces the name and number of [EmergencyContact.id] with [contact]'s.
      *
-     * Validated and normalised exactly like [addContact]. Fails with
-     * [ContactError.NotFound] if the contact is gone.
+     * Validated and normalised exactly like [addContact], except that the
+     * count never refuses an edit. Fails with [ContactError.NotFound] if the
+     * contact is gone.
      */
     suspend fun updateContact(contact: EmergencyContact): Result<Unit>
 

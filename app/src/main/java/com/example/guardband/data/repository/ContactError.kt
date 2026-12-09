@@ -20,11 +20,12 @@ sealed class ContactError : Exception() {
     object NotFound : ContactError()
 
     /**
-     * The name, phone or relationship failed [com.example.guardband.utils.InputValidator].
+     * The name or phone failed [SafetyContactRules] (the old sign-up path:
+     * [com.example.guardband.utils.InputValidator]).
      *
      * The repository checks even though the dialog does: the repository is the
-     * only layer every caller goes through, and an E.164 phone is a storage
-     * guarantee rather than a presentation one.
+     * only layer every caller goes through, and the stored form of a number is
+     * a storage guarantee rather than a presentation one.
      */
     object Validation : ContactError()
 
@@ -39,9 +40,14 @@ sealed class ContactError : Exception() {
     object SelfPhone : ContactError()
 
     /**
-     * Already at [MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS].
+     * An add when [SafetyContactRules.MAX_CONTACTS] or more are stored. Never
+     * an edit or a delete: an account over the cap from before it can still
+     * fix or remove what it has.
      */
     object MaximumContacts : ContactError()
+
+    /** Another stored contact already has this number ([SafetyContactRules.isDuplicate]). */
+    object Duplicate : ContactError()
 
     /** Rejected by the Security Rules. Distinct from [NotSignedIn]: the session is fine. */
     object PermissionDenied : ContactError()
