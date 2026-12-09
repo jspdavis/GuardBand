@@ -1014,7 +1014,7 @@ never deleted, and the Safety tab says why each one is not texted.
 |---|---|
 | `.read` | `auth.uid === $deviceId` (the band) or the band's `ownerUid`. **No `deviceViewers` branch**: guardians cannot read it, and no other band can. |
 | `.write` | A non-anonymous account whose uid is `newData.parent().child('ownerUid')`. `newData`, not `root`, so the claim that writes `ownerUid` may write the first copy in the same commit; `ownerUid` is write-once, so the two agree on every later write. The band is anonymous, so it can never write it. The owner may delete it at any time, which is all Delete account needs: **no deletion-marker rule** (unlike `latest` and `history`, which the band writes). |
-| `.validate` | `updatedAt === now` (required); `wearerName` a string of 1-40; `list/$index` with `$index` matching `^[0-2]$` and `{ name, phone }` only, `name` a string of 1-100, `phone` matching `^\+(639[0-9]{9})$`; `$other: false` at both levels. |
+| `.validate` | `updatedAt === now` (required); `wearerName` a string of 1-40; `list` an object when present (`newData.hasChildren()`, 2026-12-09: a string or a number has no children, so without it no `$index` check would run); `list/$index` with `$index` matching `^[0-2]$` and `{ name, phone }` only, `name` a string of 1-100, `phone` matching `^\+(639[0-9]{9})$`; `$other: false` at both levels. |
 
 - **At most three, enforced by the rules.** They cannot count children, so
   the list has fixed keys `0`, `1` and `2` and nothing else: a fourth entry,
@@ -1043,7 +1043,11 @@ never deleted, and the Safety tab says why each one is not texted.
 
 **Emulator cases** (`tools/rules-tests/test.mjs`, "contacts: the band's
 copy", plus additions to the claim, re-pair and Delete account sections).
-**311 of 311 passed on 2026-12-09** (253 before; 58 new). They cover:
+**311 of 311 passed on 2026-12-09** (253 before; 58 new); **316 of 316**
+after the `list` tightening the same day (string, number and `true` lists
+refused, an object list and no list allowed). The tightening is in the files
+and **not yet published**; the rest of this section was published by Jul on
+2026-12-09. They cover:
 
 - Reads: the owner and the band allowed; another band, an unpaired anonymous
   account, another wearer, a stranger, an unsigned client and a guardian of

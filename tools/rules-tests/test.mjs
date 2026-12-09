@@ -222,6 +222,11 @@ await deny('a 41-character wearerName', 'PUT', C, copy(1, { wearerName: 'x'.repe
 await deny('an empty wearerName', 'PUT', C, copy(1, { wearerName: '' }), U.W);
 await deny('wearerName as a number', 'PUT', C, copy(1, { wearerName: 7 }), U.W);
 await deny('an extra top-level field', 'PUT', C, copy(1, { note: 'hi' }), U.W);
+await deny('list as a string', 'PUT', C, copy(0, { list: 'abc' }), U.W);
+await deny('list as a number', 'PUT', C, copy(0, { list: 7 }), U.W);
+await deny('list as true', 'PUT', C, copy(0, { list: true }), U.W);
+await allow('list as an object', 'PUT', C, copy(1), U.W);
+await allow('no list at all', 'PUT', C, copy(0), U.W);
 await deny('no updatedAt', 'PUT', C, without(copy(1), 'updatedAt'), U.W);
 await deny('a client-supplied updatedAt', 'PUT', C, copy(1, { updatedAt: now() }), U.W);
 // The parent's id rule still applies, and nothing above devices/$deviceId refuses the new child.

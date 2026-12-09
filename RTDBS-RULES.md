@@ -393,6 +393,8 @@
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
           },
           "list": {
+            "//": "An object or absent, never a string or a number: a value with no children would skip every $index check.",
+            ".validate": "newData.hasChildren()",
             "$index": {
               ".validate": "$index.matches(/^[0-2]$/) && newData.hasChildren(['name','phone'])",
               "name": {

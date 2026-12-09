@@ -192,6 +192,7 @@
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
           },
           "list": {
+            ".validate": "newData.hasChildren()",
             "$index": {
               ".validate": "$index.matches(/^[0-2]$/) && newData.hasChildren(['name','phone'])",
               "name": {
