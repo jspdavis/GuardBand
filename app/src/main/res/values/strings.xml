@@ -348,6 +348,9 @@
     <!-- Alert notifications (the system shade). Never a location, a name or
          a contact: the type, the time and the battery only. -->
     <string name="notif_channel_panic">Panic alerts</string>
+    <!-- Batch C1: the alarm a primary guardian gets for a panic. DESIGN: Jul -->
+    <string name="notif_channel_panic_alarm">Panic alarm (primary guardians)</string>
+    <string name="notif_action_acknowledge">Acknowledge</string>
     <string name="notif_channel_battery">Band battery</string>
     <string name="notif_channel_checkin">Check-ins</string>
     <string name="notif_channel_other">Other band alerts</string>

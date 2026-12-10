@@ -217,6 +217,13 @@
                 android:value="Personal safety: watches the user's own wearable band for panic and low-battery alerts and shows them as notifications." />
         </service>
 
+        <!-- The panic alarm's Acknowledge action (Batch C1). Not exported:
+             only the app's own immutable PendingIntent reaches it. No
+             permission. -->
+        <receiver
+            android:name=".ui.notifications.PanicAckReceiver"
+            android:exported="false" />
+
         <!-- ── Change password (opened from Settings; password accounts only) ─── -->
 
 

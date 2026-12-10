@@ -163,10 +163,12 @@ class HomeActivity : AppCompatActivity() {
     private fun handleLaunchTarget(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_LAUNCH_TARGET) ?: return
         val band = intent.getStringExtra(EXTRA_LAUNCH_BAND)
+        val sequenceId = intent.getLongExtra(EXTRA_LAUNCH_SEQUENCE, -1L).takeIf { it >= 0 }
         intent.removeExtra(EXTRA_LAUNCH_TARGET)
         intent.removeExtra(EXTRA_LAUNCH_BAND)
+        intent.removeExtra(EXTRA_LAUNCH_SEQUENCE)
         val target = HomeLaunchTarget.entries.find { it.name == name } ?: return
-        viewModel.onLaunchTargetRequested(target, band)
+        viewModel.onLaunchTargetRequested(target, band, sequenceId)
     }
 
     /**
@@ -372,6 +374,9 @@ class HomeActivity : AppCompatActivity() {
         /** Internal for AlertNotifierTest, which checks which band a tap opens. */
         internal const val EXTRA_LAUNCH_BAND = "com.example.guardband.extra.LAUNCH_BAND"
 
+        /** The panic an alarm's tap opens ([HomeLaunchTarget.INCIDENT]). */
+        internal const val EXTRA_LAUNCH_SEQUENCE = "com.example.guardband.extra.LAUNCH_SEQUENCE"
+
         /**
          * Opens the host at [target], for a notification's tap. Brings an
          * existing host forward (clearing anything above it) rather than
@@ -380,12 +385,19 @@ class HomeActivity : AppCompatActivity() {
          * [bandId] is the band whose alert was tapped, for Alert history. The
          * host is not exported, so only this app's own PendingIntents (all
          * immutable) can deliver it; it is still only a request, honoured
-         * only for a band the account already sees.
+         * only for a band the account already sees. [sequenceId] is the panic
+         * an alarm's tap opens.
          */
-        fun launchIntent(context: Context, target: HomeLaunchTarget, bandId: String? = null): Intent =
+        fun launchIntent(
+            context: Context,
+            target: HomeLaunchTarget,
+            bandId: String? = null,
+            sequenceId: Long? = null
+        ): Intent =
             Intent(context, HomeActivity::class.java)
                 .putExtra(EXTRA_LAUNCH_TARGET, target.name)
                 .apply { if (bandId != null) putExtra(EXTRA_LAUNCH_BAND, bandId) }
+                .apply { if (sequenceId != null) putExtra(EXTRA_LAUNCH_SEQUENCE, sequenceId) }
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

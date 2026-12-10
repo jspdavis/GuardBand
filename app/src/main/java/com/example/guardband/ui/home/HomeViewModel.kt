@@ -17,6 +17,8 @@ import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
+import com.example.guardband.ui.notifications.PanicAlarmSignals
+import com.example.guardband.ui.notifications.PanicKey
 import com.example.guardband.ui.incident.IncidentEntry
 import com.example.guardband.ui.onboarding.OnboardingGate
 import com.example.guardband.ui.onboarding.OnboardingReader
@@ -113,7 +115,8 @@ class HomeViewModel(
     private val pendingInvites: PendingInviteStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val bandSelectionStore: BandSelectionStore? = null,
-    private val circleSelectionStore: CircleSelectionStore? = null
+    private val circleSelectionStore: CircleSelectionStore? = null,
+    private val panicSignals: PanicAlarmSignals = PanicAlarmSignals.shared
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -131,6 +134,9 @@ class HomeViewModel(
 
     /** The band whose alert was tapped, held with [pendingTarget]. */
     private var pendingBand: String? = null
+
+    /** The panic an alarm's tap opens, held with [pendingTarget]. */
+    private var pendingSequence: Long? = null
 
     init {
         runGate()
@@ -173,9 +179,10 @@ class HomeViewModel(
                     syncPhotoIfNeeded(uid)
                     ensureOwnCircle()
                     refreshMemberships()
-                    pendingTarget?.let { openTarget(it, pendingBand) }
+                    pendingTarget?.let { openTarget(it, pendingBand, pendingSequence) }
                     pendingTarget = null
                     pendingBand = null
+                    pendingSequence = null
                     offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
@@ -276,6 +283,7 @@ class HomeViewModel(
     private fun leave(event: HomeEvent) {
         pendingTarget = null
         pendingBand = null
+        pendingSequence = null
         _events.trySend(event)
     }
 
@@ -290,22 +298,35 @@ class HomeViewModel(
      * longer sees is not honoured there: Track keeps its own view and writes
      * it back, so nothing opens that the account could not open itself.
      */
-    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null) {
+    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null, sequenceId: Long? = null) {
         if (_gate.value == HomeGateState.OPEN) {
-            openTarget(target, bandId)
+            openTarget(target, bandId, sequenceId)
         } else {
             pendingTarget = target
             pendingBand = bandId
+            pendingSequence = sequenceId
         }
     }
 
-    private fun openTarget(target: HomeLaunchTarget, bandId: String?) {
-        if (target == HomeLaunchTarget.ALERT_HISTORY && !bandId.isNullOrBlank()) {
-            bandSelectionStore?.select(bandId)
+    /**
+     * [HomeLaunchTarget.INCIDENT] (an alarm's tap, Batch C1) selects the band
+     * like Alert history, counts as opening the panic (its alarm stops on this
+     * phone) and shows its Incident view; without a band and a panic it opens
+     * Alert history instead.
+     */
+    private fun openTarget(target: HomeLaunchTarget, bandId: String?, sequenceId: Long? = null) {
+        val band = bandId?.takeIf { it.isNotBlank() }
+        if (target != HomeLaunchTarget.ALERT_NOTIFICATIONS && band != null) {
+            bandSelectionStore?.select(band)
+        }
+        if (target == HomeLaunchTarget.INCIDENT && band != null && sequenceId != null) {
+            panicSignals.markOpened(PanicKey(band, sequenceId))
+            _events.trySend(HomeEvent.ShowIncident(sequenceId))
+            return
         }
         _events.trySend(
             when (target) {
-                HomeLaunchTarget.ALERT_HISTORY -> HomeEvent.ShowAlertHistory
+                HomeLaunchTarget.ALERT_HISTORY, HomeLaunchTarget.INCIDENT -> HomeEvent.ShowAlertHistory
                 HomeLaunchTarget.ALERT_NOTIFICATIONS -> HomeEvent.ShowAlertNotifications
             }
         )
@@ -338,6 +359,9 @@ class HomeViewModel(
      */
     fun onOpenIncident(alert: Alert) {
         if (!IncidentEntry.opensIncident(alert)) return
+        // Opening it stops this phone's alarm for it (Batch C1). The payload's
+        // deviceId is its band: the rules refuse any other since 2026-12-06.
+        panicSignals.markOpened(PanicKey(alert.deviceId, alert.sequenceId))
         _events.trySend(HomeEvent.ShowIncident(alert.sequenceId))
     }
 

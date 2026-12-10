@@ -62,6 +62,15 @@ class AlertNotifier(context: Context) {
                 channel(CHANNEL_OTHER, R.string.notif_channel_other, NotificationManager.IMPORTANCE_DEFAULT),
                 channel(CHANNEL_WATCH, R.string.notif_channel_watch, NotificationManager.IMPORTANCE_LOW) {
                     setShowBadge(false)
+                },
+                // Batch C1: a primary guardian's panic alarm. The sound is
+                // AlarmPlayer's (alarm stream, looping); the channel gives
+                // the heads-up and the vibration, which FLAG_INSISTENT repeats.
+                channel(CHANNEL_PANIC_ALARM, R.string.notif_channel_panic_alarm, NotificationManager.IMPORTANCE_HIGH) {
+                    setSound(null, null)
+                    enableVibration(true)
+                    vibrationPattern = ALARM_VIBRATION
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }
             )
         )
@@ -79,7 +88,8 @@ class AlertNotifier(context: Context) {
         alert: Alert,
         bandId: String = alert.deviceId,
         wearerName: String? = null,
-        guarded: Boolean = wearerName != null
+        guarded: Boolean = wearerName != null,
+        silent: Boolean = false
     ) {
         val type = alert.alertType()
         if (type == AlertType.TRACKING_UPDATE) return
@@ -120,9 +130,72 @@ class AlertNotifier(context: Context) {
             .setWhen(BandStatus.parseIsoUtcMillis(alert.timestamp) ?: System.currentTimeMillis())
             .setShowWhen(true)
             .applyPreOreoSound(type)
+            .apply { if (silent) setSilent(true) }
             .build()
 
         notify(alertTag(bandId), notificationId(alert.sequenceId), notification)
+    }
+
+    /**
+     * A primary guardian's panic alarm (Batch C1), in place of [post]'s
+     * notification for the same panic (same tag and id). High importance,
+     * category alarm, ongoing, with **Acknowledge**; a tap opens its Incident
+     * view. [insistent] repeats the channel's vibration until it is replaced;
+     * false is the 5-minute cap, posted silently after a cancel (a cancel is
+     * what reliably ends an insistent vibration).
+     *
+     * The words are [post]'s: the wearer's first name is in the private text
+     * only, and the lock-screen version says "New band alert", with the
+     * Acknowledge action, which names nothing.
+     */
+    fun postPanicAlarm(alert: Alert, bandId: String, wearerName: String?, insistent: Boolean) {
+        val tag = alertTag(bandId)
+        val id = notificationId(alert.sequenceId)
+        val time = AlertFormatting.formatTimestamp(alert.timestamp)
+        val who = wearerName ?: string(R.string.label_track_wearer_unknown)
+        val acknowledge = acknowledgeAction(bandId, alert.sequenceId)
+        val notification = NotificationCompat.Builder(context, CHANNEL_PANIC_ALARM)
+            .setSmallIcon(R.drawable.ic_stat_alert)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(CHANNEL_PANIC_ALARM, acknowledge))
+            .setContentTitle(string(R.string.notif_panic_title))
+            .setContentText(string(R.string.notif_panic_text_circle, who, time))
+            .setColor(ContextCompat.getColor(context, AlertFormatting.typeColor(AlertType.PANIC)))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(openIncident(bandId, alert.sequenceId))
+            .addAction(acknowledge)
+            .setWhen(BandStatus.parseIsoUtcMillis(alert.timestamp) ?: System.currentTimeMillis())
+            .setShowWhen(true)
+            .apply {
+                // Below API 26 there is no channel: no vibration (it can need
+                // VIBRATE), and the sound is AlarmPlayer's.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) setDefaults(0)
+                if (!insistent) setSilent(true)
+            }
+            .build()
+        if (insistent) {
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        } else {
+            manager.cancel(tag, id)
+        }
+        notify(tag, id, notification)
+    }
+
+    /**
+     * The alarm is over on this phone: the panic's ordinary notification,
+     * posted silently after a cancel, which ends the insistent vibration.
+     */
+    fun postPanicCalm(alert: Alert, bandId: String, wearerName: String?) {
+        manager.cancel(alertTag(bandId), notificationId(alert.sequenceId))
+        post(alert, bandId, wearerName, guarded = true, silent = true)
+    }
+
+    /** Takes a panic's notification away (the watch stopping: switch off, sign-out). */
+    fun cancelAlert(bandId: String, sequenceId: Long) {
+        manager.cancel(alertTag(bandId), notificationId(sequenceId))
     }
 
     /** The alerts beyond the per-emission cap, as one notification per band. */
@@ -159,13 +232,45 @@ class AlertNotifier(context: Context) {
             .setContentIntent(openAlertHistory(bandId))
             .setAutoCancel(true)
 
-    /** What a lock screen hiding sensitive content shows instead: no type, time or battery. */
-    private fun publicVersion(channelId: String): Notification =
+    /**
+     * What a lock screen hiding sensitive content shows instead: no type, time
+     * or battery. The alarm's carries its Acknowledge action, which names
+     * nothing, so a guardian can stop it from there where the phone shows it.
+     */
+    private fun publicVersion(channelId: String, action: NotificationCompat.Action? = null): Notification =
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setContentTitle(string(R.string.notif_public_title))
             .setContentText(string(R.string.notif_public_text))
+            .apply { if (action != null) addAction(action) }
             .build()
+
+    /**
+     * Acknowledge, to [PanicAckReceiver]: a broadcast, not an Activity, so it
+     * runs without unlocking the phone (an Activity action would ask for the
+     * unlock). Explicit, immutable, one per panic.
+     */
+    private fun acknowledgeAction(bandId: String, sequenceId: Long): NotificationCompat.Action {
+        val intent = PendingIntent.getBroadcast(
+            context,
+            panicRequestCode(bandId, sequenceId),
+            PanicAckReceiver.intent(context, bandId, sequenceId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_stat_alert, string(R.string.notif_action_acknowledge), intent
+        ).build()
+    }
+
+    /** A panic's Incident view, through the Home gate. One PendingIntent per panic. */
+    private fun openIncident(bandId: String, sequenceId: Long): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            panicRequestCode(bandId, sequenceId),
+            HomeActivity.launchIntent(context, HomeLaunchTarget.INCIDENT, bandId, sequenceId)
+                .setAction(ACTION_OPEN_INCIDENT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
 
     /**
      * Below API 26 there are no channels, so the sound is set per
@@ -243,6 +348,7 @@ class AlertNotifier(context: Context) {
         const val CHANNEL_CHECKIN = "alert_checkin"
         const val CHANNEL_OTHER = "alert_other"
         const val CHANNEL_WATCH = "alert_watch"
+        const val CHANNEL_PANIC_ALARM = "alert_panic_alarm"
 
         const val TAG_ALERT = "alert"
         const val TAG_SUMMARY = "alert_summary"
@@ -255,6 +361,15 @@ class AlertNotifier(context: Context) {
 
         /** Only ever set by this class, on an explicit Intent to the unexported host. */
         const val ACTION_OPEN_ALERT = "com.example.guardband.action.OPEN_ALERT"
+
+        /** An alarm's tap; apart from [ACTION_OPEN_ALERT], so the two never share a PendingIntent. */
+        const val ACTION_OPEN_INCIDENT = "com.example.guardband.action.OPEN_INCIDENT"
+
+        /** One panic's tap and Acknowledge request code. */
+        fun panicRequestCode(bandId: String, sequenceId: Long): Int = (bandId to sequenceId).hashCode()
+
+        /** The alarm's buzz, repeated by FLAG_INSISTENT until it is replaced. */
+        private val ALARM_VIBRATION = longArrayOf(0L, 800L, 400L, 800L, 400L, 800L, 1200L)
 
         /** A band's tap request code; [ACTION_OPEN_ALERT] keeps it apart from the watch notification's. */
         fun alertRequestCode(bandId: String): Int = bandId.hashCode()

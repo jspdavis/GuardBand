@@ -48,6 +48,7 @@ class HomeViewModelTest {
     private val circles = FakeCircleRepository()
     private val invites = FakePendingInviteStore()
     private val bandStore = FakeBandSelectionStore("band-before")
+    private val signals = com.example.guardband.ui.notifications.PanicAlarmSignals()
     private val uid = FakeAuthRepository.DEFAULT_USER.id
 
     /** The gate under test and every event it has sent so far. */
@@ -77,7 +78,7 @@ class HomeViewModelTest {
         // Set up, unless a test says otherwise: these tests are about the
         // gates before onboarding (HomeViewModelOnboardingTest has its own).
         if (setUp) profiles.roles.putIfAbsent(user.id, UserRole.GUARDIAN)
-        val vm = HomeViewModel(auth, profiles, circles, invites, bandSelectionStore = bandStore)
+        val vm = HomeViewModel(auth, profiles, circles, invites, bandSelectionStore = bandStore, panicSignals = signals)
         val seen = mutableListOf<HomeEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.events.collect { seen += it }
@@ -617,5 +618,59 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals("band-before", bandStore.selected.value)
+    }
+
+    // ── A panic alarm's tap (Batch C1) ────────────────────────────────────────
+
+    @Test
+    fun `an alarm's tap chooses the band, counts as opening the panic and shows its incident`() = runTest {
+        agreed("1.6")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana", 12L)
+        advanceUntilIdle()
+
+        assertEquals("band-ana", bandStore.selected.value)
+        assertEquals(setOf(com.example.guardband.ui.notifications.PanicKey("band-ana", 12L)), signals.opened.value)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowIncident(12L)), opened.events)
+    }
+
+    @Test
+    fun `an alarm's tap waits for the gate, and is dropped with it`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        profiles.readsHeldUntil = held
+        val opened = open(settle = false)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana", 12L)
+
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.RequireConsent), opened.events)
+        assertTrue(signals.opened.value.isEmpty())
+    }
+
+    @Test
+    fun `an alarm's tap without its panic opens alert history`() = runTest {
+        agreed("1.6")
+        val opened = open()
+
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana")
+        advanceUntilIdle()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)
+        assertTrue(signals.opened.value.isEmpty())
+    }
+
+    @Test
+    fun `opening a panic's incident from the app counts as opening it, and a check-in opens nothing`() = runTest {
+        agreed("1.6")
+        val opened = open()
+
+        opened.vm.onOpenIncident(com.example.guardband.testing.FakeAlertRepository.alert(5, "PANIC", deviceId = "band-ana"))
+        opened.vm.onOpenIncident(com.example.guardband.testing.FakeAlertRepository.alert(6, "CHECKIN", deviceId = "band-ana"))
+        advanceUntilIdle()
+
+        assertEquals(setOf(com.example.guardband.ui.notifications.PanicKey("band-ana", 5L)), signals.opened.value)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowIncident(5L)), opened.events)
     }
 }
