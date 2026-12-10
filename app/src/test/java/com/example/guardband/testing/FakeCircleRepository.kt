@@ -192,6 +192,56 @@ class FakeCircleRepository(
         return deleteResult
     }
 
+    /** (circleId, memberUid, primary) for each [setPrimary], in order. */
+    val primaryCalls = mutableListOf<Triple<String, String, Boolean>>()
+    var setPrimaryResult: Result<Unit>? = null
+    var stepDownCalls = mutableListOf<String>()
+    var stepDownResult: Result<Unit> = Result.success(Unit)
+
+    /** circleId -> (uid -> number) for [sharedPhones]. */
+    val phonesByCircle = mutableMapOf<String, Map<String, String>>()
+    var sharedPhonesResult: Result<Map<String, String>>? = null
+
+    /**
+     * Like the real one: at most three, a free slot taken in order; the
+     * Circle in [circlesFlow] and the members gain or lose it.
+     */
+    override suspend fun setPrimary(circleId: String, memberUid: String, primary: Boolean): Result<Unit> {
+        primaryCalls += Triple(circleId, memberUid, primary)
+        setPrimaryResult?.let { return it }
+        val circle = circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId }
+            ?: return Result.failure(CircleError.NotMember)
+        val next = when {
+            primary && memberUid in circle.primaryUids -> circle.primaryUids
+            primary && circle.primaryUids.size >= 3 -> return Result.failure(CircleError.PrimaryFull)
+            primary -> circle.primaryUids + memberUid
+            else -> circle.primaryUids - memberUid
+        }
+        applyPrimary(circleId, next)
+        return Result.success(Unit)
+    }
+
+    override suspend fun stepDownAsPrimary(circleId: String): Result<Unit> {
+        stepDownCalls += circleId
+        if (stepDownResult.isSuccess) {
+            val circle = circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId }
+            if (circle != null) applyPrimary(circleId, circle.primaryUids - currentUid)
+        }
+        return stepDownResult
+    }
+
+    override suspend fun sharedPhones(circleId: String): Result<Map<String, String>> =
+        sharedPhonesResult ?: Result.success(phonesByCircle[circleId].orEmpty())
+
+    private fun applyPrimary(circleId: String, uids: List<String>) {
+        val current = circlesFlow.value.getOrNull().orEmpty()
+        circlesFlow.value = Result.success(current.map { if (it.id == circleId) it.copy(primaryUids = uids) else it })
+        membersByCircle[circleId]?.let { flow ->
+            val members = flow.value.getOrNull() ?: return@let
+            flow.value = Result.success(members.map { it.copy(isPrimary = it.uid in uids) })
+        }
+    }
+
     override suspend fun refreshMyMemberships(): Result<Unit> {
         refreshCalls++
         return refreshResult

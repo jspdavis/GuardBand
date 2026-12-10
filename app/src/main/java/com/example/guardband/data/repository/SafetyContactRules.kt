@@ -16,13 +16,16 @@ import com.example.guardband.data.model.EmergencyContact
  *   adding a country is one entry here and one branch there.
  * - **No two contacts with the same number.**
  * - **A name**, trimmed, 1 to [MAX_NAME_LENGTH] characters.
+ * - **Not the account's own number** (2026-12-10), when it has one stored
+ *   (`users/{uid}/phone`, [PhoneRepository]): the band texting its own
+ *   wearer's phone helps nobody.
  *
  * This deliberately does **not** go through
  * [InputValidator.normalizePhoneToE164][com.example.guardband.utils.InputValidator.normalizePhoneToE164],
  * which still accepts any E.164 number and is left alone for the old
- * password sign-up path. There is no check against the wearer's own number:
- * a Google account has none on record, and reading the SIM's needs a
- * permission the app does not ask for.
+ * password sign-up path. The own-number check knows only the number the
+ * account stored, which is unverified and optional; reading the SIM's needs
+ * a permission the app does not ask for.
  *
  * Nothing here logs. A contact's number is a third party's personal data.
  */
@@ -35,7 +38,7 @@ object SafetyContactRules {
     const val MAX_NAME_LENGTH = 100
 
     /** Why a contact cannot be saved. */
-    enum class Problem { FULL, NAME_MISSING, NAME_TOO_LONG, PHONE_INVALID, DUPLICATE }
+    enum class Problem { FULL, NAME_MISSING, NAME_TOO_LONG, PHONE_INVALID, DUPLICATE, OWN_NUMBER }
 
     /** The verdict on what the editor collected. */
     sealed class Check {
@@ -102,13 +105,15 @@ object SafetyContactRules {
      *
      * [editingId] is blank for a new contact, which is refused with
      * [Problem.FULL] once [contacts] holds [MAX_CONTACTS] or more; an edit is
-     * never refused for the count.
+     * never refused for the count. [ownPhone] is the account's own number,
+     * in its stored form, or null when it has none.
      */
     fun check(
         name: String,
         phone: String,
         contacts: List<EmergencyContact>,
-        editingId: String = ""
+        editingId: String = "",
+        ownPhone: String? = null
     ): Check {
         if (editingId.isBlank() && !canAdd(contacts.size)) return Check.Refused(Problem.FULL)
 
@@ -118,6 +123,7 @@ object SafetyContactRules {
 
         val stored = normalizePhone(phone) ?: return Check.Refused(Problem.PHONE_INVALID)
         if (isDuplicate(stored, contacts, exceptId = editingId)) return Check.Refused(Problem.DUPLICATE)
+        if (ownPhone != null && stored == normalizePhone(ownPhone)) return Check.Refused(Problem.OWN_NUMBER)
 
         return Check.Ok(trimmed, stored)
     }

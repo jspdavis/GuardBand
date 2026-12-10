@@ -67,7 +67,10 @@ class FakeContactRepository(
 
     /** The real rules ([ContactWritePlan.apply]): the cap, the number, duplicates, a missing id. */
     private fun commit(change: ContactWritePlan.Change): Result<List<EmergencyContact>> =
-        ContactWritePlan.apply(contacts.value, change).onSuccess { contacts.value = it }
+        ContactWritePlan.apply(contacts.value, change, ownPhone).onSuccess { contacts.value = it }
+
+    /** The account's own number, as the real repository reads it with the list. */
+    var ownPhone: String? = null
 
     private var nextId = 0
 

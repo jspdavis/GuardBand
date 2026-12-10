@@ -127,4 +127,19 @@ class ContactWritePlanTest {
         assertEquals(setOf("devices/bandA/contacts"), paired.keys)
         assertFalse(paired["devices/bandA/contacts"] == null)
     }
+
+    @Test
+    fun `the account's own number is refused as SelfPhone, on an add and an edit`() {
+        val own = "+639171234567"
+        assertEquals(
+            ContactError.SelfPhone,
+            ContactWritePlan.apply(emptyList(), Change.Add(EmergencyContact(name = "Me", phone = "09171234567"), "-N1"), own)
+                .exceptionOrNull()
+        )
+        val list = listOf(EmergencyContact("-N1", "Ana", "+639170000001"))
+        assertEquals(
+            ContactError.SelfPhone,
+            ContactWritePlan.apply(list, Change.Update(EmergencyContact("-N1", "Ana", "9171234567")), own).exceptionOrNull()
+        )
+    }
 }

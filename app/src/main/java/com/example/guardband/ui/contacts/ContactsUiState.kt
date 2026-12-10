@@ -80,7 +80,10 @@ data class ContactsUiState(
      * Whether the account wears a band, so the contacts reach one; null until
      * the bands have been read. False shows "Not on a band yet".
      */
-    val wearsBand: Boolean? = null
+    val wearsBand: Boolean? = null,
+
+    /** The account's own number (stored form), null when it has none: never a contact. */
+    val ownPhone: String? = null
 ) {
     /** Every stored contact, with its reason when the band does not text it. */
     val rows: List<ContactRow> get() = ContactRow.rowsOf(contacts)

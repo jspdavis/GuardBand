@@ -19,14 +19,16 @@ object ContactInput {
 
     /**
      * Why the typed fields cannot be saved against [contacts], or null when
-     * they can. [editingId] is blank for a new contact.
+     * they can. [editingId] is blank for a new contact; [ownPhone] is the
+     * account's own number, null when it has none.
      */
     fun problemWith(
         name: String,
         phone: String,
         contacts: List<EmergencyContact>,
-        editingId: String = ""
-    ): String? = when (val check = SafetyContactRules.check(name, phone, contacts, editingId)) {
+        editingId: String = "",
+        ownPhone: String? = null
+    ): String? = when (val check = SafetyContactRules.check(name, phone, contacts, editingId, ownPhone)) {
         is SafetyContactRules.Check.Ok -> null
         is SafetyContactRules.Check.Refused -> when (check.problem) {
             SafetyContactRules.Problem.FULL -> ContactsViewModel.MSG_CONTACTS_FULL
@@ -34,6 +36,7 @@ object ContactInput {
             SafetyContactRules.Problem.NAME_TOO_LONG -> ContactsViewModel.MSG_NAME_TOO_LONG
             SafetyContactRules.Problem.PHONE_INVALID -> ContactsViewModel.MSG_PHONE_INVALID
             SafetyContactRules.Problem.DUPLICATE -> ContactsViewModel.MSG_DUPLICATE
+            SafetyContactRules.Problem.OWN_NUMBER -> ContactsViewModel.MSG_SELF_PHONE
         }
     }
 
@@ -63,6 +66,7 @@ object ContactInput {
     fun messageFor(error: Throwable, hasFlaggedContact: Boolean = false): String = when (error) {
         ContactError.MaximumContacts -> ContactsViewModel.MSG_CONTACTS_FULL
         ContactError.Duplicate -> ContactsViewModel.MSG_DUPLICATE
+        ContactError.SelfPhone -> ContactsViewModel.MSG_SELF_PHONE
         ContactError.Validation -> ContactsViewModel.MSG_PHONE_INVALID
         ContactError.NotFound -> ContactsViewModel.MSG_CONTACT_GONE
         ContactError.Network -> ContactsViewModel.MSG_NO_CONNECTION

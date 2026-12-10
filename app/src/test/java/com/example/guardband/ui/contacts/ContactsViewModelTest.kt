@@ -6,6 +6,7 @@ import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.SafetyContactRules
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeContactRepository
+import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -42,8 +43,9 @@ class ContactsViewModelTest {
 
     private fun viewModel(
         repository: FakeContactRepository,
-        bands: FakeBandRepository = FakeBandRepository()
-    ) = ContactsViewModel(repository, bands)
+        bands: FakeBandRepository = FakeBandRepository(),
+        phones: FakePhoneRepository = FakePhoneRepository()
+    ) = ContactsViewModel(repository, bands, phones)
 
     // ── Reads ─────────────────────────────────────────────────────────────────
 
@@ -549,4 +551,41 @@ class ContactsViewModelTest {
 
     private suspend fun firstMessage(vm: ContactsViewModel): String =
         (vm.events.first() as ContactsEvent.ShowMessage).text
+
+    // ── The account's own number (2026-12-10) ──────────────────────────────────
+
+    @Test
+    fun `the account's own number is refused before the repository is called`() = runTest {
+        val repository = FakeContactRepository()
+        val vm = viewModel(repository, phones = FakePhoneRepository(stored = "+639171234567"))
+        vm.uiState.first { !it.isLoading && it.ownPhone != null }
+
+        vm.onEditorSubmitted("", "Me", "0917 123 4567")
+
+        assertEquals(ContactsViewModel.MSG_SELF_PHONE, firstMessage(vm))
+        assertEquals(0, repository.added.size)
+    }
+
+    @Test
+    fun `the repository's own-number refusal is worded the same`() = runTest {
+        val repository = FakeContactRepository()
+        repository.addResult = Result.failure(ContactError.SelfPhone)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("", "Me", "09171234567")
+
+        assertEquals(ContactsViewModel.MSG_SELF_PHONE, firstMessage(vm))
+    }
+
+    @Test
+    fun `with no number of its own any valid number is accepted`() = runTest {
+        val repository = FakeContactRepository()
+        val vm = viewModel(repository, phones = FakePhoneRepository(stored = null))
+        vm.uiState.first { !it.isLoading }
+
+        vm.onEditorSubmitted("", "Ana", "09171234567")
+
+        assertEquals(ContactsViewModel.MSG_CONTACT_ADDED, firstMessage(vm))
+    }
 }

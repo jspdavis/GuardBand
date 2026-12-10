@@ -32,10 +32,11 @@ sealed class ContactError : Exception() {
     /**
      * The contact's phone matches the signed-in user's own phone.
      *
-     * A guardian cannot be the same person as the dependent: storing the same
-     * number would mean the band sends an emergency SMS to its own wearer's
-     * phone, which helps nobody. The check runs in [ContactFields.validated]
-     * after E.164 normalization so both sides are in the same canonical form.
+     * Storing it would mean the band sends an emergency SMS to its own
+     * wearer's phone, which helps nobody. The Safety tab's check
+     * ([SafetyContactRules.Problem.OWN_NUMBER], 2026-12-10) compares stored
+     * forms against `users/{uid}/phone`; the old sign-up path's
+     * [ContactFields.validated] compares E.164 forms.
      */
     object SelfPhone : ContactError()
 

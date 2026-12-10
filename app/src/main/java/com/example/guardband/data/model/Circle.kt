@@ -24,6 +24,10 @@ package com.example.guardband.data.model
  *   there is none. The rules count 24 hours from the server's own time.
  * @param bandId the owner's band, or null for a record written before bands
  *   were required (none should exist).
+ * @param primaryUids the primary guardians (2026-12-10), at most three, in
+ *   slot order (`primaryGuardians/{0|1|2}`). Every member reads them with
+ *   the Circle, which is how a guardian's phone learns its own tier. Empty
+ *   by default: nobody is primary until the wearer says so.
  */
 data class Circle(
     val id: String = "",
@@ -33,7 +37,8 @@ data class Circle(
     val inviteExpiresAt: Long = 0L,
     val createdAt: Long = 0L,
     val memberCount: Int = 0,
-    val bandId: String? = null
+    val bandId: String? = null,
+    val primaryUids: List<String> = emptyList()
 ) {
     companion object {
         /** The Security Rules' cap, owner included. */
@@ -63,6 +68,8 @@ enum class CircleRole(val wire: String) {
  * @param deviceId the band to show for this member: the Circle's band for its
  *   [CircleRole.WEARER], null for a guardian (guardians' own bands, if they
  *   wear one, are not shared in a Circle they did not create).
+ * @param isPrimary whether the wearer made this guardian a primary one
+ *   ([Circle.primaryUids]); never the wearer.
  */
 data class CircleMember(
     val uid: String,
@@ -71,5 +78,6 @@ data class CircleMember(
     val role: CircleRole = CircleRole.GUARDIAN,
     val deviceId: String? = null,
     val joinedAt: Long = 0L,
-    val isCurrentUser: Boolean = false
+    val isCurrentUser: Boolean = false,
+    val isPrimary: Boolean = false
 )

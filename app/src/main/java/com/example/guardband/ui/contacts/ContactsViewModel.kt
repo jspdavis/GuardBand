@@ -10,6 +10,7 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.ContactRepository
+import com.example.guardband.data.repository.PhoneRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,11 +40,13 @@ import kotlinx.coroutines.launch
  * shows the number as it will be stored.
  *
  * Host-scoped (the Device tab reads its count, Track its emptiness), so there
- * is one contacts listener and one band listener.
+ * is one contacts listener, one band listener and one listener on the
+ * account's own number (a contact may not be it, 2026-12-10).
  */
 class ContactsViewModel(
     private val contactRepository: ContactRepository,
-    private val bandRepository: BandRepository
+    private val bandRepository: BandRepository,
+    private val phoneRepository: PhoneRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ContactsUiState(isLoading = true))
@@ -55,6 +58,7 @@ class ContactsViewModel(
     init {
         observeContacts()
         observeBand()
+        observeOwnPhone()
     }
 
     // ── Adding ────────────────────────────────────────────────────────────────
@@ -127,7 +131,7 @@ class ContactsViewModel(
         val state = _uiState.value
         if (state.isMutating) return
 
-        ContactInput.problemWith(name, phone, state.contacts, editingId = contactId)?.let {
+        ContactInput.problemWith(name, phone, state.contacts, editingId = contactId, ownPhone = state.ownPhone)?.let {
             _events.trySend(ContactsEvent.ShowMessage(it))
             return
         }
@@ -202,6 +206,18 @@ class ContactsViewModel(
         }
     }
 
+    /**
+     * The account's own number, so the editor can refuse it early. A failed
+     * read keeps the last one: the repository checks again on every write.
+     */
+    private fun observeOwnPhone() {
+        viewModelScope.launch {
+            phoneRepository.observeOwnPhone().collect { result ->
+                result.onSuccess { phone -> _uiState.update { it.copy(ownPhone = phone) } }
+            }
+        }
+    }
+
     // ── Errors ────────────────────────────────────────────────────────────────
 
     /** Wording for a failure, shared with onboarding ([ContactInput]). */
@@ -219,6 +235,9 @@ class ContactsViewModel(
         const val MSG_CONTACTS_FULL = "You can have up to 3 contacts. Remove one to add another."
         const val MSG_DUPLICATE = "That number is already one of your contacts."
 
+        // DESIGN: Jul (wording)
+        const val MSG_SELF_PHONE = "That's your own number. Add someone who can come and help."
+
         const val MSG_PICKED_NO_NUMBER = "That contact has no phone number."
         const val MSG_NO_PICKER = "No app on this phone can pick a contact. Type the number instead."
         const val MSG_PICK_FAILED = "Could not read that contact. Type the number instead."
@@ -233,7 +252,11 @@ class ContactsViewModel(
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                ContactsViewModel(RepositoryProvider.contactRepository, RepositoryProvider.bandRepository)
+                ContactsViewModel(
+                    RepositoryProvider.contactRepository,
+                    RepositoryProvider.bandRepository,
+                    RepositoryProvider.phoneRepository
+                )
             }
         }
     }

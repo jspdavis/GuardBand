@@ -33,6 +33,9 @@ import kotlin.coroutines.resumeWithException
  * - `userCircles/{uid}/{c}`: `true`
  * - `invites/{code}`: `circleId, bandId, createdBy, createdAt, expiresAt`
  * - `deviceViewers/{band}/{uid}/{c}`: `true`
+ * - `circles/{c}/primaryGuardians/{0|1|2}`: a guardian's uid (2026-12-10)
+ * - `circlePhones/{c}/{uid}`: a guardian's number, for the wearer only
+ *   (2026-12-10); written with the join, removed with the membership
  *
  * **Every change of who may read a band is one multi-path update**: the
  * rules refuse a membership without its `memberCount` step and its
@@ -247,6 +250,38 @@ class FirebaseCircleRepository(
         root.updatePaths(circleDeletion(circleId, circle))
     }
 
+    override suspend fun setPrimary(circleId: String, memberUid: String, primary: Boolean): Result<Unit> =
+        circleResult {
+            val uid = requireUid()
+            if (memberUid == uid) throw CircleError.NotAuthorized
+            val circle = requireOwnedCircle(circleId)
+            val role = circle.child(NODE_MEMBERS).child(memberUid).child(FIELD_ROLE).value as? String
+            if (primary && role != CircleRole.GUARDIAN.wire) throw CircleError.NotMember
+            val updates = CircleWritePlan.primaryChange(circleId, primarySlotsOf(circle), memberUid, primary)
+                ?: throw CircleError.PrimaryFull
+            if (updates.isNotEmpty()) root.updatePaths(updates)
+        }
+
+    override suspend fun stepDownAsPrimary(circleId: String): Result<Unit> = circleResult {
+        val uid = requireUid()
+        val circle = readCircleOrNull(circleId) ?: throw CircleError.NotMember
+        val updates = CircleWritePlan.primaryChange(circleId, primarySlotsOf(circle), uid, primary = false)
+            .orEmpty()
+        if (updates.isNotEmpty()) root.updatePaths(updates)
+    }
+
+    override suspend fun sharedPhones(circleId: String): Result<Map<String, String>> = circleResult {
+        requireOwnedCircle(circleId)
+        root.child(CircleWritePlan.NODE_CIRCLE_PHONES).child(circleId).readOnce().children
+            .mapNotNull { child ->
+                val uid = child.key ?: return@mapNotNull null
+                val phone = (child.value as? String)?.let(SafetyContactRules::normalizePhone)
+                    ?: return@mapNotNull null
+                uid to phone
+            }
+            .toMap()
+    }
+
     // ── Guardian: join, leave ────────────────────────────────────────────────
 
     override suspend fun joinCircleByCode(code: String): Result<Circle> = circleResult {
@@ -266,6 +301,10 @@ class FirebaseCircleRepository(
         if (root.child(NODE_USER_CIRCLES).child(uid).child(circleId).readOnce().exists()) {
             throw CircleError.AlreadyMember
         }
+        // Shared with this Circle's wearer by joining (the join screen says
+        // so). A number stored before the Safety tab's rules is not shared.
+        val phone = (root.child(NODE_USERS).child(uid).child(FIELD_PHONE).readOnce().value as? String)
+            ?.let(SafetyContactRules::normalizePhone)
 
         try {
             retryOnceIfRefused {
@@ -273,12 +312,13 @@ class FirebaseCircleRepository(
                     .readOnce().getValue(Long::class.java) ?: throw CircleError.CodeNotFound
                 if (count >= Circle.MAX_MEMBERS) throw CircleError.CircleFull
                 root.updatePaths(
-                    mapOf(
-                        "$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$uid" to
-                            memberRecord(CircleRole.GUARDIAN, inviteCode = normalized),
-                        "$NODE_CIRCLES/$circleId/$FIELD_MEMBER_COUNT" to count + 1,
-                        "$NODE_USER_CIRCLES/$uid/$circleId" to true,
-                        "$NODE_DEVICE_VIEWERS/$band/$uid/$circleId" to true
+                    CircleWritePlan.join(
+                        circleId = circleId,
+                        bandId = band,
+                        uid = uid,
+                        currentCount = count,
+                        memberRecord = memberRecord(CircleRole.GUARDIAN, inviteCode = normalized),
+                        phone = phone
                     )
                 )
             }
@@ -376,21 +416,33 @@ class FirebaseCircleRepository(
     private fun memberRecord(role: CircleRole, inviteCode: String?): Map<String, Any> =
         CircleWritePlan.memberRecord(role, ServerValue.TIMESTAMP, inviteCode, myName(), myPhotoUrl())
 
-    /** One membership out: the record, the count, the list entry and the read access, together. */
+    /**
+     * One membership out ([CircleWritePlan.membershipRemoval]): the record,
+     * the count, the list entry, the read access, the shared number and its
+     * primary slot, together.
+     */
     private fun membershipRemovalInto(
         updates: MutableMap<String, Any?>,
         circleId: String,
         circle: DataSnapshot,
         memberUid: String
     ) {
-        val count = circle.child(FIELD_MEMBER_COUNT).getValue(Long::class.java) ?: 1L
-        updates["$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$memberUid"] = null
-        updates["$NODE_CIRCLES/$circleId/$FIELD_MEMBER_COUNT"] = count - 1
-        updates["$NODE_USER_CIRCLES/$memberUid/$circleId"] = null
-        (circle.child(FIELD_BAND_ID).value as? String)?.let { band ->
-            updates["$NODE_DEVICE_VIEWERS/$band/$memberUid/$circleId"] = null
-        }
+        updates += CircleWritePlan.membershipRemoval(
+            circleId = circleId,
+            bandId = circle.child(FIELD_BAND_ID).value as? String,
+            currentCount = circle.child(FIELD_MEMBER_COUNT).getValue(Long::class.java) ?: 1L,
+            memberUid = memberUid,
+            primarySlots = primarySlotsOf(circle)
+        )
     }
+
+    /** `primaryGuardians` as stored: slot to uid. */
+    private fun primarySlotsOf(circle: DataSnapshot): Map<String, String> =
+        circle.child(CircleWritePlan.NODE_PRIMARY_GUARDIANS).children.mapNotNull { slot ->
+            val key = slot.key ?: return@mapNotNull null
+            val uid = slot.value as? String ?: return@mapNotNull null
+            key to uid
+        }.toMap()
 
     private fun revokeInto(updates: MutableMap<String, Any?>, circleId: String, circle: DataSnapshot) {
         val code = circle.child(FIELD_ACTIVE_INVITE).value as? String ?: return
@@ -425,13 +477,15 @@ class FirebaseCircleRepository(
             createdAt = snapshot.child(FIELD_CREATED_AT).getValue(Long::class.java) ?: 0L,
             memberCount = snapshot.child(FIELD_MEMBER_COUNT).getValue(Long::class.java)?.toInt()
                 ?: snapshot.child(NODE_MEMBERS).childrenCount.toInt(),
-            bandId = snapshot.child(FIELD_BAND_ID).value as? String
+            bandId = snapshot.child(FIELD_BAND_ID).value as? String,
+            primaryUids = CircleWritePlan.primaryUids(primarySlotsOf(snapshot))
         )
     }
 
     /** Members from the Circle record alone; the wearer carries the Circle's band. */
     private fun parseMembers(snapshot: DataSnapshot, myUid: String): List<CircleMember> {
         val band = snapshot.child(FIELD_BAND_ID).value as? String
+        val primary = CircleWritePlan.primaryUids(primarySlotsOf(snapshot)).toSet()
         return snapshot.child(NODE_MEMBERS).children.mapNotNull { child ->
             val uid = child.key ?: return@mapNotNull null
             val role = CircleRole.fromWire(child.child(FIELD_ROLE).value as? String)
@@ -442,7 +496,8 @@ class FirebaseCircleRepository(
                 role = role,
                 deviceId = if (role == CircleRole.WEARER) band else null,
                 joinedAt = child.child(FIELD_JOINED_AT).getValue(Long::class.java) ?: 0L,
-                isCurrentUser = uid == myUid
+                isCurrentUser = uid == myUid,
+                isPrimary = role == CircleRole.GUARDIAN && uid in primary
             )
         }.sortedWith(
             compareByDescending<CircleMember> { it.isCurrentUser }
@@ -575,6 +630,7 @@ class FirebaseCircleRepository(
         const val NODE_USERS = "users"
 
         const val FIELD_BAND = "band"
+        const val FIELD_PHONE = "phone"
         const val FIELD_NAME = "name"
         const val FIELD_OWNER_UID = "ownerUid"
         const val FIELD_BAND_ID = "bandId"

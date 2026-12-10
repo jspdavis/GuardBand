@@ -24,6 +24,8 @@ object CircleWritePlan {
     const val NODE_INVITES = "invites"
     const val NODE_DEVICE_VIEWERS = "deviceViewers"
     const val NODE_MEMBERS = "members"
+    const val NODE_CIRCLE_PHONES = "circlePhones"
+    const val NODE_PRIMARY_GUARDIANS = "primaryGuardians"
 
     const val FIELD_OWNER_UID = "ownerUid"
     const val FIELD_BAND_ID = "bandId"
@@ -42,6 +44,12 @@ object CircleWritePlan {
 
     /** In step with the member record's `photoUrl` rule. */
     const val MAX_PHOTO_URL = 512
+
+    /**
+     * The primary guardian slots, in order (2026-12-10). Fixed keys, so the
+     * cap of three is the structure: the rules cannot count children.
+     */
+    val PRIMARY_SLOTS: List<String> = listOf("0", "1", "2")
 
     /**
      * What is stored about a Circle that is about to be deleted: enough to
@@ -102,12 +110,16 @@ object CircleWritePlan {
     )
 
     /**
-     * Ends [circle]: the Circle, every member's list entry, every guardian's
-     * read access through it, and its live invite. The owner's own access is
-     * its band ownership, which this leaves alone.
+     * Ends [circle]: the Circle (its primary slots with it), every member's
+     * list entry, every guardian's read access through it, the numbers its
+     * guardians shared with the wearer, and its live invite. The owner's own
+     * access is its band ownership, which this leaves alone.
      */
     fun deletion(circle: Existing): Map<String, Any?> {
-        val updates = linkedMapOf<String, Any?>("$NODE_CIRCLES/${circle.circleId}" to null)
+        val updates = linkedMapOf<String, Any?>(
+            "$NODE_CIRCLES/${circle.circleId}" to null,
+            "$NODE_CIRCLE_PHONES/${circle.circleId}" to null
+        )
         for (memberUid in circle.memberUids) {
             updates["$NODE_USER_CIRCLES/$memberUid/${circle.circleId}"] = null
             if (circle.bandId != null && memberUid != circle.ownerUid) {
@@ -117,4 +129,77 @@ object CircleWritePlan {
         circle.activeInvite?.let { updates["$NODE_INVITES/$it"] = null }
         return updates
     }
+
+    /**
+     * A guardian joining [circleId] (whose band is [bandId]): its member
+     * record, the count one up, its list entry, its read access, and, when it
+     * has a number ([phone], stored form), the copy its wearer may read
+     * (`circlePhones`). One write, so the rules see the membership the copy
+     * needs.
+     */
+    fun join(
+        circleId: String,
+        bandId: String,
+        uid: String,
+        currentCount: Long,
+        memberRecord: Map<String, Any>,
+        phone: String?
+    ): Map<String, Any?> = buildMap {
+        put("$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$uid", memberRecord)
+        put("$NODE_CIRCLES/$circleId/$FIELD_MEMBER_COUNT", currentCount + 1)
+        put("$NODE_USER_CIRCLES/$uid/$circleId", true)
+        put("$NODE_DEVICE_VIEWERS/$bandId/$uid/$circleId", true)
+        if (phone != null) put("$NODE_CIRCLE_PHONES/$circleId/$uid", phone)
+    }
+
+    /**
+     * One membership out, by leaving or by the owner's removal: the record,
+     * the count one down, the list entry, the read access, the shared number
+     * and every primary slot naming [memberUid] ([primarySlots] is slot to
+     * uid, as stored). The rules refuse the removal without any of them.
+     */
+    fun membershipRemoval(
+        circleId: String,
+        bandId: String?,
+        currentCount: Long,
+        memberUid: String,
+        primarySlots: Map<String, String>
+    ): Map<String, Any?> = buildMap {
+        put("$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$memberUid", null)
+        put("$NODE_CIRCLES/$circleId/$FIELD_MEMBER_COUNT", currentCount - 1)
+        put("$NODE_USER_CIRCLES/$memberUid/$circleId", null)
+        if (bandId != null) put("$NODE_DEVICE_VIEWERS/$bandId/$memberUid/$circleId", null)
+        put("$NODE_CIRCLE_PHONES/$circleId/$memberUid", null)
+        putAll(primaryChange(circleId, primarySlots, memberUid, primary = false).orEmpty())
+    }
+
+    /**
+     * Makes [memberUid] a primary guardian of [circleId] ([primary] true) or
+     * not. [primarySlots] is slot to uid, as stored.
+     *
+     * Making one primary takes the first free slot, and is an empty map when
+     * it already has one; null when all [PRIMARY_SLOTS] are taken. Clearing
+     * deletes every slot naming it (empty when none does). Nobody is primary
+     * by default.
+     */
+    fun primaryChange(
+        circleId: String,
+        primarySlots: Map<String, String>,
+        memberUid: String,
+        primary: Boolean
+    ): Map<String, Any?>? {
+        val base = "$NODE_CIRCLES/$circleId/$NODE_PRIMARY_GUARDIANS"
+        if (!primary) {
+            return primarySlots.filterValues { it == memberUid }.keys
+                .filter { it in PRIMARY_SLOTS }
+                .associate { "$base/$it" to null }
+        }
+        if (primarySlots.any { (slot, uid) -> slot in PRIMARY_SLOTS && uid == memberUid }) return emptyMap()
+        val free = PRIMARY_SLOTS.firstOrNull { it !in primarySlots } ?: return null
+        return mapOf("$base/$free" to memberUid)
+    }
+
+    /** The uids in [primarySlots], in slot order; anything outside the three slots is ignored. */
+    fun primaryUids(primarySlots: Map<String, String>): List<String> =
+        PRIMARY_SLOTS.mapNotNull { primarySlots[it] }.distinct()
 }

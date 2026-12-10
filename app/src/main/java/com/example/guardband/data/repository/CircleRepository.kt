@@ -86,6 +86,28 @@ interface CircleRepository {
     suspend fun deleteCircle(circleId: String): Result<Unit>
 
     /**
+     * Makes the guardian [memberUid] a primary guardian of [circleId], or
+     * not (2026-12-10). Owner only. At most three: a fourth fails with
+     * [CircleError.PrimaryFull]. [CircleError.NotMember] when [memberUid] is
+     * not a guardian of it. Already so is success.
+     */
+    suspend fun setPrimary(circleId: String, memberUid: String, primary: Boolean): Result<Unit>
+
+    /**
+     * The signed-in guardian stops being a primary guardian of [circleId]
+     * (it may drop its own slot; only the wearer can give one). Not primary
+     * is success.
+     */
+    suspend fun stepDownAsPrimary(circleId: String): Result<Unit>
+
+    /**
+     * The numbers [circleId]'s guardians shared with its wearer, by uid,
+     * stored form (`circlePhones`). Owner only; a one-shot read. A guardian
+     * with no number is absent.
+     */
+    suspend fun sharedPhones(circleId: String): Result<Map<String, String>>
+
+    /**
      * Brings the account's own entries up to date in every Circle it is in:
      * the name and photo in its member record, and the `deviceViewers` entry a
      * guardian membership gives (healing one a band change left behind).
@@ -112,6 +134,9 @@ sealed class CircleError : Exception() {
     object NotMember : CircleError()
     object NotAuthorized : CircleError()
     object OwnerCannotLeave : CircleError()
+
+    /** Three primary guardians already: one must be cleared first. */
+    object PrimaryFull : CircleError()
     object PermissionDenied : CircleError()
     object Network : CircleError()
 

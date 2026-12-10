@@ -105,9 +105,10 @@ class FirebaseContactRepository(
      * [ContactWritePlan.apply], and writes both copies in one multi-path update
      * ([ContactWritePlan.paths]). Returns the list it stored.
      *
-     * The read gives the stored list, the band the account wears and its
-     * name (the band copy's first name). A refused change throws its
-     * [ContactError] before anything is written.
+     * The read gives the stored list, the band the account wears, its
+     * name (the band copy's first name) and its own number (a contact may
+     * not be it). A refused change throws its [ContactError] before anything
+     * is written.
      *
      * Each half has its own [TIMEOUT_MS], because they mean different things
      * (2026-12-09). A read with no answer is [ContactError.Network]: an RTDB
@@ -124,8 +125,9 @@ class FirebaseContactRepository(
         val current = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
         val band = user.child(FIELD_BAND).value as? String
         val name = user.child(FIELD_NAME).value as? String
+        val ownPhone = PhoneWritePlan.storedForm(user.child(PhoneWritePlan.FIELD_PHONE).value)
 
-        val next = ContactWritePlan.apply(current, change).getOrThrow()
+        val next = ContactWritePlan.apply(current, change, ownPhone).getOrThrow()
         withTimeoutOrNull(TIMEOUT_MS) {
             database.reference.updatePaths(ContactWritePlan.paths(uid, band, next, name, ServerValue.TIMESTAMP))
         } ?: throw ContactError.Unconfirmed

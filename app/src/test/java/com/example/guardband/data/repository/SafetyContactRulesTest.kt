@@ -137,4 +137,14 @@ class SafetyContactRulesTest {
             SafetyContactRules.check(" Ana Cruz ", "0917-123-4567", emptyList())
         )
     }
+
+    @Test
+    fun `the account's own number is refused, in any spelling`() {
+        assertEquals(
+            Check.Refused(Problem.OWN_NUMBER),
+            SafetyContactRules.check("Me", "0917 123 4567", emptyList(), ownPhone = "+639171234567")
+        )
+        assertTrue(SafetyContactRules.check("Ana", "09171234568", emptyList(), ownPhone = "+639171234567") is Check.Ok)
+        assertTrue(SafetyContactRules.check("Ana", "09171234567", emptyList(), ownPhone = null) is Check.Ok)
+    }
 }

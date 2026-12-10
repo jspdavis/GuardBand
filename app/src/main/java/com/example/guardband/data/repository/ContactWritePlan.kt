@@ -43,12 +43,17 @@ object ContactWritePlan {
      * The list [change] leaves of [current], or the [ContactError] that
      * refuses it: [ContactError.MaximumContacts] for an add at the cap,
      * [ContactError.Duplicate], [ContactError.Validation] for a name or number
-     * [SafetyContactRules] refuses, [ContactError.NotFound] for an edit or
-     * delete of a contact that is gone.
+     * [SafetyContactRules] refuses, [ContactError.SelfPhone] for the
+     * account's own number ([ownPhone], stored form, null when it has none),
+     * [ContactError.NotFound] for an edit or delete of a contact that is gone.
      */
-    fun apply(current: List<EmergencyContact>, change: Change): Result<List<EmergencyContact>> =
+    fun apply(
+        current: List<EmergencyContact>,
+        change: Change,
+        ownPhone: String? = null
+    ): Result<List<EmergencyContact>> =
         when (change) {
-            is Change.Add -> checked(change.contact, current, editingId = "").map { (name, phone) ->
+            is Change.Add -> checked(change.contact, current, editingId = "", ownPhone).map { (name, phone) ->
                 current + EmergencyContact(id = change.newId, name = name, phone = phone)
             }
 
@@ -56,7 +61,7 @@ object ContactWritePlan {
                 change.contact.id.isBlank() || current.none { it.id == change.contact.id } ->
                     Result.failure(ContactError.NotFound)
 
-                else -> checked(change.contact, current, editingId = change.contact.id).map { (name, phone) ->
+                else -> checked(change.contact, current, editingId = change.contact.id, ownPhone).map { (name, phone) ->
                     current.map {
                         if (it.id == change.contact.id) EmergencyContact(id = it.id, name = name, phone = phone) else it
                     }
@@ -127,14 +132,16 @@ object ContactWritePlan {
     private fun checked(
         contact: EmergencyContact,
         current: List<EmergencyContact>,
-        editingId: String
+        editingId: String,
+        ownPhone: String?
     ): Result<Pair<String, String>> =
-        when (val check = SafetyContactRules.check(contact.name, contact.phone, current, editingId)) {
+        when (val check = SafetyContactRules.check(contact.name, contact.phone, current, editingId, ownPhone)) {
             is SafetyContactRules.Check.Ok -> Result.success(check.name to check.phone)
             is SafetyContactRules.Check.Refused -> Result.failure(
                 when (check.problem) {
                     SafetyContactRules.Problem.FULL -> ContactError.MaximumContacts
                     SafetyContactRules.Problem.DUPLICATE -> ContactError.Duplicate
+                    SafetyContactRules.Problem.OWN_NUMBER -> ContactError.SelfPhone
                     SafetyContactRules.Problem.NAME_MISSING,
                     SafetyContactRules.Problem.NAME_TOO_LONG,
                     SafetyContactRules.Problem.PHONE_INVALID -> ContactError.Validation
