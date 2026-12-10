@@ -1,6 +1,8 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertType
+import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
@@ -59,6 +61,12 @@ data class TrackUiState(
      * card and the check-in pill.
      */
     val signal: TrackSignal = TrackSignal.Loading,
+
+    /**
+     * The shown band's panic acknowledgements, uid to time (Batch C1), handed
+     * over with the alerts: what "<name> is on it" on the stub reads.
+     */
+    val panicAcks: Map<Long, Map<String, Long>> = emptyMap(),
 
     /**
      * The signal the stub's tap put on the map, or null. While set, the
@@ -167,6 +175,17 @@ data class TrackUiState(
     /** The contact prompt was dismissed for this account on this phone ([ContactPromptPrefs]). */
     val contactPromptDismissed: Boolean = false
 ) {
+    /**
+     * "<name> is on it" for the stub, when its signal is a panic someone
+     * acknowledged (Batch C1); the names are the shown Circle's members.
+     */
+    val signalOnIt: OnIt?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            if (latest.type != AlertType.PANIC) return null
+            return OnIt.of(panicAcks[latest.alert.sequenceId].orEmpty(), circleMembers)
+        }
+
     /**
      * "Add an emergency contact" (2026-12-06): on the account's own band
      * only, since only a wearer's band texts anyone, while it has no

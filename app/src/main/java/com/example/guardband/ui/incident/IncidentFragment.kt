@@ -19,6 +19,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.R
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.ui.alert.OnItText
+import com.example.guardband.ui.alert.StatusChoice
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.track.Elapsed
@@ -61,7 +63,8 @@ import org.osmdroid.views.overlay.Polyline
  * incident_summary, iv_incident_icon, tv_incident_type, tv_incident_status,
  * tv_incident_time, ll_incident_place, tv_incident_place, ll_incident_battery,
  * iv_incident_battery_icon, tv_incident_battery, tv_incident_updates,
- * tv_incident_latest_update, tv_incident_no_updates.
+ * tv_incident_latest_update, tv_incident_no_updates, tv_incident_on_it,
+ * btn_incident_acknowledge (Batch C1).
  */
 class IncidentFragment : Fragment(R.layout.fragment_incident) {
 
@@ -83,6 +86,8 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
     private lateinit var summary: View
     private lateinit var ivIcon: ImageView
     private lateinit var tvStatus: TextView
+    private lateinit var tvOnIt: TextView
+    private lateinit var btnAcknowledge: View
     private lateinit var tvTime: TextView
     private lateinit var placeRow: View
     private lateinit var tvPlace: TextView
@@ -121,6 +126,9 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         summary = view.findViewById(R.id.incident_summary)
         ivIcon = view.findViewById(R.id.iv_incident_icon)
         tvStatus = view.findViewById(R.id.tv_incident_status)
+        tvOnIt = view.findViewById(R.id.tv_incident_on_it)
+        btnAcknowledge = view.findViewById(R.id.btn_incident_acknowledge)
+        btnAcknowledge.setOnClickListener { viewModel.onAcknowledgeClicked() }
         tvTime = view.findViewById(R.id.tv_incident_time)
         placeRow = view.findViewById(R.id.ll_incident_place)
         tvPlace = view.findViewById(R.id.tv_incident_place)
@@ -148,9 +156,7 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         bindPanicBadge()
         setUpMap()
 
-        tvStatus.setOnClickListener {
-            showStatusDialog(viewModel.uiState.value.status)
-        }
+        tvStatus.setOnClickListener { showStatusDialog() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -318,8 +324,15 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         val panic = incident.panic
         tvTime.text = timeText(panic, state.panicElapsed)
 
-        // Status chip for this panic
-        val status = state.status
+        // Who is on it, and Acknowledge for a guardian who is not yet (Batch C1).
+        val onIt = state.onIt
+        tvOnIt.isVisible = onIt != null
+        if (onIt != null) tvOnIt.text = OnItText.of(context, onIt)
+        btnAcknowledge.isVisible = state.showsAcknowledge
+        btnAcknowledge.isEnabled = !state.isAcknowledging
+
+        // Status chip for this panic: Acknowledged once anyone is on it.
+        val status = state.shownStatus
         tvStatus.isVisible = true
         when (status) {
             AlertStatus.ACTIVE -> {
@@ -380,27 +393,22 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         tvNoUpdates.isVisible = state.showsNoUpdates
     }
 
-    private fun showStatusDialog(currentStatus: AlertStatus) {
-        val options = arrayOf(
-            getString(R.string.action_status_active),
-            getString(R.string.action_acknowledge),
-            getString(R.string.action_resolve)
-        )
+    /** The status menu, by viewer: Resolve is not a supporting guardian's (Batch C1, [StatusChoice]). */
+    private fun showStatusDialog() {
+        val choices = viewModel.uiState.value.statusChoices
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.dialog_update_status_title)
-            .setItems(options) { _, which ->
-                val newStatus = when (which) {
-                    0 -> AlertStatus.ACTIVE
-                    1 -> AlertStatus.ACKNOWLEDGED
-                    2 -> AlertStatus.RESOLVED
-                    else -> return@setItems
-                }
-                if (newStatus != currentStatus) {
-                    viewModel.onUpdateStatus(newStatus)
-                }
+            .setItems(choices.map { getString(labelOf(it)) }.toTypedArray()) { _, which ->
+                choices.getOrNull(which)?.let(viewModel::onStatusChoice)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun labelOf(choice: StatusChoice): Int = when (choice) {
+        StatusChoice.ACTIVE -> R.string.action_status_active
+        StatusChoice.ACKNOWLEDGE -> R.string.action_acknowledge
+        StatusChoice.RESOLVE -> R.string.action_resolve
     }
 
     /**

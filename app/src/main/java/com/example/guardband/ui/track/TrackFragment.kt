@@ -35,6 +35,8 @@ import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
+import com.example.guardband.ui.alert.OnIt
+import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
@@ -320,7 +322,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     viewModel.onAlertsChanged(
                         state.history,
                         loaded = !state.isLoading,
-                        failed = state.errorMessage != null
+                        failed = state.errorMessage != null,
+                        panicAcks = state.acks
                     )
                 }
             }
@@ -666,7 +669,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // update never reloads the tiles.
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
-        renderSignal(state.signal)
+        renderSignal(state.signal, state.signalOnIt)
         btnNavigate.isEnabled = state.navigateEnabled
 
         // Before showFix, so a marker created now gets the face. Draws nothing
@@ -916,7 +919,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * and symbol, with how long ago it was. A tap puts it on the map
      * ([TrackViewModel.onSignalClicked]); with no band, it opens the join step.
      */
-    private fun renderSignal(signal: TrackSignal) {
+    private fun renderSignal(signal: TrackSignal, onIt: OnIt?) {
         val context = context ?: return
         val (header, colorRes, iconRes) = when (signal) {
             is TrackSignal.Latest -> {
@@ -937,7 +940,10 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             TrackSignal.Unavailable -> Triple(getString(R.string.label_track_signal_header), R.color.rule_unmet, R.drawable.ic_warning)
         }
         tvCheckInLabel?.text = header
-        tvCheckIn.text = signalText(signal)
+        // "just now · Ana is on it" for a panic someone acknowledged (Batch C1).
+        tvCheckIn.text = signalText(signal).let { time ->
+            if (onIt == null) time else getString(R.string.label_track_signal_on_it, time, OnItText.of(context, onIt))
+        }
 
         val color = context.getColor(colorRes)
         ivCheckInStatus?.let { iv ->

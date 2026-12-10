@@ -81,6 +81,15 @@ data class AlertUiState(
      */
     val statuses: Map<Long, AlertStatus> = emptyMap(),
 
+    /** Each panic's acknowledgements, uid to time (Batch C1, `incidentAcks`). */
+    val acks: Map<Long, Map<String, Long>> = emptyMap(),
+
+    /**
+     * Who is looking at the band's panics, for the status menu
+     * ([PanicChoices]): the wearer, a primary or a supporting guardian.
+     */
+    val viewer: PanicViewer = PanicViewer.SUPPORTING,
+
     /**
      * The clock when the list was last read or last ticked
      * ([AlertViewModel.TICK_INTERVAL_MS]): what "5 min ago" and "Today" are
@@ -92,13 +101,27 @@ data class AlertUiState(
     fun placeNameFor(alert: Alert): String? =
         alert.location?.let { placeNames[AlertPlaces.keyOf(it)] }
 
-    /** [alerts] as rows, each with its place name if known, how long ago it was, and its status for panics. */
-    fun rowsOf(alerts: List<Alert>): List<AlertRow> = alerts.map { alert ->
-        val resolvedStatus = if (alert.alertType() == AlertType.PANIC) {
-            statuses[alert.sequenceId] ?: alert.status
+    /**
+     * A panic's status as the chip shows it: stored, else the alert's own,
+     * and Acknowledged once anyone has acknowledged an Active one
+     * ([PanicChoices.shownStatus]); null for anything but a panic.
+     */
+    private fun shownStatusOf(alert: Alert): AlertStatus? =
+        if (alert.alertType() == AlertType.PANIC) {
+            PanicChoices.shownStatus(
+                statuses[alert.sequenceId] ?: alert.status,
+                anyAck = acks[alert.sequenceId].orEmpty().isNotEmpty()
+            )
         } else {
             null
         }
+
+    /** The status menu's entries for this viewer ([PanicChoices]). */
+    val statusChoices: List<StatusChoice> get() = PanicChoices.choicesFor(viewer)
+
+    /** [alerts] as rows, each with its place name if known, how long ago it was, and its status for panics. */
+    fun rowsOf(alerts: List<Alert>): List<AlertRow> = alerts.map { alert ->
+        val resolvedStatus = shownStatusOf(alert)
         val resolvedAlert = if (resolvedStatus != null && alert.status != resolvedStatus) {
             alert.copy(status = resolvedStatus)
         } else {
@@ -115,11 +138,7 @@ data class AlertUiState(
 
     /** [latest] as an [AlertRow], with overlaid resolution status if it is a panic. */
     fun latestRow(): AlertRow? = latest?.let { alert ->
-        val resolvedStatus = if (alert.alertType() == AlertType.PANIC) {
-            statuses[alert.sequenceId] ?: alert.status
-        } else {
-            null
-        }
+        val resolvedStatus = shownStatusOf(alert)
         val resolvedAlert = if (resolvedStatus != null && alert.status != resolvedStatus) {
             alert.copy(status = resolvedStatus)
         } else {

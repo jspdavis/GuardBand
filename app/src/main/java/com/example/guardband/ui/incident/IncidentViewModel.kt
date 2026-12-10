@@ -9,6 +9,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.AlertError
 import com.example.guardband.data.repository.AlertHistory
 import com.example.guardband.data.repository.AlertRepository
@@ -16,6 +19,8 @@ import com.example.guardband.data.repository.GeocoderPlaceRepository
 import com.example.guardband.data.repository.PlaceLookup
 import com.example.guardband.data.repository.PlaceRepository
 import com.example.guardband.ui.alert.AlertPlaces
+import com.example.guardband.ui.alert.PanicChoices
+import com.example.guardband.ui.alert.StatusChoice
 import com.example.guardband.ui.track.Clock
 import com.example.guardband.ui.track.MapLayerPrefs
 import kotlinx.coroutines.Job
@@ -58,10 +63,14 @@ class IncidentViewModel(
     layerPrefs: MapLayerPrefs,
     private val placeRepository: PlaceRepository = PlaceRepository.NONE,
     private val clock: Clock = Clock.SYSTEM,
-    private val ticks: Flow<Unit> = emptyFlow()
+    private val ticks: Flow<Unit> = emptyFlow(),
+    private val circleRepository: CircleRepository? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(IncidentUiState(layer = layerPrefs.layer))
+    private val _uiState = MutableStateFlow(
+        IncidentUiState(layer = layerPrefs.layer, myUid = authRepository?.currentUser()?.id)
+    )
     val uiState: StateFlow<IncidentUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<IncidentEvent>(Channel.BUFFERED)
@@ -70,6 +79,11 @@ class IncidentViewModel(
     /** The live reads, cancelled and replaced on retry. */
     private var observeJob: Job? = null
     private var observeStatusesJob: Job? = null
+
+    /** The account's Circles, and the members read of the band's one. */
+    private var circles: List<Circle> = emptyList()
+    private var membersJob: Job? = null
+    private var membersCircleId: String? = null
 
     /** Whether the panic point's name has been asked for, or is being. */
     private var placeRequested = false
@@ -81,6 +95,61 @@ class IncidentViewModel(
         observe()
         viewModelScope.launch {
             ticks.collect { _uiState.update { it.copy(nowMillis = clock.nowMillis()) } }
+        }
+        circleRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeMyCircles().collect { result ->
+                    result.getOrNull()?.let { circles = it; followCircle() }
+                }
+            }
+        }
+    }
+
+    /**
+     * The band's Circle, once both the panic (whose `deviceId` is the band)
+     * and the Circles are known: who is looking, and its members' names.
+     */
+    private fun followCircle() {
+        val band = _uiState.value.incident?.panic?.deviceId ?: return
+        val circle = PanicChoices.circleOf(band, circles)
+        val viewer = PanicChoices.viewerOf(_uiState.value.myUid, circle)
+        _uiState.update { it.copy(viewer = viewer) }
+        val repo = circleRepository ?: return
+        if (circle?.id == membersCircleId) return
+        membersJob?.cancel()
+        membersCircleId = circle?.id
+        if (circle == null) {
+            _uiState.update { it.copy(members = emptyList()) }
+            return
+        }
+        membersJob = viewModelScope.launch {
+            repo.observeCircleMembers(circle.id).collect { result ->
+                result.getOrNull()?.let { members -> _uiState.update { it.copy(members = members) } }
+            }
+        }
+    }
+
+    /**
+     * Acknowledge (Batch C1): the account's acknowledgement of this panic.
+     * It stops the primary guardians' alarms when it is a primary's, and
+     * everyone then reads "<name> is on it". Not a status write.
+     */
+    fun onAcknowledgeClicked() {
+        if (_uiState.value.isAcknowledging) return
+        _uiState.update { it.copy(isAcknowledging = true) }
+        viewModelScope.launch {
+            val result = alertRepository.acknowledgePanic(panicSequenceId)
+            _uiState.update { it.copy(isAcknowledging = false) }
+            result.onFailure { _events.send(IncidentEvent.ShowMessage(MSG_ACK_FAILED)) }
+        }
+    }
+
+    /** A status menu entry, by viewer ([PanicChoices]). */
+    fun onStatusChoice(choice: StatusChoice) {
+        when (choice) {
+            StatusChoice.ACTIVE -> if (_uiState.value.status != AlertStatus.ACTIVE) onUpdateStatus(AlertStatus.ACTIVE)
+            StatusChoice.ACKNOWLEDGE -> onAcknowledgeClicked()
+            StatusChoice.RESOLVE -> if (_uiState.value.status != AlertStatus.RESOLVED) onUpdateStatus(AlertStatus.RESOLVED)
         }
     }
 
@@ -119,10 +188,10 @@ class IncidentViewModel(
 
         observeStatusesJob?.cancel()
         observeStatusesJob = viewModelScope.launch {
-            alertRepository.observeStatuses().collect { result ->
-                result.onSuccess { statuses ->
-                    val status = statuses[panicSequenceId] ?: AlertStatus.ACTIVE
-                    _uiState.update { it.copy(status = status) }
+            alertRepository.observePanicRecords().collect { result ->
+                result.onSuccess { records ->
+                    val status = records.statusOf(panicSequenceId)?.status ?: AlertStatus.ACTIVE
+                    _uiState.update { it.copy(status = status, acks = records.acksOf(panicSequenceId)) }
                 }
             }
         }
@@ -139,6 +208,7 @@ class IncidentViewModel(
             )
         }
         incident?.panicLocation?.let(::lookUpPlace)
+        followCircle()
     }
 
     /** Names the panic point once, at the place names' rounding, as the alert rows do. */
@@ -203,6 +273,7 @@ class IncidentViewModel(
         const val MSG_NO_BAND = "No band is linked to your account yet."
         const val MSG_NOT_FOUND = "This panic is no longer in your band's history."
         const val MSG_STATUS_UPDATE_FAILED = "Couldn't update incident status. Check your connection."
+        const val MSG_ACK_FAILED = "Couldn't acknowledge. Check your connection."
 
         /** The factory for the panic numbered [panicSequenceId], from the Fragment's arguments. */
         fun factory(panicSequenceId: Long): ViewModelProvider.Factory = viewModelFactory {
@@ -213,7 +284,9 @@ class IncidentViewModel(
                     RepositoryProvider.alertRepository,
                     MapLayerPrefs.from(application),
                     GeocoderPlaceRepository(application),
-                    ticks = everyTick()
+                    ticks = everyTick(),
+                    circleRepository = RepositoryProvider.circleRepository,
+                    authRepository = RepositoryProvider.authRepository
                 )
             }
         }

@@ -418,4 +418,117 @@ class IncidentViewModelTest {
             (event as IncidentEvent.ShowMessage).text
         )
     }
+
+    // ── Acknowledge and who is on it (Batch C1) ───────────────────────────────
+
+    private val band = "guardband-001"
+
+    /** The panic's band's Circle: wearer uid-w, primary uid-p, supporting uid-s. */
+    private fun withCircle(
+        repository: FakeAlertRepository,
+        me: String,
+        members: List<com.example.guardband.data.model.CircleMember> = listOf(
+            com.example.guardband.data.model.CircleMember("uid-w", "Wena Wearer", role = com.example.guardband.data.model.CircleRole.WEARER),
+            com.example.guardband.data.model.CircleMember("uid-p", "Pia Cruz"),
+            com.example.guardband.data.model.CircleMember("uid-s", "Sam Lee")
+        )
+    ): IncidentViewModel {
+        val circles = com.example.guardband.testing.FakeCircleRepository(currentUid = me)
+        circles.circlesFlow.value = Result.success(
+            listOf(
+                com.example.guardband.data.model.Circle(
+                    id = band, ownerUid = "uid-w", ownerName = "Wena Wearer", bandId = band, primaryUids = listOf("uid-p")
+                )
+            )
+        )
+        circles.setMembers(band, members)
+        val auth = com.example.guardband.testing.FakeAuthRepository(
+            signedIn = true, user = com.example.guardband.testing.FakeAuthRepository.DEFAULT_USER.copy(id = me)
+        )
+        repository.ackUid = me
+        return IncidentViewModel(10, repository, FakeMapLayerPrefs(MapLayer.AUTO), FakePlaceRepository(), FakeClock(t0), emptyFlow(), circles, auth)
+    }
+
+    @Test
+    fun `a supporting guardian acknowledges, is not offered Resolve, and then reads its own name`() = runTest {
+        val repository = FakeAlertRepository()
+        val vm = withCircle(repository, me = "uid-s")
+        repository.emitIncident(history(panic))
+        advanceUntilIdle()
+
+        assertEquals(com.example.guardband.ui.alert.PanicViewer.SUPPORTING, vm.uiState.value.viewer)
+        assertTrue(vm.uiState.value.showsAcknowledge)
+        assertFalse(com.example.guardband.ui.alert.StatusChoice.RESOLVE in vm.uiState.value.statusChoices)
+
+        vm.onAcknowledgeClicked()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(listOf(10L), repository.requestedPanicAcks)
+        assertTrue("an acknowledgement, not a status write", repository.requestedStatusUpdates.isEmpty())
+        assertTrue(state.acknowledgedByMe)
+        assertFalse(state.showsAcknowledge)
+        assertEquals(com.example.guardband.ui.alert.OnIt("Sam", 0), state.onIt)
+        assertEquals(com.example.guardband.data.model.AlertStatus.ACKNOWLEDGED, state.shownStatus)
+    }
+
+    @Test
+    fun `a primary guardian may resolve, which is a status write with the menu's Acknowledge an acknowledgement`() = runTest {
+        val repository = FakeAlertRepository()
+        val vm = withCircle(repository, me = "uid-p")
+        repository.emitIncident(history(panic))
+        advanceUntilIdle()
+
+        assertEquals(com.example.guardband.ui.alert.PanicViewer.PRIMARY, vm.uiState.value.viewer)
+        vm.onStatusChoice(com.example.guardband.ui.alert.StatusChoice.RESOLVE)
+        vm.onStatusChoice(com.example.guardband.ui.alert.StatusChoice.ACKNOWLEDGE)
+        advanceUntilIdle()
+
+        assertEquals(listOf(10L to com.example.guardband.data.model.AlertStatus.RESOLVED), repository.requestedStatusUpdates)
+        assertEquals(listOf(10L), repository.requestedPanicAcks)
+    }
+
+    @Test
+    fun `the wearer has no Acknowledge, and Active and Resolve in the menu`() = runTest {
+        val repository = FakeAlertRepository()
+        val vm = withCircle(repository, me = "uid-w")
+        repository.emitIncident(history(panic))
+        advanceUntilIdle()
+
+        assertEquals(com.example.guardband.ui.alert.PanicViewer.WEARER, vm.uiState.value.viewer)
+        assertFalse(vm.uiState.value.showsAcknowledge)
+        assertEquals(
+            listOf(com.example.guardband.ui.alert.StatusChoice.ACTIVE, com.example.guardband.ui.alert.StatusChoice.RESOLVE),
+            vm.uiState.value.statusChoices
+        )
+    }
+
+    @Test
+    fun `an acknowledgement by a guardian who has left reads as A guardian`() = runTest {
+        val repository = FakeAlertRepository()
+        val vm = withCircle(repository, me = "uid-w")
+        repository.emitIncident(history(panic))
+        repository.acks.value = mapOf(10L to mapOf("uid-gone" to 5L))
+        advanceUntilIdle()
+
+        assertEquals(com.example.guardband.ui.alert.OnIt(null, 0), vm.uiState.value.onIt)
+    }
+
+    @Test
+    fun `a failed Acknowledge says so and lets the button be tried again`() = runTest {
+        val repository = FakeAlertRepository()
+        repository.acknowledgePanicResult = Result.failure(AlertError.Network)
+        val vm = withCircle(repository, me = "uid-s")
+        val events = mutableListOf<IncidentEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+        repository.emitIncident(history(panic))
+        advanceUntilIdle()
+
+        vm.onAcknowledgeClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<IncidentEvent>(IncidentEvent.ShowMessage(IncidentViewModel.MSG_ACK_FAILED)), events)
+        assertFalse(vm.uiState.value.isAcknowledging)
+        assertTrue(vm.uiState.value.showsAcknowledge)
+    }
 }

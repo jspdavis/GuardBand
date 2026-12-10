@@ -422,7 +422,13 @@ class TrackViewModel(
      * The pins are re-chosen ([AlertPinSelector]); an open label whose pin is
      * no longer among them closes.
      */
-    fun onAlertsChanged(alerts: List<Alert>, loaded: Boolean = true, failed: Boolean = false) {
+    fun onAlertsChanged(
+        alerts: List<Alert>,
+        loaded: Boolean = true,
+        failed: Boolean = false,
+        panicAcks: Map<Long, Map<String, Long>> = emptyMap()
+    ) {
+        if (panicAcks != _uiState.value.panicAcks) _uiState.update { it.copy(panicAcks = panicAcks) }
         pinSource = forShownBand(alerts)
         alertsLoaded = loaded
         alertsFailed = failed

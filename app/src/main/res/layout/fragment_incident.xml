@@ -293,6 +293,28 @@
                             android:layout_height="wrap_content"
                             android:textAppearance="?attr/textAppearanceBodySmall"
                             android:textColor="@color/text_secondary" />
+
+                        <!-- Batch C1: who is on it, and the guardian's Acknowledge. DESIGN: Jul -->
+                        <TextView
+                            android:id="@+id/tv_incident_on_it"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="@color/brand_primary"
+                            android:visibility="gone"
+                            tools:text="Ana is on it"
+                            tools:visibility="visible" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_incident_acknowledge"
+                            style="@style/Widget.Material3.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/action_acknowledge"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
                     </LinearLayout>
                 </LinearLayout>
 

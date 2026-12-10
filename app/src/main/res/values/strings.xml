@@ -410,6 +410,14 @@
     <string name="action_status_active">Mark as Active</string>
     <string name="action_acknowledge">Acknowledge</string>
     <string name="action_resolve">Resolve</string>
+    <!-- Batch C1: who acknowledged a panic. DESIGN: Jul -->
+    <string name="label_on_it_one">%1$s is on it</string>
+    <string name="label_on_it_someone">A guardian</string>
+    <string name="label_track_signal_on_it">%1$s · %2$s</string>
+    <plurals name="label_on_it_more">
+        <item quantity="one">%1$s and %2$d other are on it</item>
+        <item quantity="other">%1$s and %2$d others are on it</item>
+    </plurals>
     <string name="dialog_update_status_title">Update Incident Status</string>
     <string name="dialog_update_status_msg">Choose a new status for this incident:</string>
     <string name="toast_status_updated">Status updated to %1$s</string>

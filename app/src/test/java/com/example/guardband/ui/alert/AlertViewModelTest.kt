@@ -528,4 +528,59 @@ class AlertViewModelTest {
             (event as AlertEvent.ShowMessage).text
         )
     }
+
+    // ── Batch C1: the viewer, the menu's Acknowledge, the chip ────────────────
+
+    private fun circleFor(me: String, primaries: List<String>): Pair<com.example.guardband.testing.FakeCircleRepository, com.example.guardband.testing.FakeAuthRepository> {
+        val circles = com.example.guardband.testing.FakeCircleRepository(currentUid = me)
+        circles.circlesFlow.value = Result.success(
+            listOf(com.example.guardband.data.model.Circle(id = "guardband-001", ownerUid = "uid-w", bandId = "guardband-001", primaryUids = primaries))
+        )
+        val auth = com.example.guardband.testing.FakeAuthRepository(
+            signedIn = true, user = com.example.guardband.testing.FakeAuthRepository.DEFAULT_USER.copy(id = me)
+        )
+        return circles to auth
+    }
+
+    @Test
+    fun `a supporting guardian's menu has no Resolve, and its Acknowledge is an acknowledgement`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
+        val (circles, auth) = circleFor("uid-s", primaries = listOf("uid-p"))
+        val vm = AlertViewModel(repository, circleRepository = circles, authRepository = auth)
+        advanceUntilIdle()
+
+        assertEquals(PanicViewer.SUPPORTING, vm.uiState.value.viewer)
+        assertEquals(listOf(StatusChoice.ACTIVE, StatusChoice.ACKNOWLEDGE), vm.uiState.value.statusChoices)
+
+        vm.onStatusChoice(1, StatusChoice.ACKNOWLEDGE)
+        advanceUntilIdle()
+        assertEquals(listOf(1L), repository.requestedPanicAcks)
+        assertTrue(repository.requestedStatusUpdates.isEmpty())
+    }
+
+    @Test
+    fun `a primary guardian and the wearer keep Resolve`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
+        val (circles, auth) = circleFor("uid-p", primaries = listOf("uid-p"))
+        val primary = AlertViewModel(repository, circleRepository = circles, authRepository = auth)
+        val (ownCircles, wearerAuth) = circleFor("uid-w", primaries = listOf("uid-p"))
+        val wearer = AlertViewModel(repository, circleRepository = ownCircles, authRepository = wearerAuth)
+        advanceUntilIdle()
+
+        assertTrue(StatusChoice.RESOLVE in primary.uiState.value.statusChoices)
+        assertEquals(listOf(StatusChoice.ACTIVE, StatusChoice.RESOLVE), wearer.uiState.value.statusChoices)
+    }
+
+    @Test
+    fun `an Active panic someone acknowledged reads Acknowledged on its row`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
+        val vm = viewModel(repository)
+        repository.acks.value = mapOf(1L to mapOf("uid-s" to 3L))
+        advanceUntilIdle()
+
+        assertEquals(
+            com.example.guardband.data.model.AlertStatus.ACKNOWLEDGED,
+            vm.uiState.value.rowsOf(vm.uiState.value.history).single().status
+        )
+    }
 }

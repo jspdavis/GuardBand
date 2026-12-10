@@ -10,6 +10,9 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.AlertType
+import com.example.guardband.data.model.Circle
+import com.example.guardband.data.repository.AuthRepository
+import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.AlertError
 import com.example.guardband.data.repository.AlertHistory
 import com.example.guardband.data.repository.AlertRepository
@@ -83,8 +86,13 @@ class AlertViewModel(
     private val alertRepository: AlertRepository,
     private val placeRepository: PlaceRepository = PlaceRepository.NONE,
     private val clock: Clock = Clock.SYSTEM,
-    private val ticks: Flow<Unit> = emptyFlow()
+    private val ticks: Flow<Unit> = emptyFlow(),
+    private val circleRepository: CircleRepository? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
+
+    /** The account's Circles, for who is looking at the band (the status menu). */
+    private var circles: List<Circle> = emptyList()
 
     private val _uiState = MutableStateFlow(AlertUiState())
     val uiState: StateFlow<AlertUiState> = _uiState.asStateFlow()
@@ -106,6 +114,42 @@ class AlertViewModel(
         observeHistory()
         viewModelScope.launch {
             ticks.collect { _uiState.update { it.copy(nowMillis = clock.nowMillis()) } }
+        }
+        circleRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeMyCircles().collect { result ->
+                    result.getOrNull()?.let { circles = it; updateViewer() }
+                }
+            }
+        }
+    }
+
+    /** The viewer of the band on screen: its alerts carry its id. */
+    private fun updateViewer() {
+        val state = _uiState.value
+        val band = (state.latest ?: state.newestReport ?: state.history.firstOrNull())?.deviceId
+        val viewer = PanicChoices.viewerOf(authRepository?.currentUser()?.id, PanicChoices.circleOf(band, circles))
+        if (viewer != state.viewer) _uiState.update { it.copy(viewer = viewer) }
+    }
+
+    /**
+     * The status menu's Acknowledge (Batch C1): the account's acknowledgement
+     * of the panic, which stops the primary guardians' alarms when it is a
+     * primary's, and shows "<name> is on it". Not a status write.
+     */
+    fun onAcknowledgePanic(sequenceId: Long) {
+        viewModelScope.launch {
+            alertRepository.acknowledgePanic(sequenceId)
+                .onFailure { _events.send(AlertEvent.ShowMessage(MSG_ACK_FAILED)) }
+        }
+    }
+
+    /** A status menu entry ([PanicChoices]) for the panic numbered [sequenceId]. */
+    fun onStatusChoice(sequenceId: Long, choice: StatusChoice) {
+        when (choice) {
+            StatusChoice.ACTIVE -> onUpdateStatus(sequenceId, AlertStatus.ACTIVE)
+            StatusChoice.ACKNOWLEDGE -> onAcknowledgePanic(sequenceId)
+            StatusChoice.RESOLVE -> onUpdateStatus(sequenceId, AlertStatus.RESOLVED)
         }
     }
 
@@ -152,12 +196,21 @@ class AlertViewModel(
 
         observeStatusesJob?.cancel()
         observeStatusesJob = viewModelScope.launch {
-            alertRepository.observeStatuses()
+            alertRepository.observePanicRecords()
                 .collect { result ->
                     result
-                        .onSuccess { statuses -> _uiState.update { it.copy(statuses = statuses) } }
+                        .onSuccess { records ->
+                            _uiState.update {
+                                it.copy(
+                                    statuses = records.statuses.mapValues { (_, record) -> record.status },
+                                    acks = records.acks
+                                )
+                            }
+                        }
                         .onFailure { error ->
-                            if (AlertError.endsAccess(error)) _uiState.update { it.copy(statuses = emptyMap()) }
+                            if (AlertError.endsAccess(error)) {
+                                _uiState.update { it.copy(statuses = emptyMap(), acks = emptyMap()) }
+                            }
                         }
                 }
         }
@@ -183,6 +236,7 @@ class AlertViewModel(
             )
         }
         lookUpPlaces(displayable)
+        updateViewer()
     }
 
     /** Asks for the names of [alerts]' points not yet known or asked about, newest first. */
@@ -327,13 +381,16 @@ class AlertViewModel(
             "No incidents recently — your band has only been sending location updates."
         const val MSG_EMPTY_UNREADABLE = "Your band's recent alerts couldn't be read."
         const val MSG_STATUS_UPDATE_FAILED = "Couldn't update incident status. Check your connection."
+        const val MSG_ACK_FAILED = "Couldn't acknowledge. Check your connection."
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 AlertViewModel(
                     RepositoryProvider.alertRepository,
                     GeocoderPlaceRepository(checkNotNull(this[APPLICATION_KEY])),
-                    ticks = everyTick()
+                    ticks = everyTick(),
+                    circleRepository = RepositoryProvider.circleRepository,
+                    authRepository = RepositoryProvider.authRepository
                 )
             }
         }
