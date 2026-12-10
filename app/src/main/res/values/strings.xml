@@ -386,9 +386,6 @@
     <string name="toast_status_updated">Status updated to %1$s</string>
     <string name="error_update_status_failed">Couldn\'t update incident status. Check your connection.</string>
 
-    <!-- Own phone, and the parked panic SMS -->
-    <string name="sms_panic_body">[GuardBand Alert] EMERGENCY: Panic button activated! Track live location here: %1$s (Lat: %2$f, Lng: %3$f)</string>
-
     <!-- Invite codes and the Track switcher -->
     <string name="toast_code_copied">Code copied to clipboard</string>
     <string name="label_track_wearer_unknown">Wearer</string>
