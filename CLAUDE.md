@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1205 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1417 JVM unit tests on `feature/single-circle` (all passing on 2026-12-10), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-10. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 426 of 426 on this branch.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -37,7 +37,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `mvvm-jedd`, `ishi` | Individual teammates' working branches |
 | `feature/firebase-auth` | Cut from `mvvm-main`. Firebase Auth + the `users/{uid}` profile. |
 | `feature/safety-tab` | Cut from `mvvm-main` after the Circles merge (2026-12-09). The Safety tab: three contacts, the picker, the band's copy (`devices/{band}/contacts`) and notice 1.6. Not merged, not pushed; it must stay mergeable on its own as the fallback for `feature/single-circle`. |
-| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. |
+| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. Batches A, B and C1 committed (to `52c5232`); not merged, not pushed, its rules **not published**. C2 (escalation) waits for a decision. See "Single Circle" below. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -115,7 +115,8 @@ com/example/guardband/
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
 │   ├── circle/         CircleManagementActivity: rename, invite code, members, leave (a guardian) or
-│   │                 delete (the owner)
+│   │                 delete (the owner). **Deleted on `feature/single-circle`**: the Safety tab manages
+│   │                 the one Circle there
 │   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): at most
 │   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
 │   │                 Type a number into one editor, delete (trash icon or long-press the row), a reason on
@@ -1020,7 +1021,8 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
 > [docs/circles.md](docs/circles.md). The rules: [docs/database-rules.md](docs/database-rules.md) §12.
 
 Circles and roles (`feature/circles-roles`, 2026-12-06) replace the 3 Dec
-Circles and the 10 Nov watchers.
+Circles and the 10 Nov watchers. **`feature/single-circle` changes this
+section's model; see "Single Circle" below,** which wins where they differ.
 
 - **A Circle belongs to one wearer and that wearer's band.** The wearer
   pairs a band (`devices/{id}/ownerUid`, write-once, first account wins) and
@@ -1111,6 +1113,56 @@ check-in; only the band does (see "Firebase data contract").
   "Track and map". Its 30 minutes are `ACTIVE_WINDOW_MS`, on the same ticker.
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
 
+## Single Circle (`feature/single-circle`, 2026-12-10)
+
+> [docs/circles.md](docs/circles.md) §17; the rules
+> [docs/database-rules.md](docs/database-rules.md) §13 to §15 (not
+> published); the alarm [docs/notifications.md](docs/notifications.md) §9
+> and its limits §10.
+
+The product is for parents and their children. On this branch:
+
+- **One Circle per band, its id the band's id, no name.** Pairing creates
+  it in the claim's write; the Home gate creates a missing one in the
+  background (`ensureOwnCircle`), never as a gate step. Re-pairing ends the
+  old band's Circle. No create step, New Circle, rename, Manage Circle or
+  Delete Circle; the **Safety tab** manages it (guardians, Primary, Remove,
+  invites made only on a tap; a guardian's view has Leave and Stop being
+  primary). It is named after the wearer's first name (`PersonNames`).
+- **Up to three primary guardians** (`circles/{band}/primaryGuardians/0..2`),
+  set by the wearer only. Leaving or removal clears the slot in the same
+  write.
+- **Phone numbers** (optional, both roles): `users/{uid}/phone`, and a
+  guardian's copy for the wearer only at `circlePhones/{band}/{uid}`, all
+  rewritten in one write (`PhoneWritePlan`). Notice 1.6 covers it (not
+  deployed).
+- **The panic alarm** (Batch C1): a primary guardian's phone rings for a
+  PANIC on a guarded band, through the alert watch. `PanicAlertDecider`
+  (pure, every row tested) decides; `PanicAlarmReconciler` (pure) latches a
+  stopped alarm and caps the sound at 5 minutes; `AlertWatchService.BandAlarm`
+  applies it; `AlarmPlayer` loops the phone's alarm sound on the **alarm
+  stream, never touching a volume**; channel `alert_panic_alarm` (high,
+  insistent, repeating vibration; private, "New band alert" on the lock
+  screen). It stops on Acknowledge (own, or any primary's), on opening the
+  incident on that phone, on a Resolved **whose `by` is the wearer or a
+  current primary**, and at 30 minutes. A supporting guardian's Acknowledge
+  never stops a primary's alarm. Never a full-screen intent or a DND
+  override: both need a permission.
+- **Acknowledge** writes `incidentAcks/{band}/{seq}/{uid}` (`{ at }`, a
+  guardian's, for a PANIC only). From the notification it is a broadcast to
+  the unexported `PanicAckReceiver`, so it works **without unlocking**: it
+  marks the panic in `PanicAlarmSignals` first (the alarm stops at once),
+  then writes. Screens show "<first name> is on it" (`OnIt`), "A guardian is
+  on it" for a name not found. Resolved is hidden from supporting guardians
+  (`PanicChoices`, UI only). Every status write carries `by` (the writer's
+  uid, checked by the rules); a status with no `by` never ends the alarm.
+- **Clean-up is best effort:** a guardian's acknowledgements are deleted
+  after its leave or removal (3 s read, deletes not awaited) and never block
+  it; Delete account's band step deletes every entry it could read.
+- **Debug only:** the Mock Sender's **Test alarm** (`TestAlarm`, 5 s, real
+  channel, nothing sent). The release dex has no trace of it, and the
+  release manifest still has exactly seven permissions.
+
 ## Alert notifications
 
 > The design, the rules, the channels, the permissions and the device
@@ -1136,7 +1188,8 @@ pairing and roles.
   listeners; no band posts nothing.
 - **The wording never carries a location, a person's name, the photo or the
   device id.** A guarded band's alert names its **Circle**, in the private
-  text only. Every alert is `VISIBILITY_PRIVATE` with a public version that
+  text only (on `feature/single-circle`, the wearer's first name: Circles
+  have no name there). Every alert is `VISIBILITY_PRIVATE` with a public version that
   says only "New band alert", and one shared status-bar icon
   (`ic_stat_alert`). Each band has its own notification tag (a hash of its id). **The panic channel is
   silent** (one short vibration, no heads-up), because the wearer may be next

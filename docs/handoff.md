@@ -8,6 +8,18 @@ and the Safety tab's `devices/{band}/contacts` rules are live · plus the
 Wi-Fi band prototype in `firmware/`. `main` is at `fb057d6`, behind
 `origin/mvvm-main`; it is James's to move.**
 
+**`feature/single-circle` (2026-12-10, not merged, not pushed):** one
+Circle per band made at pairing, managed on the Safety tab; up to three
+**primary guardians**; optional phone numbers (a guardian's shared with the
+wearer only); and the **panic alarm** for primary guardians, with
+Acknowledge ("<name> is on it") from the app or the locked notification.
+Batches A, B and C1 are committed (to `52c5232`); their rules are in the
+files and **not published** ([`database-rules.md`](database-rules.md) §13 to
+§15, emulator 426 of 426); 1417 JVM tests pass. **C2 (escalation to
+supporting guardians) waits for a decision.** Read
+[`circles.md`](circles.md) §17 and [`notifications.md`](notifications.md) §9
+and §10 (the known limits) first.
+
 **`feature/safety-tab` (2026-12-09 to 10, device-tested):** the Safety tab
 holds **at most three** contacts, added by **Pick from contacts** (the
 system picker; the contact list is never read) or by typing; the
