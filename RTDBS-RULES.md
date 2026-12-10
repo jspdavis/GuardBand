@@ -22,6 +22,15 @@
     "docs/database-rules.md. The ruleset before it is",
     "docs/rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json.",
     "",
+    "PHONE NUMBERS AND PRIMARY GUARDIANS (feature/single-circle, Batch B,",
+    "2026-12-10). NOT PUBLISHED. Additive to the one-Circle-per-band rules:",
+    "users/$uid/phone (a PH mobile, unverified), circlePhones/$circleId/$uid",
+    "(a guardian's number, readable by the Circle's owner and that guardian",
+    "only), circles/$circleId/primaryGuardians/{0|1|2} (written by the owner;",
+    "a guardian may drop its own slot), and leaving or removal must also",
+    "clear the member's slot and phone copy. Section 14 of",
+    "docs/database-rules.md.",
+    "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
     "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
@@ -102,6 +111,15 @@
             "owns, in the same write or already."
           ],
           ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{4,64}$/) && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === $uid"
+        },
+        "phone": {
+          "//": [
+            "The account's own mobile number (2026-12-10), as the app stores",
+            "it: +639 and nine digits, the Safety tab's form. Unverified: it",
+            "is what the person typed. Private like the rest of users/$uid;",
+            "the copy a guardian shares with a wearer is circlePhones."
+          ],
+          ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
         },
         "emergency_contacts": {
           "$contactId": {
@@ -523,9 +541,12 @@
               "deviceViewers entry this membership gave is gone in the same",
               "write - otherwise a guardian could leave and keep reading the",
               "band. (Deleting the whole Circle is the owner's write at",
-              "circles/$circleId and is not held to this.)"
+              "circles/$circleId and is not held to this.) Since 2026-12-10",
+              "the same write must also leave no primaryGuardians slot naming",
+              "the member and no circlePhones copy of its number, so a",
+              "removed guardian keeps neither."
             ],
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists() && newData.parent().parent().child('primaryGuardians').child('0').val() !== $uid && newData.parent().parent().child('primaryGuardians').child('1').val() !== $uid && newData.parent().parent().child('primaryGuardians').child('2').val() !== $uid && !newData.parent().parent().parent().parent().child('circlePhones').child($circleId).child($uid).exists()))",
             ".validate": "newData.hasChildren(['role','joinedAt']) && (data.exists() || $uid === auth.uid)",
             "role": {
               ".validate": "newData.val() === 'wearer' || newData.val() === 'guardian'"
@@ -547,6 +568,20 @@
             }
           }
         },
+        "primaryGuardians": {
+          "//": [
+            "Up to three primary guardians (2026-12-10): fixed slots 0, 1 and",
+            "2, each a guardian member's uid, no two alike, so the cap is the",
+            "structure (rules cannot count children). Only the owner writes",
+            "a slot; a guardian may delete the slot that names it (stepping",
+            "down, and leaving). Members read them with the Circle, which is",
+            "how a guardian's phone learns its tier."
+          ],
+          "$slot": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || (!newData.exists() && data.val() === auth.uid))",
+            ".validate": "($slot === '0' || $slot === '1' || $slot === '2') && newData.isString() && newData.parent().parent().child('members').child(newData.val()).child('role').val() === 'guardian' && ($slot === '0' || newData.parent().child('0').val() !== newData.val()) && ($slot === '1' || newData.parent().child('1').val() !== newData.val()) && ($slot === '2' || newData.parent().child('2').val() !== newData.val())"
+          }
+        },
         "$other": {
           "//": "No name since 2026-12-10, and nothing else unlisted.",
           ".validate": false
@@ -564,6 +599,28 @@
         "$circleId": {
           ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists())) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
           ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "circlePhones": {
+      "//": [
+        "circlePhones/{circle}/{guardian} = the guardian's mobile number,",
+        "shared with that Circle's wearer only (2026-12-10). Not under",
+        "circles/: members read the whole Circle node, and a read grant",
+        "cannot be taken back lower down. The owner reads the Circle's",
+        "numbers; each guardian reads and writes only its own, while it is",
+        "a guardian member (in the same write or already, so a join can",
+        "carry it). Deleted by the guardian or the owner; the owner deletes",
+        "the whole node with the Circle. Leaving or removal must delete it",
+        "(see circles/members)."
+      ],
+      "$circleId": {
+        ".read": "auth != null && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).child('role').val() === 'guardian')) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
+          ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
         }
       }
     },

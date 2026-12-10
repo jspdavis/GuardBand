@@ -2,6 +2,8 @@
 // Safety tab's devices/{band}/contacts (feature/safety-tab) and one Circle per band
 // (feature/single-circle: a Circle's id is its band's id, so "C1" below is
 // circles/bandW0001, W's Circle, and "C3" is circles/bandW0002, W2's).
+// Batch B (phone numbers, circlePhones, primary guardians) is the last section, on its own
+// Circle (circles/bandP0001), so it changes nothing above it.
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -638,6 +640,105 @@ else { fail++; console.log(`FAIL  band after the wipe: ${left.text.slice(0, 160)
 left = await call('GET', 'users/wearerW2', undefined, 'owner');
 if (JSON.stringify(JSON.parse(left.text)) === JSON.stringify({ deletion_pending: true })) { pass++; console.log('ok    only the marker is left under the account'); }
 else { fail++; console.log(`FAIL  account after the wipe: ${left.text.slice(0, 160)}`); }
+
+// ── Batch B (2026-12-10): phone numbers, circlePhones, primary guardians ──
+// A fresh Circle so nothing above is disturbed: wearerP owns bandP0001, and
+// G, G2 and G3 are its guardians (seeded by the emulator owner). G4 joins below.
+console.log('\n# phone numbers: users/$uid/phone (Batch B)');
+await ownerSet('devices/bandP0001/ownerUid', 'wearerP');
+await ownerSet('circles/bandP0001', {
+  ownerUid: 'wearerP', bandId: 'bandP0001', createdAt: 1, memberCount: 4,
+  members: {
+    wearerP: { role: 'wearer', joinedAt: 1, name: 'Pia Cruz' },
+    guardG: { role: 'guardian', joinedAt: 1, inviteCode: 'PPPPPPPP', name: 'Gus' },
+    guardG2: { role: 'guardian', joinedAt: 1, inviteCode: 'PPPPPPPP', name: 'Gina' },
+    guardG3: { role: 'guardian', joinedAt: 1, inviteCode: 'PPPPPPPP', name: 'Gia' },
+  },
+});
+for (const g of ['guardG', 'guardG2', 'guardG3']) {
+  await ownerSet(`userCircles/${g}/bandP0001`, true);
+  await ownerSet(`deviceViewers/bandP0001/${g}/bandP0001`, true);
+}
+await allow('own phone in the stored form', 'PUT', 'users/guardG/phone', '+639171234567', U.G);
+await deny('own phone as typed (09...)', 'PUT', 'users/guardG/phone', '09171234567', U.G);
+await deny('own phone outside the PH mobile form', 'PUT', 'users/guardG/phone', '+14155550123', U.G);
+await deny('own phone as a number', 'PUT', 'users/guardG/phone', 639171234567, U.G);
+await deny('someone else\'s phone', 'PUT', 'users/guardG2/phone', '+639171234567', U.G);
+await deny('anonymous writes a phone', 'PUT', 'users/bandXXXX1/phone', '+639171234567', U.BX);
+await allow('own phone removed', 'DELETE', 'users/guardG2/phone', undefined, U.G2);
+
+console.log('\n# circlePhones: a guardian\'s number, for the wearer only (Batch B)');
+await allow('G shares its number with the Circle', 'PUT', 'circlePhones/bandP0001/guardG', '+639171234567', U.G);
+await allow('G changes its number everywhere in one write', 'PATCH', '', {
+  'users/guardG/phone': '+639181234567', 'circlePhones/bandP0001/guardG': '+639181234567' }, U.G);
+await allow('G2 shares its number', 'PUT', 'circlePhones/bandP0001/guardG2', '+639191234567', U.G2);
+await deny('G shares a number in the typed form', 'PUT', 'circlePhones/bandP0001/guardG', '09171234567', U.G);
+await deny('G writes G2\'s copy', 'PUT', 'circlePhones/bandP0001/guardG2', '+639171234567', U.G);
+await deny('a non-member writes its copy', 'PUT', 'circlePhones/bandP0001/strangerS', '+639171234567', U.S);
+await deny('the wearer writes its own copy', 'PUT', 'circlePhones/bandP0001/wearerP', '+639171234567', token('wearerP'));
+await deny('the owner writes a guardian\'s copy', 'PUT', 'circlePhones/bandP0001/guardG3', '+639171234567', token('wearerP'));
+await allow('the owner reads the Circle\'s numbers', 'GET', 'circlePhones/bandP0001', undefined, token('wearerP'));
+await deny('a guardian reads the Circle\'s numbers', 'GET', 'circlePhones/bandP0001', undefined, U.G);
+await allow('a guardian reads its own copy', 'GET', 'circlePhones/bandP0001/guardG', undefined, U.G);
+await deny('a guardian reads another guardian\'s copy', 'GET', 'circlePhones/bandP0001/guardG2', undefined, U.G);
+await deny('a stranger reads a copy', 'GET', 'circlePhones/bandP0001/guardG', undefined, U.S);
+await allow('G removes its number everywhere in one write', 'PATCH', '', {
+  'users/guardG/phone': null, 'circlePhones/bandP0001/guardG': null }, U.G);
+await allow('G shares it again', 'PUT', 'circlePhones/bandP0001/guardG', '+639181234567', U.G);
+// A join carrying the number: the copy rides in the same write as the membership.
+await allow('W(P) makes a code', 'PATCH', '', {
+  'invites/PJPJPJPJ': invite('bandP0001', 'bandP0001', 'wearerP'), 'circles/bandP0001/activeInvite': 'PJPJPJPJ' }, token('wearerP'));
+await deny('a copy before joining, alone', 'PUT', 'circlePhones/bandP0001/guardG4', '+639201234567', token('guardG4'));
+await allow('G4 joins with its number in the same write', 'PATCH', '', join('bandP0001', 'guardG4', 'PJPJPJPJ', 5, 'bandP0001', {
+  'circlePhones/bandP0001/guardG4': '+639201234567' }), token('guardG4'));
+
+console.log('\n# primary guardians: slots 0, 1, 2 (Batch B)');
+const P = token('wearerP');
+await allow('owner makes G primary (slot 0)', 'PUT', 'circles/bandP0001/primaryGuardians/0', 'guardG', P);
+await allow('a guardian reads the slots with the Circle', 'GET', 'circles/bandP0001/primaryGuardians', undefined, U.G2);
+await deny('a guardian makes another primary', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'guardG3', U.G2);
+await deny('a guardian makes itself primary', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'guardG2', U.G2);
+await deny('the same guardian in two slots', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'guardG', P);
+await deny('a fourth slot', 'PUT', 'circles/bandP0001/primaryGuardians/3', 'guardG2', P);
+await deny('the wearer as a primary guardian', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'wearerP', P);
+await deny('a non-member as a primary guardian', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'strangerS', P);
+await deny('a slot that is not a uid string', 'PUT', 'circles/bandP0001/primaryGuardians/1', true, P);
+await allow('owner fills slots 1 and 2 in one write', 'PATCH', 'circles/bandP0001/primaryGuardians', { 1: 'guardG2', 2: 'guardG3' }, P);
+await deny('owner moves G3 into slot 0 while it holds slot 2', 'PUT', 'circles/bandP0001/primaryGuardians/0', 'guardG3', P);
+await allow('owner swaps G and G3 in one write', 'PATCH', 'circles/bandP0001/primaryGuardians', { 0: 'guardG3', 2: 'guardG' }, P);
+await deny('a guardian drops another\'s slot', 'DELETE', 'circles/bandP0001/primaryGuardians/0', undefined, U.G2);
+await allow('a guardian drops its own slot', 'DELETE', 'circles/bandP0001/primaryGuardians/1', undefined, U.G2);
+await deny('a guardian takes the empty slot back', 'PUT', 'circles/bandP0001/primaryGuardians/1', 'guardG2', U.G2);
+await deny('a stranger clears a slot', 'DELETE', 'circles/bandP0001/primaryGuardians/0', undefined, U.S);
+
+console.log('\n# leaving and removal clear the slot and the number (Batch B)');
+// Slots now: 0 = G3, 2 = G. Copies: G, G2, G4.
+const leave = (uid, count, extra = {}) => ({
+  [`circles/bandP0001/members/${uid}`]: null, 'circles/bandP0001/memberCount': count,
+  [`userCircles/${uid}/bandP0001`]: null, [`deviceViewers/bandP0001/${uid}/bandP0001`]: null, ...extra,
+});
+await deny('owner removes G, leaving its slot', 'PATCH', '', leave('guardG', 4, {
+  'circlePhones/bandP0001/guardG': null }), P);
+await deny('owner removes G, leaving its number', 'PATCH', '', leave('guardG', 4, {
+  'circles/bandP0001/primaryGuardians/2': null }), P);
+await allow('owner removes G with its slot and number', 'PATCH', '', leave('guardG', 4, {
+  'circles/bandP0001/primaryGuardians/2': null, 'circlePhones/bandP0001/guardG': null }), P);
+await deny('G4 leaves, keeping its number', 'PATCH', '', leave('guardG4', 3), token('guardG4'));
+await allow('G4 leaves with its number', 'PATCH', '', leave('guardG4', 3, { 'circlePhones/bandP0001/guardG4': null }), token('guardG4'));
+await deny('G3 (primary) leaves, keeping its slot', 'PATCH', '', leave('guardG3', 2), U.G3);
+await allow('G3 leaves with its slot (no number shared)', 'PATCH', '', leave('guardG3', 2, {
+  'circles/bandP0001/primaryGuardians/0': null }), U.G3);
+await deny('a removed guardian reads the numbers', 'GET', 'circlePhones/bandP0001', undefined, U.G);
+r = await call('GET', 'circlePhones/bandP0001', undefined, 'owner');
+check('only G2\'s number is left', JSON.stringify(JSON.parse(r.text)) === JSON.stringify({ guardG2: '+639191234567' }), r.text.slice(0, 160));
+
+console.log('\n# deleting the Circle deletes its numbers (Batch B)');
+await deny('a guardian deletes the numbers node', 'DELETE', 'circlePhones/bandP0001', undefined, U.G2);
+await allow('owner deletes the Circle with its numbers (CircleWritePlan.deletion)', 'PATCH', '', {
+  'circles/bandP0001': null, 'userCircles/wearerP/bandP0001': null, 'userCircles/guardG2/bandP0001': null,
+  'deviceViewers/bandP0001/guardG2/bandP0001': null, 'invites/PJPJPJPJ': null, 'circlePhones/bandP0001': null }, P);
+r = await call('GET', 'circlePhones/bandP0001', undefined, 'owner');
+check('no number is left after the Circle', r.text === 'null', r.text.slice(0, 120));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

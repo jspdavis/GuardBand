@@ -8,7 +8,7 @@ Every path the app touches, what the rules allow on each, the open decision on
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
 | **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
 | **Also live** | **`devices/{id}/contacts`, the band's copy of the emergency contacts (Safety tab, `feature/safety-tab`, 2026-12-09), with the `list` tightening of the same day: published by Jul** (§12.1). Recorded on Jul's word, 2026-12-10; an agent did not diff the Console. The stripped `RTDBS-RULES.md` of `8dbccc8` (= `RTDBS-RULES-CONSOLE.json`) is the text. |
-| **Proposed** | **One Circle per band** (`feature/single-circle`, 2026-12-10): in the files, **not published**, §13. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Proposed** | **One Circle per band** (`feature/single-circle`, 2026-12-10): in the files, **not published**, §13. **Phone numbers and primary guardians** (Batch B, same branch, additive): in the files, **not published**, §14. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
 | **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
@@ -1148,3 +1148,58 @@ Other builds on the team use the same project. **Order:**
 - Still works: joining with a code, leaving, removal, invites (for a Circle
   made by the new build), deleting a Circle, Delete account. An old build
   shows a Circle with **no name** (blank) on Track and Manage Circle.
+
+## 14. Phone numbers and primary guardians (`feature/single-circle`, Batch B, 2026-12-10): in the files, not published
+
+**Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
+run against the emulator (**388 of 388**, against 335 for §13), **not
+published**. Additive to §13: nothing in §13's text changes except the member
+removal rule, which gains two checks. Publish it after §13 (or with it); it
+needs no data deleted.
+
+### 14.1 What changed
+
+| Where | Now |
+|---|---|
+| `users/$uid/phone` | `.validate`: a string matching `^\+639[0-9]{9}$` (the Safety tab's stored form). Unverified: what the person typed. Written by the account like the rest of `users/$uid`. |
+| `circlePhones/$circleId/$uid` (new node) | A guardian's number shared with the wearer only. **Not** under `circles/`, because members read the whole Circle node and a read grant cannot be taken back lower down. Read: the Circle's owner (whole node) and the guardian (own entry). Write: the guardian, while it is a **guardian** member in the same write or already (so a join can carry it); delete: the guardian or the owner; the owner may delete the whole node (with the Circle). Same `.validate` as `phone`. |
+| `circles/$circleId/primaryGuardians/$slot` (new) | Slots `0`, `1`, `2`, each a uid whose member role is `guardian`, no two alike: the cap of three is the structure. Written by the owner; a guardian may delete the slot that names it. Members read them with the Circle, which is how a guardian's phone learns its tier. |
+| `circles/$circleId/members/$uid` `.write` (leave or remove branch) | Also requires, in the same write, that no slot names `$uid` and that `circlePhones/$circleId/$uid` is gone, like the `deviceViewers` check. A removed guardian keeps neither. Deleting the whole Circle is still the owner's write at `circles/$circleId`, which is not held to this. |
+
+Unchanged: everything else in §13.
+
+### 14.2 New emulator cases (53)
+
+- **`users/$uid/phone`** (7): the stored form allowed; the typed form, a
+  non-PH number, a number type, another account's phone and an anonymous
+  account refused; removing one's own allowed.
+- **`circlePhones`** (18, one of them the owner making the code for the join): a guardian shares, changes (with `users/…/phone`
+  in one write) and removes its number; the typed form, another guardian's
+  copy, a non-member, the wearer's own copy and the owner writing a guardian's
+  copy refused; the owner reads the node, a guardian, another guardian and a
+  stranger cannot; a guardian reads its own entry; a copy before joining is
+  refused alone and allowed in the join's write.
+- **`primaryGuardians`** (16): the owner sets slots, one at a time and two in
+  one write, and swaps two in one write; a guardian setting any slot, itself
+  included, the same guardian in two slots, a fourth slot, the wearer, a
+  non-member, a non-string and a stranger's delete refused; a guardian drops
+  its own slot but not another's, and cannot take it back.
+- **Leaving and removal** (9): the owner's removal leaving the slot or the
+  number refused, with both allowed; a guardian leaving with its number kept
+  refused, with it removed allowed; a primary leaving with its slot kept
+  refused, with it cleared allowed; a removed guardian cannot read the
+  numbers; only the remaining guardian's number is left.
+- **Deleting the Circle** (3): a guardian cannot delete the numbers node; the
+  owner's deletion write (now with `circlePhones/{c}`) is allowed and leaves
+  no number.
+
+### 14.3 What older builds lose
+
+Nothing they had: no earlier build writes `phone` in a form the rule refuses
+(only the dormant `finalizeSignUp` wrote it), and none writes
+`primaryGuardians` or `circlePhones`. **But a build without Batch B cannot
+remove a primary guardian or a guardian who shared a number, and such a
+guardian on that build cannot leave**: its write lacks the slot and the copy,
+so it is refused whole. That only matters once someone on a Batch B build has
+set a slot or shared a number.
+
