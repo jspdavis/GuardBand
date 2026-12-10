@@ -194,23 +194,6 @@ data class TrackUiState(
     val showCreateCircle: Boolean
         get() = viewsResolved && selectedView is TrackView.Own && ownedCircles.isEmpty() && circlesError == null
 
-    /**
-     * Whose phones the own band's alerts reach (2026-12-07): the names of the
-     * Circles the account owns, on the My band view, or empty when it owns
-     * none ("No circle yet"). Null when the line is not shown: on a guarded
-     * band, before the Circles are read, or while that read is failing.
-     *
-     * Only the Circles the account **owns** for its band: being a guardian
-     * in someone else's Circle shares nothing of one's own, so two people
-     * who look out for each other need a Circle each.
-     */
-    val alertAudience: List<String>?
-        get() = if (viewsResolved && selectedView is TrackView.Own && circlesError == null) {
-            ownedCircles.map { it.name }
-        } else {
-            null
-        }
-
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
 

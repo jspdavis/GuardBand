@@ -15,10 +15,12 @@ import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandError
 import com.example.guardband.data.repository.BandIdInput
 import com.example.guardband.data.repository.BandRepository
+import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.ContactRepository
 import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.data.repository.OwnCircle
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.contacts.ContactInput
@@ -26,12 +28,14 @@ import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import com.example.guardband.ui.track.ContactPromptPrefs
+import com.example.guardband.utils.PersonNames
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,6 +88,9 @@ class OnboardingViewModel(
 
     /** The Circle made on this screen, so a failed invite can be made again. */
     private var createdCircleId: String? = null
+
+    /** The band this screen paired, once it has. */
+    private var pairedBandId: String? = null
 
     /** The contacts step's listener, started once when the step first shows. */
     private var contactsJob: Job? = null
@@ -247,7 +254,10 @@ class OnboardingViewModel(
         busy()
         viewModelScope.launch {
             bandRepository.claimBand(deviceId)
-                .onSuccess { paired() }
+                .onSuccess {
+                    pairedBandId = deviceId
+                    paired()
+                }
                 .onFailure { error -> fail(bandMessageFor(error)) }
         }
     }
@@ -272,20 +282,32 @@ class OnboardingViewModel(
         _uiState.update { it.copy(circleName = text, errorMessage = null) }
     }
 
+    /**
+     * Makes sure the band's one Circle exists (pairing has normally made it
+     * already) and shows its invite. The Circle's id is the band's id
+     * (2026-12-10), so no name is asked for.
+     */
     fun onCreateCircleClicked() {
         if (_uiState.value.isBusy) return
-        val name = _uiState.value.circleName.trim()
-        if (name.isEmpty()) return fail(MSG_CIRCLE_NAME_INVALID)
         busy()
         viewModelScope.launch {
-            circleRepository.createCircle(name)
-                .onSuccess { circle ->
-                    createdCircleId = circle.id
-                    makeInvite(circle.id)
+            circleRepository.ensureOwnCircle()
+                .onSuccess { outcome ->
+                    val band = if (outcome == OwnCircle.Outcome.NO_BAND) null else ownBandId()
+                    if (band == null) {
+                        fail(MSG_NO_BAND)
+                    } else {
+                        createdCircleId = band
+                        makeInvite(band)
+                    }
                 }
                 .onFailure { error -> fail(circleMessageFor(error)) }
         }
     }
+
+    /** The band this account wears: the one just paired, else the stored one. */
+    private suspend fun ownBandId(): String? =
+        pairedBandId ?: BandSelection.ownBandOf(bandRepository.observeBands().first())
 
     /**
      * Leaves the create step with nothing made: "Skip for now" in the gate
@@ -500,7 +522,7 @@ class OnboardingViewModel(
             circleRepository.joinCircleByCode(code)
                 .onSuccess { circle ->
                     pendingInvites.clear()
-                    _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, circle.name)))
+                    _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, PersonNames.firstName(circle.ownerName).ifEmpty { MSG_JOINED_FALLBACK })))
                     finish()
                 }
                 .onFailure { error ->
@@ -554,7 +576,6 @@ class OnboardingViewModel(
     }
 
     private fun circleMessageFor(error: Throwable): String = when (error) {
-        CircleError.InvalidName -> MSG_CIRCLE_NAME_INVALID
         CircleError.NoBand -> MSG_NO_BAND
         CircleError.CodeNotFound -> MSG_CODE_NOT_FOUND
         CircleError.CodeExpired -> MSG_CODE_EXPIRED
@@ -573,7 +594,6 @@ class OnboardingViewModel(
         const val MSG_BAND_NOT_AVAILABLE = "That band id can't be paired."
         const val MSG_BAND_REFUSED = "The band couldn't be paired. Check the id and try again."
         const val MSG_MOCK_BAND_FAILED = "Couldn't set up the mock band. Check your connection and try again."
-        const val MSG_CIRCLE_NAME_INVALID = "Give your Circle a name of up to 60 characters."
         const val MSG_PAIRED = "Band paired."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
         const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."
@@ -584,7 +604,9 @@ class OnboardingViewModel(
         const val MSG_CODE_EXPIRED = "That code has expired. Ask for a new one."
         const val MSG_CIRCLE_FULL = "That Circle is full."
         const val MSG_REFUSED = "You can't do that in this Circle."
-        const val MSG_JOINED = "You joined %s."
+        // DESIGN: Jul (wording)
+        const val MSG_JOINED = "You joined %s's Circle."
+        const val MSG_JOINED_FALLBACK = "the wearer"
         const val MSG_ALREADY_MEMBER = "You're already in this Circle."
 
         const val EXTRA_MODE = "com.example.guardband.extra.ONBOARDING_MODE"

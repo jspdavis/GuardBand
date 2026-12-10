@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
@@ -25,13 +24,13 @@ import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.track.CircleMemberAdapter
 import com.example.guardband.ui.track.CircleMemberUi
+import com.example.guardband.utils.PersonNames
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
 
 /**
  * Circle Management screen: view Circle members and their monitoring statuses,
- * copy/share/regenerate the invitation code, rename the Circle, remove
+ * copy/share/regenerate the invitation code, remove
  * members and delete it (the owner), or leave it (a guardian).
  *
  * **The owner alone sees the invite card** (2026-12-07): the code, Copy,
@@ -41,7 +40,7 @@ import kotlinx.coroutines.launch
  * the app never hands a guardian the code to pass on (members can still read
  * it at the data level: database-rules.md §12).
  *
- * View ids: `tv_circle_mgmt_title`, `btn_circle_mgmt_rename`,
+ * View ids: `tv_circle_mgmt_title` ("Ana's Circle": no Circle name since 2026-12-10),
  * `card_circle_mgmt_invite`, `tv_circle_mgmt_code`, `btn_circle_mgmt_copy`,
  * `btn_circle_mgmt_share`, `btn_circle_mgmt_regen`, `rv_circle_mgmt_members`,
  * `btn_circle_mgmt_leave`, `btn_circle_mgmt_delete`, `tv_circle_mgmt_delete_note`.
@@ -62,7 +61,6 @@ class CircleManagementActivity : AppCompatActivity() {
     }
 
     private lateinit var tvTitle: TextView
-    private lateinit var btnRename: Button
     private lateinit var progress: ProgressBar
     private lateinit var errorView: View
     private lateinit var tvError: TextView
@@ -96,7 +94,6 @@ class CircleManagementActivity : AppCompatActivity() {
             .setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
         tvTitle = findViewById(R.id.tv_circle_mgmt_title)
-        btnRename = findViewById(R.id.btn_circle_mgmt_rename)
         progress = findViewById(R.id.progress_circle_mgmt)
         errorView = findViewById(R.id.ll_circle_mgmt_error)
         tvError = findViewById(R.id.tv_circle_mgmt_error)
@@ -121,7 +118,6 @@ class CircleManagementActivity : AppCompatActivity() {
         )
         findViewById<RecyclerView>(R.id.rv_circle_mgmt_members).adapter = memberAdapter
 
-        btnRename.setOnClickListener { showRenameDialog() }
         btnCopy.setOnClickListener { copyCode() }
         btnShare.setOnClickListener { shareCode() }
         btnRegen.setOnClickListener { viewModel.onRegenerateInviteCode() }
@@ -148,10 +144,8 @@ class CircleManagementActivity : AppCompatActivity() {
         contentView.isVisible = !state.isLoading && !hasError
 
         val circle = state.circle
-        tvTitle.text = circle?.name?.takeIf { it.isNotBlank() }
-            ?: getString(R.string.title_circle_management)
+        tvTitle.text = circleTitle(state)
 
-        btnRename.isVisible = state.isOwner && !state.isMutating
         // The whole invite card is the owner's: a guardian gets no code to
         // copy or share, and no Regenerate.
         inviteCard.isVisible = state.isOwner
@@ -222,20 +216,14 @@ class CircleManagementActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(intent, getString(R.string.btn_circle_share_code)))
     }
 
-    private fun showRenameDialog() {
-        val content = LayoutInflater.from(this).inflate(R.layout.dialog_create_circle, null)
-        val etName = content.findViewById<TextInputEditText>(R.id.et_circle_name)
-        etName.setText(viewModel.uiState.value.circle?.name.orEmpty())
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.title_rename_circle)
-            .setView(content)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                viewModel.onRenameCircle(etName.text?.toString().orEmpty())
-            }
-            .show()
-    }
+    /**
+     * "Ana's Circle": a Circle has no name since 2026-12-10, so it is called
+     * after its wearer's first name, or the screen's title without one.
+     */
+    private fun circleTitle(state: CircleManagementUiState): String =
+        PersonNames.firstName(state.circle?.ownerName).takeIf { it.isNotEmpty() }
+            ?.let { getString(R.string.title_circle_of, it) }
+            ?: getString(R.string.title_circle_management)
 
     private fun confirmRemoveMember(member: CircleMemberUi) {
         val name = member.displayName.ifBlank { getString(R.string.label_track_wearer_unknown) }
@@ -285,8 +273,7 @@ class CircleManagementActivity : AppCompatActivity() {
                 .setOnDismissListener { viewModel.onDeleteDialogDismissed(DeleteStep.WARNING) }
                 .show()
             DeleteStep.FINAL -> {
-                val name = state.circle?.name?.takeIf { it.isNotBlank() }
-                    ?: getString(R.string.title_circle_management)
+                val name = circleTitle(state)
                 MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.dialog_circle_delete_final_title, name))
                     .setMessage(R.string.dialog_circle_delete_final_message)

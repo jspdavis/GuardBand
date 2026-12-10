@@ -78,36 +78,6 @@ class CircleManagementViewModel(
         startObserving()
     }
 
-    fun onRenameCircle(newName: String) {
-        if (!_uiState.value.isOwner) {
-            _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
-            return
-        }
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty()) {
-            _events.trySend(CircleManagementEvent.ShowMessage(MSG_INVALID_NAME))
-            return
-        }
-        _uiState.update { it.copy(isMutating = true) }
-        viewModelScope.launch {
-            circleRepository.renameCircle(circleId, trimmed).fold(
-                onSuccess = {
-                    _uiState.update { state ->
-                        state.copy(
-                            isMutating = false,
-                            circle = state.circle?.copy(name = trimmed)
-                        )
-                    }
-                    _events.send(CircleManagementEvent.ShowMessage(MSG_RENAMED))
-                },
-                onFailure = { err ->
-                    _uiState.update { it.copy(isMutating = false) }
-                    _events.send(CircleManagementEvent.ShowMessage(messageFor(err)))
-                }
-            )
-        }
-    }
-
     fun onRegenerateInviteCode() {
         if (!_uiState.value.isOwner) {
             _events.trySend(CircleManagementEvent.ShowMessage(MSG_NOT_AUTHORIZED))
@@ -346,7 +316,6 @@ class CircleManagementViewModel(
 
     private fun messageFor(error: Throwable): String = when (error) {
         CircleError.NotSignedIn -> MSG_NOT_SIGNED_IN
-        CircleError.InvalidName -> MSG_INVALID_NAME
         CircleError.NotMember -> MSG_NO_LONGER_MEMBER
         CircleError.OwnerCannotLeave -> MSG_OWNER_CANNOT_LEAVE
         CircleError.NotAuthorized,
@@ -359,13 +328,11 @@ class CircleManagementViewModel(
         const val TICK_INTERVAL_MS = 30_000L
 
         const val MSG_NOT_SIGNED_IN = "Please sign in again."
-        const val MSG_INVALID_NAME = "Enter a Circle name (1–60 characters)."
         const val MSG_NOT_AUTHORIZED = "Only the Circle's owner can do that."
         const val MSG_OWNER_CANNOT_LEAVE = "You own this Circle. Delete it instead of leaving."
         const val MSG_NO_LONGER_MEMBER = "You are no longer a member of this Circle."
         const val MSG_NETWORK = "Couldn't reach Circle service. Check your connection."
         const val MSG_CHECK_CLOCK = "Couldn't make a new code. Check your phone's date and time, then try again."
-        const val MSG_RENAMED = "Circle renamed."
         const val MSG_CODE_REGENERATED = "New invitation code generated."
         const val MSG_MEMBER_REMOVED = "Member removed from Circle."
         const val MSG_LEFT_CIRCLE = "You left the Circle."

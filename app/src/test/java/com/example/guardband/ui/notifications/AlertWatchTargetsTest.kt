@@ -7,17 +7,17 @@ import org.junit.Test
 class AlertWatchTargetsTest {
 
     private val me = "uid-1"
-    private val mine = Circle(id = "c-own", name = "My Circle", ownerUid = me, bandId = "band-me")
-    private val ana = Circle(id = "c-ana", name = "Ana's Circle", ownerUid = "uid-ana", bandId = "band-ana")
-    private val ben = Circle(id = "c-ben", name = "Ben", ownerUid = "uid-ben", bandId = "band-ben")
+    private val mine = Circle(id = "band-me", ownerName = "Me Myself", ownerUid = me, bandId = "band-me")
+    private val ana = Circle(id = "band-ana", ownerName = "Ana Cruz", ownerUid = "uid-ana", bandId = "band-ana")
+    private val ben = Circle(id = "band-ben", ownerName = "Ben", ownerUid = "uid-ben", bandId = "band-ben")
 
     @Test
-    fun `the own band with no name, then each guarded Circle's band with its name`() {
+    fun `the own band with no name, then each guarded band with its wearer's first name`() {
         assertEquals(
             listOf(
-                AlertWatchTarget("band-me", null),
-                AlertWatchTarget("band-ana", "Ana's Circle"),
-                AlertWatchTarget("band-ben", "Ben")
+                AlertWatchTarget("band-me", null, guarded = false),
+                AlertWatchTarget("band-ana", "Ana", guarded = true),
+                AlertWatchTarget("band-ben", "Ben", guarded = true)
             ),
             AlertWatchTargets.of("band-me", listOf(mine, ana, ben), me)
         )
@@ -26,7 +26,7 @@ class AlertWatchTargetsTest {
     @Test
     fun `a guardian with no band of their own watches only the Circles`() {
         assertEquals(
-            listOf(AlertWatchTarget("band-ana", "Ana's Circle")),
+            listOf(AlertWatchTarget("band-ana", "Ana", guarded = true)),
             AlertWatchTargets.of(null, listOf(ana), me)
         )
     }
@@ -38,23 +38,23 @@ class AlertWatchTargetsTest {
 
     @Test
     fun `a band reachable twice is watched once, the first way`() {
-        val sameBand = ben.copy(id = "c-other", name = "Other", bandId = "band-ana")
+        val sameBand = ben.copy(id = "c-other", ownerName = "Other", bandId = "band-ana")
         assertEquals(
-            listOf(AlertWatchTarget("band-ana", "Ana's Circle")),
+            listOf(AlertWatchTarget("band-ana", "Ana", guarded = true)),
             AlertWatchTargets.of(null, listOf(ana, sameBand), me)
         )
         val ownAgain = ana.copy(bandId = "band-me")
         assertEquals(
-            listOf(AlertWatchTarget("band-me", null)),
+            listOf(AlertWatchTarget("band-me", null, guarded = false)),
             AlertWatchTargets.of("band-me", listOf(ownAgain), me)
         )
     }
 
     @Test
-    fun `a Circle with a blank name gets no name in the notification`() {
+    fun `a wearer with no stored name is still a guarded band, with no name`() {
         assertEquals(
-            listOf(AlertWatchTarget("band-ana", null)),
-            AlertWatchTargets.of(null, listOf(ana.copy(name = " ")), me)
+            listOf(AlertWatchTarget("band-ana", null, guarded = true)),
+            AlertWatchTargets.of(null, listOf(ana.copy(ownerName = " ")), me)
         )
     }
 

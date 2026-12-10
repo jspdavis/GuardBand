@@ -28,10 +28,10 @@ class CircleManagementViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `admin can rename Circle, regenerate code, and remove a member`() = runTest {
+    fun `admin can regenerate code and remove a member`() = runTest {
         val circleRepo = FakeCircleRepository("uid-1", "Alice")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "OLD123", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "OLD123", Long.MAX_VALUE, memberCount = 2))
         )
         circleRepo.setMembers(
             "c1",
@@ -51,10 +51,6 @@ class CircleManagementViewModelTest {
 
         assertTrue(vm.uiState.value.isOwner)
 
-        vm.onRenameCircle("Home Crew")
-        advanceUntilIdle()
-        assertEquals("Home Crew", vm.uiState.value.circle?.name)
-
         vm.onRegenerateInviteCode()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.circle?.inviteCode != "OLD123")
@@ -68,7 +64,7 @@ class CircleManagementViewModelTest {
     fun `a new code with no server time asks the user to check the phone's clock`() = runTest {
         val circleRepo = FakeCircleRepository("uid-1", "Alice")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "OLD123", Long.MAX_VALUE, memberCount = 1))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "OLD123", Long.MAX_VALUE, memberCount = 1))
         )
         circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
         circleRepo.regenerateResult = Result.failure(CircleError.ClockUnavailable)
@@ -92,10 +88,10 @@ class CircleManagementViewModelTest {
     }
 
     @Test
-    fun `non-admin cannot rename, regenerate code, or remove members, and can leave`() = runTest {
+    fun `non-admin cannot regenerate code or remove members, and can leave`() = runTest {
         val circleRepo = FakeCircleRepository("uid-2", "Bob")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         circleRepo.setMembers(
             "c1",
@@ -117,13 +113,12 @@ class CircleManagementViewModelTest {
 
         assertFalse(vm.uiState.value.isOwner)
 
-        vm.onRenameCircle("Hacked")
         vm.onRegenerateInviteCode()
         vm.onRemoveMember("uid-1")
         advanceUntilIdle()
 
-        assertEquals("Family", vm.uiState.value.circle?.name)
-        assertEquals(3, events.filterIsInstance<CircleManagementEvent.ShowMessage>().count {
+        assertEquals("CODE11", vm.uiState.value.circle?.inviteCode)
+        assertEquals(2, events.filterIsInstance<CircleManagementEvent.ShowMessage>().count {
             it.text == CircleManagementViewModel.MSG_NOT_AUTHORIZED
         })
 
@@ -138,7 +133,7 @@ class CircleManagementViewModelTest {
         // guardian, and a role cannot change); the screen still goes by ownerUid.
         val circleRepo = FakeCircleRepository("uid-2", "Bob")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         circleRepo.setMembers(
             "c1",
@@ -171,7 +166,7 @@ class CircleManagementViewModelTest {
     fun `the owner deletes the Circle and the screen closes, a guardian cannot`() = runTest {
         val circleRepo = FakeCircleRepository("uid-1", "Alice")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         circleRepo.setMembers(
             "c1",
@@ -203,7 +198,7 @@ class CircleManagementViewModelTest {
 
         val guardianRepo = FakeCircleRepository("uid-2", "Bob")
         guardianRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         guardianRepo.setMembers("c1", listOf(CircleMember("uid-2", "Bob", role = CircleRole.GUARDIAN, isCurrentUser = true)))
         val guardian = CircleManagementViewModel(
@@ -236,7 +231,7 @@ class CircleManagementViewModelTest {
     private fun kotlinx.coroutines.test.TestScope.ownerScreen(): OwnerScreen {
         val repo = FakeCircleRepository("uid-1", "Alice")
         repo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         repo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
         val vm = CircleManagementViewModel(
@@ -332,7 +327,7 @@ class CircleManagementViewModelTest {
     fun `a guardian is never shown the delete dialogs`() = runTest {
         val repo = FakeCircleRepository("uid-2", "Bob")
         repo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         val vm = CircleManagementViewModel(
             circleId = "c1",
@@ -356,7 +351,7 @@ class CircleManagementViewModelTest {
     fun `a delete that fails keeps the screen and says why`() = runTest {
         val circleRepo = FakeCircleRepository("uid-1", "Alice")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 1))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 1))
         )
         circleRepo.setMembers("c1", listOf(CircleMember("uid-1", "Alice", role = CircleRole.WEARER, isCurrentUser = true)))
         circleRepo.deleteResult = Result.failure(CircleError.Network)
@@ -385,7 +380,7 @@ class CircleManagementViewModelTest {
     fun `being removed while viewing CircleManagement closes screen immediately`() = runTest {
         val circleRepo = FakeCircleRepository("uid-2", "Bob")
         circleRepo.circlesFlow.value = Result.success(
-            listOf(Circle("c1", "Family", "uid-1", "CODE11", Long.MAX_VALUE, memberCount = 2))
+            listOf(Circle("c1", "uid-1", "Alice Owner", "CODE11", Long.MAX_VALUE, memberCount = 2))
         )
         circleRepo.setMembers(
             "c1",

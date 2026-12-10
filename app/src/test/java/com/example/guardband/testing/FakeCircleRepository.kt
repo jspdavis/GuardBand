@@ -5,6 +5,7 @@ import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.CircleRepository
+import com.example.guardband.data.repository.OwnCircle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -23,9 +24,7 @@ class FakeCircleRepository(
     /** Invite code -> (circleId, expired). */
     val inviteCodes = mutableMapOf<String, Pair<String, Boolean>>()
 
-    var createResultOverride: Result<Circle>? = null
     var joinResultOverride: Result<Circle>? = null
-    var renameResult: Result<Unit> = Result.success(Unit)
     var regenerateResult: Result<String>? = null
     var removeResult: Result<Unit> = Result.success(Unit)
     var leaveResult: Result<Unit> = Result.success(Unit)
@@ -52,34 +51,42 @@ class FakeCircleRepository(
     /** The codes [joinCircleByCode] was called with, in order. */
     val joinedCodes = mutableListOf<String>()
 
-    /** The names [createCircle] was called with, in order. */
-    val createdNames = mutableListOf<String>()
-
     override fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>> =
         membersByCircle.getOrPut(circleId) {
             MutableStateFlow(Result.success(emptyList()))
         }.map { it }
 
-    override suspend fun createCircle(name: String): Result<Circle> {
-        createdNames += name
-        createResultOverride?.let { return it }
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return Result.failure(CircleError.InvalidName)
+    /** How many times [ensureOwnCircle] was called. */
+    var ensureCalls = 0
+        private set
 
-        val id = "circle-${nextId++}"
-        val code = "CODE0${nextId}"
+    /** Answers [ensureOwnCircle] instead of the default when set. */
+    var ensureResultOverride: Result<OwnCircle.Outcome>? = null
+
+    /** The band the account wears, read when [ensureOwnCircle] runs. */
+    var ownBand: () -> String? = { null }
+
+    /**
+     * Like the real one: no band is NO_BAND; a Circle already there for the
+     * band (its id is the band's id) is ALREADY_THERE; otherwise it is made,
+     * with the account as its wearer.
+     */
+    override suspend fun ensureOwnCircle(): Result<OwnCircle.Outcome> {
+        ensureCalls++
+        ensureResultOverride?.let { return it }
+        val band = ownBand() ?: return Result.success(OwnCircle.Outcome.NO_BAND)
+        val current = circlesFlow.value.getOrNull().orEmpty()
+        if (current.any { it.id == band }) return Result.success(OwnCircle.Outcome.ALREADY_THERE)
         val circle = Circle(
-            id = id,
-            name = trimmed,
+            id = band,
             ownerUid = currentUid,
-            inviteCode = code,
-            inviteExpiresAt = Long.MAX_VALUE,
+            ownerName = currentName,
             createdAt = 1000L,
-            memberCount = 1
+            memberCount = 1,
+            bandId = band
         )
-        inviteCodes[code] = id to false
         setMembers(
-            id,
+            band,
             listOf(
                 CircleMember(
                     uid = currentUid,
@@ -89,9 +96,8 @@ class FakeCircleRepository(
                 )
             )
         )
-        val current = circlesFlow.value.getOrNull().orEmpty()
         circlesFlow.value = Result.success(current + circle)
-        return Result.success(circle)
+        return Result.success(OwnCircle.Outcome.CREATED)
     }
 
     override suspend fun joinCircleByCode(code: String): Result<Circle> {
@@ -107,7 +113,7 @@ class FakeCircleRepository(
         }
         val circle = Circle(
             id = circleId,
-            name = "Joined Circle",
+            ownerName = "Joined Wearer",
             ownerUid = "owner-uid",
             inviteCode = normalized,
             inviteExpiresAt = Long.MAX_VALUE,
@@ -127,16 +133,6 @@ class FakeCircleRepository(
         alreadyJoinedOverride?.let { return it }
         val circleId = inviteCodes[code.trim().uppercase()]?.first ?: return Result.success(null)
         return Result.success(circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId })
-    }
-
-    override suspend fun renameCircle(circleId: String, newName: String): Result<Unit> {
-        if (renameResult.isSuccess) {
-            val current = circlesFlow.value.getOrNull().orEmpty()
-            circlesFlow.value = Result.success(
-                current.map { if (it.id == circleId) it.copy(name = newName.trim()) else it }
-            )
-        }
-        return renameResult
     }
 
     override suspend fun regenerateInviteCode(circleId: String): Result<String> {

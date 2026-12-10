@@ -71,14 +71,20 @@ class AlertNotifier(context: Context) {
      * Posts [alert]. Does nothing for a tracking update, or when notifications
      * are off. [bandId] is the band it was read from (the watched path, not
      * the payload's own `deviceId`); a tap opens Alert history on it.
-     * [circleName] is the guarded Circle the band belongs to, null for the
-     * account's own band; it is in the private text only.
+     * [wearerName] is the first name of the wearer whose band it is, when
+     * [guarded] (another wearer's band); it is in the private text only.
+     * A guarded band whose wearer has no name reads "Wearer".
      */
-    fun post(alert: Alert, bandId: String = alert.deviceId, circleName: String? = null) {
+    fun post(
+        alert: Alert,
+        bandId: String = alert.deviceId,
+        wearerName: String? = null,
+        guarded: Boolean = wearerName != null
+    ) {
         val type = alert.alertType()
         if (type == AlertType.TRACKING_UPDATE) return
         val time = AlertFormatting.formatTimestamp(alert.timestamp)
-        val circle = circleName
+        val circle = if (guarded) wearerName ?: string(R.string.label_track_wearer_unknown) else null
 
         val (title, text) = when (type) {
             AlertType.PANIC -> string(R.string.notif_panic_title) to (

@@ -39,16 +39,6 @@
             android:text="@string/title_circle_management"
             android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
             android:textColor="@color/text_primary" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_circle_mgmt_rename"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/btn_circle_rename"
-            android:textColor="@color/brand_primary"
-            android:visibility="gone"
-            tools:visibility="visible" />
     </LinearLayout>
 
     <ProgressBar

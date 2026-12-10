@@ -143,7 +143,7 @@ class HomeViewModelOnboardingTest {
         invites.save("ABCD2345", now)
         circles.inviteCodes["ABCD2345"] = "c9" to false
         circles.circlesFlow.value = Result.success(
-            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+            listOf(Circle(id = "c9", ownerName = "Ana Cruz", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
         )
 
         val events = open().events
@@ -161,7 +161,7 @@ class HomeViewModelOnboardingTest {
         invites.save("ABCD2345", now)
         circles.inviteCodes["ABCD2345"] = "c1" to false
         circles.circlesFlow.value = Result.success(
-            listOf(Circle(id = "c1", name = "Family", ownerUid = uid, memberCount = 1, bandId = "bandA"))
+            listOf(Circle(id = "c1", ownerName = "Jo Wearer", ownerUid = uid, memberCount = 1, bandId = "bandA"))
         )
 
         val events = open().events

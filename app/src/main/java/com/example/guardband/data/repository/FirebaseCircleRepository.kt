@@ -25,8 +25,10 @@ import kotlin.coroutines.resumeWithException
  * [CircleRepository] on the Realtime Database.
  *
  * Paths (RTDBS-RULES.md is the authority for who may write each):
- * - `circles/{c}`: `name, ownerUid, bandId, createdAt, memberCount,
- *   activeInvite, activeInviteExpiresAt, members/{uid}`
+ * - `circles/{band}`: `ownerUid, bandId, createdAt, memberCount,
+ *   activeInvite, activeInviteExpiresAt, members/{uid}`. One per band, its
+ *   id the band's id, no name (2026-12-10); [CircleWritePlan] builds its
+ *   create and its delete.
  * - `circles/{c}/members/{uid}`: `role, joinedAt, inviteCode, name, photoUrl`
  * - `userCircles/{uid}/{c}`: `true`
  * - `invites/{code}`: `circleId, bandId, createdBy, createdAt, expiresAt`
@@ -67,7 +69,7 @@ class FirebaseCircleRepository(
                 val ids = knownIds ?: return
                 if (ids.any { it !in answered }) return
                 val ordered = ids.mapNotNull { circles[it] }
-                    .sortedWith(compareBy<Circle> { it.createdAt }.thenBy { it.name.lowercase() })
+                    .sortedWith(compareBy<Circle> { it.createdAt }.thenBy { it.ownerName.lowercase() })
                 trySend(Result.success(ordered))
             }
 
@@ -167,43 +169,30 @@ class FirebaseCircleRepository(
         }.distinctUntilChanged()
     }
 
-    // ── Owner: create, rename, invite, remove, delete ───────────────────────
+    // ── Owner: the band's Circle, invite, remove, delete ────────────────────
 
-    override suspend fun createCircle(name: String): Result<Circle> = circleResult {
+    /**
+     * The band's owner may read its Circle even while it is absent (the
+     * rules' band-owner read branch), so "absent" here is a real answer, not
+     * a refusal. A refused or failed read is a failure: never "absent".
+     */
+    override suspend fun ensureOwnCircle(): Result<OwnCircle.Outcome> = circleResult {
         val uid = requireUid()
-        val trimmed = validName(name)
         val band = root.child(NODE_USERS).child(uid).child(FIELD_BAND).readOnce().value as? String
-            ?: throw CircleError.NoBand
-        val circleId = root.child(NODE_CIRCLES).push().key ?: throw CircleError.Network
-
-        val record = mapOf(
-            FIELD_NAME to trimmed,
-            FIELD_OWNER_UID to uid,
-            FIELD_BAND_ID to band,
-            FIELD_CREATED_AT to ServerValue.TIMESTAMP,
-            FIELD_MEMBER_COUNT to 1,
-            NODE_MEMBERS to mapOf(uid to memberRecord(CircleRole.WEARER, inviteCode = null))
-        )
-        root.updatePaths(
-            mapOf(
-                "$NODE_CIRCLES/$circleId" to record,
-                "$NODE_USER_CIRCLES/$uid/$circleId" to true
-            )
-        )
-        Circle(
-            id = circleId,
-            name = trimmed,
-            ownerUid = uid,
-            createdAt = clock(),
-            memberCount = 1,
-            bandId = band
-        )
-    }
-
-    override suspend fun renameCircle(circleId: String, newName: String): Result<Unit> = circleResult {
-        val trimmed = validName(newName)
-        requireOwnedCircle(circleId)
-        root.updatePaths(mapOf("$NODE_CIRCLES/$circleId/$FIELD_NAME" to trimmed))
+            ?: return@circleResult OwnCircle.Outcome.NO_BAND
+        OwnCircle.ensure(
+            exists = {
+                runCatching { root.child(NODE_CIRCLES).child(band).readOnce().exists() }
+                    .onFailure { if (it is CancellationException) throw it }
+            },
+            create = {
+                runCatching {
+                    root.updatePaths(
+                        CircleWritePlan.creation(band, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP)
+                    )
+                }.onFailure { if (it is CancellationException) throw it }
+            }
+        ).getOrThrow()
     }
 
     override suspend fun regenerateInviteCode(circleId: String): Result<String> = circleResult {
@@ -384,16 +373,8 @@ class FirebaseCircleRepository(
     // ── Building the writes ──────────────────────────────────────────────────
 
     /** The member record the account writes for itself: its role and its own name and photo. */
-    private fun memberRecord(role: CircleRole, inviteCode: String?): Map<String, Any> {
-        val record = mutableMapOf<String, Any>(
-            FIELD_ROLE to role.wire,
-            FIELD_JOINED_AT to ServerValue.TIMESTAMP
-        )
-        inviteCode?.let { record[FIELD_INVITE_CODE] = it }
-        myName()?.let { record[FIELD_NAME] = it }
-        myPhotoUrl()?.let { record[FIELD_PHOTO_URL] = it }
-        return record
-    }
+    private fun memberRecord(role: CircleRole, inviteCode: String?): Map<String, Any> =
+        CircleWritePlan.memberRecord(role, ServerValue.TIMESTAMP, inviteCode, myName(), myPhotoUrl())
 
     /** One membership out: the record, the count, the list entry and the read access, together. */
     private fun membershipRemovalInto(
@@ -418,34 +399,35 @@ class FirebaseCircleRepository(
         updates["$NODE_CIRCLES/$circleId/$FIELD_ACTIVE_INVITE_EXPIRES_AT"] = null
     }
 
-    private fun circleDeletion(circleId: String, circle: DataSnapshot): Map<String, Any?> {
-        val updates = mutableMapOf<String, Any?>("$NODE_CIRCLES/$circleId" to null)
-        val band = circle.child(FIELD_BAND_ID).value as? String
-        val owner = circle.child(FIELD_OWNER_UID).value as? String
-        for (member in circle.child(NODE_MEMBERS).children) {
-            val memberUid = member.key ?: continue
-            updates["$NODE_USER_CIRCLES/$memberUid/$circleId"] = null
-            if (band != null && memberUid != owner) {
-                updates["$NODE_DEVICE_VIEWERS/$band/$memberUid/$circleId"] = null
-            }
-        }
-        (circle.child(FIELD_ACTIVE_INVITE).value as? String)?.let { updates["$NODE_INVITES/$it"] = null }
-        return updates
-    }
+    private fun circleDeletion(circleId: String, circle: DataSnapshot): Map<String, Any?> =
+        CircleWritePlan.deletion(
+            CircleWritePlan.Existing(
+                circleId = circleId,
+                ownerUid = circle.child(FIELD_OWNER_UID).value as? String,
+                bandId = circle.child(FIELD_BAND_ID).value as? String,
+                memberUids = circle.child(NODE_MEMBERS).children.mapNotNull { it.key },
+                activeInvite = circle.child(FIELD_ACTIVE_INVITE).value as? String
+            )
+        )
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun parseCircle(circleId: String, snapshot: DataSnapshot): Circle = Circle(
-        id = circleId,
-        name = snapshot.child(FIELD_NAME).value as? String ?: "",
-        ownerUid = snapshot.child(FIELD_OWNER_UID).value as? String ?: "",
-        inviteCode = snapshot.child(FIELD_ACTIVE_INVITE).value as? String ?: "",
-        inviteExpiresAt = snapshot.child(FIELD_ACTIVE_INVITE_EXPIRES_AT).getValue(Long::class.java) ?: 0L,
-        createdAt = snapshot.child(FIELD_CREATED_AT).getValue(Long::class.java) ?: 0L,
-        memberCount = snapshot.child(FIELD_MEMBER_COUNT).getValue(Long::class.java)?.toInt()
-            ?: snapshot.child(NODE_MEMBERS).childrenCount.toInt(),
-        bandId = snapshot.child(FIELD_BAND_ID).value as? String
-    )
+    private fun parseCircle(circleId: String, snapshot: DataSnapshot): Circle {
+        val owner = snapshot.child(FIELD_OWNER_UID).value as? String ?: ""
+        val ownerName = if (owner.isEmpty()) null
+        else snapshot.child(NODE_MEMBERS).child(owner).child(FIELD_NAME).value as? String
+        return Circle(
+            id = circleId,
+            ownerUid = owner,
+            ownerName = ownerName.orEmpty(),
+            inviteCode = snapshot.child(FIELD_ACTIVE_INVITE).value as? String ?: "",
+            inviteExpiresAt = snapshot.child(FIELD_ACTIVE_INVITE_EXPIRES_AT).getValue(Long::class.java) ?: 0L,
+            createdAt = snapshot.child(FIELD_CREATED_AT).getValue(Long::class.java) ?: 0L,
+            memberCount = snapshot.child(FIELD_MEMBER_COUNT).getValue(Long::class.java)?.toInt()
+                ?: snapshot.child(NODE_MEMBERS).childrenCount.toInt(),
+            bandId = snapshot.child(FIELD_BAND_ID).value as? String
+        )
+    }
 
     /** Members from the Circle record alone; the wearer carries the Circle's band. */
     private fun parseMembers(snapshot: DataSnapshot, myUid: String): List<CircleMember> {
@@ -467,12 +449,6 @@ class FirebaseCircleRepository(
                 .thenBy { it.role != CircleRole.WEARER }
                 .thenBy { it.displayName.lowercase() }
         )
-    }
-
-    private fun validName(name: String): String {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty() || trimmed.length > Circle.MAX_NAME_LENGTH) throw CircleError.InvalidName
-        return trimmed
     }
 
     /** The Circle, if the account is its owner; [CircleError.NotAuthorized] otherwise. */
@@ -516,11 +492,11 @@ class FirebaseCircleRepository(
         }
     }
 
-    private fun myName(): String? = auth.currentUser?.displayName?.trim()?.take(MAX_MEMBER_NAME)
+    private fun myName(): String? = auth.currentUser?.displayName?.trim()?.take(CircleWritePlan.MAX_MEMBER_NAME)
 
     /** The Google photo, only as an `https` link the rules accept; null otherwise. */
     private fun myPhotoUrl(): String? = auth.currentUser?.photoUrl?.toString()
-        ?.takeIf { it.startsWith("https://") && it.length <= MAX_PHOTO_URL }
+        ?.takeIf { it.startsWith("https://") && it.length <= CircleWritePlan.MAX_PHOTO_URL }
 
     private fun requireUid(): String = auth.currentUser?.uid ?: throw CircleError.NotSignedIn
 
@@ -615,8 +591,6 @@ class FirebaseCircleRepository(
         const val FIELD_EXPIRES_AT = "expiresAt"
 
         const val MAX_CODE_ATTEMPTS = 5
-        const val MAX_MEMBER_NAME = 100
-        const val MAX_PHOTO_URL = 512
         const val TIMEOUT_MS = 10_000L
 
         /** For the calls that walk every Circle the account is in; each step keeps [TIMEOUT_MS]. */

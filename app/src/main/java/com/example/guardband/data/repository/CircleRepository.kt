@@ -6,8 +6,10 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Circles: **the only way one account sees another account's band**
- * (docs/circles.md). One band per Circle, the owner's; everyone else in it is
- * a guardian who joined with an invite code.
+ * (docs/circles.md). **One Circle per band** (2026-12-10): its id is the
+ * band's id, it is made with the pairing ([BandRepository.claimBand]) or by
+ * [ensureOwnCircle], and it has no name. Everyone in it but the wearer is a
+ * guardian who joined with an invite code.
  *
  * Every write that changes who may read a band is **one atomic multi-path
  * update** carrying the membership, `memberCount`, the member's
@@ -29,12 +31,13 @@ interface CircleRepository {
     fun observeCircleMembers(circleId: String): Flow<Result<List<CircleMember>>>
 
     /**
-     * Creates a Circle for the account's own band, with the account as its
-     * only member (the wearer). No invite yet: [regenerateInviteCode] makes one.
-     * Fails with [CircleError.NoBand] when the account has no band: guardians
-     * cannot create Circles, and the rules check the band, not the role.
+     * Makes the account's band's Circle if it is absent, never overwriting
+     * one ([OwnCircle]): the Home gate's job for a band paired before
+     * 2026-12-10, and a pairing whose Circle did not land. No invite:
+     * [regenerateInviteCode] makes one. [OwnCircle.Outcome.NO_BAND] when the
+     * account wears no band (guardians make no Circle).
      */
-    suspend fun createCircle(name: String): Result<Circle>
+    suspend fun ensureOwnCircle(): Result<OwnCircle.Outcome>
 
     /**
      * Joins the Circle [code] belongs to, as a guardian. Fails with
@@ -53,9 +56,6 @@ interface CircleRepository {
      * Circle; writes nothing.
      */
     suspend fun circleAlreadyJoined(code: String): Result<Circle?>
-
-    /** Renames [circleId]. Owner only. */
-    suspend fun renameCircle(circleId: String, newName: String): Result<Unit>
 
     /**
      * Makes a new invite code for [circleId], valid for 24 hours, and revokes
@@ -104,7 +104,6 @@ interface CircleRepository {
 /** Typed errors surfaced by [CircleRepository]. Carries no Firebase text. */
 sealed class CircleError : Exception() {
     object NotSignedIn : CircleError()
-    object InvalidName : CircleError()
     object NoBand : CircleError()
     object CodeNotFound : CircleError()
     object CodeExpired : CircleError()

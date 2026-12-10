@@ -4,14 +4,19 @@ package com.example.guardband.data.model
  * A Circle: one wearer's band and the guardians who watch it. **Circles are
  * the only way one account sees another's band** (docs/circles.md).
  *
- * One band per Circle: [ownerUid] is the wearer who created it and [bandId]
- * is that wearer's band; every other member is a guardian. A wearer can own
- * several Circles (family, friends) for the same band, and can be a guardian
- * in other people's.
+ * **One Circle per band (2026-12-10):** its [id] is its band's id, so
+ * [bandId] always equals [id]. [ownerUid] is the wearer whose band it is;
+ * every other member is a guardian. It is made when the band is paired (or
+ * by the Home gate for a band paired before) and deleted when another band
+ * is paired. A wearer can be a guardian in other people's Circles.
  *
- * Stored at `circles/{id}`; `memberCount` there is the 10-member cap the
+ * **No name.** The app shows the wearer's first name, from [ownerName].
+ *
+ * Stored at `circles/{bandId}`; `memberCount` there is the 10-member cap the
  * Security Rules enforce.
  *
+ * @param ownerName the wearer's name as its own member record carries it
+ *   (`members/{ownerUid}/name`); "" when the record has none.
  * @param inviteCode the owner's current invite code, or "" when there is none.
  *   Members other than the owner see it too (it is in the Circle record), but
  *   only the owner can create or revoke one.
@@ -22,8 +27,8 @@ package com.example.guardband.data.model
  */
 data class Circle(
     val id: String = "",
-    val name: String = "",
     val ownerUid: String = "",
+    val ownerName: String = "",
     val inviteCode: String = "",
     val inviteExpiresAt: Long = 0L,
     val createdAt: Long = 0L,
@@ -33,11 +38,6 @@ data class Circle(
     companion object {
         /** The Security Rules' cap, owner included. */
         const val MAX_MEMBERS = 10
-
-        /** What the create screen offers. */
-        const val DEFAULT_NAME = "My Circle"
-
-        const val MAX_NAME_LENGTH = 60
     }
 }
 

@@ -6,9 +6,11 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.AuthError
 import com.example.guardband.data.repository.BandError
+import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.data.repository.OwnCircle
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
@@ -61,6 +63,11 @@ class OnboardingViewModelTest {
         }
     }
 
+    init {
+        // The fake Circle repository finds the worn band where the real one does.
+        circles.ownBand = { BandSelection.ownBandOf(bands.bands.value) }
+    }
+
     private val now = 1_000_000L
 
     private class Opened(val vm: OnboardingViewModel, val events: List<OnboardingEvent>) {
@@ -97,7 +104,7 @@ class OnboardingViewModelTest {
     }
 
     private fun aCircle(id: String = "c1") =
-        Circle(id = id, name = "Family", ownerUid = uid, createdAt = 1L, memberCount = 1, bandId = "bandA")
+        Circle(id = id, ownerName = "Jo Wearer", ownerUid = uid, createdAt = 1L, memberCount = 1, bandId = "bandA")
 
     // ── Where it starts ──────────────────────────────────────────────────────
 
@@ -118,7 +125,7 @@ class OnboardingViewModelTest {
         profiles.bands[uid] = "bandA"
         val opened = open()
         assertTrue(opened.finished)
-        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(0, circles.ensureCalls)
     }
 
     @Test
@@ -316,7 +323,7 @@ class OnboardingViewModelTest {
 
         assertTrue(opened.finished)
         assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
-        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(0, circles.ensureCalls)
         assertTrue(OnboardingEvent.ShowMessage(OnboardingViewModel.MSG_PAIRED) in opened.events)
     }
 
@@ -525,27 +532,37 @@ class OnboardingViewModelTest {
     fun `creating a Circle makes its invite and shows the code`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = atCreate()
-        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
-        assertEquals(listOf("Family"), circles.createdNames)
+        assertEquals(1, circles.ensureCalls)
         assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertEquals("ABCD2345", opened.state.inviteCode)
         assertEquals("ABCD-2345", opened.state.inviteCodeDisplay)
     }
 
     @Test
-    fun `the name starts empty, so one tap on Create makes nothing`() = runTest {
+    fun `the create step with no band to make a Circle for says so and stays`() = runTest {
         val opened = atCreate()
-        assertEquals("", opened.state.circleName)
-
+        circles.ensureResultOverride = Result.success(OwnCircle.Outcome.NO_BAND)
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
-        assertTrue(circles.createdNames.isEmpty())
         assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
-        assertEquals(OnboardingViewModel.MSG_CIRCLE_NAME_INVALID, opened.state.errorMessage)
+        assertEquals(OnboardingViewModel.MSG_NO_BAND, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `a Circle the pairing already made is not made again, and its invite is shown`() = runTest {
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = atCreate()
+        circles.ensureOwnCircle()
+        opened.vm.onCreateCircleClicked()
+        advanceUntilIdle()
+
+        assertEquals(1, circles.circlesFlow.value.getOrThrow().size)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertEquals("ABCD2345", opened.state.inviteCode)
     }
 
     @Test
@@ -554,7 +571,7 @@ class OnboardingViewModelTest {
         opened.vm.onSkipCreateClicked()
         advanceUntilIdle()
 
-        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(0, circles.ensureCalls)
         assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
         assertNull(opened.state.inviteCode)
         assertFalse(opened.finished)
@@ -564,7 +581,6 @@ class OnboardingViewModelTest {
     fun `a Circle whose invite fails stays made, with Try again`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.Network)
         val opened = atCreate()
-        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
@@ -576,14 +592,13 @@ class OnboardingViewModelTest {
         opened.vm.onRetryInviteClicked()
         advanceUntilIdle()
         assertEquals("ABCD2345", opened.state.inviteCode)
-        assertEquals(1, circles.createdNames.size)
+        assertEquals(1, circles.ensureCalls)
     }
 
     @Test
     fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
         val opened = atCreate()
-        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
 
@@ -594,21 +609,9 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `a bad name is worded and nothing moves on`() = runTest {
-        val opened = atCreate()
-        opened.vm.onCircleNameChanged("   ")
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
-
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
-        assertEquals(OnboardingViewModel.MSG_CIRCLE_NAME_INVALID, opened.state.errorMessage)
-    }
-
-    @Test
     fun `sharing sends the link and the readable code`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = atCreate()
-        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
         opened.vm.onShareInviteClicked()
@@ -635,15 +638,15 @@ class OnboardingViewModelTest {
     fun `the create mode starts on the create step without reading, and Done on its invite leaves`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
+        bands.bands.value = listOf(FakeBandRepository.wearer("bandA"))
         circles.circlesFlow.value = Result.success(listOf(aCircle("c-first")))
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = open(mode = OnboardingMode.CREATE)
         assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
 
-        opened.vm.onCircleNameChanged("Work friends")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
-        assertEquals(listOf("Work friends"), circles.createdNames)
+        assertEquals(1, circles.ensureCalls)
         assertEquals(OnboardingScreen.INVITE, opened.state.screen)
 
         opened.vm.onInviteDoneClicked()
@@ -660,7 +663,7 @@ class OnboardingViewModelTest {
         opened.vm.onSkipCreateClicked()
 
         assertTrue(opened.finished)
-        assertTrue(circles.createdNames.isEmpty())
+        assertEquals(0, circles.ensureCalls)
     }
 
     @Test
@@ -673,7 +676,6 @@ class OnboardingViewModelTest {
     /** A wearer on the invite step, in the gate mode. */
     private fun TestScope.atInvite(): Opened {
         val opened = atCreate()
-        opened.vm.onCircleNameChanged("Family")
         opened.vm.onCreateCircleClicked()
         advanceUntilIdle()
         assertEquals(OnboardingScreen.INVITE, opened.state.screen)
@@ -889,6 +891,18 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `the joined message names the wearer by first name`() = runTest {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        val opened = open(mode = OnboardingMode.JOIN)
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+
+        // The fake's joined Circle belongs to "Joined Wearer".
+        assertTrue(OnboardingEvent.ShowMessage("You joined Joined's Circle.") in opened.events)
+    }
+
+    @Test
     fun `a code of the wrong shape is refused before any read`() = runTest {
         val opened = open(mode = OnboardingMode.JOIN)
         opened.vm.onJoinCodeChanged("ABC123")
@@ -946,7 +960,7 @@ class OnboardingViewModelTest {
     fun `a typed code for a Circle the account guards hides Join and says so`() = runTest {
         circles.inviteCodes["ABCD2345"] = "c9" to false
         circles.circlesFlow.value = Result.success(
-            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+            listOf(Circle(id = "c9", ownerName = "Ana Cruz", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
         )
         val opened = open(mode = OnboardingMode.JOIN)
 
@@ -1008,7 +1022,7 @@ class OnboardingViewModelTest {
         invites.save("ABCD2345", now)
         circles.inviteCodes["ABCD2345"] = "c9" to false
         circles.circlesFlow.value = Result.success(
-            listOf(Circle(id = "c9", name = "Ana's", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
+            listOf(Circle(id = "c9", ownerName = "Ana Cruz", ownerUid = "uid-ana", memberCount = 2, bandId = "bandB"))
         )
 
         val opened = open(mode = OnboardingMode.JOIN)

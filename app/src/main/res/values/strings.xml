@@ -337,11 +337,12 @@
     <string name="notif_checkin_text">Your check-in at %1$s reached GuardBand.</string>
     <string name="notif_other_title">New band alert</string>
     <string name="notif_other_text">Your band sent an alert at %1$s. Open GuardBand to see it.</string>
-    <!-- A guarded Circle's band (2026-12-06): the Circle's name, private
-         notification only. Never a person's name or a place. -->
+    <!-- Another wearer's band (2026-12-10, notice 1.6): the wearer's first
+         name, private notification only; the lock screen still says "New band
+         alert". Never a place. DESIGN: Jul (wording). -->
     <string name="notif_panic_text_circle">Panic alert from %1$s at %2$s.</string>
-    <string name="notif_battery_text_circle">The band in %1$s is at %2$d%%.</string>
-    <string name="notif_battery_text_unknown_circle">The band in %1$s is low on battery.</string>
+    <string name="notif_battery_text_circle">%1$s\'s band is at %2$d%%.</string>
+    <string name="notif_battery_text_unknown_circle">%1$s\'s band is low on battery.</string>
     <string name="notif_checkin_text_circle">Check-in from %1$s at %2$s.</string>
     <string name="notif_other_text_circle">New alert from %1$s at %2$s. Open GuardBand to see it.</string>
     <string name="notif_public_title">GuardBand</string>
@@ -411,7 +412,8 @@
     <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
-    <string name="action_manage_named_circle">Manage %1$s</string>
+    <!-- DESIGN: Jul (wording). A Circle has no name since 2026-12-10: it is called after its wearer. -->
+    <string name="title_circle_of">%1$s\'s Circle</string>
     <string name="action_new_circle">New Circle</string>
     <string name="action_create_circle">Create a Circle</string>
     <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
@@ -433,8 +435,6 @@
 
     <!-- Circle Management -->
     <string name="title_circle_management">Circle Management</string>
-    <string name="btn_circle_rename">Rename</string>
-    <string name="title_rename_circle">Rename Circle</string>
     <string name="label_circle_invite_section">Invitation Code</string>
     <string name="label_circle_invite_help">Share this code with family or friends so they can join this Circle.</string>
     <string name="label_circle_invite_expired">Code expired — tap Regenerate for a new code.</string>

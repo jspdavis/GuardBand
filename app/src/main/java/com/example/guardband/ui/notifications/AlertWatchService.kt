@@ -130,7 +130,7 @@ class AlertWatchService : Service() {
                 )
                 if (emission.isSuccess) firstSinceStart = false
 
-                plan.toPost.forEach { notifier.post(it, deviceId, target.circleName) }
+                plan.toPost.forEach { notifier.post(it, deviceId, target.wearerName, target.guarded) }
                 notifier.postSummary(plan.summaryCount, deviceId)
                 val newMark = plan.newMark
                 if (newMark != null && newMark != mark) {
