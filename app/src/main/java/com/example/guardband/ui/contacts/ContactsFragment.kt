@@ -1,6 +1,10 @@
 package com.example.guardband.ui.contacts
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -13,15 +17,18 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.SafetyContactRules
 import com.example.guardband.ui.home.HomeViewModel
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
 /**
@@ -40,10 +47,12 @@ import kotlinx.coroutines.launch
  * Search, the relationship filters, the Emergency star and the Assigned
  * guardian card were removed on 2026-12-09.
  *
- * View ids: ib_contacts_settings, ib_contacts_notifications,
- * tv_contacts_title, tv_contacts_count, tv_contacts_no_band,
- * progress_contacts, ll_contacts_empty, tv_contacts_empty, rv_contacts,
- * btn_contacts_pick, btn_contacts_type, tv_contacts_add_blocked.
+ * **A wearer's Circle lives here too (2026-12-10)**, in place of Manage
+ * Circle: "People who watch over you" (each guardian with a Primary switch
+ * and Remove), the invite controls, and "Add from your Circle" for the
+ * texted list ([SafetyCircleViewModel]). There is no Delete Circle.
+ *
+ * View ids: see fragment_contacts.xml's header comment.
  */
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
@@ -55,6 +64,18 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var btnType: MaterialButton
     private lateinit var tvAddBlocked: TextView
     private lateinit var adapter: ContactAdapter
+    private lateinit var btnFromCircle: MaterialButton
+    private lateinit var tvCircleSnapshot: TextView
+    private lateinit var llWatchers: View
+    private lateinit var tvWatchersNote: TextView
+    private lateinit var tvWatchersEmpty: TextView
+    private lateinit var watcherAdapter: WatcherAdapter
+    private lateinit var tvInviteCode: TextView
+    private lateinit var tvInviteExpiry: TextView
+    private lateinit var btnInviteCreate: MaterialButton
+    private lateinit var llInviteActions: View
+    private lateinit var llInviteManage: View
+    private lateinit var circleButtons: List<View>
 
     /**
      * Host-scoped since 2026-10-27, like [AlertViewModel][com.example.guardband.ui.alert.AlertViewModel]:
@@ -63,6 +84,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
      */
     private val viewModel: ContactsViewModel by activityViewModels { ContactsViewModel.Factory }
     private val homeViewModel: HomeViewModel by activityViewModels { HomeViewModel.Factory }
+
+    /** The Circle half (2026-12-10): the tab's own, so its listeners end with the tab. */
+    private val circleViewModel: SafetyCircleViewModel by viewModels { SafetyCircleViewModel.Factory }
 
     /** Registered before the view exists, as the Activity Result API requires. */
     private val pickContact: ActivityResultLauncher<Unit> =
@@ -94,6 +118,34 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         btnPick.setOnClickListener { viewModel.onPickClicked() }
         btnType.setOnClickListener { viewModel.onTypeClicked() }
 
+        btnFromCircle = view.findViewById(R.id.btn_contacts_from_circle)
+        tvCircleSnapshot = view.findViewById(R.id.tv_contacts_circle_snapshot)
+        btnFromCircle.setOnClickListener { circleViewModel.onAddFromCircleClicked() }
+
+        llWatchers = view.findViewById(R.id.ll_safety_watchers)
+        tvWatchersNote = view.findViewById(R.id.tv_safety_watchers_note)
+        tvWatchersEmpty = view.findViewById(R.id.tv_safety_watchers_empty)
+        watcherAdapter = WatcherAdapter(
+            onPrimaryToggled = { row, primary -> circleViewModel.onPrimaryToggled(row.uid, primary) },
+            onRemoveClicked = ::confirmRemoveWatcher
+        )
+        view.findViewById<RecyclerView>(R.id.rv_safety_watchers).adapter = watcherAdapter
+        tvInviteCode = view.findViewById(R.id.tv_safety_invite_code)
+        tvInviteExpiry = view.findViewById(R.id.tv_safety_invite_expiry)
+        btnInviteCreate = view.findViewById(R.id.btn_safety_invite_create)
+        llInviteActions = view.findViewById(R.id.ll_safety_invite_actions)
+        llInviteManage = view.findViewById(R.id.ll_safety_invite_manage)
+        val click = { id: Int, action: () -> Unit ->
+            view.findViewById<View>(id).also { it.setOnClickListener { action() } }
+        }
+        circleButtons = listOf(
+            click(R.id.btn_safety_invite_create, circleViewModel::onCreateInviteClicked),
+            click(R.id.btn_safety_invite_share, circleViewModel::onShareInviteClicked),
+            click(R.id.btn_safety_invite_copy, circleViewModel::onCopyInviteClicked),
+            click(R.id.btn_safety_invite_regen, circleViewModel::onRegenerateInviteClicked),
+            click(R.id.btn_safety_invite_revoke, circleViewModel::onRevokeInviteClicked)
+        )
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect(::render)
@@ -102,6 +154,16 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect(::handleEvent)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                circleViewModel.uiState.collect { renderCircle(it) }
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                circleViewModel.events.collect(::handleCircleEvent)
             }
         }
     }
@@ -124,6 +186,103 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         tvAddBlocked.text = block?.let { ContactAdapter.wordingOf(resources, it) }
 
         adapter.submitList(state.rows)
+        renderFromCircle()
+    }
+
+    /** People who watch over you, and the invite. Only for a wearer whose Circle exists. */
+    private fun renderCircle(state: SafetyCircleUiState) {
+        llWatchers.isVisible = state.showWatchers
+        watcherAdapter.isMutating = state.isMutating
+        watcherAdapter.submitList(state.watchers)
+        tvWatchersEmpty.isVisible = state.watchers.isEmpty() && !state.isLoading
+        tvWatchersNote.isVisible = state.watchers.isNotEmpty()
+        tvWatchersNote.setText(
+            if (state.primaryFull) R.string.label_safety_watchers_full else R.string.label_safety_watchers_note
+        )
+
+        when (val invite = state.invite) {
+            InviteState.None -> {
+                tvInviteCode.isVisible = false
+                tvInviteExpiry.isVisible = false
+                btnInviteCreate.isVisible = true
+                llInviteActions.isVisible = false
+                llInviteManage.isVisible = false
+            }
+            is InviteState.Live -> {
+                tvInviteCode.isVisible = true
+                tvInviteCode.text = InviteCode.display(invite.code)
+                tvInviteExpiry.isVisible = true
+                val hours = ((invite.expiresAt - state.nowMillis) / 3_600_000L).toInt()
+                tvInviteExpiry.text = if (hours >= 1) getString(R.string.label_circle_invite_expires_in, hours)
+                else getString(R.string.label_circle_invite_expires_soon)
+                btnInviteCreate.isVisible = false
+                llInviteActions.isVisible = true
+                llInviteManage.isVisible = true
+            }
+            is InviteState.Expired -> {
+                tvInviteCode.isVisible = false
+                tvInviteExpiry.isVisible = true
+                tvInviteExpiry.setText(R.string.label_circle_invite_expired)
+                btnInviteCreate.isVisible = false
+                llInviteActions.isVisible = false
+                llInviteManage.isVisible = true
+            }
+        }
+        circleButtons.forEach { it.isEnabled = !state.isMutating }
+        renderFromCircle()
+    }
+
+    /** "Add from your Circle" and its copy line: a wearer with a Circle, and room for one more. */
+    private fun renderFromCircle() {
+        val circle = circleViewModel.uiState.value
+        val contacts = viewModel.uiState.value
+        val offered = circle.showWatchers
+        btnFromCircle.isVisible = offered
+        tvCircleSnapshot.isVisible = offered
+        btnFromCircle.isEnabled = contacts.canAdd && !circle.isMutating
+    }
+
+    private fun handleCircleEvent(event: SafetyCircleEvent) {
+        when (event) {
+            is SafetyCircleEvent.ShowMessage ->
+                Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
+            is SafetyCircleEvent.ShareInvite -> {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, event.text)
+                }
+                startActivity(Intent.createChooser(send, getString(R.string.btn_circle_share_code)))
+            }
+            is SafetyCircleEvent.CopyInvite -> {
+                val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Circle invite code", event.code))
+                Toast.makeText(requireContext(), R.string.toast_code_copied, Toast.LENGTH_SHORT).show()
+            }
+            is SafetyCircleEvent.PickFromCircle -> showCirclePicker(event.candidates)
+        }
+    }
+
+    /** One guardian, then the usual editor on its name and number (a copy, editable). */
+    private fun showCirclePicker(candidates: List<CircleCandidate>) {
+        val labels = candidates.map { "${it.name.ifBlank { getString(R.string.label_track_wearer_unknown) }}  ${it.phone}" }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.title_pick_from_circle)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val picked = candidates[which]
+                viewModel.onContactPicked(picked.name, picked.phone)
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun confirmRemoveWatcher(row: WatcherRow) {
+        val name = row.name.ifBlank { getString(R.string.label_track_wearer_unknown) }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_circle_remove_title)
+            .setMessage(getString(R.string.dialog_circle_remove_message, name))
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_circle_remove) { _, _ -> circleViewModel.onRemoveWatcherConfirmed(row.uid) }
+            .show()
     }
 
     private fun handleEvent(event: ContactsEvent) {

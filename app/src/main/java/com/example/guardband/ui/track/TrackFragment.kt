@@ -35,7 +35,6 @@ import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
-import com.example.guardband.ui.circle.CircleManagementActivity
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
@@ -261,8 +260,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         tvCircleMembersTitle = sheetPanel.findViewById(R.id.tv_track_circle_members_title)
         tvCircleMembersError = sheetPanel.findViewById(R.id.tv_track_circle_members_error)
 
-        // A tap on a member opens the Circle's own screen: Track shows one
-        // band, so there is no member to focus on.
+        // A tap on a member opens the Safety tab, where the Circle is
+        // managed: Track shows one band, so there is no member to focus on.
         circleAvatarAdapter = CircleAvatarStripAdapter { viewModel.onManageCircleClicked() }
         sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_avatars).adapter = circleAvatarAdapter
         sheetPanel.findViewById<Button>(R.id.btn_track_circle_manage)
@@ -1120,9 +1119,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
-            is TrackEvent.OpenCircleManagement -> {
-                startActivity(CircleManagementActivity.intent(requireContext(), event.circleId))
-            }
+            // Manage Circle is the Safety tab since 2026-12-10.
+            is TrackEvent.OpenCircleOnSafety -> homeViewModel.onContactsSummaryClicked()
         }
     }
 

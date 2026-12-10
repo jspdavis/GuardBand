@@ -464,8 +464,8 @@ class TrackViewModelCircleTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(TrackEvent.OpenCircleManagement(owned.id), TrackEvent.OpenCircleManagement(guarded.id)),
-            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+            listOf(TrackEvent.OpenCircleOnSafety(owned.id), TrackEvent.OpenCircleOnSafety(guarded.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleOnSafety>()
         )
     }
 
@@ -476,7 +476,7 @@ class TrackViewModelCircleTest {
         s.vm.onManageCircleClicked()
         advanceUntilIdle()
 
-        assertTrue(s.events.none { it is TrackEvent.OpenCircleManagement })
+        assertTrue(s.events.none { it is TrackEvent.OpenCircleOnSafety })
     }
 
     @Test
@@ -491,8 +491,8 @@ class TrackViewModelCircleTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(TrackEvent.OpenCircleManagement(second.id)),
-            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+            listOf(TrackEvent.OpenCircleOnSafety(second.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleOnSafety>()
         )
     }
 

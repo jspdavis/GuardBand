@@ -20,8 +20,11 @@ sealed interface TrackEvent {
      */
     data class OpenIncident(val panic: Alert) : TrackEvent
 
-    /** Open the Circle Management screen for [circleId]. */
-    data class OpenCircleManagement(val circleId: String) : TrackEvent
+    /**
+     * Manage the Circle [circleId]: on the Safety tab since 2026-12-10, where
+     * a wearer manages its own Circle and a guardian sees the Circles it is in.
+     */
+    data class OpenCircleOnSafety(val circleId: String) : TrackEvent
 
     /**
      * The signal stub was tapped: centre the map on the band's face

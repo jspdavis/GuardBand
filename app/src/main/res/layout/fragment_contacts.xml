@@ -5,10 +5,22 @@
     list, and the two add buttons (Pick from contacts, Type a number) with
     the one-line reason they are off. No search, no filters, no guardian card.
 
+    Since 2026-12-10 a wearer also sees "People who watch over you" first:
+    the Circle's guardians (Primary switch, Remove) and the invite
+    controls. It replaced Manage Circle. The texted list gains "Add from
+    your Circle" and the line saying such a pick is a copy.
+
     View ids: ib_contacts_settings, ib_contacts_notifications,
-    tv_contacts_title, tv_contacts_count, tv_contacts_no_band,
-    progress_contacts, ll_contacts_empty, tv_contacts_empty, rv_contacts,
-    btn_contacts_pick, btn_contacts_type, tv_contacts_add_blocked.
+    tv_contacts_title, ll_safety_watchers, tv_safety_watchers_title,
+    tv_safety_watchers_note, rv_safety_watchers, tv_safety_watchers_empty,
+    tv_safety_invite_code, tv_safety_invite_expiry,
+    btn_safety_invite_create, btn_safety_invite_share,
+    btn_safety_invite_copy, btn_safety_invite_regen,
+    btn_safety_invite_revoke, tv_safety_texted_title, tv_contacts_count,
+    tv_contacts_no_band, progress_contacts, ll_contacts_empty,
+    tv_contacts_empty, rv_contacts, btn_contacts_pick, btn_contacts_type,
+    btn_contacts_from_circle, tv_contacts_circle_snapshot,
+    tv_contacts_add_blocked.
     DESIGN: Jul (the whole screen is a skeleton: spacing, the header, the
     empty state, the buttons and the not-on-a-band line)
 -->
@@ -74,20 +86,10 @@
             android:id="@+id/tv_contacts_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
             android:text="@string/label_contacts_title"
             android:textAppearance="@style/TextAppearance.GuardBand.HeadlineSmall"
             android:textColor="@color/text_primary" />
-
-        <!-- "n of 3 contacts". DESIGN: Jul -->
-        <TextView
-            android:id="@+id/tv_contacts_count"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="12dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_secondary"
-            tools:text="2 of 3 contacts" />
 
     </LinearLayout>
 
@@ -111,6 +113,160 @@
             android:paddingTop="4dp"
             android:paddingEnd="24dp"
             android:paddingBottom="24dp">
+
+            <!-- People who watch over you (2026-12-10): a wearer's Circle. DESIGN: Jul -->
+            <LinearLayout
+                android:id="@+id/ll_safety_watchers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/tv_safety_watchers_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/label_safety_watchers_title"
+                    android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:id="@+id/tv_safety_watchers_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/label_safety_watchers_note"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                    android:textColor="@color/text_secondary" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_safety_watchers"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                    tools:itemCount="2"
+                    tools:listitem="@layout/item_safety_watcher" />
+
+                <TextView
+                    android:id="@+id/tv_safety_watchers_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/label_safety_watchers_empty"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+                    android:textColor="@color/text_secondary"
+                    android:visibility="gone" />
+
+                <!-- The invite: no code until Create invite is tapped. -->
+                <TextView
+                    android:id="@+id/tv_safety_invite_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textAppearance="@style/TextAppearance.GuardBand.HeadlineSmall"
+                    android:textColor="@color/text_primary"
+                    android:textIsSelectable="true"
+                    android:visibility="gone"
+                    tools:text="ABCD-2345"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/tv_safety_invite_expiry"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                    android:textColor="@color/text_secondary"
+                    android:visibility="gone"
+                    tools:text="Expires in 23h"
+                    tools:visibility="visible" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_safety_invite_create"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/btn_onboarding_invite_create" />
+
+                <LinearLayout
+                    android:id="@+id/ll_safety_invite_actions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_safety_invite_share"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/btn_circle_share_code"
+                        app:icon="@drawable/ic_share" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_safety_invite_copy"
+                        style="@style/Widget.GuardBand.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/btn_circle_copy_code"
+                        app:icon="@drawable/ic_copy" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_safety_invite_manage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_safety_invite_regen"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/btn_circle_regenerate_code" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_safety_invite_revoke"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/btn_safety_invite_revoke" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- People we text: the band's up to three. "n of 3". DESIGN: Jul -->
+            <TextView
+                android:id="@+id/tv_safety_texted_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/label_safety_texted_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tv_contacts_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+                android:textColor="@color/text_secondary"
+                tools:text="2 of 3 contacts" />
 
             <!-- The account wears no band, so the list reaches nobody yet. DESIGN: Jul -->
             <TextView
@@ -193,6 +349,29 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="@string/btn_contacts_type" />
+
+            <!-- A wearer's third way (2026-12-10): a guardian who shared a
+                 number. The line says the pick is a copy. DESIGN: Jul -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_contacts_from_circle"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_contacts_from_circle"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/tv_contacts_circle_snapshot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/label_contacts_circle_snapshot"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                tools:visibility="visible" />
 
             <TextView
                 android:id="@+id/tv_contacts_add_blocked"

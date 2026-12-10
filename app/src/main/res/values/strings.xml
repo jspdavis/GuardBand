@@ -139,6 +139,17 @@
     <!-- Safety tab (2026-12-09). DESIGN: Jul (all wording is a placeholder) -->
     <string name="label_contacts_count">%1$d of %2$d contacts</string>
     <string name="label_contacts_no_band">Not on a band yet: pair a band and these go to it.</string>
+    <!-- The Safety tab's Circle half (2026-12-10). DESIGN: Jul (wording) -->
+    <string name="label_safety_watchers_title">People who watch over you</string>
+    <string name="label_safety_watchers_note">You can choose up to 3 primary guardians.</string>
+    <string name="label_safety_watchers_full">You have 3 primary guardians. Turn one off to choose another.</string>
+    <string name="label_safety_watchers_empty">No one yet. Create an invite and share it with the people who look out for you.</string>
+    <string name="label_safety_primary">Primary</string>
+    <string name="btn_safety_invite_revoke">Cancel code</string>
+    <string name="label_safety_texted_title">People we text</string>
+    <string name="btn_contacts_from_circle">Add from your Circle</string>
+    <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
+    <string name="title_pick_from_circle">Add from your Circle</string>
     <string name="btn_contacts_pick">Pick from contacts</string>
     <string name="btn_contacts_type">Type a number</string>
     <string name="label_contacts_full">3 of 3 contacts. Remove one to add another.</string>
@@ -427,8 +438,6 @@
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
     <string name="btn_circle_manage">Manage</string>
     <string name="label_circle_member_you">You</string>
-    <string name="label_circle_member_admin">Admin</string>
-    <string name="label_circle_member_band">Band: %1$s</string>
     <string name="label_circle_member_no_band">No band paired</string>
     <string name="label_circle_status_live">Live</string>
     <string name="label_circle_status_panic">Panic</string>
@@ -439,27 +448,15 @@
     <string name="label_circle_location_unknown">Location unavailable</string>
 
     <!-- Circle Management -->
-    <string name="title_circle_management">Circle Management</string>
-    <string name="label_circle_invite_section">Invitation Code</string>
-    <string name="label_circle_invite_help">Share this code with family or friends so they can join this Circle.</string>
     <string name="label_circle_invite_expired">Code expired — tap Regenerate for a new code.</string>
     <string name="label_circle_invite_expires_in">Expires in %1$dh</string>
     <string name="label_circle_invite_expires_soon">Expires in &lt;1h</string>
     <string name="btn_circle_copy_code">Copy</string>
     <string name="btn_circle_share_code">Share</string>
     <string name="btn_circle_regenerate_code">Regenerate</string>
-    <string name="label_circle_members_section">Members</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
     <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>
-    <string name="btn_circle_delete">Delete Circle</string>
-    <string name="label_circle_delete_note">This Circle shares your band, so it can\'t be handed to someone else. Deleting it ends the Circle for everyone.</string>
-    <string name="dialog_circle_delete_title">Delete this Circle?</string>
-    <string name="btn_circle_delete_continue">Continue</string>
-    <string name="dialog_circle_delete_final_title">Delete “%1$s”?</string>
-    <string name="dialog_circle_delete_final_message">This can\'t be undone. The Circle, its member list and its invite code are deleted for good.</string>
-    <string name="btn_circle_delete_final">Delete</string>
-    <string name="dialog_circle_delete_message">This Circle shares your band, so it can\'t be handed to someone else. Every member loses access to your band\'s alerts and location straight away, and the invite code stops working. Your band and its history are kept.</string>
     <string name="dialog_circle_remove_title">Remove member?</string>
     <string name="dialog_circle_remove_message">%1$s will immediately lose access to this Circle\'s shared locations.</string>
     <string name="btn_circle_remove">Remove</string>

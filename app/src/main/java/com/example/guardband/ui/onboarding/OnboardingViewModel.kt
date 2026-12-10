@@ -729,7 +729,7 @@ class OnboardingViewModel(
         const val MSG_PAIRED = "Band paired."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
         // DESIGN: Jul (wording)
-        const val MSG_INVITE_FAILED = "Your invitation code couldn't be made. You can make one later from Manage Circle."
+        const val MSG_INVITE_FAILED = "Your invitation code couldn't be made. You can make one later on the Safety tab."
         const val MSG_CHECK_CLOCK =
             "Your Circle is ready, but its invitation code couldn't be made. Check your phone's date and time, then try again."
         const val MSG_CODE_FORMAT = "Enter the 8-character invitation code."

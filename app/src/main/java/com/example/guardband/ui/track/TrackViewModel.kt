@@ -360,16 +360,16 @@ class TrackViewModel(
         observeLatest()
     }
 
-    /** Manage Circle: the guarded Circle, or the one the account owns. */
+    /** Manage Circle (on the Safety tab): the guarded Circle, or the one the account owns. */
     fun onManageCircleClicked() {
         val circleId = _uiState.value.membersCircleId ?: return
-        _events.trySend(TrackEvent.OpenCircleManagement(circleId))
+        _events.trySend(TrackEvent.OpenCircleOnSafety(circleId))
     }
 
     /** Manage one of the Circles the account owns, from the switcher on its own band. */
     fun onManageOwnedCircleClicked(circleId: String) {
         if (_uiState.value.ownedCircles.none { it.id == circleId }) return
-        _events.trySend(TrackEvent.OpenCircleManagement(circleId))
+        _events.trySend(TrackEvent.OpenCircleOnSafety(circleId))
     }
 
     /**
