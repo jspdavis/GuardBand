@@ -339,14 +339,14 @@ class OnboardingViewModel(
 
     /**
      * A band is paired, and the claim made its Circle in the same write
-     * (2026-12-10). In the gate mode its invite follows, optional ("Done"
-     * goes on either way); from the Device tab ([OnboardingMode.PAIR]) the
-     * screen leaves for the tabs.
+     * (2026-12-10). In the gate mode the invite step follows, optional and
+     * **with no code yet**: a code is a live 24 h credential, so it is made
+     * only on a tap ([onCreateInviteClicked]); Skip makes nothing. From the
+     * Device tab ([OnboardingMode.PAIR]) the screen leaves for the tabs.
      */
     private fun paired() {
         if (mode == OnboardingMode.GATE) {
-            busy()
-            viewModelScope.launch { prepareInvite() }
+            showInvite(code = null, error = null)
         } else {
             _events.trySend(OnboardingEvent.ShowMessage(MSG_PAIRED))
             finish()
@@ -357,8 +357,8 @@ class OnboardingViewModel(
 
     /**
      * Makes sure the band's one Circle exists (the claim has normally made
-     * it already; its id is the band's id) and shows its invite. Shows the
-     * invite panel either way: without a code it offers Try again, and Done
+     * it already; its id is the band's id) and makes its invite. Stays on the
+     * invite panel either way: without a code it offers Try again, and Skip
      * still goes on.
      */
     private suspend fun prepareInvite() {
@@ -377,8 +377,8 @@ class OnboardingViewModel(
             BandSelection.ownBandOf(bandRepository.observeBands().first())
         }
 
-    /** The invite panel's Try again, when its code was not made. */
-    fun onRetryInviteClicked() {
+    /** "Create invite", and its Try again after a failure: the only way a code is made here. */
+    fun onCreateInviteClicked() {
         if (_uiState.value.screen != OnboardingScreen.INVITE || _uiState.value.isBusy) return
         busy()
         viewModelScope.launch { prepareInvite() }
@@ -404,8 +404,9 @@ class OnboardingViewModel(
     }
 
     /**
-     * Done on the invite, with or without a code: in the gate mode, a
-     * wearer's setup ends with the optional emergency contacts step.
+     * Done on the invite, or Skip for now with no code (which makes none):
+     * in the gate mode, a wearer's setup ends with the optional emergency
+     * contacts step.
      */
     fun onInviteDoneClicked() {
         if (_uiState.value.isBusy) return

@@ -529,15 +529,35 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `pairing shows the band's Circle's invite, made once`() = runTest {
+    fun `pairing shows the invite step with no code until Create invite is tapped`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = atInvite()
+
+        assertNull(opened.state.inviteCode)
+        assertNull(opened.state.errorMessage)
+        assertEquals(0, circles.ensureCalls)
+
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
 
         assertEquals(1, circles.ensureCalls)
         assertEquals(listOf("bandA"), circles.circlesFlow.value.getOrThrow().map { it.id })
         assertEquals("ABCD2345", opened.state.inviteCode)
         assertEquals("ABCD-2345", opened.state.inviteCodeDisplay)
-        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `Skip on the invite step makes no code and goes on to contacts`() = runTest {
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = atInvite()
+
+        opened.vm.onInviteDoneClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+        assertNull(opened.state.inviteCode)
+        assertEquals(0, circles.ensureCalls)
+        assertEquals(0, circles.regenerateCalls)
     }
 
     @Test
@@ -546,25 +566,28 @@ class OnboardingViewModelTest {
         circles.ownBand = { "bandA" }
         circles.ensureOwnCircle()
         val opened = atInvite()
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
 
         assertEquals(1, circles.circlesFlow.value.getOrThrow().size)
         assertEquals("ABCD2345", opened.state.inviteCode)
     }
 
     @Test
-    fun `a Circle that cannot be made shows the invite with Try again, and Done still goes on`() = runTest {
+    fun `a Circle that cannot be made says so with Try again, and Skip still goes on`() = runTest {
         circles.ensureResultOverride = Result.failure(CircleError.Network)
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = atInvite()
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
 
         assertNull(opened.state.inviteCode)
         assertEquals(OnboardingViewModel.MSG_INVITE_FAILED, opened.state.errorMessage)
 
         circles.ensureResultOverride = null
-        opened.vm.onRetryInviteClicked()
+        opened.vm.onCreateInviteClicked()
         advanceUntilIdle()
         assertEquals("ABCD2345", opened.state.inviteCode)
-        assertEquals(2, circles.ensureCalls)
 
         opened.vm.onInviteDoneClicked()
         assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
@@ -574,12 +597,14 @@ class OnboardingViewModelTest {
     fun `an invite that fails keeps the Circle, with Try again`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.Network)
         val opened = atInvite()
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
 
         assertNull(opened.state.inviteCode)
         assertEquals(OnboardingViewModel.MSG_INVITE_FAILED, opened.state.errorMessage)
 
         circles.regenerateResult = Result.success("ABCD2345")
-        opened.vm.onRetryInviteClicked()
+        opened.vm.onCreateInviteClicked()
         advanceUntilIdle()
         assertEquals("ABCD2345", opened.state.inviteCode)
         assertEquals(1, circles.circlesFlow.value.getOrThrow().size)
@@ -589,6 +614,8 @@ class OnboardingViewModelTest {
     fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
         val opened = atInvite()
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
 
         assertNull(opened.state.inviteCode)
         assertEquals(OnboardingViewModel.MSG_CHECK_CLOCK, opened.state.errorMessage)
@@ -599,6 +626,11 @@ class OnboardingViewModelTest {
     fun `sharing sends the link and the readable code`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
         val opened = atInvite()
+        opened.vm.onShareInviteClicked()
+        assertTrue(opened.events.none { it is OnboardingEvent.ShareInvite })
+
+        opened.vm.onCreateInviteClicked()
+        advanceUntilIdle()
         opened.vm.onShareInviteClicked()
 
         val share = opened.events.filterIsInstance<OnboardingEvent.ShareInvite>().single()

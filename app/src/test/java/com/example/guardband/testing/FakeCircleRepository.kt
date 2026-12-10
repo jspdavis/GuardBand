@@ -135,7 +135,12 @@ class FakeCircleRepository(
         return Result.success(circlesFlow.value.getOrNull().orEmpty().firstOrNull { it.id == circleId })
     }
 
+    /** How many times [regenerateInviteCode] was called. */
+    var regenerateCalls = 0
+        private set
+
     override suspend fun regenerateInviteCode(circleId: String): Result<String> {
+        regenerateCalls++
         regenerateResult?.let { return it }
         val newCode = "NEW00${nextId++}"
         val current = circlesFlow.value.getOrNull().orEmpty()

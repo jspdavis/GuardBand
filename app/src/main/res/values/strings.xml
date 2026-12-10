@@ -477,13 +477,15 @@
     <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
     <string name="title_onboarding_invite">Invite your guardians</string>
     <!-- DESIGN: Jul (wording, 2026-12-10: the invite follows pairing; the create step is gone) -->
-    <string name="subtitle_onboarding_invite">The people you invite see your band\'s alerts. Send them this code or link: anyone who has it can join for 24 hours. Up to 10 people, you included. Optional: you can invite them later from Manage Circle.</string>
+    <string name="subtitle_onboarding_invite">The people you invite see your band\'s alerts. Create a code to send them, with its link: anyone who has it can join for 24 hours. Up to 10 people, you included. Optional: you can invite them later.</string>
     <!-- Pairing another band ends the worn band's Circle (2026-12-10). DESIGN: Jul (wording) -->
     <string name="dialog_replace_band_title">Pair a different band?</string>
     <string name="dialog_replace_band_message">Your Circle belongs to the band you wear now. Pairing another band ends that Circle: its guardians lose access to your alerts, and you invite them again to the new band\'s Circle.</string>
     <string name="btn_replace_band">Pair this band</string>
     <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
     <string name="btn_onboarding_share">Share invite</string>
+    <!-- Makes the code only on a tap (2026-12-10). DESIGN: Jul -->
+    <string name="btn_onboarding_invite_create">Create invite</string>
     <string name="btn_onboarding_done">Done</string>
     <string name="title_onboarding_contacts">Emergency contacts</string>
     <string name="subtitle_onboarding_contacts">These are the people your band texts when you press panic. Add up to 3, or none for now.</string>

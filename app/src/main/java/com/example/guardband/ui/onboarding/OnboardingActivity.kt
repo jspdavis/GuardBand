@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
  * ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
  * btn_onboarding_mock_band, ll_onboarding_mock_tools,
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_invite, tv_onboarding_invite_code,
- * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
+ * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_create,
  * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
  * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_pick,
  * btn_onboarding_contacts_type, tv_onboarding_contacts_blocked, btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
@@ -75,7 +75,9 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var joinCode: TextInputEditText
     private lateinit var inviteCode: TextView
     private lateinit var shareButton: MaterialButton
-    private lateinit var inviteRetry: MaterialButton
+    private lateinit var inviteCreate: MaterialButton
+    private lateinit var inviteDone: MaterialButton
+    private lateinit var inviteHelp: View
     private lateinit var mockBandButton: MaterialButton
     private lateinit var mockTools: View
     private lateinit var contactsEmpty: View
@@ -101,7 +103,9 @@ class OnboardingActivity : AppCompatActivity() {
         joinCode = findViewById(R.id.et_onboarding_join_code)
         inviteCode = findViewById(R.id.tv_onboarding_invite_code)
         shareButton = findViewById(R.id.btn_onboarding_share)
-        inviteRetry = findViewById(R.id.btn_onboarding_invite_retry)
+        inviteCreate = findViewById(R.id.btn_onboarding_invite_create)
+        inviteDone = findViewById(R.id.btn_onboarding_invite_done)
+        inviteHelp = findViewById(R.id.tv_onboarding_invite_help)
         mockBandButton = findViewById(R.id.btn_onboarding_mock_band)
         mockTools = findViewById(R.id.ll_onboarding_mock_tools)
         contactsEmpty = findViewById(R.id.tv_onboarding_contacts_empty)
@@ -136,7 +140,7 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
             click(R.id.btn_onboarding_open_mock_sender, viewModel::onOpenMockSenderClicked),
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
-            click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
+            click(R.id.btn_onboarding_invite_create, viewModel::onCreateInviteClicked),
             click(R.id.btn_onboarding_invite_done, viewModel::onInviteDoneClicked),
             click(R.id.btn_onboarding_contacts_done, viewModel::onContactsDoneClicked),
             click(R.id.btn_onboarding_join, viewModel::onJoinClicked),
@@ -202,7 +206,14 @@ class OnboardingActivity : AppCompatActivity() {
         mockTools.isVisible = state.isMockBandAvailable
         inviteCode.text = state.inviteCodeDisplay.orEmpty()
         shareButton.isVisible = state.inviteCode != null
-        inviteRetry.isVisible = state.screen == OnboardingScreen.INVITE && state.inviteCode == null
+        // No code until "Create invite" is tapped (2026-12-10); then Done.
+        val hasCode = state.inviteCode != null
+        inviteCreate.isVisible = !hasCode
+        inviteCreate.setText(
+            if (state.errorMessage != null) R.string.btn_onboarding_retry else R.string.btn_onboarding_invite_create
+        )
+        inviteHelp.isVisible = hasCode
+        inviteDone.setText(if (hasCode) R.string.btn_onboarding_done else R.string.btn_onboarding_contacts_skip)
         contactAdapter.submitList(state.contactRows)
         contactsEmpty.isVisible = state.contacts.isEmpty()
         val block = state.contactsAddBlock
