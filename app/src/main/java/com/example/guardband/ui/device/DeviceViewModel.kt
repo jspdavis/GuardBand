@@ -11,6 +11,9 @@ import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.BandSelectionStore
+import com.example.guardband.data.repository.PhoneError
+import com.example.guardband.data.repository.PhoneRepository
+import com.example.guardband.data.repository.PhoneWritePlan
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.alert.AlertPlaces
@@ -19,12 +22,15 @@ import com.example.guardband.ui.contacts.ContactsUiState
 import com.example.guardband.ui.track.BandMarkerFace
 import com.example.guardband.ui.track.BandReport
 import com.example.guardband.ui.track.BandStatus
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -62,8 +68,12 @@ import kotlinx.coroutines.launch
  * accept. Without this the card would show another wearer's battery and last
  * seen under this account's band id.
  *
- * No events: the contacts row and the Settings row navigate through
- * [HomeViewModel][com.example.guardband.ui.home.HomeViewModel]. Nothing here
+ * The contacts row and the Settings row navigate through
+ * [HomeViewModel][com.example.guardband.ui.home.HomeViewModel]. The only
+ * events are the phone row's (2026-12-10): its editor and its messages. The
+ * number itself comes from the Safety tab's ViewModel ([onContactsChanged]),
+ * so the row adds no listener; a save goes through [PhoneRepository], and
+ * the new number arrives back the same way. Nothing here
  * logs: the state holds the band's position (as a place name), an email and
  * a photo link.
  */
@@ -71,11 +81,15 @@ class DeviceViewModel(
     private val authRepository: AuthRepository,
     private val userProfileRepository: UserProfileRepository,
     private val bandRepository: BandRepository,
-    private val bandSelectionStore: BandSelectionStore? = null
+    private val bandSelectionStore: BandSelectionStore? = null,
+    private val phoneRepository: PhoneRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(sessionState())
     val uiState: StateFlow<DeviceUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<DeviceEvent>(Channel.BUFFERED)
+    val events: Flow<DeviceEvent> = _events.receiveAsFlow()
 
     /** What the band's reports add up to, by Track's rules. */
     private var band: BandReport = BandReport.NONE
@@ -169,7 +183,55 @@ class DeviceViewModel(
             contacts.loadFailed && contacts.contacts.isEmpty() -> ContactsSummary.Unavailable
             else -> ContactsSummary.Counted(total = contacts.count)
         }
-        _uiState.update { it.copy(contacts = summary) }
+        _uiState.update { it.copy(contacts = summary, ownPhone = contacts.ownPhone) }
+    }
+
+    // ── Your phone number (2026-12-10) ───────────────────────────────────────
+
+    fun onPhoneRowClicked() {
+        val state = _uiState.value
+        if (state.isSavingPhone) return
+        _events.trySend(DeviceEvent.ShowPhoneEditor(state.ownPhone))
+    }
+
+    /**
+     * The editor's Save. A blank field removes the number; a number that is
+     * not a Philippine mobile, or the same one, writes nothing.
+     */
+    fun onPhoneSubmitted(text: String) {
+        val stored = _uiState.value.ownPhone
+        when (val input = PhoneWritePlan.inputOf(text)) {
+            PhoneWritePlan.Input.Invalid -> _events.trySend(DeviceEvent.ShowMessage(MSG_PHONE_INVALID))
+            PhoneWritePlan.Input.Remove -> if (stored != null) save(null)
+            is PhoneWritePlan.Input.Store -> if (input.phone != stored) save(input.phone)
+        }
+    }
+
+    /** The editor's Remove: the number and every Circle copy go. */
+    fun onPhoneRemoveClicked() {
+        if (_uiState.value.ownPhone != null) save(null)
+    }
+
+    private fun save(phone: String?) {
+        val repository = phoneRepository ?: return
+        if (_uiState.value.isSavingPhone) return
+        _uiState.update { it.copy(isSavingPhone = true) }
+        viewModelScope.launch {
+            val result = repository.savePhone(phone)
+            _uiState.update { it.copy(isSavingPhone = false) }
+            val message = result.fold(
+                onSuccess = { if (it == null) MSG_PHONE_REMOVED else MSG_PHONE_SAVED },
+                onFailure = { error ->
+                    when (error) {
+                        PhoneError.Invalid -> MSG_PHONE_INVALID
+                        PhoneError.Unconfirmed -> MSG_PHONE_UNCONFIRMED
+                        PhoneError.PermissionDenied -> MSG_PHONE_REFUSED
+                        else -> MSG_NO_CONNECTION
+                    }
+                }
+            )
+            _events.send(DeviceEvent.ShowMessage(message))
+        }
     }
 
     private fun bandCard(alerts: AlertUiState): BandCard {
@@ -260,13 +322,22 @@ class DeviceViewModel(
 
         const val MSG_BAND_UNAVAILABLE = "Couldn't load your band's status."
 
+        // DESIGN: Jul (wording)
+        const val MSG_PHONE_SAVED = "Your number is saved."
+        const val MSG_PHONE_REMOVED = "Your number is removed."
+        const val MSG_PHONE_INVALID = "Enter a Philippine mobile number, like 09171234567."
+        const val MSG_PHONE_UNCONFIRMED = "Could not confirm the change. It may still save when you reconnect."
+        const val MSG_PHONE_REFUSED = "Your number couldn't be saved."
+        const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 DeviceViewModel(
                     RepositoryProvider.authRepository,
                     RepositoryProvider.userProfileRepository,
                     RepositoryProvider.bandRepository,
-                    RepositoryProvider.bandSelectionStore
+                    RepositoryProvider.bandSelectionStore,
+                    RepositoryProvider.phoneRepository
                 )
             }
         }

@@ -23,8 +23,25 @@ data class DeviceUiState(
     val account: ConnectedAccount,
 
     /** "Emergency contacts: N", the stored count. */
-    val contacts: ContactsSummary = ContactsSummary.Loading
+    val contacts: ContactsSummary = ContactsSummary.Loading,
+
+    /**
+     * The account's own number (2026-12-10), stored form, or null when it has
+     * none. From the Safety tab's ViewModel, which already listens to it.
+     */
+    val ownPhone: String? = null,
+
+    /** A change to [ownPhone] is in flight: the row is off. */
+    val isSavingPhone: Boolean = false
 )
+
+/** One-shot events from [DeviceViewModel] (2026-12-10: the phone row's). */
+sealed interface DeviceEvent {
+    /** Open the number's editor on [phone] (null: empty, and no Remove). */
+    data class ShowPhoneEditor(val phone: String?) : DeviceEvent
+
+    data class ShowMessage(val text: String) : DeviceEvent
+}
 
 /**
  * The header: [face] is the same photo-or-initials the band's marker uses

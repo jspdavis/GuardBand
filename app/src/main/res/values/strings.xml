@@ -228,6 +228,13 @@
     <string name="label_device_contacts">Emergency contacts: %1$d</string>
     <string name="label_device_contacts_loading">Emergency contacts: loading…</string>
     <string name="label_device_contacts_unavailable">Emergency contacts: couldn\'t load</string>
+    <!-- The account's own number (2026-12-10). DESIGN: Jul (wording) -->
+    <string name="label_device_phone">Your phone number: %1$s</string>
+    <string name="label_device_phone_none">Your phone number: not added</string>
+    <string name="title_own_phone">Your phone number</string>
+    <string name="label_own_phone_note">If you look out for someone in their Circle, they can see this number. Nobody else can.</string>
+    <string name="btn_own_phone_remove">Remove</string>
+    <string name="btn_own_phone_save">Save</string>
     <string name="label_device_pair">Pair a band</string>
     <string name="label_device_coming_soon">Coming soon</string>
     <string name="label_device_how_title">How the band works</string>

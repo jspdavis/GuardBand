@@ -68,7 +68,12 @@ object ContactDialogs {
         dialog.show()
     }
 
-    private fun phoneHelper(context: Context, typed: String): String {
+    /**
+     * Under a number field: what it will be stored as, or that only
+     * Philippine mobiles are accepted. Also the Device tab's own-number
+     * editor's (2026-12-10).
+     */
+    fun phoneHelper(context: Context, typed: String): String {
         if (typed.isBlank()) return context.getString(R.string.label_contact_phone_ph_only)
         val stored = ContactInput.storedFormOf(typed)
             ?: return context.getString(R.string.label_contact_phone_ph_only)

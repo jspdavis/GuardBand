@@ -507,6 +507,19 @@
                         style="@style/Widget.GuardBand.SettingsRow"
                         android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
                         tools:text="Emergency contacts: 3" />
+
+                    <View
+                        style="@style/Widget.GuardBand.SettingsDivider"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="16dp" />
+
+                    <!-- The account's own number (2026-12-10): opens its
+                         editor (Save, Remove). DESIGN: Jul -->
+                    <TextView
+                        android:id="@+id/row_device_phone"
+                        style="@style/Widget.GuardBand.SettingsRow"
+                        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+                        tools:text="Your phone number: +639171234567" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
