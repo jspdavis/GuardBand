@@ -85,7 +85,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * role, or a wearer with no band ([OnboardingGate]), is sent to
  * the onboarding screen ([HomeEvent.RequireOnboarding]). Read after consent,
  * under the same timeout and with the same rule: a failed read is a Retry,
- * never onboarding and never the tabs.
+ * never onboarding and never the tabs. **The band's Circle is not a check**
+ * (2026-12-10): once the gate is open, a wearer whose band has none gets
+ * one in the background ([CircleRepository.ensureOwnCircle]); a failure
+ * leaves the tabs open and is tried again on the next open.
  *
  * **The record is read before the tabs show** ([gate]). Both reads - the
  * deletion marker, then consent - run while [HomeGateState.CHECKING] keeps
@@ -168,6 +171,7 @@ class HomeViewModel(
                 RecordOutcome.OPEN -> {
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
+                    ensureOwnCircle()
                     refreshMemberships()
                     pendingTarget?.let { openTarget(it, pendingBand) }
                     pendingTarget = null
@@ -201,6 +205,20 @@ class HomeViewModel(
             // Consent was checked just above, so this is never CONSENT.
             else -> RecordOutcome.NEEDS_ONBOARDING
         }
+    }
+
+    /**
+     * Best effort, once per open gate (2026-12-10): a wearer whose band has
+     * no Circle gets one. Pairing makes it in the claim's own write, so this
+     * only fills in after a claim that could not (an older build, a failed
+     * read) or a Circle deleted by hand. Idempotent, and safe against a claim
+     * racing it ([com.example.guardband.data.repository.OwnCircle]); an
+     * account with no band reads one path and writes nothing. **Never a gate
+     * step:** the tabs are already open, and a failure changes nothing on
+     * screen; the next open tries again.
+     */
+    private fun ensureOwnCircle() {
+        viewModelScope.launch { circleRepository.ensureOwnCircle() }
     }
 
     /**

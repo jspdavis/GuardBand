@@ -39,7 +39,10 @@ class HomeViewModelOnboardingTest {
 
     private val uid = FakeAuthRepository.DEFAULT_USER.id
     private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.6" }
-    private val circles = FakeCircleRepository(currentUid = uid)
+    private val circles = FakeCircleRepository(currentUid = uid).apply {
+        // Where the real one looks: users/{uid}/band.
+        ownBand = { profiles.bands[uid] }
+    }
     private val invites = FakePendingInviteStore()
     private val bandStore = FakeBandSelectionStore("band-before")
     private val circleStore = FakeCircleSelectionStore("view-before")
@@ -85,12 +88,45 @@ class HomeViewModelOnboardingTest {
     }
 
     @Test
-    fun `a wearer with a band and no Circle is let in, never sent to create one`() = runTest {
+    fun `a wearer with a band and no Circle is let in, and gets the band's Circle`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
         val opened = open()
         assertEquals(HomeGateState.OPEN, opened.gate)
         assertTrue(opened.events.none { it == HomeEvent.RequireOnboarding })
+        assertEquals(1, circles.ensureCalls)
+        assertEquals(listOf("bandA"), circles.circlesFlow.value.getOrThrow().map { it.id })
+    }
+
+    @Test
+    fun `a Circle the gate cannot make never keeps the tabs closed`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        circles.ensureResultOverride = Result.failure(CircleError.Network)
+        val opened = open()
+        assertEquals(HomeGateState.OPEN, opened.gate)
+        assertTrue(opened.events.isEmpty())
+        assertEquals(1, circles.ensureCalls)
+    }
+
+    @Test
+    fun `a Circle already there is not made again`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        profiles.bands[uid] = "bandA"
+        val existing = Circle(id = "bandA", ownerUid = uid, bandId = "bandA", memberCount = 3)
+        circles.circlesFlow.value = Result.success(listOf(existing))
+        open()
+        assertEquals(listOf(existing), circles.circlesFlow.value.getOrThrow())
+    }
+
+    @Test
+    fun `an account still onboarding or consenting gets no Circle from the gate`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        open()
+        profiles.recordedConsent.clear()
+        profiles.bands[uid] = "bandA"
+        open()
+        assertEquals(0, circles.ensureCalls)
     }
 
     @Test
