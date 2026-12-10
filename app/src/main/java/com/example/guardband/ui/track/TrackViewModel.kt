@@ -373,15 +373,6 @@ class TrackViewModel(
     }
 
     /**
-     * "New circle" (switcher) or "Create a circle" (status card): only for an
-     * account that wears a band, since only a band's owner can make one.
-     */
-    fun onNewCircleClicked() {
-        if (!_uiState.value.canCreateCircle) return
-        _events.trySend(TrackEvent.OpenCreateCircle)
-    }
-
-    /**
      * The host-scoped contacts list, handed over by the Fragment (no listener
      * of its own). Only a list that loaded counts: a failed read says nothing
      * about whether there are contacts. A loaded list with a contact in it

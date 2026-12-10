@@ -188,49 +188,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Create a Circle -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_create"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.GuardBand.TextInputLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_circle_name">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_onboarding_circle_name"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="textCapWords"
-                    android:maxLength="60"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_create"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_onboarding_create" />
-
-            <!-- Leaves the create step without making a Circle. DESIGN: Jul -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_create_skip"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_not_now" />
-        </LinearLayout>
-
-        <!-- The new Circle's invite -->
+        <!-- The band's Circle's invite (2026-12-10: the claim makes the Circle) -->
         <LinearLayout
             android:id="@+id/ll_onboarding_invite"
             android:layout_width="match_parent"

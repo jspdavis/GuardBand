@@ -179,21 +179,6 @@ data class TrackUiState(
     /** The Circle the account owns whose members the own view lists. */
     val ownedCircleId: String? get() = ownedCircles.firstOrNull()?.id
 
-    /**
-     * "New circle" in the switcher: the account wears a band. Only a band's
-     * owner can make a Circle (the rules check it), so a guardian with no band
-     * is never offered one.
-     */
-    val canCreateCircle: Boolean get() = views.any { it is TrackView.Own }
-
-    /**
-     * The status card's "Create a circle": the own band is showing and the
-     * account owns no Circle for it yet (after deleting its last one, say).
-     * Not while the Circles read is failing, since that says nothing.
-     */
-    val showCreateCircle: Boolean
-        get() = viewsResolved && selectedView is TrackView.Own && ownedCircles.isEmpty() && circlesError == null
-
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
 

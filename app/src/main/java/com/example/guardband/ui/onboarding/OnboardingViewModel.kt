@@ -43,19 +43,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Setting an account up after consent (2026-12-06): pick a role, then a
- * wearer pairs a band, may create a Circle with an invite to share ("Skip for
- * now"), then may add emergency contacts (optional, skippable, up to 3); a
- * guardian may join a Circle with a code, or skip.
+ * wearer pairs a band, whose claim makes the band's one Circle (2026-12-10),
+ * is offered its invite to share (optional), then may add emergency contacts
+ * (optional, skippable, up to 3); a guardian may join a Circle with a code,
+ * or skip.
  *
  * **Where it starts is [OnboardingGate]'s answer**, read through
  * [OnboardingReader], so a screen left half-way resumes where the stored data
- * says. After the pair step it is linear (2026-12-07): create, its invite,
- * contacts, none of them a gate step, so closing the app there lands on
- * Track, which offers "Create a Circle".
+ * says. After the pair step it is linear (2026-12-07): the invite, then
+ * contacts, neither a gate step, so closing the app there lands on Track;
+ * the Home gate makes the Circle if the claim could not.
  *
- * The role is a starting point, not a permission: guardians cannot create a
- * Circle because they have no band, which the rules check, not because of the
- * role. Back from the pair step and the join step returns to the role choice
+ * **Pairing another band asks first** (2026-12-10, [replaces]): the
+ * old band's Circle ends with the claim, so its guardians must be invited
+ * again.
+ *
+ * The role is a starting point, not a permission: guardians have no Circle
+ * of their own because they have no band, which the rules check, not
+ * because of the role. Back from the pair step and the join step returns to the role choice
  * ([onBack]), in the gate mode only.
  *
  * Nothing here logs a band id or an invite code.
@@ -86,11 +91,11 @@ class OnboardingViewModel(
     private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
     val events: Flow<OnboardingEvent> = _events.receiveAsFlow()
 
-    /** The Circle made on this screen, so a failed invite can be made again. */
-    private var createdCircleId: String? = null
-
     /** The band this screen paired, once it has. */
     private var pairedBandId: String? = null
+
+    /** The pairing waiting on [OnboardingUiState.confirmReplaceBand]. */
+    private var pendingPair: PendingPair? = null
 
     /** The contacts step's listener, started once when the step first shows. */
     private var contactsJob: Job? = null
@@ -103,7 +108,6 @@ class OnboardingViewModel(
             OnboardingMode.GATE -> evaluate()
             OnboardingMode.PAIR -> show(OnboardingScreen.PAIR_BAND)
             OnboardingMode.JOIN -> show(OnboardingScreen.JOIN)
-            OnboardingMode.CREATE -> show(OnboardingScreen.CREATE_CIRCLE)
         }
     }
 
@@ -174,7 +178,10 @@ class OnboardingViewModel(
         if (_uiState.value.isBusy) return
         val id = BandIdInput.deviceIdOf(_uiState.value.bandIdText)
             ?: return _uiState.update { it.copy(errorMessage = MSG_BAND_ID_INVALID) }
-        claim(id)
+        busy()
+        viewModelScope.launch {
+            if (replaces(wornBand(), id)) askToReplace(PendingPair.Typed(id)) else claim(id)
+        }
     }
 
     /** Debug builds only: pairs the Mock Sender's band on this phone ([pairMockBand]). */
@@ -182,8 +189,76 @@ class OnboardingViewModel(
         val source = mockBand ?: return
         if (_uiState.value.isBusy) return
         busy()
-        viewModelScope.launch { pairMockBand(source) }
+        viewModelScope.launch {
+            val worn = wornBand()
+            // The mock identity is read here only when there is a band to
+            // compare it with; an id that cannot be read now may become a new
+            // one, so it asks, as for any other band.
+            val asks = worn?.deviceId != null || worn == null && mode == OnboardingMode.PAIR
+            if (asks && replaces(worn, source.bandId().getOrNull())) {
+                askToReplace(PendingPair.Mock)
+            } else {
+                pairMockBand(source)
+            }
+        }
     }
+
+    /**
+     * "Pair this band" in the replace dialog: the pairing it held goes ahead,
+     * and the claim deletes the old band's Circle in the same write.
+     */
+    fun onReplaceBandConfirmed() {
+        val pending = pendingPair ?: return
+        pendingPair = null
+        _uiState.update { it.copy(confirmReplaceBand = false, isBusy = true, errorMessage = null) }
+        viewModelScope.launch {
+            when (pending) {
+                is PendingPair.Typed -> claim(pending.deviceId)
+                PendingPair.Mock -> mockBand?.let { pairMockBand(it) } ?: _uiState.update { it.copy(isBusy = false) }
+            }
+        }
+    }
+
+    /** Cancel, or the dialog dismissed: nothing is paired, nothing changes. */
+    fun onReplaceBandDismissed() {
+        if (!_uiState.value.confirmReplaceBand) return
+        pendingPair = null
+        _uiState.update { it.copy(confirmReplaceBand = false, isBusy = false) }
+    }
+
+    /** The band this account wears, as read now; null when it cannot be read in time. */
+    private suspend fun wornBand(): WornBand? = withTimeoutOrNull(READ_TIMEOUT_MS) {
+        WornBand(BandSelection.ownBandOf(bandRepository.observeBands().first()))
+    }
+
+    /**
+     * Whether pairing [deviceId] would replace the band this account wears
+     * (2026-12-10): one Circle per band, so the claim deletes the old band's
+     * Circle and its guardians must be invited again. Asked first, every
+     * time. A null [deviceId] (not known yet) differs from any worn band.
+     * When the worn band could not be read ([worn] null), the Device tab's
+     * pairing asks anyway; the gate's never does, as the gate has just read
+     * that there is no band.
+     */
+    private fun replaces(worn: WornBand?, deviceId: String?): Boolean {
+        if (worn == null) return mode == OnboardingMode.PAIR
+        val current = worn.deviceId ?: return false
+        return deviceId != current
+    }
+
+    private fun askToReplace(pending: PendingPair) {
+        pendingPair = pending
+        _uiState.update { it.copy(confirmReplaceBand = true, isBusy = false) }
+    }
+
+    /** A pairing held for the replace dialog. */
+    private sealed interface PendingPair {
+        data class Typed(val deviceId: String) : PendingPair
+        object Mock : PendingPair
+    }
+
+    /** The worn band as read; [deviceId] null means none. */
+    private class WornBand(val deviceId: String?)
 
     /**
      * Debug builds only: forgets this phone's mock band and makes a new one,
@@ -240,7 +315,10 @@ class OnboardingViewModel(
             if (claimed.isFailure) return mockBandFailed()
         }
         claimed
-            .onSuccess { paired() }
+            .onSuccess {
+                pairedBandId = id
+                paired()
+            }
             .onFailure { error -> fail(bandMessageFor(error)) }
     }
 
@@ -250,104 +328,74 @@ class OnboardingViewModel(
         _events.trySend(OnboardingEvent.ShowBriefMessage(MSG_MOCK_BAND_FAILED))
     }
 
-    private fun claim(deviceId: String) {
-        busy()
-        viewModelScope.launch {
-            bandRepository.claimBand(deviceId)
-                .onSuccess {
-                    pairedBandId = deviceId
-                    paired()
-                }
-                .onFailure { error -> fail(bandMessageFor(error)) }
-        }
+    private suspend fun claim(deviceId: String) {
+        bandRepository.claimBand(deviceId)
+            .onSuccess {
+                pairedBandId = deviceId
+                paired()
+            }
+            .onFailure { error -> fail(bandMessageFor(error)) }
     }
 
     /**
-     * A band is paired. In the gate mode the optional create step follows;
-     * from the Device tab ([OnboardingMode.PAIR]) the screen leaves for the
-     * tabs and makes nothing.
+     * A band is paired, and the claim made its Circle in the same write
+     * (2026-12-10). In the gate mode its invite follows, optional ("Done"
+     * goes on either way); from the Device tab ([OnboardingMode.PAIR]) the
+     * screen leaves for the tabs.
      */
     private fun paired() {
         if (mode == OnboardingMode.GATE) {
-            show(OnboardingScreen.CREATE_CIRCLE)
+            busy()
+            viewModelScope.launch { prepareInvite() }
         } else {
             _events.trySend(OnboardingEvent.ShowMessage(MSG_PAIRED))
             finish()
         }
     }
 
-    // ── Create a Circle and its invite ───────────────────────────────────────
-
-    fun onCircleNameChanged(text: String) {
-        _uiState.update { it.copy(circleName = text, errorMessage = null) }
-    }
+    // ── The band's Circle and its invite ─────────────────────────────────────
 
     /**
-     * Makes sure the band's one Circle exists (pairing has normally made it
-     * already) and shows its invite. The Circle's id is the band's id
-     * (2026-12-10), so no name is asked for.
+     * Makes sure the band's one Circle exists (the claim has normally made
+     * it already; its id is the band's id) and shows its invite. Shows the
+     * invite panel either way: without a code it offers Try again, and Done
+     * still goes on.
      */
-    fun onCreateCircleClicked() {
-        if (_uiState.value.isBusy) return
-        busy()
-        viewModelScope.launch {
-            circleRepository.ensureOwnCircle()
-                .onSuccess { outcome ->
-                    val band = if (outcome == OwnCircle.Outcome.NO_BAND) null else ownBandId()
-                    if (band == null) {
-                        fail(MSG_NO_BAND)
-                    } else {
-                        createdCircleId = band
-                        makeInvite(band)
-                    }
-                }
-                .onFailure { error -> fail(circleMessageFor(error)) }
+    private suspend fun prepareInvite() {
+        val outcome = circleRepository.ensureOwnCircle().getOrNull()
+        val circleId = if (outcome == null || outcome == OwnCircle.Outcome.NO_BAND) null else ownBandId()
+        if (circleId == null) {
+            showInvite(code = null, error = MSG_INVITE_FAILED)
+        } else {
+            makeInvite(circleId)
         }
     }
 
     /** The band this account wears: the one just paired, else the stored one. */
     private suspend fun ownBandId(): String? =
-        pairedBandId ?: BandSelection.ownBandOf(bandRepository.observeBands().first())
+        pairedBandId ?: withTimeoutOrNull(READ_TIMEOUT_MS) {
+            BandSelection.ownBandOf(bandRepository.observeBands().first())
+        }
 
-    /**
-     * Leaves the create step with nothing made: "Skip for now" in the gate
-     * mode goes on to the optional contacts step; "Not now" from Track goes
-     * back to the tabs.
-     */
-    fun onSkipCreateClicked() {
-        if (_uiState.value.screen != OnboardingScreen.CREATE_CIRCLE || _uiState.value.isBusy) return
-        if (mode == OnboardingMode.GATE) showContacts() else finish()
-    }
-
-    /** The invite panel's Try again, after the Circle was made but its code was not. */
+    /** The invite panel's Try again, when its code was not made. */
     fun onRetryInviteClicked() {
-        val circleId = createdCircleId ?: return
-        if (_uiState.value.isBusy) return
+        if (_uiState.value.screen != OnboardingScreen.INVITE || _uiState.value.isBusy) return
         busy()
-        viewModelScope.launch { makeInvite(circleId) }
+        viewModelScope.launch { prepareInvite() }
     }
 
-    /**
-     * Shows the invite panel either way: the Circle exists now, so going back
-     * to "create" would make a second one. Without a code it offers Try again.
-     */
     private suspend fun makeInvite(circleId: String) {
         circleRepository.regenerateInviteCode(circleId)
-            .onSuccess { code ->
-                _uiState.update {
-                    it.copy(screen = OnboardingScreen.INVITE, inviteCode = code, isBusy = false, errorMessage = null)
-                }
-            }
+            .onSuccess { code -> showInvite(code, error = null) }
             .onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        screen = OnboardingScreen.INVITE,
-                        inviteCode = null,
-                        isBusy = false,
-                        errorMessage = if (error == CircleError.ClockUnavailable) MSG_CHECK_CLOCK else MSG_INVITE_FAILED
-                    )
-                }
+                showInvite(code = null, error = if (error == CircleError.ClockUnavailable) MSG_CHECK_CLOCK else MSG_INVITE_FAILED)
             }
+    }
+
+    private fun showInvite(code: String?, error: String?) {
+        _uiState.update {
+            it.copy(screen = OnboardingScreen.INVITE, inviteCode = code, isBusy = false, errorMessage = error)
+        }
     }
 
     fun onShareInviteClicked() {
@@ -356,8 +404,8 @@ class OnboardingViewModel(
     }
 
     /**
-     * Done on the invite: in the gate mode, a wearer's setup ends with the
-     * optional emergency contacts step; from Track it simply leaves.
+     * Done on the invite, with or without a code: in the gate mode, a
+     * wearer's setup ends with the optional emergency contacts step.
      */
     fun onInviteDoneClicked() {
         if (_uiState.value.isBusy) return
@@ -368,7 +416,7 @@ class OnboardingViewModel(
 
     /**
      * The wearer's last step: the numbers the band texts. Linear from the
-     * invite or a skipped create step, and **never a gate**: nothing is stored to say it was reached or
+     * invite, and **never a gate**: nothing is stored to say it was reached or
      * finished, so closing the app here lands on Track, whose prompt covers
      * it. The list is the stored one ([ContactRepository.observeContacts]),
      * never edited locally, like the Safety tab's.
@@ -596,7 +644,8 @@ class OnboardingViewModel(
         const val MSG_MOCK_BAND_FAILED = "Couldn't set up the mock band. Check your connection and try again."
         const val MSG_PAIRED = "Band paired."
         const val MSG_NO_BAND = "Pair your band before making a Circle."
-        const val MSG_INVITE_FAILED = "Your Circle is ready, but its invitation code couldn't be made."
+        // DESIGN: Jul (wording)
+        const val MSG_INVITE_FAILED = "Your invitation code couldn't be made. You can make one later from Manage Circle."
         const val MSG_CHECK_CLOCK =
             "Your Circle is ready, but its invitation code couldn't be made. Check your phone's date and time, then try again."
         const val MSG_CODE_FORMAT = "Enter the 8-character invitation code."

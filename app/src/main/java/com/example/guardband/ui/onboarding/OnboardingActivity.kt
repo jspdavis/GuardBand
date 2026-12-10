@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -28,6 +29,7 @@ import com.example.guardband.ui.contacts.PhoneContactPicker
 import com.example.guardband.ui.home.HomeActivity
 import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
@@ -44,14 +46,16 @@ import kotlinx.coroutines.launch
  * btn_onboarding_role_wearer, btn_onboarding_role_guardian,
  * ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
  * btn_onboarding_mock_band, ll_onboarding_mock_tools,
- * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_create, et_onboarding_circle_name,
- * btn_onboarding_create, btn_onboarding_create_skip, ll_onboarding_invite, tv_onboarding_invite_code,
+ * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_retry,
  * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
  * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_pick,
  * btn_onboarding_contacts_type, tv_onboarding_contacts_blocked, btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
  * btn_onboarding_join, btn_onboarding_join_skip, tv_onboarding_error,
  * progress_onboarding_busy.
+ *
+ * The replace-band dialog ([OnboardingUiState.confirmReplaceBand], 2026-12-10)
+ * is a MaterialAlertDialog with no layout of its own.
  */
 class OnboardingActivity : AppCompatActivity() {
 
@@ -68,7 +72,6 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var error: TextView
     private lateinit var panels: Map<OnboardingScreen, View>
     private lateinit var bandId: TextInputEditText
-    private lateinit var circleName: TextInputEditText
     private lateinit var joinCode: TextInputEditText
     private lateinit var inviteCode: TextView
     private lateinit var shareButton: MaterialButton
@@ -95,7 +98,6 @@ class OnboardingActivity : AppCompatActivity() {
         busyProgress = findViewById(R.id.progress_onboarding_busy)
         error = findViewById(R.id.tv_onboarding_error)
         bandId = findViewById(R.id.et_onboarding_band_id)
-        circleName = findViewById(R.id.et_onboarding_circle_name)
         joinCode = findViewById(R.id.et_onboarding_join_code)
         inviteCode = findViewById(R.id.tv_onboarding_invite_code)
         shareButton = findViewById(R.id.btn_onboarding_share)
@@ -117,7 +119,6 @@ class OnboardingActivity : AppCompatActivity() {
             OnboardingScreen.FAILED to findViewById(R.id.ll_onboarding_failed),
             OnboardingScreen.ROLE to findViewById(R.id.ll_onboarding_role),
             OnboardingScreen.PAIR_BAND to findViewById(R.id.ll_onboarding_pair),
-            OnboardingScreen.CREATE_CIRCLE to findViewById(R.id.ll_onboarding_create),
             OnboardingScreen.INVITE to findViewById(R.id.ll_onboarding_invite),
             OnboardingScreen.CONTACTS to findViewById(R.id.ll_onboarding_contacts),
             OnboardingScreen.JOIN to findViewById(R.id.ll_onboarding_join)
@@ -134,8 +135,6 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_mock_band, viewModel::onUseMockBandClicked),
             click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
             click(R.id.btn_onboarding_open_mock_sender, viewModel::onOpenMockSenderClicked),
-            click(R.id.btn_onboarding_create, viewModel::onCreateCircleClicked),
-            click(R.id.btn_onboarding_create_skip, viewModel::onSkipCreateClicked),
             click(R.id.btn_onboarding_share, viewModel::onShareInviteClicked),
             click(R.id.btn_onboarding_invite_retry, viewModel::onRetryInviteClicked),
             click(R.id.btn_onboarding_invite_done, viewModel::onInviteDoneClicked),
@@ -147,19 +146,11 @@ class OnboardingActivity : AppCompatActivity() {
         contactsPick = click(R.id.btn_onboarding_contacts_pick, viewModel::onPickContactClicked)
         contactsType = click(R.id.btn_onboarding_contacts_type, viewModel::onTypeContactClicked)
 
-        // The create step can always be left without making anything: "Skip
-        // for now" during setup, "Not now" from Track.
-        findViewById<MaterialButton>(R.id.btn_onboarding_create_skip).setText(
-            if (mode == OnboardingMode.GATE) R.string.btn_onboarding_contacts_skip else R.string.btn_onboarding_not_now
-        )
-
         // Seeded once from state, then the fields are the source of what is typed.
         val initial = viewModel.uiState.value
         bandId.setText(initial.bandIdText)
-        circleName.setText(initial.circleName)
         joinCode.setText(initial.joinCode)
         bandId.doAfterTextChanged { viewModel.onBandIdChanged(it?.toString().orEmpty()) }
-        circleName.doAfterTextChanged { viewModel.onCircleNameChanged(it?.toString().orEmpty()) }
         // Shown as XXXX-XXXX while it is typed (InviteCode.asTyped). Setting the
         // tidied text runs this once more, with nothing left to change.
         joinCode.doAfterTextChanged { editable ->
@@ -193,7 +184,6 @@ class OnboardingActivity : AppCompatActivity() {
                 R.string.title_onboarding_checking to null
             OnboardingScreen.ROLE -> R.string.title_onboarding_role to R.string.subtitle_onboarding_role
             OnboardingScreen.PAIR_BAND -> R.string.title_onboarding_pair to R.string.subtitle_onboarding_pair
-            OnboardingScreen.CREATE_CIRCLE -> R.string.title_onboarding_create to R.string.subtitle_onboarding_create
             OnboardingScreen.INVITE -> R.string.title_onboarding_invite to R.string.subtitle_onboarding_invite
             OnboardingScreen.CONTACTS -> R.string.title_onboarding_contacts to R.string.subtitle_onboarding_contacts
             OnboardingScreen.JOIN -> R.string.title_onboarding_join to R.string.subtitle_onboarding_join
@@ -234,6 +224,46 @@ class OnboardingActivity : AppCompatActivity() {
         joinButton.isVisible = state.alreadyMemberNotice == null
         alreadyMember.isVisible = state.alreadyMemberNotice != null
         alreadyMember.text = state.alreadyMemberNotice.orEmpty()
+
+        renderReplaceDialog(state.confirmReplaceBand)
+    }
+
+    /**
+     * The dialog goes with the Activity without counting as a Cancel, so a
+     * recreated screen (a theme change) shows it again from state.
+     */
+    override fun onDestroy() {
+        replaceDialog?.setOnDismissListener(null)
+        replaceDialog?.dismiss()
+        replaceDialog = null
+        super.onDestroy()
+    }
+
+    /** The open replace-band dialog, so a re-render never opens a second. */
+    private var replaceDialog: AlertDialog? = null
+
+    /**
+     * Pairing another band ends the worn band's Circle: asked first. Cancel
+     * and any other dismissal pair nothing; the ViewModel ignores the
+     * dismissal that follows a confirm.
+     */
+    private fun renderReplaceDialog(show: Boolean) {
+        if (!show) {
+            replaceDialog?.dismiss()
+            replaceDialog = null
+            return
+        }
+        if (replaceDialog != null) return
+        replaceDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_replace_band_title)
+            .setMessage(R.string.dialog_replace_band_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_replace_band) { _, _ -> viewModel.onReplaceBandConfirmed() }
+            .setOnDismissListener {
+                replaceDialog = null
+                viewModel.onReplaceBandDismissed()
+            }
+            .show()
     }
 
     private fun handleEvent(event: OnboardingEvent) {

@@ -3,6 +3,7 @@ package com.example.guardband.ui.onboarding
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.guardband.data.model.UserRole
+import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
@@ -12,6 +13,7 @@ import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.mocksender.BandIdentity
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -36,7 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLog
-import java.io.IOException
 
 /**
  * The debug mock band's self-heal, against a fake Firebase Auth REST API (an
@@ -218,7 +219,9 @@ class DebugMockBandSourceTest {
             authRepository = FakeAuthRepository(signedIn = true),
             userProfileRepository = profiles,
             bandRepository = bands,
-            circleRepository = FakeCircleRepository(currentUid = uid),
+            circleRepository = FakeCircleRepository(currentUid = uid).apply {
+                ownBand = { BandSelection.ownBandOf(bands.bands.value) }
+            },
             pendingInvites = FakePendingInviteStore(),
             mockBand = source(),
             contactRepository = FakeContactRepository(),
@@ -242,7 +245,7 @@ class DebugMockBandSourceTest {
         assertEquals(1, auth.signUps)
         assertEquals(listOf("fresh-band-1"), bands.claimed)
         assertEquals("fresh-band-1", storedId)
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, vm.uiState.value.screen)
+        assertEquals(OnboardingScreen.INVITE, vm.uiState.value.screen)
         assertNull(vm.uiState.value.errorMessage)
         assertTrue(events.none { it is OnboardingEvent.ShowBriefMessage || it is OnboardingEvent.ShowMessage })
     }

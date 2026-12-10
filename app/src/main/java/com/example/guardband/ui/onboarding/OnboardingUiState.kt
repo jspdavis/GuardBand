@@ -12,19 +12,12 @@ enum class OnboardingMode {
 
     /**
      * From the Device tab's Pair a band: the pair step only, then back to the
-     * tab. It never makes a Circle (2026-12-07).
+     * tab. The claim makes the band's Circle (2026-12-10); no invite is offered.
      */
     PAIR,
 
     /** From a waiting `/join` link once the tabs are open: the join step, then back. */
-    JOIN,
-
-    /**
-     * From Track's "New circle" or "Create a circle" (2026-12-07): the create
-     * step, its invite, then back to the tabs. A wearer may own several
-     * Circles for one band.
-     */
-    CREATE
+    JOIN
 }
 
 /**
@@ -32,16 +25,20 @@ enum class OnboardingMode {
  * optional last step, reached only from [INVITE] in [OnboardingMode.GATE]:
  * never an [OnboardingGate] step, so nothing stored can send anyone to it.
  */
-enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, CREATE_CIRCLE, INVITE, CONTACTS, JOIN }
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, INVITE, CONTACTS, JOIN }
 
 data class OnboardingUiState(
     val screen: OnboardingScreen = OnboardingScreen.CHECKING,
     /** A write or read is in flight: every button is disabled. */
     val isBusy: Boolean = false,
     val bandIdText: String = "",
-    /** Empty to start, so no Circle is made by one tap on Create (2026-12-07). */
-    val circleName: String = "",
-    /** The new Circle's code, once made; null before, or when making it failed. */
+    /**
+     * The pairing would replace the band the account wears, which ends that
+     * band's Circle (2026-12-10): a dialog asks first, and nothing is paired
+     * until it is accepted.
+     */
+    val confirmReplaceBand: Boolean = false,
+    /** The band's Circle's code, once made; null before, or when making it failed. */
     val inviteCode: String? = null,
     val joinCode: String = "",
     /**

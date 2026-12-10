@@ -414,9 +414,7 @@
     <string name="action_manage_circle">Manage Circle</string>
     <!-- DESIGN: Jul (wording). A Circle has no name since 2026-12-10: it is called after its wearer. -->
     <string name="title_circle_of">%1$s\'s Circle</string>
-    <string name="action_new_circle">New Circle</string>
     <string name="action_create_circle">Create a Circle</string>
-    <string name="hint_circle_name">Circle name (e.g. Family Circle)</string>
     <string name="hint_circle_invite_code">8-character invitation code</string>
     <string name="btn_join_circle">Join</string>
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
@@ -477,11 +475,13 @@
     <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>
     <string name="btn_onboarding_reset_mock_band">Reset mock band</string>
     <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
-    <string name="title_onboarding_create">Make your Circle</string>
-    <string name="subtitle_onboarding_create">The people you invite will see your band\'s location and alerts. Up to 10 people, you included. Optional: you can make one later from Track.</string>
-    <string name="btn_onboarding_create">Create Circle</string>
     <string name="title_onboarding_invite">Invite your guardians</string>
-    <string name="subtitle_onboarding_invite">Send them this code or link. Anyone who has it can join for 24 hours.</string>
+    <!-- DESIGN: Jul (wording, 2026-12-10: the invite follows pairing; the create step is gone) -->
+    <string name="subtitle_onboarding_invite">The people you invite see your band\'s alerts. Send them this code or link: anyone who has it can join for 24 hours. Up to 10 people, you included. Optional: you can invite them later from Manage Circle.</string>
+    <!-- Pairing another band ends the worn band's Circle (2026-12-10). DESIGN: Jul (wording) -->
+    <string name="dialog_replace_band_title">Pair a different band?</string>
+    <string name="dialog_replace_band_message">Your Circle belongs to the band you wear now. Pairing another band ends that Circle: its guardians lose access to your alerts, and you invite them again to the new band\'s Circle.</string>
+    <string name="btn_replace_band">Pair this band</string>
     <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
     <string name="btn_onboarding_share">Share invite</string>
     <string name="btn_onboarding_done">Done</string>

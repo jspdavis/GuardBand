@@ -252,7 +252,7 @@ class OnboardingViewModelTest {
     // ── Pair ─────────────────────────────────────────────────────────────────
 
     @Test
-    fun `pairing a typed id claims it and offers the optional Circle`() = runTest {
+    fun `pairing a typed id claims it and offers its Circle's invite`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
         val opened = open()
         opened.vm.onBandIdChanged("  BandAbc123  ")
@@ -260,7 +260,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("BandAbc123"), bands.claimed)
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
     }
 
     @Test
@@ -345,7 +345,7 @@ class OnboardingViewModelTest {
 
         assertEquals(listOf("MockUid123"), bands.claimed)
         assertEquals("MockUid123", opened.state.bandIdText)
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertEquals(0, mock.newBandIdCalls)
     }
 
@@ -361,7 +361,7 @@ class OnboardingViewModelTest {
         assertEquals(listOf("NewMockUid1"), bands.claimed)
         assertEquals("NewMockUid1", profiles.bands[uid])
         assertEquals("NewMockUid1", opened.state.bandIdText)
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertNull(opened.state.errorMessage)
         assertTrue(opened.messages().isEmpty())
     }
@@ -416,7 +416,7 @@ class OnboardingViewModelTest {
         assertEquals(listOf("MockUid123", "NewMockUid1"), bands.claimed)
         assertEquals("someone-else", bands.ownedByOthers["MockUid123"])
         assertEquals("NewMockUid1", profiles.bands[uid])
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertNull(opened.state.errorMessage)
         assertTrue(opened.messages().isEmpty())
     }
@@ -515,76 +515,66 @@ class OnboardingViewModelTest {
         assertTrue(OnboardingEvent.OpenMockSender in with.events)
     }
 
-    // ── Create and invite ────────────────────────────────────────────────────
+    // ── The band's Circle and its invite (2026-12-10) ─────────────────────────
 
-    /** A wearer who just paired, in the gate mode: the optional create step. */
-    private fun TestScope.atCreate(): Opened {
+    /** A wearer who just paired, in the gate mode: the optional invite step. */
+    private fun TestScope.atInvite(): Opened {
         profiles.roles[uid] = UserRole.WEARER
         val opened = open()
         opened.vm.onBandIdChanged("bandA")
         opened.vm.onPairClicked()
         advanceUntilIdle()
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         return opened
     }
 
     @Test
-    fun `creating a Circle makes its invite and shows the code`() = runTest {
+    fun `pairing shows the band's Circle's invite, made once`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
-        val opened = atCreate()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
+        val opened = atInvite()
 
         assertEquals(1, circles.ensureCalls)
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+        assertEquals(listOf("bandA"), circles.circlesFlow.value.getOrThrow().map { it.id })
         assertEquals("ABCD2345", opened.state.inviteCode)
         assertEquals("ABCD-2345", opened.state.inviteCodeDisplay)
+        assertNull(opened.state.errorMessage)
     }
 
     @Test
-    fun `the create step with no band to make a Circle for says so and stays`() = runTest {
-        val opened = atCreate()
-        circles.ensureResultOverride = Result.success(OwnCircle.Outcome.NO_BAND)
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
-
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
-        assertEquals(OnboardingViewModel.MSG_NO_BAND, opened.state.errorMessage)
-    }
-
-    @Test
-    fun `a Circle the pairing already made is not made again, and its invite is shown`() = runTest {
+    fun `a Circle the claim already made is not made again`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
-        val opened = atCreate()
+        circles.ownBand = { "bandA" }
         circles.ensureOwnCircle()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
+        val opened = atInvite()
 
         assertEquals(1, circles.circlesFlow.value.getOrThrow().size)
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertEquals("ABCD2345", opened.state.inviteCode)
     }
 
     @Test
-    fun `Skip for now on the create step makes nothing and goes on to contacts`() = runTest {
-        val opened = atCreate()
-        opened.vm.onSkipCreateClicked()
-        advanceUntilIdle()
+    fun `a Circle that cannot be made shows the invite with Try again, and Done still goes on`() = runTest {
+        circles.ensureResultOverride = Result.failure(CircleError.Network)
+        circles.regenerateResult = Result.success("ABCD2345")
+        val opened = atInvite()
 
-        assertEquals(0, circles.ensureCalls)
-        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
         assertNull(opened.state.inviteCode)
-        assertFalse(opened.finished)
+        assertEquals(OnboardingViewModel.MSG_INVITE_FAILED, opened.state.errorMessage)
+
+        circles.ensureResultOverride = null
+        opened.vm.onRetryInviteClicked()
+        advanceUntilIdle()
+        assertEquals("ABCD2345", opened.state.inviteCode)
+        assertEquals(2, circles.ensureCalls)
+
+        opened.vm.onInviteDoneClicked()
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
     }
 
     @Test
-    fun `a Circle whose invite fails stays made, with Try again`() = runTest {
+    fun `an invite that fails keeps the Circle, with Try again`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.Network)
-        val opened = atCreate()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
+        val opened = atInvite()
 
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertNull(opened.state.inviteCode)
         assertEquals(OnboardingViewModel.MSG_INVITE_FAILED, opened.state.errorMessage)
 
@@ -592,17 +582,14 @@ class OnboardingViewModelTest {
         opened.vm.onRetryInviteClicked()
         advanceUntilIdle()
         assertEquals("ABCD2345", opened.state.inviteCode)
-        assertEquals(1, circles.ensureCalls)
+        assertEquals(1, circles.circlesFlow.value.getOrThrow().size)
     }
 
     @Test
     fun `an invite with no server time asks the user to check the phone's clock`() = runTest {
         circles.regenerateResult = Result.failure(CircleError.ClockUnavailable)
-        val opened = atCreate()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
+        val opened = atInvite()
 
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
         assertNull(opened.state.inviteCode)
         assertEquals(OnboardingViewModel.MSG_CHECK_CLOCK, opened.state.errorMessage)
         assertTrue(opened.state.errorMessage!!.contains("Check your phone's date and time"))
@@ -611,9 +598,7 @@ class OnboardingViewModelTest {
     @Test
     fun `sharing sends the link and the readable code`() = runTest {
         circles.regenerateResult = Result.success("ABCD2345")
-        val opened = atCreate()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
+        val opened = atInvite()
         opened.vm.onShareInviteClicked()
 
         val share = opened.events.filterIsInstance<OnboardingEvent.ShareInvite>().single()
@@ -632,55 +617,102 @@ class OnboardingViewModelTest {
         assertTrue(opened.state.contactsButtonSkips)
     }
 
+    // ── Replacing the worn band (2026-12-10) ─────────────────────────────────
 
-
-    @Test
-    fun `the create mode starts on the create step without reading, and Done on its invite leaves`() = runTest {
+    /** A wearer of bandA on the Device tab's pair step. */
+    private fun TestScope.wearingBandA(mockBand: MockBandSource? = null): Opened {
         profiles.roles[uid] = UserRole.WEARER
         profiles.bands[uid] = "bandA"
         bands.bands.value = listOf(FakeBandRepository.wearer("bandA"))
-        circles.circlesFlow.value = Result.success(listOf(aCircle("c-first")))
-        circles.regenerateResult = Result.success("ABCD2345")
-        val opened = open(mode = OnboardingMode.CREATE)
-        assertEquals(OnboardingScreen.CREATE_CIRCLE, opened.state.screen)
+        return open(mode = OnboardingMode.PAIR, mockBand = mockBand)
+    }
 
-        opened.vm.onCreateCircleClicked()
+    @Test
+    fun `pairing another band asks first and claims nothing until accepted`() = runTest {
+        val opened = wearingBandA()
+        opened.vm.onBandIdChanged("bandB")
+        opened.vm.onPairClicked()
         advanceUntilIdle()
-        assertEquals(1, circles.ensureCalls)
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
 
-        opened.vm.onInviteDoneClicked()
+        assertTrue(opened.state.confirmReplaceBand)
+        assertFalse(opened.state.isBusy)
+        assertTrue(bands.claimed.isEmpty())
+
+        opened.vm.onReplaceBandConfirmed()
+        advanceUntilIdle()
+        // The dismissal that follows a confirm changes nothing.
+        opened.vm.onReplaceBandDismissed()
+
+        assertFalse(opened.state.confirmReplaceBand)
+        assertEquals(listOf("bandB"), bands.claimed)
         assertTrue(opened.finished)
-        assertTrue(prompt.dismissed.isEmpty())
     }
 
     @Test
-    fun `Not now on the create step from Track leaves and makes nothing`() = runTest {
+    fun `cancelling the replace pairs nothing`() = runTest {
+        val opened = wearingBandA()
+        opened.vm.onBandIdChanged("bandB")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        opened.vm.onReplaceBandDismissed()
+        opened.vm.onReplaceBandConfirmed()
+        advanceUntilIdle()
+
+        assertFalse(opened.state.confirmReplaceBand)
+        assertFalse(opened.state.isBusy)
+        assertTrue(bands.claimed.isEmpty())
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `pairing the band already worn again asks nothing`() = runTest {
+        val opened = wearingBandA()
+        opened.vm.onBandIdChanged("bandA")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertFalse(opened.state.confirmReplaceBand)
+        assertEquals(listOf("bandA"), bands.claimed)
+    }
+
+    @Test
+    fun `a first band asks nothing`() = runTest {
         profiles.roles[uid] = UserRole.WEARER
-        profiles.bands[uid] = "bandA"
-        val opened = open(mode = OnboardingMode.CREATE)
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("bandB")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
 
-        opened.vm.onSkipCreateClicked()
-
-        assertTrue(opened.finished)
-        assertEquals(0, circles.ensureCalls)
+        assertFalse(opened.state.confirmReplaceBand)
+        assertEquals(listOf("bandB"), bands.claimed)
     }
 
     @Test
-    fun `Back on the create step from Track closes the screen`() = runTest {
-        assertFalse(open(mode = OnboardingMode.CREATE).vm.onBack())
+    fun `a different mock band asks first too, then pairs it`() = runTest {
+        val opened = wearingBandA(mockBand = FakeMockBandSource("MockUid123"))
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertTrue(opened.state.confirmReplaceBand)
+        assertTrue(bands.claimed.isEmpty())
+
+        opened.vm.onReplaceBandConfirmed()
+        advanceUntilIdle()
+        assertEquals(listOf("MockUid123"), bands.claimed)
+    }
+
+    @Test
+    fun `the worn mock band paired again asks nothing`() = runTest {
+        val opened = wearingBandA(mockBand = FakeMockBandSource("bandA"))
+        opened.vm.onUseMockBandClicked()
+        advanceUntilIdle()
+
+        assertFalse(opened.state.confirmReplaceBand)
+        assertEquals(listOf("bandA"), bands.claimed)
     }
 
     // ── Emergency contacts (optional) ────────────────────────────────────────
-
-    /** A wearer on the invite step, in the gate mode. */
-    private fun TestScope.atInvite(): Opened {
-        val opened = atCreate()
-        opened.vm.onCreateCircleClicked()
-        advanceUntilIdle()
-        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
-        return opened
-    }
 
     private fun TestScope.atContacts(): Opened =
         atInvite().also {

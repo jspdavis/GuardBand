@@ -42,17 +42,6 @@
                 android:layout_height="wrap_content"
                 android:text="@string/action_join_circle" />
 
-            <!-- A wearer only (2026-12-07). DESIGN: Jul -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_switcher_new_circle"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/action_new_circle"
-                android:visibility="gone"
-                tools:visibility="visible" />
-
             <!-- One Manage per Circle owned, on the own band. -->
             <LinearLayout
                 android:id="@+id/ll_switcher_manage_owned"

@@ -1071,12 +1071,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             popup.dismiss()
             viewModel.onJoinCircleClicked()
         }
-        val btnNew = menuView.findViewById<Button>(R.id.btn_switcher_new_circle)
-        btnNew.isVisible = state.canCreateCircle
-        btnNew.setOnClickListener {
-            popup.dismiss()
-            viewModel.onNewCircleClicked()
-        }
         // On the own band, one Manage per Circle it owns (they share the
         // band); on a guarded band, that Circle's.
         val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
@@ -1125,8 +1119,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
-            is TrackEvent.OpenCreateCircle ->
-                startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.CREATE))
             is TrackEvent.OpenCircleManagement -> {
                 startActivity(CircleManagementActivity.intent(requireContext(), event.circleId))
             }
