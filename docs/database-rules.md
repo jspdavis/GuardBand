@@ -6,10 +6,10 @@ Every path the app touches, what the rules allow on each, the open decision on
 | | |
 |---|---|
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
-| **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
+| **Live rules** | **One Circle per band, phone numbers and primary guardians, acknowledgements (§13, §14, §15, `feature/single-circle`): published by James, confirmed on 2026-12-10.** The text is the stripped `RTDBS-RULES.md` of `5e855ac` (= `RTDBS-RULES-CONSOLE.json`; unchanged since, through `bcf64cd`). Recorded on James's word; an agent did not diff the Console. Before it: **Circles and roles (§12)**, the stripped file of `7d779f7`, confirmed live on 2026-12-07, then §12.1 below; that text is [`rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json`](rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json), to roll back to. The last text before Circles is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
 | **Also live** | **`devices/{id}/contacts`, the band's copy of the emergency contacts (Safety tab, `feature/safety-tab`, 2026-12-09), with the `list` tightening of the same day: published by Jul** (§12.1). Recorded on Jul's word, 2026-12-10; an agent did not diff the Console. The stripped `RTDBS-RULES.md` of `8dbccc8` (= `RTDBS-RULES-CONSOLE.json`) is the text. |
-| **Publish state, `feature/single-circle`** | Not yet recorded. James planned to publish §13 and §14 (Batch B) for his device test on 2026-12-10, and the test passed; whether §15 is live is not recorded. Record each publish here once confirmed, and change §13 to §15's status lines with it. |
-| **Proposed** | **One Circle per band** (`feature/single-circle`, 2026-12-10): in the files, **not published**, §13. **Phone numbers and primary guardians** (Batch B, same branch, additive): in the files, **not published**, §14. **Acknowledgements and the status writer** (Batch C1, same branch, additive): in the files, **not published**, §15. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Not recorded** | Whether the Console clean-up of §13.3 step 2 (deleting the old `deviceViewers`, `invites`, `circles` and `userCircles`) was done. Builds older than `feature/single-circle` lose Circle creation and some pairing (§13.3). |
+| **Proposed** | Nothing for `feature/single-circle`: all of it is live (above). Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
 | **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
@@ -38,7 +38,7 @@ delete one. The proposal (§4.1, 2026-11-02) also lets only a band write its
 **As of `feature/circles-roles`, 2026-12-06, with the Safety tab's contacts
 (`feature/safety-tab`, 2026-12-09), and one Circle per band, phone numbers,
 primary guardians and acknowledgements (`feature/single-circle`, 2026-12-10,
-§13 to §15, not published).** Found by reading every
+§13 to §15, published 2026-12-10).** Found by reading every
 `child(...)`, `getReference` and REST path in `app/src/main` and
 `app/src/debug`, and the callers of the repository methods behind them, and
 checked against `RTDBS-RULES.md` (§12 has the rules in prose). `{uid}` is the
@@ -1081,11 +1081,11 @@ refused, an object list and no list allowed). Both are published (above). They c
 
 ---
 
-## 13. One Circle per band (`feature/single-circle`, 2026-12-10): in the files, not published
+## 13. One Circle per band (`feature/single-circle`, 2026-12-10): published
 
 **Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
-run against the emulator (**335 of 335**, against 316 before), **not
-published**. The ruleset before it is
+run against the emulator (**335 of 335**, against 316 before), **published
+by James with §14 and §15, confirmed 2026-12-10** (on his word; not diffed). The ruleset before it is
 [`rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json`](rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json)
 (the published text of `8dbccc8`), for rollback.
 
@@ -1156,11 +1156,11 @@ Other builds on the team use the same project. **Order:**
   made by the new build), deleting a Circle, Delete account. An old build
   shows a Circle with **no name** (blank) on Track and Manage Circle.
 
-## 14. Phone numbers and primary guardians (`feature/single-circle`, Batch B, 2026-12-10): in the files, not published
+## 14. Phone numbers and primary guardians (`feature/single-circle`, Batch B, 2026-12-10): published
 
 **Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
-run against the emulator (**388 of 388**, against 335 for §13), **not
-published**. Additive to §13: nothing in §13's text changes except the member
+run against the emulator (**388 of 388**, against 335 for §13), **published
+by James, confirmed 2026-12-10**. Additive to §13: nothing in §13's text changes except the member
 removal rule, which gains two checks. Publish it after §13 (or with it); it
 needs no data deleted.
 
@@ -1210,11 +1210,12 @@ guardian on that build cannot leave**: its write lacks the slot and the copy,
 so it is refused whole. That only matters once someone on a Batch B build has
 set a slot or shared a number.
 
-## 15. Acknowledgements (`feature/single-circle`, Batch C1, 2026-12-10): in the files, not published
+## 15. Acknowledgements (`feature/single-circle`, Batch C1, 2026-12-10): published
 
 **Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
-run against the emulator (**426 of 426**, against 388 for §14), **not
-published**. Additive to §14: one new node and one optional child of
+run against the emulator (**426 of 426**, against 388 for §14), **published
+by James, confirmed 2026-12-10**: the live text is the stripped file of
+`5e855ac`. Additive to §14: one new node and one optional child of
 `incidentStatus`; no existing line changes. Publish it after §14 (or with
 it); it needs no data deleted.
 

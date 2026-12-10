@@ -21,14 +21,13 @@ Read [`circles.md`](circles.md) §17 and [`notifications.md`](notifications.md)
 §9 and §10 (the known limits) first.
 
 **Before a teammate tests it:**
-- **The rules** are [`database-rules.md`](database-rules.md) §13 to §15.
-  James planned to publish §13 and §14 (Batch B) for his device test on
-  2026-12-10; **whether §15 (acknowledgements, the status writer) is live
-  is not recorded**. Without §15, Acknowledge fails with a message and a
-  status write carrying `by` is refused. Record the publish there once it
-  is confirmed. Builds older than this branch lose Circle creation and
-  pairing for a wearer with a Circle (§13.3), so the whole team moves
-  together.
+- **The rules are live:** [`database-rules.md`](database-rules.md) §13
+  to §15, published by James and confirmed on 2026-12-10 (the stripped
+  file of `5e855ac`; not diffed by an agent). **Builds older than this
+  branch now lose** Circle creation, renaming and pairing for a wearer
+  with a Circle (§13.3), so every teammate installs this branch to test.
+  Whether the old Circle nodes were deleted (§13.3 step 2) is not
+  recorded.
 - **Notice 1.6 is not deployed**, but `CONSENT_VERSION` and the minimum are
   `1.6`: every account agrees again once.
 - Each guardian phone turns on **Settings → Alert notifications**; the alarm
