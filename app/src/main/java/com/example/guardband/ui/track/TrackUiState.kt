@@ -176,6 +176,9 @@ data class TrackUiState(
     val showContactPrompt: Boolean
         get() = selectedView is TrackView.Own && contactsMissing && !contactPromptDismissed
 
+    /** Each guarded band's switcher label, by view key ([TrackViews.labelsOf]). */
+    val wearerLabels: Map<String, String> get() = TrackViews.labelsOf(views)
+
     /** The Circle the account owns whose members the own view lists. */
     val ownedCircleId: String? get() = ownedCircles.firstOrNull()?.id
 

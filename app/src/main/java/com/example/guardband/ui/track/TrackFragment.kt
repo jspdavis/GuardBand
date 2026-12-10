@@ -29,7 +29,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
-import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
 import com.example.guardband.ui.alert.AlertEvent
@@ -41,7 +40,6 @@ import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
-import com.example.guardband.utils.PersonNames
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -1004,14 +1002,17 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     /** The top-bar pill: "My band", or the first name of the wearer being viewed. */
     private fun renderWearerSwitcher(state: TrackUiState) {
         tvWearerName.text = when (val view = state.selectedView) {
-            is TrackView.Guarding -> wearerLabel(view.circle)
+            is TrackView.Guarding -> wearerLabel(state, view)
             else -> getString(R.string.label_track_my_band)
         }
     }
 
-    /** A guarded wearer's first name (a Circle has no name since 2026-12-10). */
-    private fun wearerLabel(circle: Circle): String =
-        PersonNames.firstName(circle.ownerName).ifEmpty { getString(R.string.label_track_wearer_unknown) }
+    /**
+     * A guarded wearer's first name, with a last initial when two share it
+     * (a Circle has no name since 2026-12-10); "Wearer" without a stored name.
+     */
+    private fun wearerLabel(state: TrackUiState, view: TrackView.Guarding): String =
+        state.wearerLabels[view.key].orEmpty().ifEmpty { getString(R.string.label_track_wearer_unknown) }
 
     /**
      * Opens the switcher as a dropdown under the top pill: the own band, then
@@ -1049,7 +1050,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     tvSubtitle.setText(R.string.label_circle_personal_subtitle)
                 }
                 is TrackView.Guarding -> {
-                    tvTitle.text = wearerLabel(view.circle)
+                    tvTitle.text = wearerLabel(state, view)
                     tvSubtitle.text = resources.getQuantityString(
                         R.plurals.label_circle_members_count,
                         view.circle.memberCount,

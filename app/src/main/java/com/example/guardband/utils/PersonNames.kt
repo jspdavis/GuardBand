@@ -16,5 +16,22 @@ object PersonNames {
     fun firstName(fullName: String?): String =
         fullName?.trim()?.split(WHITESPACE)?.firstOrNull { it.isNotEmpty() }.orEmpty()
 
+    /**
+     * Short labels for several people at once, in the order given: each
+     * one's first name, and "Ana C." for every name whose first name another
+     * shares (case ignored), when the full name has a last word to take the
+     * initial from. "" for a blank name: the screen words that itself.
+     */
+    fun shortLabels(fullNames: List<String?>): List<String> {
+        val firsts = fullNames.map(::firstName)
+        val counts = firsts.filter { it.isNotEmpty() }.groupingBy { it.lowercase() }.eachCount()
+        return fullNames.mapIndexed { i, full ->
+            val first = firsts[i]
+            if (first.isEmpty() || (counts[first.lowercase()] ?: 0) < 2) return@mapIndexed first
+            val words = full.orEmpty().trim().split(WHITESPACE).filter { it.isNotEmpty() }
+            if (words.size < 2) first else "$first ${words.last().first().uppercaseChar()}."
+        }
+    }
+
     private val WHITESPACE = Regex("\\s+")
 }
