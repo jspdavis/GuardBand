@@ -37,6 +37,29 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-10",
+            title = "Privacy Notice 1.6 and the panic SMS left to the band",
+            changes = listOf(
+                "Privacy Notice 1.6 (written, not yet published): the band keeps a copy of up to three emergency contacts and the wearer's first name, contacts are a name and a number, and Pick from contacts copies only the one you tap. Everyone is asked to agree again once.",
+                "The consent screen says GuardBand does not read your phone's contact list.",
+                "The unused phone-side panic SMS code is gone: the band sends the text, never the phone.",
+                "The database rules for the band's copy of the contacts are published. Work is on feature/safety-tab, not yet merged into mvvm-main."
+            ),
+            commit = "25ddc45"
+        ),
+        ChangelogEntry(
+            date = "2026-12-09",
+            title = "Safety tab: three contacts, the band's copy, the simulated SMS",
+            changes = listOf(
+                "The Safety tab holds up to three emergency contacts. Add one with Pick from contacts (the phone's own picker; GuardBand never reads the contact list) or by typing the number.",
+                "Search, the relationship field, the Emergency star and the Assigned guardian card are gone.",
+                "Every change also updates the band's own copy of the contacts, which it texts on a panic. A contact the band will not text, such as a number from abroad, says why.",
+                "Pairing a band copies the contacts onto it; pairing another clears the old band's copy, and Delete account wipes it.",
+                "Debug only: the Mock Sender reads its band's copy and shows the panic text it would send each contact. Nothing is sent."
+            ),
+            commit = "d314895"
+        ),
+        ChangelogEntry(
             date = "2026-12-07",
             title = "Fixes from the two-phone test: Circles, invites and the map",
             changes = listOf(
