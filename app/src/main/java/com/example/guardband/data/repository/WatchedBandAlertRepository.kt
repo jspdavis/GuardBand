@@ -3,6 +3,7 @@ package com.example.guardband.data.repository
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.PanicRecords
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -81,5 +82,12 @@ class WatchedBandAlertRepository(
 
     override suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit> =
         watchedBand().first()?.let { forBand(it).updateStatus(sequenceId, status) }
+            ?: Result.failure(AlertError.NoBand)
+
+    override fun observePanicRecords(): Flow<Result<PanicRecords>> =
+        followBand { observePanicRecords() }
+
+    override suspend fun acknowledgePanic(sequenceId: Long): Result<Unit> =
+        watchedBand().first()?.let { forBand(it).acknowledgePanic(sequenceId) }
             ?: Result.failure(AlertError.NoBand)
 }

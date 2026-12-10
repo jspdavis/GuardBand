@@ -238,10 +238,12 @@ class FirebaseCircleRepository(
         retryOnceIfRefused {
             val circle = requireOwnedCircle(circleId)
             if (!circle.child(NODE_MEMBERS).hasChild(memberUid)) return@retryOnceIfRefused
+            val ackDeletions = ackDeletionsOf(circle.child(FIELD_BAND_ID).value as? String, memberUid)
             val updates = mutableMapOf<String, Any?>()
             membershipRemovalInto(updates, circleId, circle, memberUid)
             revokeInto(updates, circleId, circle)
             root.updatePaths(updates)
+            clearAcksLater(ackDeletions)
         }
     }
 
@@ -357,9 +359,13 @@ class FirebaseCircleRepository(
             }
             if (!circle.child(NODE_MEMBERS).hasChild(uid)) throw CircleError.NotMember
             if (circle.child(FIELD_OWNER_UID).value == uid) throw CircleError.OwnerCannotLeave
+            // Read while still a guardian: after the leave the band's
+            // acknowledgements are no longer readable (deleting its own is).
+            val ackDeletions = ackDeletionsOf(circle.child(FIELD_BAND_ID).value as? String, uid)
             val updates = mutableMapOf<String, Any?>()
             membershipRemovalInto(updates, circleId, circle, uid)
             root.updatePaths(updates)
+            clearAcksLater(ackDeletions)
         }
     }
 
@@ -434,6 +440,39 @@ class FirebaseCircleRepository(
             memberUid = memberUid,
             primarySlots = primarySlotsOf(circle)
         )
+    }
+
+    /**
+     * The deletes for [memberUid]'s acknowledgements on [bandId] (Batch C1,
+     * decision 9: leaving or removal takes them). **Best effort:** a slow or
+     * refused read (an older ruleset has no `incidentAcks`) gives none, so it
+     * can never stop the leave or removal it belongs to. One left behind is
+     * harmless: nobody new can read it, and the screens show "A guardian is
+     * on it" for a name they cannot find.
+     */
+    private suspend fun ackDeletionsOf(bandId: String?, memberUid: String): Map<String, Any?> {
+        if (bandId == null) return emptyMap()
+        return try {
+            val snapshot = withTimeoutOrNull(ACK_LOOKUP_TIMEOUT_MS) {
+                root.child(IncidentAckPlan.NODE_INCIDENT_ACKS).child(bandId).readOnce()
+            } ?: return emptyMap()
+            IncidentAckPlan.memberDeletions(bandId, PanicRecordParser.acks(snapshot.value), memberUid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    /**
+     * Sends [deletions] after the membership write and does not wait for
+     * them: a refusal or a lost connection there must not turn a finished
+     * leave or removal into a failure. The SDK sends writes in order, so it
+     * goes after the leave (a guardian may delete its own entries without
+     * any grant).
+     */
+    private fun clearAcksLater(deletions: Map<String, Any?>) {
+        if (deletions.isNotEmpty()) root.updateChildren(deletions)
     }
 
     /** `primaryGuardians` as stored: slot to uid. */
@@ -648,6 +687,9 @@ class FirebaseCircleRepository(
 
         const val MAX_CODE_ATTEMPTS = 5
         const val TIMEOUT_MS = 10_000L
+
+        /** The acknowledgements lookup before a leave or removal; never more than this. */
+        const val ACK_LOOKUP_TIMEOUT_MS = 3_000L
 
         /** For the calls that walk every Circle the account is in; each step keeps [TIMEOUT_MS]. */
         const val ACCOUNT_WIDE_TIMEOUT_MS = 60_000L

@@ -143,6 +143,10 @@ class FirebaseBandRepository(
                     val seq = status.key ?: continue
                     updates["$NODE_INCIDENT_STATUS/$band/$seq"] = null
                 }
+                // The guardians' acknowledgements (Batch C1), entry by entry
+                // too. Best effort: a refused read (a ruleset without
+                // incidentAcks) adds nothing, so it cannot stop Delete account.
+                updates += ackDeletionsOf(band)
                 for (viewer in root.child(NODE_DEVICE_VIEWERS).child(band).readOnce().children) {
                     val viewerUid = viewer.key ?: continue
                     for (grant in viewer.children) {
@@ -226,6 +230,16 @@ class FirebaseBandRepository(
     private fun myName(): String? = auth.currentUser?.displayName
 
     private fun myPhotoUrl(): String? = auth.currentUser?.photoUrl?.toString()
+
+    private suspend fun ackDeletionsOf(band: String): Map<String, Any?> =
+        try {
+            val acks = root.child(IncidentAckPlan.NODE_INCIDENT_ACKS).child(band).readOnce()
+            IncidentAckPlan.allDeletions(band, PanicRecordParser.acks(acks.value))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
 
     private suspend fun DatabaseReference.readOnce(): DataSnapshot =
         suspendCancellableCoroutine { cont ->

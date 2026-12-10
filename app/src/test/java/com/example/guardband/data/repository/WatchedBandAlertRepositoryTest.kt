@@ -74,6 +74,8 @@ class WatchedBandAlertRepositoryTest {
         assertEquals(AlertError.NoBand, repository.observeLatestCheckIn().first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeIncident(5).first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeStatuses().first().exceptionOrNull())
+        assertEquals(AlertError.NoBand, repository.observePanicRecords().first().exceptionOrNull())
+        assertEquals(AlertError.NoBand, repository.acknowledgePanic(5).exceptionOrNull())
         assertTrue(built.isEmpty())
     }
 
@@ -174,5 +176,20 @@ class WatchedBandAlertRepositoryTest {
         runCurrent()
 
         assertEquals("band-b", seen.last().getOrThrow().alerts.single().deviceId)
+    }
+
+    @Test
+    fun `panic records and an acknowledgement go to the watched band`() = runTest {
+        bandA.ackUid = "uid-g"
+        bandA.statusWriters.value = mapOf(1L to "uid-w")
+        bandA.emitStatuses(mapOf(1L to com.example.guardband.data.model.AlertStatus.RESOLVED))
+
+        assertEquals(Result.success(Unit), repository.acknowledgePanic(1))
+        val records = repository.observePanicRecords().first().getOrThrow()
+
+        assertEquals(listOf(1L), bandA.requestedPanicAcks)
+        assertEquals("uid-w", records.statusOf(1)?.by)
+        assertEquals(setOf("uid-g"), records.acksOf(1).keys)
+        assertTrue(bandB.requestedPanicAcks.isEmpty())
     }
 }
