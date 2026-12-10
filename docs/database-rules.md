@@ -7,7 +7,8 @@ Every path the app touches, what the rules allow on each, the open decision on
 |---|---|
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
 | **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
-| **Proposed** | **`devices/{id}/contacts`, the band's copy of the emergency contacts (Safety tab, `feature/safety-tab`, 2026-12-09): in the files, NOT published.** It only adds a node; nothing that is live changes. §12.1. Publish it **before** a build from that branch reaches a phone: until then the live rules refuse the node, so a contact change and a pairing from a band-wearing account fail as a whole. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Also live** | **`devices/{id}/contacts`, the band's copy of the emergency contacts (Safety tab, `feature/safety-tab`, 2026-12-09), with the `list` tightening of the same day: published by Jul** (§12.1). Recorded on Jul's word, 2026-12-10; an agent did not diff the Console. The stripped `RTDBS-RULES.md` of `8dbccc8` (= `RTDBS-RULES-CONSOLE.json`) is the text. |
+| **Proposed** | Nothing at the moment. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
 | **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
@@ -808,7 +809,7 @@ have, so on those builds Circles, watching and claiming stop working.
 | `devices/{id}/ownerUid` | Written once, by a Google account, and never for `guardband-001` or for the account's own uid. Readable while absent or by the owner. |
 | `devices/{id}/latest`, `history` | **Written only by the band itself** (`auth.uid == $deviceId`, anonymous sign-in), never deleted by it. History is append-only. **Deleted only by the band's owner while the account carries the deletion marker** (Delete account, 2026-12-06). The payload is checked against SCHEMA.md v1.0 (below). Readable by the band, its owner, and anyone with a `deviceViewers` entry. |
 | `devices/{id}/command` | The owner writes it and the band reads it. |
-| `devices/{id}/contacts` | **Not published yet: §12.1.** The band and its owner read it; the owner writes it whole; at most three entries. |
+| `devices/{id}/contacts` | **Live (§12.1).** The band and its owner read it; the owner writes it whole; at most three entries. |
 | `incidentStatus/{id}/{seq}` `{ status, updatedAt }` | The band's owner and viewers, never an anonymous account. `status` is one of `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`. This replaces `devices/{id}/status`, which was world-writable. |
 | `circles/{id}` `{ name, ownerUid, bandId, memberCount, activeInvite, activeInviteExpiresAt, createdAt, members/{uid} }` | Members read it. `memberCount` is readable by anyone signed in, so a joiner can write +1; it is the **only** child of a circle a non-member can read. The id is a `push()` id (8 time characters, 12 random), hard to guess but not a cryptographic secret, and `circles/` cannot be listed. A wearer can create a circle only for a band they own: role `wearer`, `memberCount` 1. The owner renames it, re-points it and deletes it. |
 | `circles/{id}/members/{uid}` `{ role, joinedAt, inviteCode, name, photoUrl }` | **Never an anonymous account. Join:** only you can add yourself, as a guardian. You must carry a code whose invite names this circle and is live by **both** its times (2026-12-07): a numeric server `createdAt` under 24 h old **and** a numeric `expiresAt` still in the future. In the same write, `memberCount` must go up by 1, to at most 10. **Leave or removal:** by yourself (not the owner) or by the owner, with `memberCount` down by 1 and the `deviceViewers` entry gone in the same write. |
@@ -975,17 +976,16 @@ firebase emulators:exec --only database --project demo-guardband "node test.mjs 
 
 On Windows the emulator's `java` process can outlive the run and hold port 9000. If the next run prints nothing, stop that process.
 
-### 12.1 The band's copy of the contacts (`feature/safety-tab`, 2026-12-09): in the files, not published
+### 12.1 The band's copy of the contacts (`feature/safety-tab`, 2026-12-09): published
 
-**Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`
-(via `strip.mjs`), run against the emulator, **not published**. It adds one
-node, `devices/$deviceId/contacts`; no rule that is live today changes.
-**Publish it before a build from `feature/safety-tab` reaches a phone:** that
-build writes the node in the same update as every contact change and every
-pairing, and the live rules refuse it, so on a band-wearing account both fail
-as a whole and store nothing (an account with no band writes only
-`users/{uid}`, which works either way). Older builds never write the node, so
-publishing early breaks nothing.
+**Status: published by Jul**, the node on 2026-12-09 and the `list`
+tightening after it (recorded 2026-12-10 on Jul's word; not diffed by an
+agent). The text is `RTDBS-RULES.md` at `8dbccc8`, stripped by `strip.mjs`
+into `RTDBS-RULES-CONSOLE.json`. It added one node,
+`devices/$deviceId/contacts`; no other rule changed. A build from
+`feature/safety-tab` writes the node in the same update as every contact
+change and every pairing, so against older rules both would fail as a whole
+on a band-wearing account; older builds never write it.
 
 **Why it exists.** The band sends the panic SMS over its own cellular module,
 without the phone. It signs in anonymously and can read nothing outside
@@ -1045,9 +1045,7 @@ never deleted, and the Safety tab says why each one is not texted.
 copy", plus additions to the claim, re-pair and Delete account sections).
 **311 of 311 passed on 2026-12-09** (253 before; 58 new); **316 of 316**
 after the `list` tightening the same day (string, number and `true` lists
-refused, an object list and no list allowed). The tightening is in the files
-and **not yet published**; the rest of this section was published by Jul on
-2026-12-09. They cover:
+refused, an object list and no list allowed). Both are published (above). They cover:
 
 - Reads: the owner and the band allowed; another band, an unpaired anonymous
   account, another wearer, a stranger, an unsigned client and a guardian of

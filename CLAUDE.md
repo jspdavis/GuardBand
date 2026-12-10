@@ -36,6 +36,8 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `mvp-checkpoint` (+ `-local-backup`, `-phone`) | Instructor-assigned checkpoint that must stay **strict MVP** (Login, Register, Forgot Password, Change Password, Dashboard). Kept separate so it doesn't mix with product work. |
 | `mvvm-jedd`, `ishi` | Individual teammates' working branches |
 | `feature/firebase-auth` | Cut from `mvvm-main`. Firebase Auth + the `users/{uid}` profile. |
+| `feature/safety-tab` | Cut from `mvvm-main` after the Circles merge (2026-12-09). The Safety tab: three contacts, the picker, the band's copy (`devices/{band}/contacts`) and notice 1.6. Not merged, not pushed; it must stay mergeable on its own as the fallback for `feature/single-circle`. |
+| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -86,7 +88,7 @@ com/example/guardband/
 │   │                 (ui/signup/, the old sign-up Contacts, Consent and Welcome screens, was deleted
 │   │                 2026-12-06: a new account meets the consent gate, then onboarding)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
-│   │                 no consent record, or one older than 1.5, to (sign-up's layout, relabelled);
+│   │                 no consent record, or one older than 1.6, to (sign-up's layout, relabelled);
 │   │                 ConsentGate (pure) decides
 │   ├── onboarding/     after consent, behind the Home gate: role (wearer or guardian), pair a band,
 │   │                 then (linear, never gate steps) an optional Circle with its code and optional
@@ -114,9 +116,11 @@ com/example/guardband/
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
 │   ├── circle/         CircleManagementActivity: rename, invite code, members, leave (a guardian) or
 │   │                 delete (the owner)
-│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
-│   │                 add/edit dialog, the Emergency star, delete (trash icon or long-press the row);
-│   │                 the Assigned guardian card on top (first starred contact; Call opens the dialer).
+│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): at most
+│   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
+│   │                 Type a number into one editor, delete (trash icon or long-press the row), a reason on
+│   │                 each row the band does not text. (Search, relationship, the Emergency star and the
+│   │                 Assigned guardian card were removed 2026-12-09.)
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
 │   ├── alert/          AlertHistoryFragment (pushed from Track's See all): latest status + incident history;
 │   │                 AlertViewModel is host-scoped and also feeds Track's recent-alerts panel;
@@ -295,21 +299,25 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 ```
 /users/{uid}/name
 /users/{uid}/email
-/users/{uid}/emergency_contacts/{pushId}/{name, phone, relationship}
+/users/{uid}/emergency_contacts/{pushId}/{name, phone}   (older records may still hold relationship, emergency)
 /users/{uid}/consent/{accepted, acceptedAt, version}
 /users/{uid}/photoUrl          (2026-12-03: the Google photo link, https only)
 /users/{uid}/role              (wearer or guardian: a UI hint, never trusted by a rule)
 /users/{uid}/band              (the one band this account wears; must be a band it owns)
 ```
 
-`photoUrl`, `role` and `band` are covered by notice 1.5.
+`photoUrl`, `role` and `band` are covered by notice 1.5. **The band's copy** of
+the contacts, `devices/{band}/contacts` (`BandContactsCopy`: up to three
+`{name, phone}` and the wearer's first name), is written in the same update as
+every contact change and every pairing (`ContactWritePlan`), readable by the
+band and its owner only; notice 1.6 covers it ([docs/database-rules.md](docs/database-rules.md) §12.1).
 
 - **There is no `location`.** It was a city or region typed at sign-up, and it was dropped with the sign-up revamp: the band's GPS is the real location, and a stale self-reported city on the Track chip was worse than nothing. The field, its sign-up step and its Profile/Track rows are gone — don't reintroduce it without deciding what reads it.
-- **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. `relationship` is optional and stored as `""` when blank.
-- **No minimum, no upper cap** (2026-12-06). The cap was 3 until 2026-10-13, then 10, then removed; the minimum of 1 went once contacts stopped being a sign-up step (notice 1.5), so the last contact can be deleted and the list can be empty. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so existing callers compile; `MIN_CONTACTS`, `canDeleteContact`, `ContactError.MinimumContacts` and the Safety tab's "n of 1 minimum" notice are gone. FR-05 and FR-06 in the FRS ask for no minimum. Security Rules **cannot** enforce counts (RTDB rules cannot count children), so any bound brought back has to live in the repository.
-- **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. The `emergency` flag (2026-10-23) does not change that: it only sorts the contact to the top and badges it, and notice 1.2 says exactly that. If it ever decides who the band texts, the notice changes with it.
+- **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. **The Safety tab is stricter** (2026-12-09): `SafetyContactRules` accepts Philippine mobiles only, stored `+639XXXXXXXXX`, no two alike; `InputValidator` is left for the old paths. There is no `relationship` any more; an old record's is dropped by its next rewrite.
+- **At most three, no minimum** (2026-12-09). `SafetyContactRules.MAX_CONTACTS` (3) counts what is stored: an account holding more from before can edit and delete but not add. The band texts the first three valid ones (`BandContactsCopy.select`); every other row says why it is not texted. The last contact can be deleted and the list can be empty. The private list's rules **cannot** count children; the band's copy is capped by its fixed keys `0`-`2`. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so old callers compile.
+- **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. (The `emergency` star, which only sorted and badged, was removed on 2026-12-09.)
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child, so each check (the contact still exists) commits with its change. It mattered most while there were count bounds; there are none now.
-- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip for now (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
+- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip for now (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's buttons (Pick from contacts, Type a number), cap, dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
 - **Consent is recorded, not just collected.** `recordConsent` (the consent gate's Agree) writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in one write. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to. `finalizeSignUp`, the old sign-up's atomic profile + contacts + consent write, shares its builder and has no caller left; it goes with the password code.
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
@@ -348,7 +356,7 @@ Privacy Notice must say the same.
    moment when the data is gone and nothing says why. The marker keeps the
    `band` link for step 4 (`markDeletionPending(uid, keepBand)`).
 4. **Wipe the band's reports** (2026-12-06): `devices/{band}/latest`,
-   `history` and the kept link, in one write
+   `history`, `contacts` (the band's copy, 2026-12-09) and the kept link, in one write
    (`BandRepository.wipeOwnBandReports`). The rules allow it only to the
    band's owner while the marker is there. Guard: `reportsWiped`.
 5. **Delete the Auth user.**
@@ -454,10 +462,11 @@ task cleared).
   (2026-12-07): the create step after pairing is optional and linear. A pending deletion always wins. Provisioning has already finished
   on every sign-in path by then: it runs inside
   `signInWithGoogle`, before it returns.
-- **A missing record, or one older than 1.5, triggers it** (2026-12-06).
+- **A missing record, or one older than 1.6, triggers it** (2026-12-06; 1.6 since 2026-12-10).
   `ConsentGate.needsConsent(record)` is `record == null ||
-  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.5"`
-  (notice 1.5 changed what other people can see), compared as numbers; an
+  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.6"`
+  (notice 1.5 changed what other people can see, 1.6 put the contacts on the
+  band), compared as numbers; an
   unreadable version counts as older. The account agrees once; Agree rewrites
   the record at `CONSENT_VERSION`. Raise `MINIMUM_VERSION` only when existing
   accounts must agree again, never above `CONSENT_VERSION`. A node without
@@ -609,7 +618,7 @@ The band (or the mock sender) PUTs to the RTDB REST API, and Security Rules vali
 
 `data/model/Alert.kt` mirrors it and `data/repository/AlertParser.kt` reads it — see "Alert data" below for how. Check the field names against the deployed Security Rules before relying on them.
 
-**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once) and Delete account's deletion of its own band's `latest` and `history` ("Account deletion"). **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
+**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once), the owner's copy of the contacts (`devices/{band}/contacts`, 2026-12-09, written with every contact change and pairing) and Delete account's deletion of its own band's `latest`, `history` and `contacts` ("Account deletion"). **The phone never sends an SMS** (no `SEND_SMS`): the band texts its copy of the contacts, as [docs/mock-sender-and-receiver.md](docs/mock-sender-and-receiver.md) §10 specifies. **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
 
 ## Alert data
 
