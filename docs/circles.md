@@ -842,8 +842,10 @@ co-admin, and Circles with more than one wearer.
 
 ## 17. One Circle per band (`feature/single-circle`, 2026-12-10)
 
-**Not merged, not pushed; its rules are in the files, not published**
-([database-rules.md](database-rules.md) §13 to §15, emulator 426 of 426).
+**Pushed to `origin` on 2026-12-10 for team testing, not merged;
+device-tested by James that day.** Its rules are
+[database-rules.md](database-rules.md) §13 to §15 (emulator 426 of 426);
+what is published is recorded there.
 The product is for **parents and their children**: one child's band, the
 few people who look out for that child. `feature/safety-tab` stays
 mergeable on its own as the fallback.

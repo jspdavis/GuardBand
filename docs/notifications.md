@@ -235,6 +235,7 @@ a column to fill in, are [`notifications-test-cases.md`](notifications-test-case
 | Step | Result (2026-10-19) |
 |---|---|
 | 1-12 | **Not run.** The implementation pass did not drive the phone. |
+| 13-20 (2026-12-10) | **Run by James on his phones: nothing broken found.** Per-step results were not recorded; the volume and Do Not Disturb observations (check 19) are still to write down. |
 
 ## 8. Tests
 
@@ -348,7 +349,11 @@ dex). Without notification permission only the sound plays.
   switch on gets no alarm at all.
 - **A cancel on the band does not stop guardians' alarms.** The band's
   5-second cancel sends a check-in, and a check-in may be forced, so nothing
-  treats it as the end of the panic. The alarm stops only as in §9.
+  treats it as the end of the panic. The alarm stops only as in §9. **A real
+  cancel signal from the band is planned** (2026-12-10, under discussion):
+  a payload the app can tell from a check-in, agreed in SCHEMA.md with the
+  firmware, then the firmware, the Mock Sender's `BandButtonDecoder`, the
+  rules' payload check and `PanicAlertDecider`. Not started.
 - **The alarm volume is the phone's own.** The app plays on the alarm stream
   and never raises a volume, so a phone with its alarm volume at zero is
   expected to play no sound (the vibration still comes from the
