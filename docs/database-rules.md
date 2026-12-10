@@ -8,7 +8,7 @@ Every path the app touches, what the rules allow on each, the open decision on
 | **Rules file** | [`../RTDBS-RULES.md`](../RTDBS-RULES.md): JSON with `"//"` comment keys; stripped, it is the ruleset |
 | **Live rules** | **Circles and roles (§12)**, the stripped `RTDBS-RULES.md` of `7d779f7` (= `RTDBS-RULES-CONSOLE.json`). **Confirmed live on 2026-12-07** by the team: the Console holds the same rules. Recorded on that word; an agent did not diff the Console. The last earlier text on record is §9 (Option A+ with band identity, published by Jul on 2026-11-04) |
 | **Also live** | **`devices/{id}/contacts`, the band's copy of the emergency contacts (Safety tab, `feature/safety-tab`, 2026-12-09), with the `list` tightening of the same day: published by Jul** (§12.1). Recorded on Jul's word, 2026-12-10; an agent did not diff the Console. The stripped `RTDBS-RULES.md` of `8dbccc8` (= `RTDBS-RULES-CONSOLE.json`) is the text. |
-| **Proposed** | Nothing at the moment. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
+| **Proposed** | **One Circle per band** (`feature/single-circle`, 2026-12-10): in the files, **not published**, §13. Earlier, historical: **unclear from 2026-11-10 to 2026-12-07.** `5f0b254` added watcher reads to `users/$uid` and three nodes (`invite_codes`, `wearer_watchers`, `watcher_wearers`) to `RTDBS-RULES.md`, plus a second, stripped copy, `RTDBS-RULES-CONSOLE.json`, and the two differ in one rule. Whether either was published is not recorded. §10 |
 | **Circles (3 Dec, 5 Dec)** | Historical, replaced by §12. `74bf7dc` added Circle nodes and claimed-band read rules to both files; no publish recorded. On 5 Dec three holes were closed in the files, not published. §11 |
 | **Tested** | All four `devices/` options against the test list in §5, in the local Database Emulator under a `demo-` project id (§6); the band-identity writes on 2026-11-02 (§6). Never against the real project |
 | **Related** | [`privacy-and-consent.md`](privacy-and-consent.md) §3 (the legacy nodes), [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md), [`../SCHEMA.md`](../SCHEMA.md) (the payload), [`../CLAUDE.md`](../CLAUDE.md) |
@@ -1071,3 +1071,80 @@ refused, an object list and no list allowed). Both are published (above). They c
 - Delete account: a guardian cannot delete the copy; the wipe in the app's
   shape (`latest`, `history`, `contacts`, the band link) is allowed twice,
   and afterwards only `ownerUid` is left under the band.
+
+---
+
+## 13. One Circle per band (`feature/single-circle`, 2026-12-10): in the files, not published
+
+**Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
+run against the emulator (**335 of 335**, against 316 before), **not
+published**. The ruleset before it is
+[`rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json`](rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json)
+(the published text of `8dbccc8`), for rollback.
+
+### 13.1 What changed
+
+| Where | Before | Now |
+|---|---|---|
+| `circles/$circleId` `.write` (create) | any id; `bandId` a band the creator owns (`root`) | `$circleId === bandId`, the band owned by the creator in **`newData`** (so the claim and the Circle land in one write), only while absent, never by an anonymous account. A second Circle for a band is therefore impossible. |
+| `circles/$circleId` `.read` | members | members, **or the band's owner** (so the app can read "absent" for its own band) |
+| `circles/$circleId` `.validate` | requires `name` | no `name`; `$other: false` at circle level (no name, nothing unlisted) |
+| `name` | owner renames, 1-60 characters | gone (refused by `$other`) |
+| `bandId` | owner re-points it at a band it owns | no `.write`; must equal `$circleId`. Re-pairing deletes the old Circle and creates the new band's. |
+| `invites/$code` `.validate` | | also `circleId === bandId` |
+
+Unchanged: joining, leaving, removal, `memberCount` and its cap, `userCircles`,
+`deviceViewers` (the grant keeps its shape, `deviceViewers/{band}/{uid}/{band}`
+now), `incidentStatus`, `users/`, `devices/`.
+
+### 13.2 Emulator cases that changed, and why
+
+- **Every Circle id** (`c1`, `c3`) became its band's (`bandW0001`, `bandW0002`)
+  in every later section: a mechanical rename, same expectation.
+- **Claiming:** W2's claim now creates its Circle in the same write (allowed);
+  new: the claim with a Circle under another id (refused), **the Home gate's
+  create racing that claim** (refused) and a check that the claim's Circle is
+  untouched. W2's separate "creates C3" case (anonymous section) went.
+- **Creating a Circle:** rewritten for one per band. New: the owner reads its
+  absent Circle (allowed), another wearer and a stranger cannot; a push id, a
+  Circle naming another band, a name, the band itself creating it, a second
+  create and an overwrite are refused. The guardian, W2's band, extra member
+  and wrong-owner refusals are kept.
+- **Invites:** new: `circleId` not equal to `bandId` (refused).
+- **Joining:** "W renames C1" was allowed, now refused; new: the owner changes
+  `bandId`, the owner adds an unknown field (refused).
+- **"A guardian in two Circles of the same wearer"** became **"one Circle per
+  band"**: W's second Circle for the same band is refused; the C2 invite, join
+  and leave went; G joining C1 again and the two contacts refusals stay.
+- **"A wearer moves to a new band"** became the re-pair: moving C1 onto the new
+  band (the old model) is refused, a new Circle carrying the old guardians is
+  refused, and the app's one write (claim, copy moved, old Circle deleted with
+  its lists, grants and invite, new Circle created) is allowed; then the old
+  Circle and grants are gone, G reads neither band nor the new Circle, W reads
+  it. The contacts-copy cases stay.
+- **"The owner deletes a Circle":** W2 and G cannot delete W's Circle, W can,
+  and afterwards W reads it as absent again.
+
+### 13.3 Publishing: order, and what older builds lose
+
+Other builds on the team use the same project. **Order:**
+
+1. Publish the stripped `RTDBS-RULES.md` (= `RTDBS-RULES-CONSOLE.json`). From
+   then on no build can make a push-id Circle.
+2. In the Console, delete, in this order: **`deviceViewers`** (cuts every
+   guardian's access first), **`invites`**, **`circles`**, **`userCircles`**.
+   Leave `incidentStatus`, `devices/` and `users/` alone.
+3. Install the new build. Each wearer's Home gate creates their band's Circle
+   on the next open; guardians join again with a new code.
+
+**What stops working in builds older than `feature/single-circle`:**
+
+- **Creating a Circle** (onboarding's create step, Track's New Circle): refused.
+- **Renaming a Circle:** refused.
+- **Pairing a band, for a wearer who owns a Circle:** the old pairing write
+  re-points the Circle's `bandId`, which is refused, so the **whole pairing
+  fails**. A wearer with no Circle can still pair; the Circle then comes from
+  the new build's Home gate.
+- Still works: joining with a code, leaving, removal, invites (for a Circle
+  made by the new build), deleting a Circle, Delete account. An old build
+  shows a Circle with **no name** (blank) on Track and Manage Circle.

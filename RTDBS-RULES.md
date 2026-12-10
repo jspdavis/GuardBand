@@ -14,6 +14,14 @@
     "of the same day (recorded 2026-12-10 on Jul's word, not diffed).",
     "Section 12.1 of docs/database-rules.md.",
     "",
+    "ONE CIRCLE PER BAND (feature/single-circle, 2026-12-10). NOT PUBLISHED:",
+    "a Circle's id is its band's id, so a band has at most one; it has no",
+    "name; bandId never changes; the band's owner may read the Circle node",
+    "even while it is absent. Builds older than this branch can no longer",
+    "create a Circle (push id, name) or rename one. Section 13 of",
+    "docs/database-rules.md. The ruleset before it is",
+    "docs/rules-archive/RTDBS-RULES-CONSOLE.pre-single-circle.json.",
+    "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
     "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
@@ -27,8 +35,9 @@
   "// The model in one paragraph": [
     "Circles are the only way one account sees another account's band. A",
     "Circle belongs to one wearer (ownerUid) and to that wearer's band",
-    "(bandId); everyone else in it is a guardian who joined with an invite",
-    "code. A band is a Firebase anonymous user whose uid is its device id; it",
+    "(bandId), and its id IS the band's id, so a band has one Circle at",
+    "most (2026-12-10); everyone else in it is a guardian who joined with an",
+    "invite code. A band is a Firebase anonymous user whose uid is its device id; it",
     "writes its own latest and history. The account that pairs it writes",
     "devices/{id}/ownerUid once, and then the band's command and contacts",
     "(the copy the band texts from). Who may read a band's reports is the",
@@ -450,27 +459,30 @@
         "//": [
           "Only members read a Circle. Only an account that owns a band can",
           "create one, for that band, with itself as its only member (the",
-          "wearer). Only the owner renames it, changes its band, manages its",
-          "invite or deletes it, and the owner never leaves: deleting is how",
-          "an owner goes. A guardian joins by adding itself, with an invite",
-          "for this Circle less than 24 hours old, in the same write as",
-          "memberCount + 1."
+          "wearer). Only the owner manages its invite or deletes it, and the",
+          "owner never leaves: deleting is how an owner goes. A guardian",
+          "joins by adding itself, with an invite for this Circle less than",
+          "24 hours old, in the same write as memberCount + 1.",
+          "",
+          "One Circle per band (2026-12-10): $circleId is the band's id.",
+          "Created only by the account that owns that band, in the same write",
+          "as the claim or already (newData, not root, so the claim and the",
+          "Circle land together), and only while absent: a second create for",
+          "the same band is refused, which is what makes 'one per band' a rule",
+          "and not just the app's habit. The band's owner may read the node",
+          "while it is absent, so the app can tell 'not made yet' from",
+          "'refused'. No name: the app shows the wearer's first name."
         ],
-        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('bandId').isString() && root.child('devices').child(newData.child('bandId').val()).child('ownerUid').val() === auth.uid && newData.child('memberCount').val() === 1 && newData.child('members').child(auth.uid).child('role').val() === 'wearer') || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))",
-        ".validate": "newData.hasChildren(['name','ownerUid','bandId','createdAt','memberCount'])",
-        "name": {
-          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
-        },
+        ".read": "auth != null && (data.child('members').child(auth.uid).exists() || root.child('devices').child($circleId).child('ownerUid').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.child('bandId').val() === $circleId && newData.child('ownerUid').val() === auth.uid && newData.parent().parent().child('devices').child($circleId).child('ownerUid').val() === auth.uid && newData.child('memberCount').val() === 1 && newData.child('members').child(auth.uid).child('role').val() === 'wearer') || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['ownerUid','bandId','createdAt','memberCount'])",
         "ownerUid": {
           "//": "Set at creation only. There is no hand-over.",
           ".validate": "newData.isString()"
         },
         "bandId": {
-          "//": "The owner's band. Changes when the owner pairs a new one.",
-          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === auth.uid"
+          "//": "Always the Circle's own id, and never changed: pairing another band deletes this Circle and creates that band's.",
+          ".validate": "newData.isString() && newData.val() === $circleId"
         },
         "createdAt": {
           ".validate": "newData.isNumber() && newData.val() <= now"
@@ -534,6 +546,10 @@
               ".validate": false
             }
           }
+        },
+        "$other": {
+          "//": "No name since 2026-12-10, and nothing else unlisted.",
+          ".validate": false
         }
       }
     },
@@ -566,7 +582,7 @@
       "$code": {
         ".read": "auth != null",
         ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('circleId').isString() && root.child('circles').child(newData.child('circleId').val()).child('ownerUid').val() === auth.uid && root.child('circles').child(newData.child('circleId').val()).child('bandId').val() === newData.child('bandId').val()) || (data.exists() && !newData.exists() && (data.child('createdBy').val() === auth.uid || root.child('circles').child(data.child('circleId').val()).child('ownerUid').val() === auth.uid)))",
-        ".validate": "$code.matches(/^[A-Z2-9]{8}$/) && newData.hasChildren(['circleId','bandId','createdBy','createdAt','expiresAt'])",
+        ".validate": "$code.matches(/^[A-Z2-9]{8}$/) && newData.hasChildren(['circleId','bandId','createdBy','createdAt','expiresAt']) && newData.child('circleId').val() === newData.child('bandId').val()",
         "circleId": {
           ".validate": "newData.isString()"
         },

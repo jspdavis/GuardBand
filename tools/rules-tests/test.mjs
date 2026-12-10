@@ -1,5 +1,7 @@
 // Emulator cases for the Circles + roles ruleset (feature/circles-roles), with the
-// Safety tab's devices/{band}/contacts (feature/safety-tab).
+// Safety tab's devices/{band}/contacts (feature/safety-tab) and one Circle per band
+// (feature/single-circle: a Circle's id is its band's id, so "C1" below is
+// circles/bandW0001, W's Circle, and "C3" is circles/bandW0002, W2's).
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -75,7 +77,7 @@ const alert = (seq, dev = 'bandW0001') => ({
   sequenceId: seq,
 });
 const circle = (owner, band, extra = {}) => ({
-  name: 'My Circle', ownerUid: owner, bandId: band, createdAt: TS, memberCount: 1,
+  ownerUid: owner, bandId: band, createdAt: TS, memberCount: 1,
   members: { [owner]: { role: 'wearer', joinedAt: TS, name: 'Wendy' } }, ...extra,
 });
 const invite = (circleId, band, by, extra = {}) => ({
@@ -171,10 +173,24 @@ await allow('owner reads history list', 'GET', 'devices/bandW0001/history', unde
 await deny('stranger reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.S);
 await deny('stranger reads history', 'GET', 'devices/bandW0001/history', undefined, U.S);
 await deny('bad role value', 'PUT', 'users/wearerW/role', 'admin', U.W);
-await allow('W2 claims its own band, with an empty contacts copy', 'PATCH', '', {
+await deny('claim with a Circle for the band under another id', 'PATCH', '', {
   'devices/bandW0002/ownerUid': 'wearerW2', 'users/wearerW2/band': 'bandW0002', 'users/wearerW2/role': 'wearer',
   'devices/bandW0002/contacts': copy(0),
+  'circles/cW2': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/cW2': true,
 }, U.W2);
+// claimBand since single-circle: the claim and the band's Circle in one write.
+await allow('W2 claims its own band, with an empty contacts copy and its Circle (one write)', 'PATCH', '', {
+  'devices/bandW0002/ownerUid': 'wearerW2', 'users/wearerW2/band': 'bandW0002', 'users/wearerW2/role': 'wearer',
+  'devices/bandW0002/contacts': copy(0),
+  'circles/bandW0002': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/bandW0002': true,
+}, U.W2);
+// The Home gate's create racing that claim: it read "absent" before the claim
+// landed, then writes. Refused, and the claim's Circle is untouched.
+await deny('the Home gate\'s create, racing the claim that already made the Circle', 'PATCH', '', {
+  'circles/bandW0002': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/bandW0002': true }, U.W2);
+r = await call('GET', 'circles/bandW0002', undefined, 'owner');
+check('the claim\'s Circle is unchanged after the racing create', JSON.parse(r.text)?.memberCount === 1
+  && JSON.parse(r.text)?.ownerUid === 'wearerW2' && Object.keys(JSON.parse(r.text)?.members ?? {}).join() === 'wearerW2', r.text.slice(0, 160));
 
 console.log('\n# command (LED)');
 await allow('owner writes command', 'PUT', 'devices/bandW0001/command/led', true, U.W);
@@ -251,108 +267,127 @@ await deny('band reads its owner\'s profile', 'GET', 'users/wearerW', undefined,
 await deny('band reads its owner\'s private contacts', 'GET', 'users/wearerW/emergency_contacts', undefined, U.B);
 await deny('band writes its owner\'s private contacts', 'PUT', 'users/wearerW/emergency_contacts/k9', { name: 'X', phone: '+639170000009' }, U.B);
 
-console.log('\n# creating a Circle');
+console.log('\n# creating a Circle (one per band, its id the band\'s, 2026-12-10)');
+// W claimed bandW0001 above without a Circle: the account of a wearer from
+// before single-circle, whose Circle the Home gate makes on the next open.
+await allow('W reads its own band\'s Circle while it is absent (the gate\'s check)', 'GET', 'circles/bandW0001', undefined, U.W);
+await deny('another wearer reads W\'s absent Circle', 'GET', 'circles/bandW0001', undefined, U.W2);
+await deny('stranger reads W\'s absent Circle', 'GET', 'circles/bandW0001', undefined, U.S);
 await deny('guardian (no band) creates a Circle for W\'s band', 'PATCH', '', {
-  'circles/cG': circle('guardG', 'bandW0001'), 'userCircles/guardG/cG': true }, U.G);
+  'circles/bandW0001': circle('guardG', 'bandW0001'), 'userCircles/guardG/bandW0001': true }, U.G);
 await deny('guardian creates a Circle for a made-up band', 'PATCH', '', {
-  'circles/cG': circle('guardG', 'bandNone1'), 'userCircles/guardG/cG': true }, U.G);
+  'circles/bandNone1': circle('guardG', 'bandNone1'), 'userCircles/guardG/bandNone1': true }, U.G);
 await deny('W creates a Circle for W2\'s band', 'PATCH', '', {
-  'circles/cX': circle('wearerW', 'bandW0002') }, U.W);
+  'circles/bandW0002': circle('wearerW', 'bandW0002') }, U.W);
 await deny('W creates a Circle that already includes G', 'PATCH', '', {
-  'circles/cX': circle('wearerW', 'bandW0001', { memberCount: 2, members: {
+  'circles/bandW0001': circle('wearerW', 'bandW0001', { memberCount: 2, members: {
     wearerW: { role: 'wearer', joinedAt: TS }, guardG: { role: 'guardian', joinedAt: TS } } }) }, U.W);
-await deny('W creates a Circle owned by W2', 'PATCH', '', { 'circles/cX': circle('wearerW2', 'bandW0001') }, U.W);
-await allow('W creates C1 for its own band', 'PATCH', '', {
-  'circles/c1': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/c1': true }, U.W);
-await deny('stranger reads C1', 'GET', 'circles/c1', undefined, U.S);
-await allow('stranger reads C1 memberCount only', 'GET', 'circles/c1/memberCount', undefined, U.S);
-await allow('owner reads C1', 'GET', 'circles/c1', undefined, U.W);
-await deny('stranger adds C1 to its own list', 'PUT', 'userCircles/strangerS/c1', true, U.S);
+await deny('W creates a Circle owned by W2', 'PATCH', '', { 'circles/bandW0001': circle('wearerW2', 'bandW0001') }, U.W);
+await deny('W creates a Circle for its band under a push id', 'PATCH', '', {
+  'circles/cX': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/cX': true }, U.W);
+await deny('W creates its Circle naming another band', 'PATCH', '', {
+  'circles/bandW0001': circle('wearerW', 'bandW0002') }, U.W);
+await deny('W creates its Circle with a name (no names since 2026-12-10)', 'PATCH', '', {
+  'circles/bandW0001': circle('wearerW', 'bandW0001', { name: 'My Circle' }) }, U.W);
+await deny('the band itself creates its Circle', 'PATCH', '', {
+  'circles/bandW0001': circle('bandW0001', 'bandW0001') }, U.B);
+await allow('W creates C1 for its own band (the Home gate)', 'PATCH', '', {
+  'circles/bandW0001': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/bandW0001': true }, U.W);
+await deny('W creates a second Circle for the same band (the gate again)', 'PATCH', '', {
+  'circles/bandW0001': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/bandW0001': true }, U.W);
+await deny('W overwrites C1 with a fresh one', 'PUT', 'circles/bandW0001', circle('wearerW', 'bandW0001'), U.W);
+await deny('stranger reads C1', 'GET', 'circles/bandW0001', undefined, U.S);
+await allow('stranger reads C1 memberCount only', 'GET', 'circles/bandW0001/memberCount', undefined, U.S);
+await allow('owner reads C1', 'GET', 'circles/bandW0001', undefined, U.W);
+await deny('stranger adds C1 to its own list', 'PUT', 'userCircles/strangerS/bandW0001', true, U.S);
 
 console.log('\n# invites');
 const exp = now() + 86400000;
-await deny('guardian creates an invite for C1', 'PUT', 'invites/GGGGGGGG', invite('c1', 'bandW0001', 'guardG'), U.G);
-await deny('6-character code', 'PUT', 'invites/AAAAAA', invite('c1', 'bandW0001', 'wearerW'), U.W);
-await deny('code with a 1 in it', 'PUT', 'invites/AAAAAAA1', invite('c1', 'bandW0001', 'wearerW'), U.W);
-await deny('invite naming the wrong band', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0002', 'wearerW'), U.W);
-await deny('invite that claims 48 h', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 2 * 86400000 }), U.W);
-await deny('invite with a client createdAt', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW', { createdAt: now() }), U.W);
+await deny('guardian creates an invite for C1', 'PUT', 'invites/GGGGGGGG', invite('bandW0001', 'bandW0001', 'guardG'), U.G);
+await deny('6-character code', 'PUT', 'invites/AAAAAA', invite('bandW0001', 'bandW0001', 'wearerW'), U.W);
+await deny('code with a 1 in it', 'PUT', 'invites/AAAAAAA1', invite('bandW0001', 'bandW0001', 'wearerW'), U.W);
+await deny('invite naming the wrong band', 'PUT', 'invites/AAAAAAAA', invite('bandW0001', 'bandW0002', 'wearerW'), U.W);
+await deny('invite whose circleId is not its bandId', 'PUT', 'invites/AAAAAAAA', invite('cX', 'bandW0001', 'wearerW'), U.W);
+await deny('invite that claims 48 h', 'PUT', 'invites/AAAAAAAA', invite('bandW0001', 'bandW0001', 'wearerW', { expiresAt: now() + 2 * 86400000 }), U.W);
+await deny('invite with a client createdAt', 'PUT', 'invites/AAAAAAAA', invite('bandW0001', 'bandW0001', 'wearerW', { createdAt: now() }), U.W);
 await allow('owner creates an invite + activeInvite', 'PATCH', '', {
-  'invites/AAAAAAAA': invite('c1', 'bandW0001', 'wearerW'),
-  'circles/c1/activeInvite': 'AAAAAAAA', 'circles/c1/activeInviteExpiresAt': exp }, U.W);
-await deny('overwrite an existing invite', 'PUT', 'invites/AAAAAAAA', invite('c1', 'bandW0001', 'wearerW'), U.W);
+  'invites/AAAAAAAA': invite('bandW0001', 'bandW0001', 'wearerW'),
+  'circles/bandW0001/activeInvite': 'AAAAAAAA', 'circles/bandW0001/activeInviteExpiresAt': exp }, U.W);
+await deny('overwrite an existing invite', 'PUT', 'invites/AAAAAAAA', invite('bandW0001', 'bandW0001', 'wearerW'), U.W);
 await allow('any signed-in account reads one code', 'GET', 'invites/AAAAAAAA', undefined, U.G);
 await deny('nobody lists invites', 'GET', 'invites', undefined, U.W);
 await deny('unsigned reads a code', 'GET', 'invites/AAAAAAAA', undefined, null);
-await deny('guardian sets activeInvite', 'PUT', 'circles/c1/activeInvite', 'BBBBBBBB', U.G);
+await deny('guardian sets activeInvite', 'PUT', 'circles/bandW0001/activeInvite', 'BBBBBBBB', U.G);
 
 console.log('\n# joining');
-await deny('join without moving memberCount', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 1), U.G);
+await deny('join without moving memberCount', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 1), U.G);
 await deny('join as a wearer', 'PATCH', '', {
-  ...join('c1', 'guardG', 'AAAAAAAA', 2), 'circles/c1/members/guardG': { role: 'wearer', joinedAt: TS, inviteCode: 'AAAAAAAA' } }, U.G);
-await deny('join with a made-up code', 'PATCH', '', join('c1', 'guardG', 'ZZZZZZZZ', 2), U.G);
+  ...join('bandW0001', 'guardG', 'AAAAAAAA', 2), 'circles/bandW0001/members/guardG': { role: 'wearer', joinedAt: TS, inviteCode: 'AAAAAAAA' } }, U.G);
+await deny('join with a made-up code', 'PATCH', '', join('bandW0001', 'guardG', 'ZZZZZZZZ', 2), U.G);
 await deny('join without a code', 'PATCH', '', {
-  ...join('c1', 'guardG', 'AAAAAAAA', 2), 'circles/c1/members/guardG': { role: 'guardian', joinedAt: TS } }, U.G);
-await deny('add someone else', 'PATCH', '', join('c1', 'guardG3', 'AAAAAAAA', 2), U.G);
-await deny('viewer entry for a band that is not the Circle\'s', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 2, 'bandW0002'), U.G);
-await allow('G joins C1 (member + count + list + viewer)', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 2), U.G);
-await deny('G joins again', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
-await allow('G reads C1', 'GET', 'circles/c1', undefined, U.G);
+  ...join('bandW0001', 'guardG', 'AAAAAAAA', 2), 'circles/bandW0001/members/guardG': { role: 'guardian', joinedAt: TS } }, U.G);
+await deny('add someone else', 'PATCH', '', join('bandW0001', 'guardG3', 'AAAAAAAA', 2), U.G);
+await deny('viewer entry for a band that is not the Circle\'s', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 2, 'bandW0002'), U.G);
+await allow('G joins C1 (member + count + list + viewer)', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 2), U.G);
+await deny('G joins again', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 3), U.G);
+await allow('G reads C1', 'GET', 'circles/bandW0001', undefined, U.G);
 await allow('G reads the band\'s latest', 'GET', 'devices/bandW0001/latest', undefined, U.G);
 await allow('G reads the band\'s history list', 'GET', 'devices/bandW0001/history', undefined, U.G, '&orderBy="$key"&limitToLast=100');
 await deny('G reads W2\'s band', 'GET', 'devices/bandW0002/latest', undefined, U.G);
 await deny('G reads W\'s profile name', 'GET', 'users/wearerW/name', undefined, U.G);
 await deny('G reads W\'s emergency contacts', 'GET', 'users/wearerW/emergency_contacts', undefined, U.G);
-await allow('G refreshes its own name and photo', 'PATCH', 'circles/c1/members/guardG', { name: 'Gus B', photoUrl: 'https://x.example/p.jpg' }, U.G);
-await deny('G photo that is not https', 'PATCH', 'circles/c1/members/guardG', { photoUrl: 'http://x.example/p.jpg' }, U.G);
-await deny('G promotes itself to wearer', 'PATCH', 'circles/c1/members/guardG', { role: 'wearer' }, U.G);
-await deny('G renames C1', 'PUT', 'circles/c1/name', 'Mine now', U.G);
-await deny('G changes C1\'s band', 'PUT', 'circles/c1/bandId', 'bandW0002', U.G);
-await deny('G gives a stranger a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/c1', true, U.G);
-await deny('stranger gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/c1', true, U.S);
-await deny('G removes W (the owner)', 'DELETE', 'circles/c1/members/wearerW', undefined, U.G);
-await deny('G deletes C1', 'DELETE', 'circles/c1', undefined, U.G);
-await allow('W renames C1', 'PUT', 'circles/c1/name', 'Family', U.W);
+await allow('G refreshes its own name and photo', 'PATCH', 'circles/bandW0001/members/guardG', { name: 'Gus B', photoUrl: 'https://x.example/p.jpg' }, U.G);
+await deny('G photo that is not https', 'PATCH', 'circles/bandW0001/members/guardG', { photoUrl: 'http://x.example/p.jpg' }, U.G);
+await deny('G promotes itself to wearer', 'PATCH', 'circles/bandW0001/members/guardG', { role: 'wearer' }, U.G);
+await deny('G names C1', 'PUT', 'circles/bandW0001/name', 'Mine now', U.G);
+await deny('G changes C1\'s band', 'PUT', 'circles/bandW0001/bandId', 'bandW0002', U.G);
+await deny('G gives a stranger a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/bandW0001', true, U.G);
+await deny('stranger gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0001/strangerS/bandW0001', true, U.S);
+await deny('G removes W (the owner)', 'DELETE', 'circles/bandW0001/members/wearerW', undefined, U.G);
+await deny('G deletes C1', 'DELETE', 'circles/bandW0001', undefined, U.G);
+await deny('W names C1 (no names since 2026-12-10)', 'PUT', 'circles/bandW0001/name', 'Family', U.W);
+await deny('W changes C1\'s band', 'PUT', 'circles/bandW0001/bandId', 'bandW0002', U.W);
+await deny('W adds an unknown field to C1', 'PUT', 'circles/bandW0001/note', 'x', U.W);
 
 console.log('\n# only the owner makes, regenerates or revokes a code (G is a member now)');
-await deny('member G creates an invite for C1', 'PUT', 'invites/GGGGGGG2', invite('c1', 'bandW0001', 'guardG'), U.G);
-await deny('member G creates an invite naming the owner as its creator', 'PUT', 'invites/GGGGGGG3', invite('c1', 'bandW0001', 'wearerW'), U.G);
+await deny('member G creates an invite for C1', 'PUT', 'invites/GGGGGGG2', invite('bandW0001', 'bandW0001', 'guardG'), U.G);
+await deny('member G creates an invite naming the owner as its creator', 'PUT', 'invites/GGGGGGG3', invite('bandW0001', 'bandW0001', 'wearerW'), U.G);
 await deny('member G regenerates (revoke, new code, activeInvite)', 'PATCH', '', {
-  'invites/AAAAAAAA': null, 'invites/GGGGGGG4': invite('c1', 'bandW0001', 'guardG'),
-  'circles/c1/activeInvite': 'GGGGGGG4', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG4': invite('bandW0001', 'bandW0001', 'guardG'),
+  'circles/bandW0001/activeInvite': 'GGGGGGG4', 'circles/bandW0001/activeInviteExpiresAt': exp }, U.G);
 await deny('member G regenerates in the app\'s shape, naming the owner', 'PATCH', '', {
-  'invites/AAAAAAAA': null, 'invites/GGGGGGG5': invite('c1', 'bandW0001', 'wearerW'),
-  'circles/c1/activeInvite': 'GGGGGGG5', 'circles/c1/activeInviteExpiresAt': exp }, U.G);
+  'invites/AAAAAAAA': null, 'invites/GGGGGGG5': invite('bandW0001', 'bandW0001', 'wearerW'),
+  'circles/bandW0001/activeInvite': 'GGGGGGG5', 'circles/bandW0001/activeInviteExpiresAt': exp }, U.G);
 await deny('member G revokes the live code', 'DELETE', 'invites/AAAAAAAA', undefined, U.G);
 await deny('member G revokes in the app\'s shape', 'PATCH', '', {
-  'invites/AAAAAAAA': null, 'circles/c1/activeInvite': null, 'circles/c1/activeInviteExpiresAt': null }, U.G);
-await deny('member G writes activeInvite', 'PUT', 'circles/c1/activeInvite', 'GGGGGGG6', U.G);
-await deny('member G clears activeInvite', 'DELETE', 'circles/c1/activeInvite', undefined, U.G);
-await deny('member G writes activeInviteExpiresAt', 'PUT', 'circles/c1/activeInviteExpiresAt', exp + 1000, U.G);
+  'invites/AAAAAAAA': null, 'circles/bandW0001/activeInvite': null, 'circles/bandW0001/activeInviteExpiresAt': null }, U.G);
+await deny('member G writes activeInvite', 'PUT', 'circles/bandW0001/activeInvite', 'GGGGGGG6', U.G);
+await deny('member G clears activeInvite', 'DELETE', 'circles/bandW0001/activeInvite', undefined, U.G);
+await deny('member G writes activeInviteExpiresAt', 'PUT', 'circles/bandW0001/activeInviteExpiresAt', exp + 1000, U.G);
 // What the rules cannot stop: a member reads the Circle node, code included.
-await allow('member G reads the active code (members read the Circle)', 'GET', 'circles/c1/activeInvite', undefined, U.G);
+await allow('member G reads the active code (members read the Circle)', 'GET', 'circles/bandW0001/activeInvite', undefined, U.G);
 let code = await call('GET', 'invites/AAAAAAAA', undefined, 'owner');
-check('the owner\'s code is still live after every refused write', JSON.parse(code.text)?.circleId === 'c1', code.text.slice(0, 120));
-code = await call('GET', 'circles/c1/activeInvite', undefined, 'owner');
+check('the owner\'s code is still live after every refused write', JSON.parse(code.text)?.circleId === 'bandW0001', code.text.slice(0, 120));
+code = await call('GET', 'circles/bandW0001/activeInvite', undefined, 'owner');
 check('activeInvite still names the owner\'s code', JSON.parse(code.text) === 'AAAAAAAA', code.text.slice(0, 120));
 
 console.log('\n# a member cannot join again or move memberCount up (G and the owner W)');
 await deny('member G rewrites its record as a join, memberCount + 1', 'PATCH', '', {
-  'circles/c1/members/guardG': { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' },
-  'circles/c1/memberCount': 3 }, U.G);
-await deny('member G moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.G);
-await deny('owner W joins its own Circle as a guardian', 'PATCH', '', join('c1', 'wearerW', 'AAAAAAAA', 3), U.W);
+  'circles/bandW0001/members/guardG': { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' },
+  'circles/bandW0001/memberCount': 3 }, U.G);
+await deny('member G moves memberCount up alone', 'PUT', 'circles/bandW0001/memberCount', 3, U.G);
+await deny('owner W joins its own Circle as a guardian', 'PATCH', '', join('bandW0001', 'wearerW', 'AAAAAAAA', 3), U.W);
 await deny('owner W rewrites its record (as the wearer) with memberCount + 1', 'PATCH', '', {
-  'circles/c1/members/wearerW': { role: 'wearer', joinedAt: TS, name: 'Wendy' }, 'circles/c1/memberCount': 3 }, U.W);
-await deny('owner W moves memberCount up alone', 'PUT', 'circles/c1/memberCount', 3, U.W);
+  'circles/bandW0001/members/wearerW': { role: 'wearer', joinedAt: TS, name: 'Wendy' }, 'circles/bandW0001/memberCount': 3 }, U.W);
+await deny('owner W moves memberCount up alone', 'PUT', 'circles/bandW0001/memberCount', 3, U.W);
 // A member refreshing its own record (name, photo) is allowed, and moves nothing.
-await allow('member G rewrites its own record with the count untouched (a refresh)', 'PUT', 'circles/c1/members/guardG',
+await allow('member G rewrites its own record with the count untouched (a refresh)', 'PUT', 'circles/bandW0001/members/guardG',
   { role: 'guardian', joinedAt: TS, inviteCode: 'AAAAAAAA', name: 'Gus' }, U.G);
-code = await call('GET', 'circles/c1/memberCount', undefined, 'owner');
+code = await call('GET', 'circles/bandW0001/memberCount', undefined, 'owner');
 check('memberCount is still 2 (W and G)', JSON.parse(code.text) === 2, code.text.slice(0, 60));
 
-await deny('stale memberCount (race lost)', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 2), U.G2);
-await allow('G2 joins C1', 'PATCH', '', join('c1', 'guardG2', 'AAAAAAAA', 3), U.G2);
+await deny('stale memberCount (race lost)', 'PATCH', '', join('bandW0001', 'guardG2', 'AAAAAAAA', 2), U.G2);
+await allow('G2 joins C1', 'PATCH', '', join('bandW0001', 'guardG2', 'AAAAAAAA', 3), U.G2);
 
 console.log('\n# incident status');
 await allow('viewer sets a panic status', 'PUT', 'incidentStatus/bandW0001/1', { status: 'ACKNOWLEDGED', updatedAt: TS }, U.G);
@@ -364,16 +399,16 @@ await deny('unknown status value', 'PUT', 'incidentStatus/bandW0001/1', { status
 
 console.log('\n# leaving');
 await deny('G leaves but keeps its viewer entry', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null }, U.G);
+  'circles/bandW0001/members/guardG': null, 'circles/bandW0001/memberCount': 2, 'userCircles/guardG/bandW0001': null }, U.G);
 await deny('G leaves without moving memberCount', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'userCircles/guardG/c1': null, 'deviceViewers/bandW0001/guardG/c1': null }, U.G);
+  'circles/bandW0001/members/guardG': null, 'userCircles/guardG/bandW0001': null, 'deviceViewers/bandW0001/guardG/bandW0001': null }, U.G);
 await allow('G leaves (member, count, list, viewer)', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2,
-  'userCircles/guardG/c1': null, 'deviceViewers/bandW0001/guardG/c1': null }, U.G);
+  'circles/bandW0001/members/guardG': null, 'circles/bandW0001/memberCount': 2,
+  'userCircles/guardG/bandW0001': null, 'deviceViewers/bandW0001/guardG/bandW0001': null }, U.G);
 await deny('G reads the band after leaving', 'GET', 'devices/bandW0001/latest', undefined, U.G);
-await deny('G reads C1 after leaving', 'GET', 'circles/c1', undefined, U.G);
+await deny('G reads C1 after leaving', 'GET', 'circles/bandW0001', undefined, U.G);
 await deny('owner leaves its own Circle', 'PATCH', '', {
-  'circles/c1/members/wearerW': null, 'circles/c1/memberCount': 1, 'userCircles/wearerW/c1': null }, U.W);
+  'circles/bandW0001/members/wearerW': null, 'circles/bandW0001/memberCount': 1, 'userCircles/wearerW/bandW0001': null }, U.W);
 
 console.log('\n# expiry: both times must be live (2026-12-07)');
 // A join needs a numeric createdAt under 24 h old by the server's clock AND a
@@ -381,10 +416,10 @@ console.log('\n# expiry: both times must be live (2026-12-07)');
 // for an edit in the Console, so a bad or missing field can be stored.
 const DAY = 86400000;
 const setInvite = (code, times) => ownerSet(`invites/${code}`, {
-  circleId: 'c1', bandId: 'bandW0001', createdBy: 'wearerW', ...times });
+  circleId: 'bandW0001', bandId: 'bandW0001', createdBy: 'wearerW', ...times });
 const leaveG3 = () => allow('G3 leaves again', 'PATCH', '', {
-  'circles/c1/members/guardG3': null, 'circles/c1/memberCount': 2,
-  'userCircles/guardG3/c1': null, 'deviceViewers/bandW0001/guardG3/c1': null }, U.G3);
+  'circles/bandW0001/members/guardG3': null, 'circles/bandW0001/memberCount': 2,
+  'userCircles/guardG3/bandW0001': null, 'deviceViewers/bandW0001/guardG3/bandW0001': null }, U.G3);
 const expiryCases = [
   // [code, name, times, want]
   ['BOTHLIVE', 'both fresh', () => ({ createdAt: now() - 60000, expiresAt: now() + DAY }), 'allow'],
@@ -407,46 +442,46 @@ const expiryCases = [
 ];
 for (const [code, name, times, want] of expiryCases) {
   await setInvite(code, times());
-  await expect(`join: ${name}`, want, 'PATCH', '', join('c1', 'guardG3', code, 3), U.G3);
+  await expect(`join: ${name}`, want, 'PATCH', '', join('bandW0001', 'guardG3', code, 3), U.G3);
   if (want === 'allow') await leaveG3();
   await ownerSet(`invites/${code}`, null);
 }
 // The creation constraints are unchanged: the code's format (above), and the
 // phone's expiresAt at most the server's now + 25 h.
-await allow('owner creates an invite with expiresAt just under 25 h ahead', 'PUT', 'invites/CAPCAPCA', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 - 5000 }), U.W);
-await deny('owner creates an invite with expiresAt just over 25 h ahead', 'PUT', 'invites/CAPCAPCB', invite('c1', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 + 60000 }), U.W);
+await allow('owner creates an invite with expiresAt just under 25 h ahead', 'PUT', 'invites/CAPCAPCA', invite('bandW0001', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 - 5000 }), U.W);
+await deny('owner creates an invite with expiresAt just over 25 h ahead', 'PUT', 'invites/CAPCAPCB', invite('bandW0001', 'bandW0001', 'wearerW', { expiresAt: now() + 90000000 + 60000 }), U.W);
 await ownerSet('invites/CAPCAPCA', null);
 
 console.log('\n# the cap');
-await ownerSet('circles/c1/memberCount', 10);
-await deny('join an 11th member', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 11), U.G);
-await ownerSet('circles/c1/memberCount', 2);
+await ownerSet('circles/bandW0001/memberCount', 10);
+await deny('join an 11th member', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 11), U.G);
+await ownerSet('circles/bandW0001/memberCount', 2);
 
 console.log('\n# owner removes a member and revokes the code');
-await allow('G rejoins with the live code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+await allow('G rejoins with the live code', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 3), U.G);
 await allow('G reads the band\'s statuses as a member', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
 // G's phone holds listeners open across the removal, as the app does.
 const liveLatest = listen('devices/bandW0001/latest', U.G);
-const liveCircle = listen('circles/c1', U.G);
+const liveCircle = listen('circles/bandW0001', U.G);
 await sleep(500);
 await deny('owner removes G but leaves the viewer entry', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null }, U.W);
+  'circles/bandW0001/members/guardG': null, 'circles/bandW0001/memberCount': 2, 'userCircles/guardG/bandW0001': null }, U.W);
 await deny('owner removes G without moving memberCount', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'userCircles/guardG/c1': null,
-  'deviceViewers/bandW0001/guardG/c1': null }, U.W);
+  'circles/bandW0001/members/guardG': null, 'userCircles/guardG/bandW0001': null,
+  'deviceViewers/bandW0001/guardG/bandW0001': null }, U.W);
 await allow('owner removes G, its entries, and revokes the code', 'PATCH', '', {
-  'circles/c1/members/guardG': null, 'circles/c1/memberCount': 2, 'userCircles/guardG/c1': null,
-  'deviceViewers/bandW0001/guardG/c1': null, 'invites/AAAAAAAA': null, 'circles/c1/activeInvite': null,
-  'circles/c1/activeInviteExpiresAt': null }, U.W);
-await deny('removed G rejoins with the revoked code', 'PATCH', '', join('c1', 'guardG', 'AAAAAAAA', 3), U.G);
+  'circles/bandW0001/members/guardG': null, 'circles/bandW0001/memberCount': 2, 'userCircles/guardG/bandW0001': null,
+  'deviceViewers/bandW0001/guardG/bandW0001': null, 'invites/AAAAAAAA': null, 'circles/bandW0001/activeInvite': null,
+  'circles/bandW0001/activeInviteExpiresAt': null }, U.W);
+await deny('removed G rejoins with the revoked code', 'PATCH', '', join('bandW0001', 'guardG', 'AAAAAAAA', 3), U.G);
 await deny('G reads the band after removal', 'GET', 'devices/bandW0001/history', undefined, U.G);
 await deny('removed G reads latest', 'GET', 'devices/bandW0001/latest', undefined, U.G);
 await deny('removed G reads the history list', 'GET', 'devices/bandW0001/history', undefined, U.G, '&orderBy="$key"&limitToLast=100');
 await deny('removed G reads incidentStatus', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
 await deny('removed G reads one status', 'GET', 'incidentStatus/bandW0001/1', undefined, U.G);
-await deny('removed G reads the Circle', 'GET', 'circles/c1', undefined, U.G);
-await deny('removed G reads the Circle\'s members', 'GET', 'circles/c1/members', undefined, U.G);
-await deny('removed G reads the Circle\'s band id', 'GET', 'circles/c1/bandId', undefined, U.G);
+await deny('removed G reads the Circle', 'GET', 'circles/bandW0001', undefined, U.G);
+await deny('removed G reads the Circle\'s members', 'GET', 'circles/bandW0001/members', undefined, U.G);
+await deny('removed G reads the Circle\'s band id', 'GET', 'circles/bandW0001/bandId', undefined, U.G);
 // The listeners G already had open: the server cancels them, and the band's
 // next report never reaches G.
 await allow('the band reports after the removal', 'PUT', 'devices/bandW0001/latest', alert(41), U.B);
@@ -457,39 +492,56 @@ check('removed G\'s open Circle listener is cancelled', /event: (cancel|auth_rev
 liveLatest.close(); liveCircle.close();
 // The owner makes a new code: nothing about it reaches G.
 await allow('owner makes a new code after the removal', 'PATCH', '', {
-  'invites/RRRRRRRR': invite('c1', 'bandW0001', 'wearerW'),
-  'circles/c1/activeInvite': 'RRRRRRRR', 'circles/c1/activeInviteExpiresAt': exp }, U.W);
+  'invites/RRRRRRRR': invite('bandW0001', 'bandW0001', 'wearerW'),
+  'circles/bandW0001/activeInvite': 'RRRRRRRR', 'circles/bandW0001/activeInviteExpiresAt': exp }, U.W);
 await deny('removed G reads latest after the new code', 'GET', 'devices/bandW0001/latest', undefined, U.G);
 await deny('removed G reads history after the new code', 'GET', 'devices/bandW0001/history', undefined, U.G);
 await deny('removed G reads incidentStatus after the new code', 'GET', 'incidentStatus/bandW0001', undefined, U.G);
-await deny('removed G reads the Circle after the new code', 'GET', 'circles/c1', undefined, U.G);
+await deny('removed G reads the Circle after the new code', 'GET', 'circles/bandW0001', undefined, U.G);
 await ownerSet('invites/RRRRRRRR', null);
-await ownerSet('circles/c1/activeInvite', null);
-await ownerSet('circles/c1/activeInviteExpiresAt', null);
+await ownerSet('circles/bandW0001/activeInvite', null);
+await ownerSet('circles/bandW0001/activeInviteExpiresAt', null);
 
-console.log('\n# a guardian in two Circles of the same wearer');
-await allow('W creates C2 for the same band', 'PATCH', '', {
+console.log('\n# one Circle per band: no second Circle for the same wearer and band');
+await deny('W creates C2 for the same band under another id', 'PATCH', '', {
   'circles/c2': circle('wearerW', 'bandW0001'), 'userCircles/wearerW/c2': true }, U.W);
-await allow('W invites to C2', 'PATCH', '', { 'invites/CCCCCCCC': invite('c2', 'bandW0001', 'wearerW'), 'circles/c2/activeInvite': 'CCCCCCCC' }, U.W);
-await allow('W invites to C1 again', 'PATCH', '', { 'invites/DDDDDDDD': invite('c1', 'bandW0001', 'wearerW'), 'circles/c1/activeInvite': 'DDDDDDDD' }, U.W);
-await allow('G joins C1', 'PATCH', '', join('c1', 'guardG', 'DDDDDDDD', 3), U.G);
-await allow('G joins C2', 'PATCH', '', join('c2', 'guardG', 'CCCCCCCC', 2), U.G);
-await allow('G leaves C2', 'PATCH', '', {
-  'circles/c2/members/guardG': null, 'circles/c2/memberCount': 1,
-  'userCircles/guardG/c2': null, 'deviceViewers/bandW0001/guardG/c2': null }, U.G);
-await allow('G still reads the band through C1', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await allow('W invites to C1 again', 'PATCH', '', { 'invites/DDDDDDDD': invite('bandW0001', 'bandW0001', 'wearerW'), 'circles/bandW0001/activeInvite': 'DDDDDDDD' }, U.W);
+await allow('G joins C1', 'PATCH', '', join('bandW0001', 'guardG', 'DDDDDDDD', 3), U.G);
+await allow('G reads the band through C1', 'GET', 'devices/bandW0001/latest', undefined, U.G);
 await deny('G, a guardian of the band, reads its contacts', 'GET', C, undefined, U.G);
 await deny('G, a guardian of the band, writes its contacts', 'PUT', C, copy(1), U.G);
 
-console.log('\n# a wearer moves to a new band');
-await allow('W claims a new band, moves C1 and its viewers, and moves its contacts copy', 'PATCH', '', {
+console.log('\n# a wearer pairs a new band: the old band\'s Circle is deleted, the new band gets one');
+await deny('W claims a new band and moves C1 onto it (the old model)', 'PATCH', '', {
   'devices/bandWnew1/ownerUid': 'wearerW', 'users/wearerW/band': 'bandWnew1',
   'devices/bandWnew1/contacts': copy(2), 'devices/bandW0001/contacts': null,
-  'circles/c1/bandId': 'bandWnew1', 'circles/c2/bandId': 'bandWnew1',
-  'deviceViewers/bandWnew1/guardG/c1': true, 'deviceViewers/bandW0001/guardG/c1': null,
-  'deviceViewers/bandWnew1/guardG2/c1': true, 'deviceViewers/bandW0001/guardG2/c1': null,
-  'invites/DDDDDDDD': null, 'circles/c1/activeInvite': null }, U.W);
-await allow('G reads the new band', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
+  'circles/bandW0001/bandId': 'bandWnew1',
+  'deviceViewers/bandWnew1/guardG/bandW0001': true, 'deviceViewers/bandW0001/guardG/bandW0001': null }, U.W);
+await deny('W claims a new band and creates its Circle but keeps the old one\'s guardians', 'PATCH', '', {
+  'devices/bandWnew1/ownerUid': 'wearerW', 'users/wearerW/band': 'bandWnew1',
+  'circles/bandWnew1': circle('wearerW', 'bandWnew1', { memberCount: 2, members: {
+    wearerW: { role: 'wearer', joinedAt: TS }, guardG: { role: 'guardian', joinedAt: TS } } }) }, U.W);
+// claimBand's re-pair, as the app writes it: the claim, the band link, the
+// contacts copy moved, the old Circle deleted (circleDeletion: the Circle,
+// every member's list entry, the viewer grants, the live invite) and the new
+// band's Circle created, in one write.
+await allow('W re-pairs: claim, copy moved, old Circle deleted, new Circle created (one write)', 'PATCH', '', {
+  'devices/bandWnew1/ownerUid': 'wearerW', 'users/wearerW/band': 'bandWnew1', 'users/wearerW/role': 'wearer',
+  'devices/bandWnew1/contacts': copy(2), 'devices/bandW0001/contacts': null,
+  'circles/bandW0001': null, 'userCircles/wearerW/bandW0001': null,
+  'userCircles/guardG/bandW0001': null, 'userCircles/guardG2/bandW0001': null,
+  'deviceViewers/bandW0001/guardG/bandW0001': null, 'deviceViewers/bandW0001/guardG2/bandW0001': null,
+  'invites/DDDDDDDD': null,
+  'circles/bandWnew1': circle('wearerW', 'bandWnew1'), 'userCircles/wearerW/bandWnew1': true }, U.W);
+r = await call('GET', 'circles/bandW0001', undefined, 'owner');
+check('the old band\'s Circle is gone after the re-pair', r.text === 'null', r.text.slice(0, 120));
+r = await call('GET', 'deviceViewers/bandW0001', undefined, 'owner');
+check('the old band has no viewers left', r.text === 'null', r.text.slice(0, 120));
+await deny('G reads the old band after the re-pair', 'GET', 'devices/bandW0001/latest', undefined, U.G);
+await deny('G reads the new band (not invited again yet)', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
+await deny('G reads the new band\'s Circle', 'GET', 'circles/bandWnew1', undefined, U.G);
+await allow('G\'s own list no longer has the old Circle', 'GET', 'userCircles/guardG', undefined, U.G);
+await allow('W reads the new band\'s Circle', 'GET', 'circles/bandWnew1', undefined, U.W);
 r = await call('GET', 'devices/bandW0001/contacts', undefined, 'owner');
 check('the old band\'s contacts copy is gone after the move', r.text === 'null', r.text.slice(0, 120));
 await allow('the new band reads the copy it was given', 'GET', 'devices/bandWnew1/contacts', undefined, U.BN);
@@ -497,19 +549,19 @@ await deny('the old band reads the new band\'s copy', 'GET', 'devices/bandWnew1/
 await deny('G reads the new band\'s contacts', 'GET', 'devices/bandWnew1/contacts', undefined, U.G);
 await allow('the owner removes an old band\'s copy on its own (a re-pair\'s Retry)', 'DELETE', 'devices/bandW0001/contacts', undefined, U.W);
 await deny('another account removes a band\'s copy', 'DELETE', 'devices/bandWnew1/contacts', undefined, U.W2);
-await deny('G reads the old band', 'GET', 'devices/bandW0001/latest', undefined, U.G);
-await deny('owner points C1 at a band it does not own', 'PUT', 'circles/c1/bandId', 'bandW0002', U.W);
-await deny('invite still naming the old band', 'PUT', 'invites/EEEEEEEE', invite('c1', 'bandW0001', 'wearerW'), U.W);
+await deny('owner points the new Circle at another band', 'PUT', 'circles/bandWnew1/bandId', 'bandW0002', U.W);
+await deny('invite naming the old band', 'PUT', 'invites/EEEEEEEE', invite('bandWnew1', 'bandW0001', 'wearerW'), U.W);
 await allow('owner lists the new band\'s viewers', 'GET', 'deviceViewers/bandWnew1', undefined, U.W);
 await deny('guardian lists a band\'s viewers', 'GET', 'deviceViewers/bandWnew1', undefined, U.G);
 
 console.log('\n# the owner deletes a Circle (also Delete account)');
-await allow('W deletes C1 with every member\'s entries', 'PATCH', '', {
-  'circles/c1': null, 'userCircles/wearerW/c1': null, 'userCircles/guardG/c1': null, 'userCircles/guardG2/c1': null,
-  'deviceViewers/bandWnew1/guardG/c1': null, 'deviceViewers/bandWnew1/guardG2/c1': null }, U.W);
-await deny('G reads the band after the Circle is gone', 'GET', 'devices/bandWnew1/latest', undefined, U.G);
-await allow('G\'s own list no longer has C1', 'GET', 'userCircles/guardG', undefined, U.G);
-await deny('W2 deletes W\'s C2', 'DELETE', 'circles/c2', undefined, U.W2);
+await deny('W2 deletes W\'s Circle', 'DELETE', 'circles/bandWnew1', undefined, U.W2);
+await deny('G deletes W\'s Circle', 'DELETE', 'circles/bandWnew1', undefined, U.G);
+await allow('W deletes its Circle with its own list entry', 'PATCH', '', {
+  'circles/bandWnew1': null, 'userCircles/wearerW/bandWnew1': null }, U.W);
+r = await call('GET', 'circles/bandWnew1', undefined, 'owner');
+check('W\'s Circle is gone', r.text === 'null', r.text.slice(0, 120));
+await allow('W reads its band\'s absent Circle again', 'GET', 'circles/bandWnew1', undefined, U.W);
 
 console.log('\n# users/ is owner-only');
 await allow('owner writes contacts', 'PUT', 'users/wearerW/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.W);
@@ -517,23 +569,21 @@ await deny('stranger reads a profile', 'GET', 'users/wearerW', undefined, U.S);
 await allow('owner writes the deletion marker', 'PUT', 'users/wearerW', { deletion_pending: true }, U.W);
 
 console.log('\n# anonymous accounts outside devices/ (a band, or anyone once Anonymous sign-in is on)');
-// W2 owns bandW0002 (claimed above). C3 is its Circle, with a live code.
-await allow('W2 creates C3 for its band', 'PATCH', '', {
-  'circles/c3': circle('wearerW2', 'bandW0002'), 'userCircles/wearerW2/c3': true }, U.W2);
+// W2 owns bandW0002 and its Circle C3 (both from its claim, above); C3 gets a live code.
 await allow('W2 invites to C3', 'PATCH', '', {
-  'invites/FFFFFFFF': invite('c3', 'bandW0002', 'wearerW2'), 'circles/c3/activeInvite': 'FFFFFFFF' }, U.W2);
+  'invites/FFFFFFFF': invite('bandW0002', 'bandW0002', 'wearerW2'), 'circles/bandW0002/activeInvite': 'FFFFFFFF' }, U.W2);
 await deny('anonymous writes its own users/ name', 'PUT', 'users/bandXXXX1/name', 'Band', U.BX);
 await deny('anonymous writes its own users/ record', 'PUT', 'users/bandXXXX1', { name: 'Band', email: 'b@x.example' }, U.BX);
 await deny('anonymous writes an emergency contact', 'PUT', 'users/bandXXXX1/emergency_contacts/k1', { name: 'Ma', phone: '+639171234567', relationship: '' }, U.BX);
 await deny('anonymous writes a deletion marker', 'PUT', 'users/bandXXXX1', { deletion_pending: true }, U.BX);
-await deny('anonymous joins C3 with the live code', 'PATCH', '', join('c3', 'bandXXXX1', 'FFFFFFFF', 2, 'bandW0002'), U.BX);
-await deny('anonymous adds C3 to its own list', 'PUT', 'userCircles/bandXXXX1/c3', true, U.BX);
-await deny('anonymous gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0002/bandXXXX1/c3', true, U.BX);
+await deny('anonymous joins C3 with the live code', 'PATCH', '', join('bandW0002', 'bandXXXX1', 'FFFFFFFF', 2, 'bandW0002'), U.BX);
+await deny('anonymous adds C3 to its own list', 'PUT', 'userCircles/bandXXXX1/bandW0002', true, U.BX);
+await deny('anonymous gives itself a viewer entry', 'PUT', 'deviceViewers/bandW0002/bandXXXX1/bandW0002', true, U.BX);
 await deny('the band sets a panic status on itself', 'PUT', 'incidentStatus/bandW0002/1', { status: 'RESOLVED', updatedAt: TS }, U.B2);
-await deny('anonymous refreshes a member record', 'PATCH', 'circles/c3/members/bandXXXX1', { name: 'X' }, U.BX);
+await deny('anonymous refreshes a member record', 'PATCH', 'circles/bandW0002/members/bandXXXX1', { name: 'X' }, U.BX);
 await allow('a Google account still writes its own users/ name', 'PUT', 'users/guardG3/name', 'Gia', U.G3);
-await allow('G3 (Google) joins C3 with the same code', 'PATCH', '', join('c3', 'guardG3', 'FFFFFFFF', 2, 'bandW0002'), U.G3);
-await allow('G2 (Google) joins C3', 'PATCH', '', join('c3', 'guardG2', 'FFFFFFFF', 3, 'bandW0002'), U.G2);
+await allow('G3 (Google) joins C3 with the same code', 'PATCH', '', join('bandW0002', 'guardG3', 'FFFFFFFF', 2, 'bandW0002'), U.G3);
+await allow('G2 (Google) joins C3', 'PATCH', '', join('bandW0002', 'guardG2', 'FFFFFFFF', 3, 'bandW0002'), U.G2);
 
 console.log('\n# Delete account: the band\'s reports (approved 2026-12-06) and the writes it already made');
 await allow('bandW0002 writes latest', 'PUT', 'devices/bandW0002/latest', alert(2, 'bandW0002'), U.B2);
@@ -550,8 +600,8 @@ await deny('a guardian deletes the band\'s history', 'DELETE', 'devices/bandW000
 await deny('a guardian deletes the band\'s contacts', 'DELETE', 'devices/bandW0002/contacts', undefined, U.G3);
 // A guardian's Delete account: leave (as leaveCircle writes it), then the marker.
 await allow('guardian G3 leaves C3 (Delete account)', 'PATCH', '', {
-  'circles/c3/members/guardG3': null, 'circles/c3/memberCount': 2,
-  'userCircles/guardG3/c3': null, 'deviceViewers/bandW0002/guardG3/c3': null }, U.G3);
+  'circles/bandW0002/members/guardG3': null, 'circles/bandW0002/memberCount': 2,
+  'userCircles/guardG3/bandW0002': null, 'deviceViewers/bandW0002/guardG3/bandW0002': null }, U.G3);
 await allow('guardian G3 writes its marker', 'PUT', 'users/guardG3', { deletion_pending: true }, U.G3);
 await deny('a guardian with a marker deletes the band\'s latest', 'DELETE', 'devices/bandW0002/latest', undefined, U.G3);
 await deny('a guardian with a marker deletes the band\'s history', 'DELETE', 'devices/bandW0002/history', undefined, U.G3);
@@ -563,8 +613,8 @@ await deny('a non-owner with a marker wipes in the app\'s shape', 'PATCH', '', {
 // The wearer's Delete account, step by step as the app writes it.
 await ownerSet('deviceViewers/bandW0002/guardG/cOld', true);
 await allow('W2 deletes C3 (circleDeletion: Circle, lists, viewers, invite)', 'PATCH', '', {
-  'circles/c3': null, 'userCircles/wearerW2/c3': null, 'userCircles/guardG2/c3': null,
-  'deviceViewers/bandW0002/guardG2/c3': null, 'invites/FFFFFFFF': null }, U.W2);
+  'circles/bandW0002': null, 'userCircles/wearerW2/bandW0002': null, 'userCircles/guardG2/bandW0002': null,
+  'deviceViewers/bandW0002/guardG2/bandW0002': null, 'invites/FFFFFFFF': null }, U.W2);
 await allow('W2 removes its band\'s statuses and leftover grants (removeOwnBandRecords)', 'PATCH', '', {
   'incidentStatus/bandW0002/1': null, 'deviceViewers/bandW0002/guardG/cOld': null }, U.W2);
 await deny('a guardian removes the band\'s statuses', 'PATCH', '', { 'incidentStatus/bandW0002/1': null }, U.G2);
