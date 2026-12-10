@@ -385,6 +385,16 @@
                     android:maxLines="1" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- Who sees the number (2026-12-10). DESIGN: Jul -->
+            <TextView
+                android:id="@+id/tv_onboarding_join_sharing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/label_onboarding_join_sharing"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary" />
+
             <!-- The code is for a Circle this account is already in: shown
                  instead of Join (2026-12-07). DESIGN: Jul -->
             <TextView

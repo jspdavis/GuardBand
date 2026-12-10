@@ -15,6 +15,7 @@ import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.track.BandMarkerFace
 import com.example.guardband.ui.track.Clock
+import com.example.guardband.utils.PersonNames
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -83,11 +84,16 @@ class SafetyCircleViewModel(
                 }
                 val myUid = authRepository.currentUser()?.id
                 val own = circles.firstOrNull { myUid != null && it.ownerUid == myUid }
+                val guarded = circles.filter { c -> c.ownerUid != myUid }
+                val labels = PersonNames.shortLabels(guarded.map { it.ownerName })
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         ownCircle = own,
-                        guarded = circles.filter { c -> c.ownerUid != myUid },
+                        guarded = guarded,
+                        guardedRows = guarded.mapIndexed { i, c ->
+                            GuardedRow(c.id, labels[i], myUid != null && myUid in c.primaryUids)
+                        },
                         watchers = if (own == null) emptyList() else it.watchers
                     )
                 }
@@ -147,6 +153,24 @@ class SafetyCircleViewModel(
     fun onRemoveWatcherConfirmed(uid: String) {
         val circle = _uiState.value.ownCircle ?: return
         mutate({ circleRepository.removeMember(circle.id, uid) }, success = MSG_MEMBER_REMOVED)
+    }
+
+    // ── People you look out for (a guardian's side) ──────────────────────────
+
+    /**
+     * After the leave confirmation: the account stops seeing that wearer's
+     * band, and its shared number and primary slot there go in the same write.
+     */
+    fun onLeaveConfirmed(circleId: String) {
+        if (_uiState.value.guardedRows.none { it.circleId == circleId }) return
+        mutate({ circleRepository.leaveCircle(circleId) }, success = MSG_LEFT_CIRCLE)
+    }
+
+    /** "Stop being primary": a guardian may drop its own slot; only the wearer can give one. */
+    fun onStepDownClicked(circleId: String) {
+        val row = _uiState.value.guardedRows.firstOrNull { it.circleId == circleId } ?: return
+        if (!row.isPrimary) return
+        mutate({ circleRepository.stepDownAsPrimary(circleId) }, success = MSG_STEPPED_DOWN)
     }
 
     // ── Invite ────────────────────────────────────────────────────────────────
@@ -243,6 +267,7 @@ class SafetyCircleViewModel(
         const val MSG_CODE_REVOKED = "Invitation code cancelled."
         const val MSG_MEMBER_REMOVED = "Removed from your Circle."
         const val MSG_LEFT_CIRCLE = "You left the Circle."
+        const val MSG_STEPPED_DOWN = "You're no longer a primary guardian there."
         const val MSG_NOT_SIGNED_IN = "Please sign in again."
         const val MSG_NOT_A_MEMBER = "You are no longer in that Circle."
         const val MSG_OWNER_CANNOT_LEAVE = "This is your own band's Circle, so you can't leave it."

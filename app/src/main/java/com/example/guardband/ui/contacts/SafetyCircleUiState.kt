@@ -32,6 +32,14 @@ sealed interface InviteState {
     data class Expired(val code: String) : InviteState
 }
 
+/**
+ * A Circle the account guards, on "People you look out for" (2026-12-10):
+ * [wearerLabel] is the wearer's first name ("Ana C." on a clash, as on
+ * Track), "" when the record has none; [isPrimary] says the wearer made this
+ * account one of its primary guardians, which it may drop.
+ */
+data class GuardedRow(val circleId: String, val wearerLabel: String, val isPrimary: Boolean)
+
 /** A guardian who shared a number with the wearer: a candidate for "Add from your Circle". */
 data class CircleCandidate(val uid: String, val name: String, val phone: String)
 
@@ -48,6 +56,8 @@ data class SafetyCircleUiState(
     val ownCircle: Circle? = null,
     val watchers: List<WatcherRow> = emptyList(),
     val guarded: List<Circle> = emptyList(),
+    /** [guarded] as rows, in the same order. */
+    val guardedRows: List<GuardedRow> = emptyList(),
     val isMutating: Boolean = false,
     val nowMillis: Long = 0L,
     /** The members of the own Circle could not be read; the list keeps what it had. */
@@ -59,6 +69,12 @@ data class SafetyCircleUiState(
     val primaryFull: Boolean get() = primaryCount >= CircleWritePlan.PRIMARY_SLOTS.size
 
     val showWatchers: Boolean get() = ownCircle != null
+
+    /**
+     * "People you look out for": only when the account guards at least one
+     * Circle (for a wearer, one that is not its own; decision 8).
+     */
+    val showGuarding: Boolean get() = guardedRows.isNotEmpty()
 
     val invite: InviteState
         get() {

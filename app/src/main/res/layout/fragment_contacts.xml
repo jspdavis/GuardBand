@@ -10,14 +10,20 @@
     controls. It replaced Manage Circle. The texted list gains "Add from
     your Circle" and the line saying such a pick is a copy.
 
+    An account with no band sees "Not on a band yet" with Pair a band
+    first, and anyone who guards a Circle sees "People you look out for"
+    last, each with Leave (B6).
+
     View ids: ib_contacts_settings, ib_contacts_notifications,
-    tv_contacts_title, ll_safety_watchers, tv_safety_watchers_title,
+    tv_contacts_title, ll_safety_no_band, btn_safety_pair,
+    ll_safety_guarding, rv_safety_guarding, ll_safety_texted,
+    ll_safety_watchers, tv_safety_watchers_title,
     tv_safety_watchers_note, rv_safety_watchers, tv_safety_watchers_empty,
     tv_safety_invite_code, tv_safety_invite_expiry,
     btn_safety_invite_create, btn_safety_invite_share,
     btn_safety_invite_copy, btn_safety_invite_regen,
     btn_safety_invite_revoke, tv_safety_texted_title, tv_contacts_count,
-    tv_contacts_no_band, progress_contacts, ll_contacts_empty,
+    progress_contacts, ll_contacts_empty,
     tv_contacts_empty, rv_contacts, btn_contacts_pick, btn_contacts_type,
     btn_contacts_from_circle, tv_contacts_circle_snapshot,
     tv_contacts_add_blocked.
@@ -113,6 +119,39 @@
             android:paddingTop="4dp"
             android:paddingEnd="24dp"
             android:paddingBottom="24dp">
+
+            <!-- No band (2026-12-10): the pairing prompt. DESIGN: Jul -->
+            <LinearLayout
+                android:id="@+id/ll_safety_no_band"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/title_safety_no_band"
+                    android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/label_safety_no_band"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+                    android:textColor="@color/text_secondary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_safety_pair"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/btn_safety_pair" />
+            </LinearLayout>
 
             <!-- People who watch over you (2026-12-10): a wearer's Circle. DESIGN: Jul -->
             <LinearLayout
@@ -249,7 +288,14 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- People we text: the band's up to three. "n of 3". DESIGN: Jul -->
+            <!-- People we text: the band's up to three. "n of 3". Hidden for an
+                 account with no band and no contacts. DESIGN: Jul -->
+            <LinearLayout
+                android:id="@+id/ll_safety_texted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
             <TextView
                 android:id="@+id/tv_safety_texted_title"
                 android:layout_width="match_parent"
@@ -267,18 +313,6 @@
                 android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
                 android:textColor="@color/text_secondary"
                 tools:text="2 of 3 contacts" />
-
-            <!-- The account wears no band, so the list reaches nobody yet. DESIGN: Jul -->
-            <TextView
-                android:id="@+id/tv_contacts_no_band"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:text="@string/label_contacts_no_band"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                android:textColor="@color/text_secondary"
-                android:visibility="gone"
-                tools:visibility="visible" />
 
             <!-- Loading spinner during the initial read or a mutation. -->
             <ProgressBar
@@ -384,6 +418,37 @@
                 android:visibility="gone"
                 tools:text="@string/label_contacts_full"
                 tools:visibility="visible" />
+
+            </LinearLayout>
+
+            <!-- People you look out for (2026-12-10): the Circles this
+                 account guards, each with Leave. DESIGN: Jul -->
+            <LinearLayout
+                android:id="@+id/ll_safety_guarding"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/label_safety_guarding_title"
+                    android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
+                    android:textColor="@color/text_primary" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_safety_guarding"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                    tools:itemCount="1"
+                    tools:listitem="@layout/item_safety_guarded" />
+            </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

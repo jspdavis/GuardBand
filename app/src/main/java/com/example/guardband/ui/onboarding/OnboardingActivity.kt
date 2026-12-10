@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
  * btn_onboarding_invite_done, ll_onboarding_contacts, tv_onboarding_contacts_privacy,
  * rv_onboarding_contacts, tv_onboarding_contacts_empty, btn_onboarding_contacts_pick,
  * btn_onboarding_contacts_type, tv_onboarding_contacts_blocked, btn_onboarding_contacts_done, ll_onboarding_join, et_onboarding_join_code,
+ * tv_onboarding_join_sharing (who sees the phone number, static),
  * btn_onboarding_join, btn_onboarding_join_skip, tv_onboarding_error,
  * progress_onboarding_busy.
  *

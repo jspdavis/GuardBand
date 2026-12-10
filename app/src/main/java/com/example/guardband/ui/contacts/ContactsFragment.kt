@@ -27,6 +27,8 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.SafetyContactRules
 import com.example.guardband.ui.home.HomeViewModel
+import com.example.guardband.ui.onboarding.OnboardingActivity
+import com.example.guardband.ui.onboarding.OnboardingMode
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
@@ -57,7 +59,10 @@ import kotlinx.coroutines.launch
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
     private lateinit var tvCount: TextView
-    private lateinit var tvNoBand: TextView
+    private lateinit var llNoBand: View
+    private lateinit var llTexted: View
+    private lateinit var llGuarding: View
+    private lateinit var guardedAdapter: GuardedAdapter
     private lateinit var progressBar: ProgressBar
     private lateinit var llEmpty: LinearLayout
     private lateinit var btnPick: MaterialButton
@@ -101,7 +106,17 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             .setOnClickListener { homeViewModel.onNotificationsClicked() }
 
         tvCount      = view.findViewById(R.id.tv_contacts_count)
-        tvNoBand     = view.findViewById(R.id.tv_contacts_no_band)
+        llNoBand     = view.findViewById(R.id.ll_safety_no_band)
+        llTexted     = view.findViewById(R.id.ll_safety_texted)
+        llGuarding   = view.findViewById(R.id.ll_safety_guarding)
+        view.findViewById<View>(R.id.btn_safety_pair).setOnClickListener {
+            startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.PAIR))
+        }
+        guardedAdapter = GuardedAdapter(
+            onLeaveClicked = ::confirmLeave,
+            onStepDownClicked = { circleViewModel.onStepDownClicked(it.circleId) }
+        )
+        view.findViewById<RecyclerView>(R.id.rv_safety_guarding).adapter = guardedAdapter
         progressBar  = view.findViewById(R.id.progress_contacts)
         llEmpty      = view.findViewById(R.id.ll_contacts_empty)
         btnPick      = view.findViewById(R.id.btn_contacts_pick)
@@ -176,7 +191,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         tvCount.isVisible = !state.isLoading
         tvCount.text = getString(R.string.label_contacts_count, state.count, SafetyContactRules.MAX_CONTACTS)
 
-        tvNoBand.isVisible = state.showNoBand
+        // No band: the pairing prompt; the texted list only if it holds anything.
+        llNoBand.isVisible = state.showNoBand
+        llTexted.isVisible = !state.showNoBand || state.contacts.isNotEmpty()
         llEmpty.isVisible = state.showEmpty
 
         btnPick.isEnabled = state.canAdd
@@ -230,6 +247,19 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         }
         circleButtons.forEach { it.isEnabled = !state.isMutating }
         renderFromCircle()
+
+        llGuarding.isVisible = state.showGuarding
+        guardedAdapter.isMutating = state.isMutating
+        guardedAdapter.submitList(state.guardedRows)
+    }
+
+    private fun confirmLeave(row: GuardedRow) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_circle_leave_title)
+            .setMessage(R.string.dialog_circle_leave_message)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_circle_leave) { _, _ -> circleViewModel.onLeaveConfirmed(row.circleId) }
+            .show()
     }
 
     /** "Add from your Circle" and its copy line: a wearer with a Circle, and room for one more. */

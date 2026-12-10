@@ -138,7 +138,6 @@
 
     <!-- Safety tab (2026-12-09). DESIGN: Jul (all wording is a placeholder) -->
     <string name="label_contacts_count">%1$d of %2$d contacts</string>
-    <string name="label_contacts_no_band">Not on a band yet: pair a band and these go to it.</string>
     <!-- The Safety tab's Circle half (2026-12-10). DESIGN: Jul (wording) -->
     <string name="label_safety_watchers_title">People who watch over you</string>
     <string name="label_safety_watchers_note">You can choose up to 3 primary guardians.</string>
@@ -150,6 +149,13 @@
     <string name="btn_contacts_from_circle">Add from your Circle</string>
     <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
     <string name="title_pick_from_circle">Add from your Circle</string>
+    <string name="title_safety_no_band">Not on a band yet</string>
+    <string name="label_safety_no_band">Pair a band to choose who watches over you and who it texts when you need help.</string>
+    <string name="btn_safety_pair">Pair a band</string>
+    <string name="label_safety_guarding_title">People you look out for</string>
+    <string name="label_safety_guarded_primary">You\'re one of their primary guardians.</string>
+    <string name="btn_safety_step_down">Stop being primary</string>
+    <string name="label_onboarding_join_sharing">Joining shares your phone number, if you\'ve added one, with this wearer only.</string>
     <string name="btn_contacts_pick">Pick from contacts</string>
     <string name="btn_contacts_type">Type a number</string>
     <string name="label_contacts_full">3 of 3 contacts. Remove one to add another.</string>

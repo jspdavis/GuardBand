@@ -215,4 +215,60 @@ class SafetyCircleViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(SafetyCircleViewModel.MSG_NO_SHARED_NUMBERS), o.messages())
     }
+
+    // ── Guardian view (B6) ────────────────────────────────────────────────────
+
+    @Test
+    fun `a guardian with no band sees each Circle it guards by the wearer's first name`() = runTest {
+        val other = Circle(id = "bandY", ownerUid = "uid-y", ownerName = "Yuri Santos", memberCount = 2, bandId = "bandY")
+        circles.circlesFlow.value = Result.success(listOf(guarded.copy(ownerName = "Xia Cruz", primaryUids = listOf(me)), other))
+        val s = open().state
+
+        assertNull(s.ownCircle)
+        assertTrue(s.showGuarding)
+        assertEquals(
+            listOf(GuardedRow("bandX", "Xia", true), GuardedRow("bandY", "Yuri", false)),
+            s.guardedRows
+        )
+    }
+
+    @Test
+    fun `People you look out for is hidden when the account guards no other Circle`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(own))
+        circles.setMembers(own.id, listOf(wearerMember))
+        val s = open().state
+        assertFalse(s.showGuarding)
+        assertTrue(s.guardedRows.isEmpty())
+    }
+
+    @Test
+    fun `Leave takes the Circle off the list`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val o = open()
+        o.vm.onLeaveConfirmed("bandX")
+        advanceUntilIdle()
+        assertTrue(o.state.guardedRows.isEmpty())
+        assertEquals(listOf(SafetyCircleViewModel.MSG_LEFT_CIRCLE), o.messages())
+    }
+
+    @Test
+    fun `a primary guardian can step down, and the row says so at once`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded.copy(primaryUids = listOf(me))))
+        val o = open()
+        o.vm.onStepDownClicked("bandX")
+        advanceUntilIdle()
+        assertEquals(listOf("bandX"), circles.stepDownCalls)
+        assertFalse(o.state.guardedRows.single().isPrimary)
+        assertEquals(listOf(SafetyCircleViewModel.MSG_STEPPED_DOWN), o.messages())
+    }
+
+    @Test
+    fun `step down does nothing for a guardian who is not primary`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val o = open()
+        o.vm.onStepDownClicked("bandX")
+        advanceUntilIdle()
+        assertTrue(circles.stepDownCalls.isEmpty())
+        assertTrue(o.messages().isEmpty())
+    }
 }
