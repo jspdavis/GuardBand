@@ -109,6 +109,7 @@ class MockSenderActivity : AppCompatActivity() {
     private lateinit var tvGpsStatus: TextView
     private lateinit var tvContactsSync: TextView
     private lateinit var btnSyncContacts: Button
+    private lateinit var btnTestAlarm: Button
     private lateinit var tvSms: TextView
 
     private val alertSender by lazy { AlertSender(applicationContext) }
@@ -119,6 +120,8 @@ class MockSenderActivity : AppCompatActivity() {
 
     /** Re-reads the contacts copy while the harness is on screen; see [onResume]. */
     private var contactsSyncJob: Job? = null
+    private val testAlarm by lazy { TestAlarm(this) }
+    private var testAlarmJob: Job? = null
 
     /** Why the last read of the copy failed, or null. The cache is kept either way. */
     private var contactsSyncFailure: String? = null
@@ -225,6 +228,7 @@ class MockSenderActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        stopTestAlarm()
         locationManager.removeUpdates(locationListener)
         contactsSyncJob?.cancel()
         contactsSyncJob = null
@@ -254,6 +258,30 @@ class MockSenderActivity : AppCompatActivity() {
     }
 
 
+    // ── Test alarm ────────────────────────────────────────────────────────────
+
+    /** Starts the 5 s test alarm, or stops it early. */
+    private fun toggleTestAlarm() {
+        if (testAlarm.isPlaying) {
+            stopTestAlarm()
+            return
+        }
+        testAlarm.start()
+        btnTestAlarm.setText(R.string.mock_sender_test_alarm_stop)
+        testAlarmJob = lifecycleScope.launch {
+            delay(TestAlarm.DURATION_MS)
+            stopTestAlarm()
+        }
+    }
+
+    private fun stopTestAlarm() {
+        testAlarmJob?.cancel()
+        testAlarmJob = null
+        testAlarm.stop()
+        btnTestAlarm.setText(R.string.mock_sender_test_alarm)
+    }
+
+
     // ── Views ─────────────────────────────────────────────────────────────────
 
     private fun initViews() {
@@ -270,6 +298,8 @@ class MockSenderActivity : AppCompatActivity() {
         btnSyncContacts = findViewById(R.id.btnSyncContacts)
         tvSms = findViewById(R.id.tvSms)
         btnSyncContacts.setOnClickListener { lifecycleScope.launch { syncContacts() } }
+        btnTestAlarm = findViewById(R.id.btnTestAlarm)
+        btnTestAlarm.setOnClickListener { toggleTestAlarm() }
         renderContacts()
 
         // Back to where it was opened: Settings' Mock Sender row, or the pair

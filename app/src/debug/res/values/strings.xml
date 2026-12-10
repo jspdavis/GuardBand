@@ -61,6 +61,15 @@
     <string name="mock_sender_gps_denied">Location permission denied — using simulated Cebu City location</string>
     <string name="mock_sender_gps_acquiring">Acquiring GPS fix…</string>
 
+    <!-- Test alarm (TestAlarm): the panic alarm a primary guardian gets, on
+         this phone for 5 s. Wording DESIGN: Jul -->
+    <string name="mock_sender_test_alarm_heading">Panic alarm</string>
+    <string name="mock_sender_test_alarm_hint">Plays the primary guardian\'s panic alarm on this phone for 5 s: the alarm sound at this phone\'s alarm volume, and the alarm vibration if notifications are allowed. Nothing is sent.</string>
+    <string name="mock_sender_test_alarm">Test alarm</string>
+    <string name="mock_sender_test_alarm_stop">Stop</string>
+    <string name="mock_sender_test_alarm_title">Test alarm</string>
+    <string name="mock_sender_test_alarm_text">This is how a panic alarm sounds. It stops by itself.</string>
+
     <!-- Runtime permission rationale shown before the system dialog -->
     <string name="mock_sender_permission_rationale">The mock sender can report Phone A\'s real GPS position instead of a hardcoded Cebu City point, the same way the band\'s NEO-6M GPS will. Allow location access to use real coordinates.</string>
 </resources>
