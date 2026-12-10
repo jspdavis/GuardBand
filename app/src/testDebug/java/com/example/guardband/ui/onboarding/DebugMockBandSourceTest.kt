@@ -10,6 +10,7 @@ import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakeContactPromptPrefs
 import com.example.guardband.testing.FakeContactRepository
 import com.example.guardband.testing.FakePendingInviteStore
+import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.mocksender.BandIdentity
@@ -225,7 +226,8 @@ class DebugMockBandSourceTest {
             pendingInvites = FakePendingInviteStore(),
             mockBand = source(),
             contactRepository = FakeContactRepository(),
-            contactPrompt = FakeContactPromptPrefs()
+            contactPrompt = FakeContactPromptPrefs(),
+            phoneRepository = FakePhoneRepository()
         )
         val events = mutableListOf<OnboardingEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }

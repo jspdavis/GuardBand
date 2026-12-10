@@ -18,6 +18,7 @@ import com.example.guardband.testing.FakeContactPromptPrefs
 import com.example.guardband.testing.FakeContactRepository
 import com.example.guardband.testing.FakeMockBandSource
 import com.example.guardband.testing.FakePendingInviteStore
+import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.contacts.AddBlock
@@ -55,6 +56,7 @@ class OnboardingViewModelTest {
     private val invites = FakePendingInviteStore()
     private val contacts = FakeContactRepository()
     private val prompt = FakeContactPromptPrefs()
+    private val phones = FakePhoneRepository()
     private val bands = FakeBandRepository(emptyList()).apply {
         // What the real claim also stores, in the same write.
         onClaimed = { id ->
@@ -95,6 +97,7 @@ class OnboardingViewModelTest {
             mockBand = mockBand,
             contactRepository = contacts,
             contactPrompt = prompt,
+            phoneRepository = phones,
             clock = { now }
         )
         val seen = mutableListOf<OnboardingEvent>()
@@ -194,22 +197,26 @@ class OnboardingViewModelTest {
     // ── Role ─────────────────────────────────────────────────────────────────
 
     @Test
-    fun `choosing wearer stores the role and goes to pairing`() = runTest {
+    fun `choosing wearer stores the role, asks for the number, then goes to pairing`() = runTest {
         val opened = open()
         opened.vm.onRoleChosen(UserRole.WEARER)
         advanceUntilIdle()
 
         assertEquals(UserRole.WEARER, profiles.roles[uid])
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+        opened.vm.onPhoneSkipClicked()
         assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
     }
 
     @Test
-    fun `choosing guardian stores the role and offers a join`() = runTest {
+    fun `choosing guardian stores the role, asks for the number, then offers a join`() = runTest {
         val opened = open()
         opened.vm.onRoleChosen(UserRole.GUARDIAN)
         advanceUntilIdle()
 
         assertEquals(UserRole.GUARDIAN, profiles.roles[uid])
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+        opened.vm.onPhoneSkipClicked()
         assertEquals(OnboardingScreen.JOIN, opened.state.screen)
     }
 
@@ -226,15 +233,28 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `Back from pairing and joining returns to the role choice`() = runTest {
+    fun `Back from pairing and joining returns to the phone step, and from there to the role choice`() = runTest {
         val opened = open()
         opened.vm.onRoleChosen(UserRole.WEARER)
         advanceUntilIdle()
+        opened.vm.onPhoneSkipClicked()
+        assertTrue(opened.vm.onBack())
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
         assertTrue(opened.vm.onBack())
         assertEquals(OnboardingScreen.ROLE, opened.state.screen)
 
         opened.vm.onRoleChosen(UserRole.GUARDIAN)
         advanceUntilIdle()
+        opened.vm.onPhoneSkipClicked()
+        assertTrue(opened.vm.onBack())
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+    }
+
+    @Test
+    fun `Back from pairing goes to the role choice when the gate resumed there`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
         assertTrue(opened.vm.onBack())
         assertEquals(OnboardingScreen.ROLE, opened.state.screen)
     }
@@ -900,6 +920,7 @@ class OnboardingViewModelTest {
         val joining = open()
         joining.vm.onRoleChosen(UserRole.GUARDIAN)
         advanceUntilIdle()
+        joining.vm.onPhoneSkipClicked()
         assertEquals(OnboardingScreen.JOIN, joining.state.screen)
         joining.vm.onSkipJoinClicked()
         assertTrue(joining.finished)
@@ -1117,5 +1138,101 @@ class OnboardingViewModelTest {
 
         assertNull(invites.code)
         assertTrue(opened.finished)
+    }
+
+    // ── Your phone number (2026-12-10) ───────────────────────────────────────
+
+    private fun TestScope.atPhone(role: UserRole = UserRole.WEARER): Opened {
+        val opened = open()
+        opened.vm.onRoleChosen(role)
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+        return opened
+    }
+
+    @Test
+    fun `the phone step starts on the stored number, else the account's, else empty`() = runTest {
+        phones.phone.value = Result.success("+639171234567")
+        phones.suggested = "+639181234567"
+        assertEquals("+639171234567", atPhone().state.phoneText)
+
+        phones.phone.value = Result.success(null)
+        assertEquals("+639181234567", atPhone().state.phoneText)
+
+        phones.suggested = null
+        assertEquals("", atPhone().state.phoneText)
+    }
+
+    @Test
+    fun `Continue stores the typed number, then goes on`() = runTest {
+        val opened = atPhone()
+        opened.vm.onPhoneChanged("0917 123 4567")
+        opened.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("0917 123 4567"), phones.saved)
+        assertEquals(Result.success("+639171234567"), phones.phone.value)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+    }
+
+    @Test
+    fun `a number that is not a Philippine mobile stays on the step and writes nothing`() = runTest {
+        val opened = atPhone(UserRole.GUARDIAN)
+        opened.vm.onPhoneChanged("+14155550123")
+        opened.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+
+        assertTrue(phones.saved.isEmpty())
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_PHONE_INVALID, opened.state.errorMessage)
+    }
+
+    @Test
+    fun `Skip for now and an empty Continue write nothing`() = runTest {
+        val skipped = atPhone()
+        skipped.vm.onPhoneChanged("09171234567")
+        skipped.vm.onPhoneSkipClicked()
+        assertEquals(OnboardingScreen.PAIR_BAND, skipped.state.screen)
+
+        val empty = atPhone(UserRole.GUARDIAN)
+        empty.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.JOIN, empty.state.screen)
+        assertTrue(phones.saved.isEmpty())
+    }
+
+    @Test
+    fun `an unchanged prefill writes nothing, and clearing a stored number removes it`() = runTest {
+        phones.phone.value = Result.success("+639171234567")
+        val unchanged = atPhone()
+        unchanged.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+        assertTrue(phones.saved.isEmpty())
+        assertEquals(OnboardingScreen.PAIR_BAND, unchanged.state.screen)
+
+        val cleared = atPhone()
+        cleared.vm.onPhoneChanged("")
+        cleared.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>(""), phones.saved)
+        assertEquals(Result.success(null), phones.phone.value)
+    }
+
+    @Test
+    fun `a failed save stays on the step with the reason`() = runTest {
+        phones.saveResult = Result.failure(com.example.guardband.data.repository.PhoneError.Network)
+        val opened = atPhone()
+        opened.vm.onPhoneChanged("09171234567")
+        opened.vm.onPhoneContinueClicked()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingScreen.PHONE, opened.state.screen)
+        assertEquals(OnboardingViewModel.MSG_NO_CONNECTION, opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `the pair mode never shows the phone step`() = runTest {
+        assertEquals(OnboardingScreen.PAIR_BAND, open(mode = OnboardingMode.PAIR).state.screen)
     }
 }

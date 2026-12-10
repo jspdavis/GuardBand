@@ -24,14 +24,17 @@ enum class OnboardingMode {
  * Which panel of the onboarding screen is showing. [CONTACTS] is the wearer's
  * optional last step, reached only from [INVITE] in [OnboardingMode.GATE]:
  * never an [OnboardingGate] step, so nothing stored can send anyone to it.
+ * [PHONE] (2026-12-10) is the same: reached only from [ROLE], never a gate step.
  */
-enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, INVITE, CONTACTS, JOIN }
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PHONE, PAIR_BAND, INVITE, CONTACTS, JOIN }
 
 data class OnboardingUiState(
     val screen: OnboardingScreen = OnboardingScreen.CHECKING,
     /** A write or read is in flight: every button is disabled. */
     val isBusy: Boolean = false,
     val bandIdText: String = "",
+    /** The phone step's field: the stored or suggested number, then what is typed. */
+    val phoneText: String = "",
     /**
      * The pairing would replace the band the account wears, which ends that
      * band's Circle (2026-12-10): a dialog asks first, and nothing is paired

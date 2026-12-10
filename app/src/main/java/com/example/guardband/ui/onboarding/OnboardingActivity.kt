@@ -44,7 +44,8 @@ import kotlinx.coroutines.launch
  * View ids: tv_onboarding_title, tv_onboarding_subtitle, progress_onboarding,
  * ll_onboarding_failed, btn_onboarding_retry, ll_onboarding_role,
  * btn_onboarding_role_wearer, btn_onboarding_role_guardian,
- * ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
+ * ll_onboarding_phone, et_onboarding_phone, btn_onboarding_phone_continue,
+ * btn_onboarding_phone_skip, ll_onboarding_pair, et_onboarding_band_id, btn_onboarding_pair,
  * btn_onboarding_mock_band, ll_onboarding_mock_tools,
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender, ll_onboarding_invite, tv_onboarding_invite_code,
  * tv_onboarding_invite_help, btn_onboarding_share, btn_onboarding_invite_create,
@@ -72,6 +73,7 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var error: TextView
     private lateinit var panels: Map<OnboardingScreen, View>
     private lateinit var bandId: TextInputEditText
+    private lateinit var phone: TextInputEditText
     private lateinit var joinCode: TextInputEditText
     private lateinit var inviteCode: TextView
     private lateinit var shareButton: MaterialButton
@@ -100,6 +102,7 @@ class OnboardingActivity : AppCompatActivity() {
         busyProgress = findViewById(R.id.progress_onboarding_busy)
         error = findViewById(R.id.tv_onboarding_error)
         bandId = findViewById(R.id.et_onboarding_band_id)
+        phone = findViewById(R.id.et_onboarding_phone)
         joinCode = findViewById(R.id.et_onboarding_join_code)
         inviteCode = findViewById(R.id.tv_onboarding_invite_code)
         shareButton = findViewById(R.id.btn_onboarding_share)
@@ -122,6 +125,7 @@ class OnboardingActivity : AppCompatActivity() {
         panels = mapOf(
             OnboardingScreen.FAILED to findViewById(R.id.ll_onboarding_failed),
             OnboardingScreen.ROLE to findViewById(R.id.ll_onboarding_role),
+            OnboardingScreen.PHONE to findViewById(R.id.ll_onboarding_phone),
             OnboardingScreen.PAIR_BAND to findViewById(R.id.ll_onboarding_pair),
             OnboardingScreen.INVITE to findViewById(R.id.ll_onboarding_invite),
             OnboardingScreen.CONTACTS to findViewById(R.id.ll_onboarding_contacts),
@@ -135,6 +139,8 @@ class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_retry, viewModel::onRetryClicked),
             click(R.id.btn_onboarding_role_wearer) { viewModel.onRoleChosen(UserRole.WEARER) },
             click(R.id.btn_onboarding_role_guardian) { viewModel.onRoleChosen(UserRole.GUARDIAN) },
+            click(R.id.btn_onboarding_phone_continue, viewModel::onPhoneContinueClicked),
+            click(R.id.btn_onboarding_phone_skip, viewModel::onPhoneSkipClicked),
             click(R.id.btn_onboarding_pair, viewModel::onPairClicked),
             click(R.id.btn_onboarding_mock_band, viewModel::onUseMockBandClicked),
             click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
@@ -155,6 +161,8 @@ class OnboardingActivity : AppCompatActivity() {
         bandId.setText(initial.bandIdText)
         joinCode.setText(initial.joinCode)
         bandId.doAfterTextChanged { viewModel.onBandIdChanged(it?.toString().orEmpty()) }
+        phone.setText(initial.phoneText)
+        phone.doAfterTextChanged { viewModel.onPhoneChanged(it?.toString().orEmpty()) }
         // Shown as XXXX-XXXX while it is typed (InviteCode.asTyped). Setting the
         // tidied text runs this once more, with nothing left to change.
         joinCode.doAfterTextChanged { editable ->
@@ -187,6 +195,7 @@ class OnboardingActivity : AppCompatActivity() {
             OnboardingScreen.CHECKING, OnboardingScreen.FAILED ->
                 R.string.title_onboarding_checking to null
             OnboardingScreen.ROLE -> R.string.title_onboarding_role to R.string.subtitle_onboarding_role
+            OnboardingScreen.PHONE -> R.string.title_onboarding_phone to R.string.subtitle_onboarding_phone
             OnboardingScreen.PAIR_BAND -> R.string.title_onboarding_pair to R.string.subtitle_onboarding_pair
             OnboardingScreen.INVITE -> R.string.title_onboarding_invite to R.string.subtitle_onboarding_invite
             OnboardingScreen.CONTACTS -> R.string.title_onboarding_contacts to R.string.subtitle_onboarding_contacts
@@ -227,6 +236,8 @@ class OnboardingActivity : AppCompatActivity() {
         )
         // The mock band's id lands in the field when it is used.
         if (bandId.text?.toString() != state.bandIdText && !bandId.hasFocus()) bandId.setText(state.bandIdText)
+        // The stored or suggested number lands in the field when the step opens.
+        if (phone.text?.toString() != state.phoneText && !phone.hasFocus()) phone.setText(state.phoneText)
 
         error.isVisible = state.errorMessage != null
         error.text = state.errorMessage.orEmpty()

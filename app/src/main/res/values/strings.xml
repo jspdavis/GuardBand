@@ -468,6 +468,10 @@
     <string name="label_onboarding_role_wearer">Pair your band and invite the people who should see where you are.</string>
     <string name="btn_onboarding_role_guardian">I look out for someone</string>
     <string name="label_onboarding_role_guardian">Join their Circle with the code or link they send you.</string>
+    <!-- The phone step (2026-12-10). DESIGN: Jul (wording) -->
+    <string name="title_onboarding_phone">Your mobile number</string>
+    <string name="subtitle_onboarding_phone">Optional. If you join someone\'s Circle, they can see it. Nobody else can.</string>
+    <string name="hint_onboarding_phone">Mobile number</string>
     <string name="title_onboarding_pair">Pair your band</string>
     <string name="subtitle_onboarding_pair">Enter the band id the band shows.</string>
     <string name="hint_onboarding_band_id">Band id</string>

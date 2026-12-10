@@ -22,6 +22,9 @@ import com.example.guardband.data.repository.ContactRepository
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.OwnCircle
 import com.example.guardband.data.repository.PendingInviteStore
+import com.example.guardband.data.repository.PhoneError
+import com.example.guardband.data.repository.PhoneRepository
+import com.example.guardband.data.repository.PhoneWritePlan
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.contacts.ContactInput
 import com.example.guardband.ui.contacts.ContactsViewModel
@@ -42,8 +45,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Setting an account up after consent (2026-12-06): pick a role, then a
- * wearer pairs a band, whose claim makes the band's one Circle (2026-12-10),
+ * Setting an account up after consent (2026-12-06): pick a role, give a
+ * mobile number or skip it (2026-12-10, both roles), then a wearer pairs a band, whose claim makes the band's one Circle (2026-12-10),
  * is offered its invite to share (optional), then may add emergency contacts
  * (optional, skippable, up to 3); a guardian may join a Circle with a code,
  * or skip.
@@ -60,8 +63,17 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The role is a starting point, not a permission: guardians have no Circle
  * of their own because they have no band, which the rules check, not
- * because of the role. Back from the pair step and the join step returns to the role choice
+ * because of the role. Back from the pair step and the join step returns to
+ * the phone step when the role was chosen on this screen, otherwise to the
+ * role choice; Back from the phone step returns to the role choice
  * ([onBack]), in the gate mode only.
+ *
+ * **The phone step is linear, never a gate step** (2026-12-10): it follows
+ * the role choice and stores nothing about itself, so an account that
+ * closes the app there resumes at pairing (a wearer) or on Track (a
+ * guardian), and edits its number on the Device tab. It starts on the
+ * stored number, else the Firebase account's ([PhoneRepository.suggestedPhone]).
+ * The number is unverified; the screen does not say so (the docs do).
  *
  * Nothing here logs a band id or an invite code.
  */
@@ -75,6 +87,7 @@ class OnboardingViewModel(
     private val mockBand: MockBandSource?,
     private val contactRepository: ContactRepository,
     private val contactPrompt: ContactPromptPrefs,
+    private val phoneRepository: PhoneRepository,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -102,6 +115,12 @@ class OnboardingViewModel(
 
     /** The look-up behind [OnboardingUiState.alreadyMemberNotice]; one at a time. */
     private var memberCheckJob: Job? = null
+
+    /**
+     * The role chosen on this screen: where the phone step leads, and where
+     * Back from the next step returns. Null when the gate resumed past it.
+     */
+    private var chosenRole: UserRole? = null
 
     init {
         when (mode) {
@@ -137,16 +156,22 @@ class OnboardingViewModel(
     }
 
     /**
-     * System Back. Returns true when it was handled here: from the pair or
-     * join step back to the role choice, in the gate mode. Otherwise the
-     * Activity leaves (the gate mode's task is cleared, so that leaves the app).
+     * System Back. Returns true when it was handled here, in the gate mode:
+     * from the phone step to the role choice, and from the pair or join step
+     * to the phone step (or to the role choice when the gate resumed there).
+     * Otherwise the Activity leaves (the gate mode's task is cleared, so that
+     * leaves the app).
      */
     fun onBack(): Boolean {
         val state = _uiState.value
         if (mode != OnboardingMode.GATE || state.isBusy) return state.isBusy
         return when (state.screen) {
-            OnboardingScreen.PAIR_BAND, OnboardingScreen.JOIN -> {
+            OnboardingScreen.PHONE -> {
                 show(OnboardingScreen.ROLE)
+                true
+            }
+            OnboardingScreen.PAIR_BAND, OnboardingScreen.JOIN -> {
+                show(if (chosenRole != null) OnboardingScreen.PHONE else OnboardingScreen.ROLE)
                 true
             }
             else -> false
@@ -162,10 +187,68 @@ class OnboardingViewModel(
         viewModelScope.launch {
             userProfileRepository.saveRole(uid, role)
                 .onSuccess {
-                    show(if (role == UserRole.WEARER) OnboardingScreen.PAIR_BAND else OnboardingScreen.JOIN)
+                    chosenRole = role
+                    showPhone()
                 }
                 .onFailure { fail(MSG_NO_CONNECTION) }
         }
+    }
+
+    // ── Your phone number (2026-12-10) ───────────────────────────────────────
+
+    /** The phone step, on the stored number, else the Firebase account's, else empty. */
+    private suspend fun showPhone() {
+        val stored = withTimeoutOrNull(READ_TIMEOUT_MS) {
+            phoneRepository.observeOwnPhone().first().getOrNull()
+        }
+        val prefill = stored ?: phoneRepository.suggestedPhone()
+        storedPhone = stored
+        _uiState.update { it.copy(phoneText = prefill.orEmpty()) }
+        show(OnboardingScreen.PHONE)
+    }
+
+    /** What was stored when the step opened: a blank field then means "remove it". */
+    private var storedPhone: String? = null
+
+    fun onPhoneChanged(text: String) {
+        _uiState.update { it.copy(phoneText = text, errorMessage = null) }
+    }
+
+    /**
+     * Continue: stores the field (with every Circle copy, the repository's
+     * job), then pairing or joining. A blank field removes a stored number,
+     * and writes nothing when there was none. A number that is not a
+     * Philippine mobile stays here with the reason; nothing is written.
+     */
+    fun onPhoneContinueClicked() {
+        val state = _uiState.value
+        if (state.screen != OnboardingScreen.PHONE || state.isBusy) return
+        val input = PhoneWritePlan.inputOf(state.phoneText)
+        when {
+            input == PhoneWritePlan.Input.Invalid -> return fail(MSG_PHONE_INVALID)
+            input == PhoneWritePlan.Input.Remove && storedPhone == null -> return afterPhone()
+            input is PhoneWritePlan.Input.Store && input.phone == storedPhone -> return afterPhone()
+        }
+        busy()
+        viewModelScope.launch {
+            phoneRepository.savePhone(state.phoneText)
+                .onSuccess { phone ->
+                    storedPhone = phone
+                    afterPhone()
+                }
+                .onFailure { error -> fail(if (error == PhoneError.Invalid) MSG_PHONE_INVALID else MSG_NO_CONNECTION) }
+        }
+    }
+
+    /** Skip for now: nothing is written; the Device tab has the number later. */
+    fun onPhoneSkipClicked() {
+        val state = _uiState.value
+        if (state.screen != OnboardingScreen.PHONE || state.isBusy) return
+        afterPhone()
+    }
+
+    private fun afterPhone() {
+        show(if (chosenRole == UserRole.WEARER) OnboardingScreen.PAIR_BAND else OnboardingScreen.JOIN)
     }
 
     // ── Pair a band ──────────────────────────────────────────────────────────
@@ -658,6 +741,7 @@ class OnboardingViewModel(
         const val MSG_JOINED = "You joined %s's Circle."
         const val MSG_JOINED_FALLBACK = "the wearer"
         const val MSG_ALREADY_MEMBER = "You're already in this Circle."
+        const val MSG_PHONE_INVALID = ContactsViewModel.MSG_PHONE_INVALID
 
         const val EXTRA_MODE = "com.example.guardband.extra.ONBOARDING_MODE"
 
@@ -673,7 +757,8 @@ class OnboardingViewModel(
                     pendingInvites = RepositoryProvider.pendingInviteStore,
                     mockBand = MockBandSources.create(app),
                     contactRepository = RepositoryProvider.contactRepository,
-                    contactPrompt = ContactPromptPrefs.from(app)
+                    contactPrompt = ContactPromptPrefs.from(app),
+                    phoneRepository = RepositoryProvider.phoneRepository
                 )
             }
         }

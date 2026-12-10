@@ -118,6 +118,50 @@
                 android:textColor="@color/text_secondary" />
         </LinearLayout>
 
+        <!-- Your mobile number (2026-12-10): optional, after the role, both
+             roles. Continue stores the field, Skip for now writes nothing.
+             DESIGN: Jul -->
+        <LinearLayout
+            android:id="@+id/ll_onboarding_phone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.GuardBand.TextInputLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/hint_onboarding_phone">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/et_onboarding_phone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:autofillHints="phoneNumber"
+                    android:inputType="phone"
+                    android:maxLength="20"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_onboarding_phone_continue"
+                style="@style/Widget.GuardBand.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/btn_onboarding_contacts_continue" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_onboarding_phone_skip"
+                style="@style/Widget.GuardBand.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_onboarding_contacts_skip" />
+        </LinearLayout>
+
         <!-- Pair a band -->
         <LinearLayout
             android:id="@+id/ll_onboarding_pair"
