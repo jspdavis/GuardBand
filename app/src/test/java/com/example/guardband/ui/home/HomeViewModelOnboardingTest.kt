@@ -38,7 +38,7 @@ class HomeViewModelOnboardingTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val uid = FakeAuthRepository.DEFAULT_USER.id
-    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.5" }
+    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.6" }
     private val circles = FakeCircleRepository(currentUid = uid)
     private val invites = FakePendingInviteStore()
     private val bandStore = FakeBandSelectionStore("band-before")

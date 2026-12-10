@@ -202,10 +202,14 @@ interface UserProfileRepository {
          * Track's Navigate button stopped handing the band's position to Google
          * Maps and its notice row came out. Bumped to 1.5 (2026-12-06) for
          * Circles and roles: the role, Circle membership, and each member's
-         * name and photo link copied into the Circle. A record older than
+         * name and photo link copied into the Circle. Bumped to 1.6
+         * (2026-12-10) for the Safety tab: the band holds a copy of up to
+         * three contacts and the wearer's first name, contacts lose their
+         * relationship and Emergency mark, and Pick from contacts copies one
+         * name and number. A record older than
          * [ConsentGate.MINIMUM_VERSION][com.example.guardband.ui.consent.ConsentGate.MINIMUM_VERSION]
          * is asked again, once, by the Home gate.
          */
-        const val CONSENT_VERSION = "1.5"
+        const val CONSENT_VERSION = "1.6"
     }
 }

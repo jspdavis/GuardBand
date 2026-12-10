@@ -23,12 +23,13 @@
     <string name="label_signup_consent_title">Before you finish</string>
     <string name="label_signup_consent_subtitle">One last thing, and it matters.</string>
     <!-- What the two info rows say must match the Privacy Notice: the band, not
-         the phone, reports the location, and contacts are typed in, never read
-         from the phone. They explain; the statement below is what is agreed to. -->
+         the phone, reports the location, and contacts are typed in or picked one
+         at a time; the phone's contact list is never read (notice 1.6). They
+         explain; the statement below is what is agreed to. DESIGN: Jul (wording) -->
     <string name="label_signup_consent_location_title">The band\'s location</string>
     <string name="label_signup_consent_location_desc">Every alert the band sends carries its GPS position, which shows on the map. GuardBand never uses this phone\'s location.</string>
     <string name="label_signup_consent_contacts_title">Your emergency contacts</string>
-    <string name="label_signup_consent_contacts_desc">Any emergency contacts you add, during setup or later in the Safety tab, are stored with your account so the band can text them. GuardBand never reads your phone\'s contacts.</string>
+    <string name="label_signup_consent_contacts_desc">Any emergency contacts you add, during setup or later in the Safety tab, are stored with your account so the band can text them. GuardBand does not read your phone\'s contact list. If you choose Pick from contacts, only the one name and number you tap are copied into the app.</string>
     <string name="label_signup_consent_statement">I have read the Privacy Notice and agree to it, I\'m 18 or older (or have a guardian\'s permission), and the person wearing the band knows and agrees to be tracked.</string>
     <string name="btn_signup_consent_privacy">Read the Privacy Notice</string>
     <!-- The consent layout's own label; ConsentRequiredActivity relabels it Agree. -->

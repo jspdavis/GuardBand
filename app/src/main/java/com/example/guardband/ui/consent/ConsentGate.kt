@@ -12,7 +12,8 @@ import com.example.guardband.data.model.ConsentRecord
  * consent screen once; agreeing there stores
  * [CONSENT_VERSION][com.example.guardband.data.repository.UserProfileRepository.CONSENT_VERSION]
  * and lets it through from then on. No extra read: the Home gate already has
- * the record.
+ * the record. Raised to 1.6 (2026-12-10): the band now holds a copy of the
+ * wearer's contacts and first name, which the band itself can read.
  *
  * [MINIMUM_VERSION] is **not** `CONSENT_VERSION`. A bump that changes only
  * wording, or that adds nothing anyone has to agree to again, raises
@@ -26,7 +27,7 @@ import com.example.guardband.data.model.ConsentRecord
 object ConsentGate {
 
     /** The oldest notice version an account may keep using the app on. */
-    const val MINIMUM_VERSION = "1.5"
+    const val MINIMUM_VERSION = "1.6"
 
     fun needsConsent(record: ConsentRecord?): Boolean =
         record == null || isOlder(record.version, MINIMUM_VERSION)

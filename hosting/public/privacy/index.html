@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <!--
-  GuardBand Privacy Notice, version 1.5. See docs/privacy-and-consent.md.
+  GuardBand Privacy Notice, version 1.6. See docs/privacy-and-consent.md.
+
+  REVIEW 1.6 (Jul): NOT DEPLOYED. Every passage new or changed in 1.6 carries
+  a "REVIEW 1.6" comment just above it. 1.6 has not shipped to anyone, and the
+  single-circle work (feature/single-circle) amends this same version before
+  Hosting is deployed. The comments render nothing; remove them when you
+  deploy if you prefer a clean source.
 
   Every statement below is taken from the code, not assumed, because a notice
   that describes practices the project does not actually follow is worse than
@@ -127,7 +133,8 @@
 
   <p class="brand">GuardBand</p>
   <h1>Privacy Notice</h1>
-  <p class="meta"><strong>Version 1.5</strong> &middot; 6 December 2026</p>
+  <!-- REVIEW 1.6 (Jul): version and date -->
+  <p class="meta"><strong>Version 1.6</strong> &middot; 10 December 2026</p>
 
   <p>
     GuardBand is a student project. It is a phone app that works with a
@@ -207,17 +214,30 @@
 
   <h3>Your emergency contacts</h3>
 
+  <!-- REVIEW 1.6 (Jul): the relationship field and the Emergency mark are gone; up to three; the picker -->
   <p>
-    You can add emergency contacts on the Safety tab, and the app stores each
-    one's <strong>name, phone number and relationship to you</strong>. The band texts
-    these people when an alert is raised, which is the entire reason they are
-    collected.
+    You can add up to three emergency contacts on the Safety tab, and the app
+    stores each one's <strong>name and phone number</strong>. The band texts
+    these people when its panic button is pressed, which is the entire reason
+    they are collected.
   </p>
 
   <p>
-    You can also mark a contact as <strong>Emergency</strong>. That is stored
-    with the contact and, at present, only changes how your list is sorted and
-    labelled in the app.
+    You can type a contact in, or choose <strong>Pick from contacts</strong>.
+    GuardBand does not read your phone's contact list: the phone shows its own
+    contact picker, and only the one name and number you tap are copied into
+    the app.
+  </p>
+
+  <!-- REVIEW 1.6 (Jul): new: the band's copy -->
+  <p>
+    <strong>The band's copy.</strong> If you wear a band, the app also keeps a
+    copy of the contacts the band will text on the band's own record, so the
+    band can text them without your phone: up to three names and numbers, and
+    your <strong>first name</strong>, which the text uses. Only Philippine
+    mobile numbers go on the band; any other contact stays in the app, and the
+    Safety tab says it is not texted. The copy changes whenever your contacts
+    do, and is removed when you pair a different band or delete your account.
   </p>
 
   <div class="card">
@@ -381,6 +401,15 @@
         </td>
       </tr>
       <tr>
+        <td><strong>Your band</strong></td>
+        <td>
+          <!-- REVIEW 1.6 (Jul): new row: the band's copy of the contacts -->
+          The copy of your emergency contacts described above (names and
+          numbers, at most three) and your first name. Only the band and you,
+          its owner, can read it; guardians in your Circle cannot.
+        </td>
+      </tr>
+      <tr>
         <td><strong>The other members of your Circles</strong></td>
         <td>
           Your name and profile picture link, and &mdash; if you are the
@@ -393,8 +422,12 @@
       <tr>
         <td><strong>Your emergency contacts</strong></td>
         <td>
-          An alert text. <strong>The band sends these, not the app</strong>, over
-          its own mobile connection.
+          <!-- REVIEW 1.6 (Jul): what the text says -->
+          An alert text when the panic button is pressed. <strong>The band
+          sends it, not the app</strong>, over its own mobile connection. It
+          gives your first name and a Google Maps link to where the band was,
+          or says the band had no location fix. Opening the link shows that
+          place to Google.
         </td>
       </tr>
     </table>
@@ -458,9 +491,11 @@
       check that it is holding the band. Do not use GuardBand to protect
       anyone who would be put at risk by that.
     </p>
+    <!-- REVIEW 1.6 (Jul): the contacts are no longer readable by you alone -->
     <p style="margin:0.75em 0 0">
-      Your account details and your emergency contacts can be read only by
-      you.
+      Your account details can be read only by you. Your emergency contacts
+      can be read by you and, from its copy, by the band you wear; only you
+      can change them. Guardians in your Circle cannot read either.
     </p>
   </div>
 
@@ -512,7 +547,9 @@
 
   <ul>
     <li>your profile &mdash; name, email, profile picture link and role;</li>
-    <li>every emergency contact you saved, including their names and numbers;</li>
+    <!-- REVIEW 1.6 (Jul): new: the band's copy -->
+    <li>every emergency contact you saved, including their names and numbers,
+      and the band's copy of them with your first name;</li>
     <li>your consent record;</li>
     <li>your Circle, if you made one, with its members list and invite code,
       so its guardians lose access to your band at once;</li>
@@ -568,7 +605,7 @@
   <ul>
     <li>that you <strong>accepted</strong>;</li>
     <li><strong>when</strong>, from the server's clock rather than your phone's;</li>
-    <li>the <strong>version</strong> of this notice you agreed to &mdash; <strong>1.5</strong> for the current wording.</li>
+    <li>the <strong>version</strong> of this notice you agreed to &mdash; <strong>1.6</strong> for the current wording.</li>
   </ul>
 
   <p>
@@ -579,10 +616,11 @@
       project's change log</a> records what changed.
   </p>
 
+  <!-- REVIEW 1.6 (Jul): re-consent moves to 1.6 -->
   <p>
-    If you accepted a version before 1.5, the app asks you to agree again,
-    once, before you can go on, because 1.5 changed what other people can see
-    about you. Agreeing replaces your record with the new version and time;
+    If you accepted a version before 1.6, the app asks you to agree again,
+    once, before you can go on, because 1.6 puts a copy of your emergency
+    contacts on the band you wear. Agreeing replaces your record with the new version and time;
     declining signs you out and changes nothing. Your record is never updated
     without you agreeing.
   </p>
@@ -629,7 +667,7 @@
   </p>
 
   <footer>
-    GuardBand Privacy Notice, version 1.5 &middot;
+    GuardBand Privacy Notice, version 1.6 &middot;
     <a href="/delete-account">How to delete your account</a>
   </footer>
 

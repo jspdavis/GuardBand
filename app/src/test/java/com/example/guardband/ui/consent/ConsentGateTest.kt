@@ -24,6 +24,12 @@ class ConsentGateTest {
         assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.4")))
     }
 
+    /** Notice 1.6 (2026-12-10) put the wearer's contacts on the band. */
+    @Test
+    fun `a record at 1_5, the last before the Safety tab, needs consent again`() {
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.5")))
+    }
+
     @Test
     fun `a record at the minimum version does not`() {
         assertFalse(ConsentGate.needsConsent(ConsentRecord(version = ConsentGate.MINIMUM_VERSION)))
