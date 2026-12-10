@@ -1203,3 +1203,56 @@ guardian on that build cannot leave**: its write lacks the slot and the copy,
 so it is refused whole. That only matters once someone on a Batch B build has
 set a slot or shared a number.
 
+## 15. Acknowledgements (`feature/single-circle`, Batch C1, 2026-12-10): in the files, not published
+
+**Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
+run against the emulator (**420 of 420**, against 388 for §14), **not
+published**. Additive to §14: one new node, no line of §14's text changes.
+Publish it after §14 (or with it); it needs no data deleted.
+
+### 15.1 What changed
+
+| Where | Now |
+|---|---|
+| `incidentAcks/$deviceId/$sequenceId/$uid` (new node) | `{ at }`, a guardian's Acknowledge ("I'm on it") of one panic. Read like `incidentStatus`: the band's owner and the accounts with a `deviceViewers` entry for it. Written only by the guardian it names (`auth.uid === $uid`), never anonymous, while that guardian holds a `deviceViewers` entry for the band (so never the wearer, a stranger or the band itself), and only when `devices/$deviceId/history/$sequenceId` has `type` `PANIC`. `at` is a number no later than `now` (the app writes the server timestamp), nothing else is allowed, and the sequence key is digits. Deleted by that guardian or by the band's owner, **entry by entry**: there is no write on the panic or band level. |
+
+**What rules cannot do here.** They cannot list a guardian's entries, so
+nothing forces a guardian's acknowledgements to go when it leaves or is
+removed, the way §14 forces its slot and phone copy. The app clears them in
+the same write (leaving, removal, the guardian's Delete account); the
+wearer's panic records wipe and Delete account clear every entry. A removed
+guardian's stale entry, if one were left, is readable by nobody it was not
+already readable by, and its name is not in it.
+
+Unchanged: everything else in §14, including `incidentStatus`, which still
+records no writer (§15.3).
+
+### 15.2 New emulator cases (32)
+
+- **Writing** (15): a primary and a supporting guardian acknowledge a panic,
+  and a guardian acknowledges again; refused: for another guardian, a
+  check-in, a sequence the history does not hold, a key that is not a number,
+  the wearer, a stranger, the band, a guardian of another band, a bare value,
+  a time in the future, a time that is not a number, an extra field.
+- **Reading** (4): a guardian and the wearer read the band's
+  acknowledgements; a stranger and the band cannot.
+- **Deleting** (4): a guardian cannot delete another's entry or a panic's
+  entries whole; it can take its own back, and acknowledge again.
+- **Leaving, removal and the wipe** (9): a guardian leaves with its entry in
+  the same write, then can neither acknowledge nor read; the owner removes a
+  guardian with its entry; a guardian cannot delete the band's
+  acknowledgements whole; the owner wipes statuses and acknowledgements
+  entry by entry, and none is left.
+
+### 15.3 Who sets Resolved (open, proposed in the C1a commit)
+
+`incidentStatus/{band}/{seq}` holds `{ status, updatedAt }` only: **the
+writer is not recorded**, and the band's owner and **any** viewer may set
+any of the three statuses. So the phone cannot tell a Resolved set by the
+wearer or a primary guardian (which should end the alarm) from one set by a
+supporting guardian (which should not). The proposed change is in the C1a
+commit message and is not built.
+
+### 15.4 What older builds lose
+
+Nothing: no earlier build reads or writes `incidentAcks`.

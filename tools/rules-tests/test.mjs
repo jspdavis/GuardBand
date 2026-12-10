@@ -2,8 +2,9 @@
 // Safety tab's devices/{band}/contacts (feature/safety-tab) and one Circle per band
 // (feature/single-circle: a Circle's id is its band's id, so "C1" below is
 // circles/bandW0001, W's Circle, and "C3" is circles/bandW0002, W2's).
-// Batch B (phone numbers, circlePhones, primary guardians) is the last section, on its own
-// Circle (circles/bandP0001), so it changes nothing above it.
+// Batch B (phone numbers, circlePhones, primary guardians) is a section on its own
+// Circle (circles/bandP0001), so it changes nothing above it; Batch C1 (incidentAcks)
+// is the last, on circles/bandA0001.
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -739,6 +740,74 @@ await allow('owner deletes the Circle with its numbers (CircleWritePlan.deletion
   'deviceViewers/bandP0001/guardG2/bandP0001': null, 'invites/PJPJPJPJ': null, 'circlePhones/bandP0001': null }, P);
 r = await call('GET', 'circlePhones/bandP0001', undefined, 'owner');
 check('no number is left after the Circle', r.text === 'null', r.text.slice(0, 120));
+
+// ── Batch C1 (2026-12-10): incidentAcks/{band}/{seq}/{uid} ──
+// wearerA owns bandA0001; G, G2 and G3 guard it. history/1 is a PANIC,
+// history/2 a CHECKIN (seeded by the emulator owner, as the band would write them).
+console.log('\n# acknowledgements: incidentAcks (Batch C1)');
+const A = token('wearerA');
+const BA = token('bandA0001', 'anonymous');
+await ownerSet('devices/bandA0001', {
+  ownerUid: 'wearerA',
+  history: { 1: alert(1, 'bandA0001'), 2: { ...alert(2, 'bandA0001'), type: 'CHECKIN' } },
+});
+await ownerSet('circles/bandA0001', {
+  ownerUid: 'wearerA', bandId: 'bandA0001', createdAt: 1, memberCount: 4,
+  members: {
+    wearerA: { role: 'wearer', joinedAt: 1, name: 'Ada Reyes' },
+    guardG: { role: 'guardian', joinedAt: 1, inviteCode: 'AAAAAAAA', name: 'Gus' },
+    guardG2: { role: 'guardian', joinedAt: 1, inviteCode: 'AAAAAAAA', name: 'Gina' },
+    guardG3: { role: 'guardian', joinedAt: 1, inviteCode: 'AAAAAAAA', name: 'Gia' },
+  },
+  primaryGuardians: { 0: 'guardG' },
+});
+for (const g of ['guardG', 'guardG2', 'guardG3']) {
+  await ownerSet(`userCircles/${g}/bandA0001`, true);
+  await ownerSet(`deviceViewers/bandA0001/${g}/bandA0001`, true);
+}
+await allow('a primary guardian acknowledges a panic', 'PUT', 'incidentAcks/bandA0001/1/guardG', { at: TS }, U.G);
+await allow('a supporting guardian acknowledges the same panic', 'PUT', 'incidentAcks/bandA0001/1/guardG2', { at: TS }, U.G2);
+await allow('a guardian acknowledges again (the time moves)', 'PUT', 'incidentAcks/bandA0001/1/guardG', { at: TS }, U.G);
+await deny('a guardian acknowledges for another guardian', 'PUT', 'incidentAcks/bandA0001/1/guardG3', { at: TS }, U.G);
+await deny('acknowledging a check-in', 'PUT', 'incidentAcks/bandA0001/2/guardG', { at: TS }, U.G);
+await deny('acknowledging a panic the history does not hold', 'PUT', 'incidentAcks/bandA0001/9/guardG', { at: TS }, U.G);
+await deny('a sequence key that is not a number', 'PUT', 'incidentAcks/bandA0001/x1/guardG', { at: TS }, U.G);
+await deny('the wearer acknowledges its own panic', 'PUT', 'incidentAcks/bandA0001/1/wearerA', { at: TS }, A);
+await deny('a stranger acknowledges', 'PUT', 'incidentAcks/bandA0001/1/strangerS', { at: TS }, U.S);
+await deny('the band acknowledges', 'PUT', 'incidentAcks/bandA0001/1/bandA0001', { at: TS }, BA);
+await deny('a guardian of another band acknowledges here', 'PUT', 'incidentAcks/bandA0001/1/guardG4', { at: TS }, token('guardG4'));
+// ({} would be a delete in RTDB, which the guardian may do to its own entry.)
+await deny('an acknowledgement with no time (a bare value)', 'PUT', 'incidentAcks/bandA0001/1/guardG3', true, U.G3);
+await deny('an acknowledgement in the future', 'PUT', 'incidentAcks/bandA0001/1/guardG3', { at: now() + 3600000 }, U.G3);
+await deny('an acknowledgement time that is not a number', 'PUT', 'incidentAcks/bandA0001/1/guardG3', { at: 'now' }, U.G3);
+await deny('an acknowledgement with another field', 'PUT', 'incidentAcks/bandA0001/1/guardG3', { at: TS, name: 'Gia' }, U.G3);
+await allow('a guardian reads the band\'s acknowledgements', 'GET', 'incidentAcks/bandA0001', undefined, U.G3);
+await allow('the wearer reads them', 'GET', 'incidentAcks/bandA0001', undefined, A);
+await deny('a stranger reads them', 'GET', 'incidentAcks/bandA0001', undefined, U.S);
+await deny('the band reads them', 'GET', 'incidentAcks/bandA0001', undefined, BA);
+await deny('a guardian deletes another\'s acknowledgement', 'DELETE', 'incidentAcks/bandA0001/1/guardG', undefined, U.G2);
+await deny('a guardian deletes the panic\'s acknowledgements whole', 'DELETE', 'incidentAcks/bandA0001/1', undefined, U.G);
+await allow('a guardian takes its own acknowledgement back', 'DELETE', 'incidentAcks/bandA0001/1/guardG2', undefined, U.G2);
+await allow('G2 acknowledges once more', 'PUT', 'incidentAcks/bandA0001/1/guardG2', { at: TS }, U.G2);
+
+console.log('\n# leaving, removal and the wipe clear acknowledgements (Batch C1)');
+await allow('G2 leaves with its acknowledgement in the same write', 'PATCH', '', {
+  'circles/bandA0001/members/guardG2': null, 'circles/bandA0001/memberCount': 3,
+  'userCircles/guardG2/bandA0001': null, 'deviceViewers/bandA0001/guardG2/bandA0001': null,
+  'incidentAcks/bandA0001/1/guardG2': null }, U.G2);
+await deny('G2, gone, acknowledges', 'PUT', 'incidentAcks/bandA0001/1/guardG2', { at: TS }, U.G2);
+await deny('G2, gone, reads the acknowledgements', 'GET', 'incidentAcks/bandA0001', undefined, U.G2);
+await allow('G3 acknowledges', 'PUT', 'incidentAcks/bandA0001/1/guardG3', { at: TS }, U.G3);
+await allow('the owner removes G3 with its acknowledgement', 'PATCH', '', {
+  'circles/bandA0001/members/guardG3': null, 'circles/bandA0001/memberCount': 2,
+  'userCircles/guardG3/bandA0001': null, 'deviceViewers/bandA0001/guardG3/bandA0001': null,
+  'incidentAcks/bandA0001/1/guardG3': null }, A);
+await allow('the wearer sets a status for the panic', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS }, A);
+await deny('a guardian wipes the band\'s acknowledgements whole', 'DELETE', 'incidentAcks/bandA0001', undefined, U.G);
+await allow('the owner wipes statuses and acknowledgements entry by entry', 'PATCH', '', {
+  'incidentStatus/bandA0001/1': null, 'incidentAcks/bandA0001/1/guardG': null }, A);
+r = await call('GET', 'incidentAcks/bandA0001', undefined, 'owner');
+check('no acknowledgement is left after the wipe', r.text === 'null', r.text.slice(0, 120));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -31,6 +31,13 @@
     "clear the member's slot and phone copy. Section 14 of",
     "docs/database-rules.md.",
     "",
+    "ACKNOWLEDGEMENTS (feature/single-circle, Batch C1, 2026-12-10). NOT",
+    "PUBLISHED. Additive to Batch B: incidentAcks/$deviceId/$sequenceId/$uid",
+    "= { at }, a guardian's 'I'm on it' for one panic. Written only by that",
+    "guardian, while it may read the band, and only for a PANIC in the",
+    "band's history; deleted by that guardian or the band's owner. Section",
+    "15 of docs/database-rules.md.",
+    "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
     "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
@@ -468,6 +475,35 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      }
+    },
+    "incidentAcks": {
+      "//": [
+        "A guardian's Acknowledge of one panic (Batch C1, 2026-12-10):",
+        "incidentAcks/{band}/{seq}/{uid} = { at }. It stops the alarm on the",
+        "guardians' phones and shows '<name> is on it'. Read like",
+        "incidentStatus: the band's owner and its viewers. Written only by",
+        "the guardian it names, while it holds a deviceViewers entry for the",
+        "band (so never the wearer, a stranger or the band), and only when",
+        "history/{seq} is a PANIC. Deleted by that guardian (leaving) or by",
+        "the band's owner (removal, the panic records wipe, Delete account),",
+        "entry by entry. Rules cannot list a guardian's entries, so clearing",
+        "them on leaving or removal is the app's job, not a rule's."
+      ],
+      "$deviceId": {
+        ".read": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+        "$sequenceId": {
+          "$uid": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && auth.uid === $uid && root.child('deviceViewers').child($deviceId).child($uid).exists() && root.child('devices').child($deviceId).child('history').child($sequenceId).child('type').val() === 'PANIC') || (!newData.exists() && (auth.uid === $uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
+            ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['at'])",
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       }

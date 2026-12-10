@@ -233,6 +233,23 @@
         }
       }
     },
+    "incidentAcks": {
+      "$deviceId": {
+        ".read": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+        "$sequenceId": {
+          "$uid": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && auth.uid === $uid && root.child('deviceViewers').child($deviceId).child($uid).exists() && root.child('devices').child($deviceId).child('history').child($sequenceId).child('type').val() === 'PANIC') || (!newData.exists() && (auth.uid === $uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
+            ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['at'])",
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
     "circles": {
       "$circleId": {
         ".read": "auth != null && (data.child('members').child(auth.uid).exists() || root.child('devices').child($circleId).child('ownerUid').val() === auth.uid)",
