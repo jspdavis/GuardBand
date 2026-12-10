@@ -188,6 +188,17 @@
           app shows you first; it does not limit what you can do later.
         </td>
       </tr>
+      <!-- REVIEW 1.6 (Jul): new: your own mobile number (single-circle, Batch B) -->
+      <tr>
+        <td>Your mobile number, if you give one</td>
+        <td>
+          Optional. You can add it while setting up the app, or later on the
+          Device tab, where you can also change or remove it. The app does not
+          check that the number is yours. It stops you adding your own number
+          as one of your emergency contacts, and it is shared with the wearer
+          of each Circle you look out for (see <em>Your Circle</em>).
+        </td>
+      </tr>
       <tr>
         <td>Your consent record</td>
         <td>
@@ -295,16 +306,22 @@
 
   <h3>Your Circle</h3>
 
+  <!-- REVIEW 1.6 (Jul): one Circle per band, made with the pairing, no name (single-circle) -->
   <p>
-    A <strong>Circle</strong> is how other people see your band. The wearer
-    makes one for their band and invites up to nine others, who join as
-    <strong>guardians</strong>. A guardian can be in several Circles. For each
-    Circle the app stores:
+    A <strong>Circle</strong> is how other people see your band. Each band has
+    one Circle, made when the band is paired; its wearer invites up to nine
+    others, who join as <strong>guardians</strong>. A guardian can be in
+    several Circles. A Circle has no name of its own: the app calls it after
+    its wearer. For each Circle the app stores:
   </p>
 
   <ul>
-    <li>its <strong>name</strong>, which band it is for, who owns it, when it
-      was made and how many people are in it;</li>
+    <li>which band it is for, who owns it, when it was made and how many
+      people are in it;</li>
+    <!-- REVIEW 1.6 (Jul): new: primary guardians (single-circle, Batch B) -->
+    <li>which guardians the wearer has made <strong>primary
+      guardians</strong> (at most three; nobody is one until the wearer
+      chooses);</li>
     <li>for each member: their <strong>name</strong>, the <strong>link to their
       Google profile picture</strong>, whether they are the wearer or a
       guardian, when they joined, and the invite code they used;</li>
@@ -322,20 +339,37 @@
     or removing a member, cancels the old one.
   </p>
 
+  <!-- REVIEW 1.6 (Jul): who is primary is visible; the Circle ends with a new band, not a delete (single-circle) -->
   <p>
     <strong>What members see.</strong> Everyone in a Circle sees every
-    member's name and profile picture. Guardians see the wearer's band:
+    member's name and profile picture, and who the primary guardians are.
+    Guardians see the wearer's band:
     its <strong>alerts, location, battery and the status of any panic</strong>,
     and they can mark a panic Acknowledged or Resolved. A guardian loses all of
     that as soon as they leave the Circle or the wearer removes them, and
-    everyone loses it when the wearer deletes the Circle.
+    everyone loses it when the wearer pairs a different band, which ends the
+    Circle. A primary guardian can stop being one at any time.
+  </p>
+
+  <!-- REVIEW 1.6 (Jul): new: a guardian's number goes to the wearer only (single-circle, Batch B) -->
+  <p>
+    <strong>Your mobile number in a Circle.</strong> If you have added your
+    number and you join a Circle as a guardian, a copy of it is stored with
+    that Circle where <strong>only its wearer</strong> can read it; the other
+    guardians cannot. The join screen says so. Changing or removing your
+    number changes or removes every copy at once. The copy is deleted when you
+    leave, when the wearer removes you, when the Circle ends, and when you
+    delete your account. The wearer can choose to copy your number into their
+    own emergency contacts; that copy is theirs, and it does not change when
+    you change yours.
   </p>
 
   <div class="card">
     <p style="margin:0">
       <strong>Only share a code with people you want to see where the band
       is.</strong> Anyone who has the code or the link can join while it
-      works. You can see who has joined, and remove anyone, under Manage Circle.
+      works. <!-- REVIEW 1.6 (Jul): Manage Circle is now the Safety tab -->You
+      can see who has joined, and remove anyone, on the Safety tab.
     </p>
   </div>
 
@@ -414,7 +448,11 @@
         <td>
           Your name and profile picture link, and &mdash; if you are the
           wearer &mdash; your band's alerts, positions, battery and panic
-          statuses, as described above. They <strong>cannot</strong> read your
+          statuses, as described above.
+          <!-- REVIEW 1.6 (Jul): new: the number goes to the wearer only (Batch B) -->
+          If you are a guardian and have added your mobile number, the
+          <strong>wearer</strong> of that Circle gets it; no other member does.
+          They <strong>cannot</strong> read your
           email address, your emergency contacts or your consent record: the
           database lets only you read your own account.
         </td>
@@ -515,12 +553,14 @@
   </p>
 
   <p>
-    A Circle is kept until its wearer deletes it or deletes their account. A
+    <!-- REVIEW 1.6 (Jul): a Circle ends with a new band, not a delete (single-circle) -->
+    A Circle is kept until its wearer pairs a different band or deletes their
+    account. A
     membership is kept until the member leaves, the wearer removes them, or
     either of them deletes their account. Invite codes are
     <strong>not deleted when they expire</strong>; they simply stop working,
-    and the record goes when the wearer makes a new code, removes a member or
-    deletes the Circle.
+    and the record goes when the wearer makes a new code, cancels it, removes
+    a member, or the Circle ends.
   </p>
 
   <h2>Your rights, and how to use them</h2>
@@ -529,8 +569,10 @@
 
   <p>
     Your name, email and emergency contacts are all visible in the app, on the
-    Device and Safety tabs, and the contacts can be edited there. Your Circles
-    and their members are on the Track tab. For
+    Device and Safety tabs, and the contacts can be edited there.
+    <!-- REVIEW 1.6 (Jul): new: the number, and the Circles on the Safety tab (Batch B) -->
+    Your mobile number is on the Device tab, where you can change or remove
+    it. Your Circle and the Circles you look out for are on the Safety tab. For
     anything you cannot see or change yourself, write to
     <a href="mailto:julianmiguelroldan@gmail.com">julianmiguelroldan@gmail.com</a>.
   </p>
@@ -551,8 +593,12 @@
     <li>every emergency contact you saved, including their names and numbers,
       and the band's copy of them with your first name;</li>
     <li>your consent record;</li>
-    <li>your Circle, if you made one, with its members list and invite code,
-      so its guardians lose access to your band at once;</li>
+    <!-- REVIEW 1.6 (Jul): new: the number and its copies (Batch B) -->
+    <li>your mobile number, and every copy of it in the Circles you look out
+      for;</li>
+    <li>your Circle, if you have one, with its members list, its primary
+      guardians, the numbers its guardians shared with you, and its invite
+      code, so its guardians lose access to your band at once;</li>
     <li>your place in other people's Circles, with the name and picture link
       it showed them;</li>
     <li>the panic statuses set on your band's alerts;</li>
