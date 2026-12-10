@@ -1206,9 +1206,10 @@ set a slot or shared a number.
 ## 15. Acknowledgements (`feature/single-circle`, Batch C1, 2026-12-10): in the files, not published
 
 **Status:** in `RTDBS-RULES.md` and the regenerated `RTDBS-RULES-CONSOLE.json`,
-run against the emulator (**420 of 420**, against 388 for §14), **not
-published**. Additive to §14: one new node, no line of §14's text changes.
-Publish it after §14 (or with it); it needs no data deleted.
+run against the emulator (**426 of 426**, against 388 for §14), **not
+published**. Additive to §14: one new node and one optional child of
+`incidentStatus`; no existing line changes. Publish it after §14 (or with
+it); it needs no data deleted.
 
 ### 15.1 What changed
 
@@ -1224,8 +1225,9 @@ wearer's panic records wipe and Delete account clear every entry. A removed
 guardian's stale entry, if one were left, is readable by nobody it was not
 already readable by, and its name is not in it.
 
-Unchanged: everything else in §14, including `incidentStatus`, which still
-records no writer (§15.3).
+| `incidentStatus/$deviceId/$sequenceId/by` (new, optional) | The writer's own uid (`newData.val() === auth.uid`). Optional, so a status from an older build still saves without it. Who may write a status does not change: the owner and any viewer, any of the three values. |
+
+Unchanged: everything else in §14.
 
 ### 15.2 New emulator cases (32)
 
@@ -1244,14 +1246,22 @@ records no writer (§15.3).
   acknowledgements whole; the owner wipes statuses and acknowledgements
   entry by entry, and none is left.
 
-### 15.3 Who sets Resolved (open, proposed in the C1a commit)
+- **`incidentStatus/…/by`** (6): the wearer's Resolved and a guardian's
+  Acknowledged in their own names allowed; a guardian writing in the
+  wearer's name, a `by` that is not a string, and a stranger in its own name
+  refused; a status with no `by` (an older build) still saves.
 
-`incidentStatus/{band}/{seq}` holds `{ status, updatedAt }` only: **the
-writer is not recorded**, and the band's owner and **any** viewer may set
-any of the three statuses. So the phone cannot tell a Resolved set by the
-wearer or a primary guardian (which should end the alarm) from one set by a
-supporting guardian (which should not). The proposed change is in the C1a
-commit message and is not built.
+### 15.3 Who set Resolved (decided 2026-12-10)
+
+Before this, `incidentStatus/{band}/{seq}` held `{ status, updatedAt }` only,
+so a phone could not tell a Resolved that should end the alarm from one that
+should not. Now the app writes `by` on every status, and a RESOLVED ends the
+panic alarm only when `by` is the band's owner or a uid in the Circle's
+primary slots **when the alarm is decided** (not when the status was
+written). A status with no `by` never ends the alarm; Acknowledge, opening
+the incident and the 30-minute limit still do. The rules leave who may write
+a status as it was; the app hides Resolved from supporting guardians
+(UI only), so they cannot show "Resolved" while the alarm still rings.
 
 ### 15.4 What older builds lose
 

@@ -4,7 +4,7 @@
 // circles/bandW0001, W's Circle, and "C3" is circles/bandW0002, W2's).
 // Batch B (phone numbers, circlePhones, primary guardians) is a section on its own
 // Circle (circles/bandP0001), so it changes nothing above it; Batch C1 (incidentAcks)
-// is the last, on circles/bandA0001.
+// is the last, on circles/bandA0001, with incidentStatus's optional 'by' at its end.
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -808,6 +808,14 @@ await allow('the owner wipes statuses and acknowledgements entry by entry', 'PAT
   'incidentStatus/bandA0001/1': null, 'incidentAcks/bandA0001/1/guardG': null }, A);
 r = await call('GET', 'incidentAcks/bandA0001', undefined, 'owner');
 check('no acknowledgement is left after the wipe', r.text === 'null', r.text.slice(0, 120));
+
+console.log('\n# incidentStatus records its writer: by (Batch C1)');
+await allow('the wearer sets Resolved with by = itself', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS, by: 'wearerA' }, A);
+await allow('a guardian sets Acknowledged with by = itself', 'PUT', 'incidentStatus/bandA0001/1', { status: 'ACKNOWLEDGED', updatedAt: TS, by: 'guardG' }, U.G);
+await deny('a guardian writes Resolved in the wearer\'s name', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS, by: 'wearerA' }, U.G);
+await deny('a status with by that is not a string', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS, by: true }, A);
+await allow('a status with no by still saves (an older build)', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS }, U.G);
+await deny('a stranger writes a status in its own name', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS, by: 'strangerS' }, U.S);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

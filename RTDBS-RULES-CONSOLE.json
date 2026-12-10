@@ -227,6 +227,9 @@
           "updatedAt": {
             ".validate": "newData.isNumber() && newData.val() <= now"
           },
+          "by": {
+            ".validate": "newData.isString() && newData.val() === auth.uid"
+          },
           "$other": {
             ".validate": false
           }

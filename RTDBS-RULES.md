@@ -36,7 +36,8 @@
     "= { at }, a guardian's 'I'm on it' for one panic. Written only by that",
     "guardian, while it may read the band, and only for a PANIC in the",
     "band's history; deleted by that guardian or the band's owner. Section",
-    "15 of docs/database-rules.md.",
+    "15 of docs/database-rules.md. incidentStatus gains an optional 'by',",
+    "the writer's own uid (section 15.3).",
     "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
@@ -472,6 +473,16 @@
           },
           "updatedAt": {
             ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "by": {
+            "//": [
+              "Who set the status (Batch C1, 2026-12-10): optional, so a status",
+              "from an older build still saves without it, and when present it",
+              "must be the writer's own uid. The app ends a panic alarm on",
+              "RESOLVED only when by is the band's owner or a current primary",
+              "guardian; who may write a status does not change."
+            ],
+            ".validate": "newData.isString() && newData.val() === auth.uid"
           },
           "$other": {
             ".validate": false
