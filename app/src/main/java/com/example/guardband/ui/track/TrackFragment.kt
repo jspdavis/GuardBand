@@ -38,6 +38,7 @@ import com.example.guardband.ui.alert.AlertViewModel
 import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.contacts.SafetySection
+import com.example.guardband.ui.device.BandPosition
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.notifications.AlertReminder
 import com.example.guardband.ui.onboarding.OnboardingActivity
@@ -72,13 +73,22 @@ import org.osmdroid.views.overlay.Overlay
  * `card_track_alert_reminder` (`ll_track_alert_reminder`:
  * `tv_track_alert_reminder`, `btn_track_alert_reminder`), `track_wearer_switcher` (`tv_wearer_name`),
  * `track_empty_view`, `track_navigate_button`,
+ * `track_invite_button` (the invite plus, own band only),
  * `track_layers_button`, `track_checkin_pill` (a read-only status, not a
  * button), `track_map_attribution` and `track_map_attribution_info` (the map
  * credits and their ⓘ; see [MapAttribution]), `track_map_logo` (MapTiler's
  * logo, bottom left, never collapsed; white on a dark map, dark on a light
  * one, see [applyLayer]), `space_track_sheet_peek`,
- * `track_recent_alerts_panel` (its own ids
- * are listed on [RecentAlertsPanel]), plus the top bar's `ib_track_settings`
+ * `track_recent_alerts_panel` (its alerts' ids are listed on
+ * [RecentAlertsPanel]; its two contents are `ll_track_sheet_circle`, with
+ * `ll_track_circle_panel`, `tv_track_circle_members_title`,
+ * `btn_track_circle_manage`, `rv_track_circle_avatars`,
+ * `tv_track_circle_members_error` and the alerts, and
+ * `ll_track_sheet_profile`: `tv_track_profile_name`,
+ * `ll_track_profile_battery` (`iv_track_profile_battery`,
+ * `tv_track_profile_battery`), `tv_track_profile_place`,
+ * `tv_track_profile_status`, `tv_track_profile_checkin`,
+ * `btn_track_profile_view_alerts`, `btn_track_profile_see_members`), plus the top bar's `ib_track_settings`
  * (top-left) and `ib_track_notifications` (top-right), placed as on the
  * Contacts and Device tabs.
  *
@@ -161,6 +171,30 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var tvCircleMembersTitle: TextView
     private lateinit var tvCircleMembersError: TextView
     private lateinit var circleAvatarAdapter: CircleAvatarStripAdapter
+
+    // The sheet per view (2026-12-11): the own band's content, or a guarded
+    // wearer's profile card, and the invite plus over the map.
+    private lateinit var btnInvite: FloatingActionButton
+    private lateinit var llSheetCircle: View
+    private lateinit var llSheetProfile: View
+    private lateinit var llRecentAlertsHeader: View
+    private lateinit var llRecentAlertsBody: View
+    private lateinit var tvProfileName: TextView
+    private lateinit var llProfileBattery: View
+    private lateinit var ivProfileBattery: ImageView
+    private lateinit var tvProfileBattery: TextView
+    private lateinit var tvProfilePlace: TextView
+    private lateinit var tvProfileStatus: TextView
+    private lateinit var tvProfileCheckIn: TextView
+    private lateinit var btnProfileSeeMembers: Button
+
+    /**
+     * The band the sheet was last rendered for, so it collapses to its peek
+     * only when the band changes (a switch), never on any other update.
+     * Null before the first band: the first one shown does not collapse a
+     * sheet a restore brought back expanded.
+     */
+    private var sheetBandId: String? = null
     private var switcherPopup: PopupWindow? = null
 
     /**
@@ -299,6 +333,32 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_avatars).adapter = circleAvatarAdapter
         sheetPanel.findViewById<Button>(R.id.btn_track_circle_manage)
             .setOnClickListener { viewModel.onManageCircleClicked() }
+
+        // The sheet per view (2026-12-11).
+        llSheetCircle = sheetPanel.findViewById(R.id.ll_track_sheet_circle)
+        llSheetProfile = sheetPanel.findViewById(R.id.ll_track_sheet_profile)
+        llRecentAlertsHeader = sheetPanel.findViewById(R.id.ll_track_recent_alerts_header)
+        llRecentAlertsBody = sheetPanel.findViewById(R.id.ll_track_recent_alerts_body)
+        tvProfileName = sheetPanel.findViewById(R.id.tv_track_profile_name)
+        llProfileBattery = sheetPanel.findViewById(R.id.ll_track_profile_battery)
+        ivProfileBattery = sheetPanel.findViewById(R.id.iv_track_profile_battery)
+        tvProfileBattery = sheetPanel.findViewById(R.id.tv_track_profile_battery)
+        tvProfilePlace = sheetPanel.findViewById(R.id.tv_track_profile_place)
+        tvProfileStatus = sheetPanel.findViewById(R.id.tv_track_profile_status)
+        tvProfileCheckIn = sheetPanel.findViewById(R.id.tv_track_profile_checkin)
+        btnProfileSeeMembers = sheetPanel.findViewById(R.id.btn_track_profile_see_members)
+        // View alerts: Alert history, which already follows the band Track shows.
+        sheetPanel.findViewById<Button>(R.id.btn_track_profile_view_alerts)
+            .setOnClickListener { homeViewModel.onSeeAllAlertsClicked() }
+        btnProfileSeeMembers.setOnClickListener {
+            viewModel.onSeeMembersClicked()
+            // Revealed members need the room: open the sheet to show them.
+            if (viewModel.uiState.value.showProfileMembers) {
+                sheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
+            }
+        }
+        btnInvite = view.findViewById(R.id.track_invite_button)
+        btnInvite.setOnClickListener { viewModel.onInviteGuardianClicked() }
 
         recentAlerts = RecentAlertsPanel(
             sheetPanel,
@@ -452,6 +512,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         switcherPopup?.dismiss()
         switcherPopup = null
+        sheetBandId = null
         mapActive = null
         mapView.onDetach()
         pinLabelWindow?.onDetach()
@@ -818,7 +879,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         applyPinFade(state.pinStyle)
         renderStaleLabel(state)
 
-        renderCircleBottomSheet(state)
+        renderSheet(state)
         // Pins before the label, which opens on one of them.
         renderPins(state.mapPins)
         renderPinLabel(state.mapPinLabel)
@@ -867,6 +928,110 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
+     * The sheet per view (2026-12-11): on the own band (or with no view) the
+     * Circle's members and the recent alerts, as before; on a guarded band
+     * the wearer's profile card, with the members only after See members and
+     * the alerts behind View alerts. The invite plus shows on the own band
+     * only ([TrackUiState.showInviteButton]). A band change collapses the
+     * sheet to its peek; nothing else moves it.
+     */
+    private fun renderSheet(state: TrackUiState) {
+        val profile = state.showProfileSheet
+        llSheetProfile.isVisible = profile
+        llSheetCircle.isVisible = !profile || state.showProfileMembers
+        llRecentAlertsHeader.isVisible = !profile
+        llRecentAlertsBody.isVisible = !profile
+        btnInvite.isVisible = state.showInviteButton
+
+        renderCircleBottomSheet(state)
+        if (profile) renderProfileSheet(state)
+
+        val bandId = state.selectedView?.bandId
+        if (sheetBandId != null && bandId != sheetBandId) {
+            sheetBehavior?.state = BottomSheetBehavior.STATE_COLLAPSED
+        }
+        if (bandId != null) sheetBandId = bandId
+    }
+
+    /**
+     * A guarded wearer's profile card: name and battery, where the band was
+     * last and when, its status in the Device tab's words (never "Online"),
+     * and its last check-in's time when it ever checked in.
+     */
+    private fun renderProfileSheet(state: TrackUiState) {
+        val context = requireContext()
+        val view = state.selectedView as? TrackView.Guarding
+        tvProfileName.text = state.wearerName
+            ?: view?.circle?.ownerName?.ifBlank { null }
+            ?: getString(R.string.label_track_wearer_unknown)
+
+        // Battery: the alert rows' symbol and colour, orange text when low.
+        val battery = state.battery
+        llProfileBattery.isVisible = battery != null
+        if (battery != null) {
+            ivProfileBattery.setImageResource(AlertFormatting.batteryIcon(battery))
+            ivProfileBattery.imageTintList =
+                ColorStateList.valueOf(context.getColor(AlertFormatting.batteryColor(battery)))
+            tvProfileBattery.text = getString(
+                if (battery.isCharging) R.string.label_alert_battery_level_charging
+                else R.string.label_alert_battery_level,
+                battery.percent
+            )
+            tvProfileBattery.setTextColor(
+                context.getColor(if (state.profileBatteryLow) R.color.alert_low_battery else R.color.text_primary)
+            )
+            llProfileBattery.contentDescription = getString(
+                if (battery.isCharging) R.string.label_alert_battery_charging
+                else R.string.label_alert_battery,
+                battery.percent
+            )
+        }
+
+        // Where: a name the alert screens found, "On the move", or none yet.
+        tvProfilePlace.text = when (val place = state.profilePlace) {
+            BandPosition.None -> getString(R.string.label_track_signal_no_location)
+            else -> {
+                val where = when (place) {
+                    is BandPosition.Named -> place.name
+                    BandPosition.Moving -> getString(R.string.label_track_profile_on_the_move)
+                    else -> getString(R.string.label_device_place_unnamed)
+                }
+                state.locatedElapsed
+                    ?.let { getString(R.string.label_track_profile_place_updated, where, elapsedText(it)) }
+                    ?: getString(R.string.label_track_profile_place_updated_unknown, where)
+            }
+        }
+
+        // Status: the Device tab's wording, green while reporting.
+        val status = state.profileStatus
+        tvProfileStatus.isVisible = status != ProfileStatus.Hidden
+        tvProfileStatus.text = when (status) {
+            ProfileStatus.Reporting -> getString(R.string.label_device_status_reporting)
+            is ProfileStatus.LastSeen ->
+                getString(R.string.label_device_status_last_seen, elapsedText(status.elapsed))
+            ProfileStatus.LastSeenUnknown -> getString(R.string.label_device_status_last_seen_unknown)
+            ProfileStatus.Hidden -> null
+        }
+        tvProfileStatus.setTextColor(
+            context.getColor(if (status == ProfileStatus.Reporting) R.color.success_green else R.color.text_secondary)
+        )
+
+        // Check-in: only when the band has ever checked in.
+        val checkIn = state.profileCheckIn
+        tvProfileCheckIn.isVisible = checkIn != null
+        if (checkIn != null) {
+            val time = AlertFormatting.clockTime(checkIn.timestamp)
+            tvProfileCheckIn.text = getString(R.string.label_track_profile_checkin, time)
+            tvProfileCheckIn.contentDescription = getString(R.string.cd_track_profile_checkin, time)
+        }
+
+        btnProfileSeeMembers.setText(
+            if (state.showProfileMembers) R.string.btn_track_profile_hide_members
+            else R.string.btn_track_profile_see_members
+        )
+    }
+
+    /**
      * The sheet's top: the members of the Circle behind the view (the one
      * guarded, or the one the account owns), a tap on any of them or Manage
      * opening the Circle's screen. Hidden when there is no such Circle.
@@ -875,7 +1040,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val hasCircle = state.membersCircleId != null
         llCirclePanel.isVisible = hasCircle
 
-        val peekDp = if (hasCircle) CIRCLE_SHEET_PEEK_DP else PERSONAL_SHEET_PEEK_DP
+        val peekDp = when {
+            state.showProfileSheet -> PROFILE_SHEET_PEEK_DP
+            hasCircle -> CIRCLE_SHEET_PEEK_DP
+            else -> PERSONAL_SHEET_PEEK_DP
+        }
         val peekPx = (peekDp * resources.displayMetrics.density).toInt()
         sheetBehavior?.peekHeight = peekPx
         if (spaceSheetPeek.layoutParams.height != peekPx) {
@@ -1361,6 +1530,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         /** Bottom sheet peek height without and with the Circle's members. */
         const val PERSONAL_SHEET_PEEK_DP = 96f
         const val CIRCLE_SHEET_PEEK_DP = 172f
+
+        /**
+         * The profile card's peek (2026-12-11): the name, the address and the
+         * chips; the buttons once dragged up. DESIGN: Jul
+         */
+        const val PROFILE_SHEET_PEEK_DP = 140f
 
         /**
          * An alert pin's anchor, its tip: centred, and (12, 30) of the
