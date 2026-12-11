@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1525 JVM unit tests on `mvvm-main` (all passing on 2026-12-11, with `feature/track-always-pin` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1606 JVM unit tests on `mvvm-main` (all passing on 2026-12-11, with `feature/alert-offer` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -40,6 +40,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. Batches A, B and C1 and the docs (to `132efd2`); device-tested by James and **pushed to `origin` on 2026-12-10** for team testing, not merged. Its rules (database-rules.md §13 to §15) **are published**, confirmed 2026-12-10, so builds older than this branch lose Circle creation and some pairing. C2 (escalation) and a real band cancel signal wait for a decision. See "Single Circle" below. **Merged into `mvvm-main` on 2026-12-11** with `feature/ui-design`, and pushed that day. |
 | `feature/ui-design` | Cut from the tip of `feature/single-circle` (2026-12-10). UI design fixes and screens built from Jul's Stitch mockups. Layout and styling work; data, rules and permissions are not its job. Committed as `19f91df` and **merged into `mvvm-main` on 2026-12-11**, bringing `feature/single-circle` with it; pushed that day. |
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
+| `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -1243,8 +1244,31 @@ pairing and roles.
   silent** (one short vibration, no heads-up), because the wearer may be next
   to the person they fear. Channels cannot be changed after creation; a
   change means a new channel id.
-- **Started only from foreground code** (`AlertWatch.start`): the switch, and
-  `HomeActivity` once its gate opens. **Stopped** by the switch and every
+- **Offered during setup (2026-12-11, docs/notifications.md §11):** after a
+  join (every mode) and after a wearer's pairing in the gate mode,
+  onboarding asks "Turn on alert notifications?" (`AlertOffer`) unless the
+  watch is on and allowed; the next step waits for the answer. The invite
+  text and the invite cards say so too.
+- **Asked again on a promotion to primary guardian (Batch A, 2026-12-11,
+  docs/notifications.md §12):** the Home host watches the account's Circles
+  from the open gate on and offers alert notifications once per promotion
+  (`PrimaryPromotions`, `PrimaryPromptStore`: local, per account), only while
+  they are off or blocked. Onboarding and the host share `AlertOfferFlow`,
+  `AlertOfferDialog` and `AlertOffer` (`ui/notifications/`): keep it one
+  implementation. A hard block (`AlertPermission`: asked before, not
+  granted, rationale false; or Android 12 and below) makes the button Open
+  settings from the start. Being made primary still does not turn the watch
+  on: a guardian who says Not now gets no alarm, only the Track reminder.
+  The wearer-side indicator (Batch C) is deferred.
+- **Track's reminder (Batch B, 2026-12-11, docs/notifications.md §13):** a
+  card for a **primary guardian** whose alerts are off or blocked
+  (`AlertReminder`, `HomeViewModel.alertReminder`, from the same Circles
+  listener): no dismiss button, gone once they are on and allowed.
+  Re-checked on `HomeActivity.onResume` (`onNotificationsChecked`). A tap is
+  `AlertOfferFlow.fix`, never a second implementation. It takes the contact
+  prompt's slot. Supporting guardians get none (decision B1).
+- **Started only from foreground code** (`AlertWatch.start`): the switch,
+  setup's offer, and `HomeActivity` once its gate opens. **Stopped** by the switch and every
   sign-out (`LoginNavigation`). No boot receiver: after a restart it resumes
   when the app is opened.
 - **A tap goes through the Home gate, and opens the band that alerted.**

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.BandSelection
+import com.example.guardband.testing.FakeAlertNotificationPrefs
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
@@ -227,7 +228,10 @@ class DebugMockBandSourceTest {
             mockBand = source(),
             contactRepository = FakeContactRepository(),
             contactPrompt = FakeContactPromptPrefs(),
-            phoneRepository = FakePhoneRepository()
+            phoneRepository = FakePhoneRepository(),
+            // On and allowed: the alert-notifications offer is not what these test.
+            alertPrefs = FakeAlertNotificationPrefs(watchEnabled = true),
+            notificationsAllowed = { true }
         )
         val events = mutableListOf<OnboardingEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }

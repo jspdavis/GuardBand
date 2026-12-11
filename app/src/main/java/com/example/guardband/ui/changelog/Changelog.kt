@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-11",
-            title = "The new look from the Stitch designs, a clearer Safety tab, and the band always on the map",
+            title = "The new look from the Stitch designs, a clearer Safety tab, the band always on the map, and alert notifications offered",
             changes = listOf(
                 "The app uses the Inter font and the Stitch colours throughout. Splash, Login, the consent screen and setup are rebuilt from the Stitch mockups, and setup ends on a \"You're all set\" screen.",
                 "A new Welcome screen shows once, the first time the app is opened after installing it.",
@@ -52,9 +52,12 @@ object Changelog {
                 "Alerts are read by type, so a long tracking session no longer pushes a panic off Track and Alert history. This needs the new type index in the database rules, which is published.",
                 "Track always shows the band's face at its last known position, however old: red while a panic is unanswered, amber with a check badge once a guardian acknowledges it, grey with \"Last seen\" after 30 minutes of quiet. A band that never sent a location shows \"No location yet\".",
                 "The signal card says \"Panic acknowledged\" or \"Panic resolved\", shows the battery reading on a low-battery alert, and warns \"Battery low\" under a check-in or an open panic. A low-battery alert no longer ends a panic on Track.",
-                "Privacy Notice 1.7 says the last known position now stays on the map. Existing accounts are not asked to agree again."
+                "Privacy Notice 1.7 says the last known position now stays on the map. Existing accounts are not asked to agree again.",
+                "Setup offers alert notifications after joining a Circle, and after a wearer pairs a band. The invite text and the invite cards tell guardians to turn them on.",
+                "A guardian made a primary guardian is asked once to turn on alert notifications, naming the wearer. If the phone blocks GuardBand's notifications, the button opens the phone's settings.",
+                "A primary guardian whose alert notifications are off sees a reminder on Track until they are turned on."
             ),
-            commit = "f7b97ca"
+            commit = "2aee0aa"
         ),
         ChangelogEntry(
             date = "2026-12-10",

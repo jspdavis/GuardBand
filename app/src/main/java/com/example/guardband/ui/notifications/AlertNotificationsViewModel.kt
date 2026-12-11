@@ -61,8 +61,10 @@ class AlertNotificationsViewModel(
             }
             notificationsAllowed -> enableWatch()
             canAskPermission -> {
-                // Stays off until the answer comes back.
+                // Stays off until the answer comes back. Marked for the
+                // hard-block check (AlertPermission), as setup's offer does.
                 render(notificationsAllowed)
+                alertPrefs.permissionRequested = true
                 _events.trySend(AlertNotificationsEvent.RequestNotificationPermission)
             }
             else -> {

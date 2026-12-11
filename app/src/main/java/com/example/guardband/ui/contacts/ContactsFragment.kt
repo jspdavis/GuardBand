@@ -84,6 +84,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var watcherAdapter: WatcherAdapter
     private lateinit var tvInviteCode: TextView
     private lateinit var tvInviteExpiry: TextView
+    private lateinit var tvInviteAlerts: View
     private lateinit var btnInviteCreate: MaterialButton
     private lateinit var llInviteActions: View
     private lateinit var llInviteManage: View
@@ -174,6 +175,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         view.findViewById<RecyclerView>(R.id.rv_safety_watchers).adapter = watcherAdapter
         tvInviteCode = view.findViewById(R.id.tv_safety_invite_code)
         tvInviteExpiry = view.findViewById(R.id.tv_safety_invite_expiry)
+        tvInviteAlerts = view.findViewById(R.id.tv_safety_invite_alerts)
         btnInviteCreate = view.findViewById(R.id.btn_safety_invite_create)
         llInviteActions = view.findViewById(R.id.ll_safety_invite_actions)
         llInviteManage = view.findViewById(R.id.ll_safety_invite_manage)
@@ -296,6 +298,8 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             if (state.primaryFull) R.string.label_safety_watchers_full else R.string.label_safety_watchers_note
         )
 
+        // Only beside a code that can still be shared.
+        tvInviteAlerts.isVisible = state.invite is InviteState.Live
         when (val invite = state.invite) {
             InviteState.None -> {
                 tvInviteCode.isVisible = false

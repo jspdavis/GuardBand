@@ -65,4 +65,13 @@ sealed interface HomeEvent {
      * [message] says why.
      */
     data class ShowCircleOnTrack(val message: String) : HomeEvent
+
+    /** The alert-notifications offer: ask for `POST_NOTIFICATIONS` (API 33+). */
+    object RequestNotificationPermission : HomeEvent
+
+    /** The offer turned the switch on and the phone allows it: start the alert watch. */
+    object StartAlertWatch : HomeEvent
+
+    /** The offer met a blocked phone: open this app's notification settings. */
+    object OpenNotificationSettings : HomeEvent
 }

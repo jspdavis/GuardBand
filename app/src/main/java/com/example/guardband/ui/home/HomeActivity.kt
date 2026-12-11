@@ -1,13 +1,18 @@
 package com.example.guardband.ui.home
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -25,7 +30,9 @@ import com.example.guardband.ui.consent.ConsentRequiredActivity
 import com.example.guardband.ui.contacts.ContactsFragment
 import com.example.guardband.ui.device.DeviceFragment
 import com.example.guardband.ui.login.LoginActivity
+import com.example.guardband.ui.notifications.AlertNotificationPrefs
 import com.example.guardband.ui.notifications.AlertNotificationsActivity
+import com.example.guardband.ui.notifications.AlertOfferDialog
 import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.ui.notifications.NotificationsFragment
 import com.example.guardband.ui.onboarding.OnboardingActivity
@@ -77,6 +84,10 @@ import kotlinx.coroutines.launch
  * ([HomeViewModel.onLaunchTargetRequested]). Once the gate opens, the alert
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
  *
+ * **A promotion to primary guardian** (Batch A, 2026-12-11) may bring up the
+ * alert-notifications offer ([HomeViewModel.alertOffer]), drawn by
+ * [AlertOfferDialog] as onboarding's is, with its permission request here.
+ *
  * View ids: fragment_container_home, view_home_nav_divider, bottom_nav_home,
  * fl_home_gate; in view_home_gate.xml, progress_home_gate, ll_home_gate_failed, tv_home_gate_failed,
  * btn_home_gate_retry.
@@ -95,6 +106,23 @@ class HomeActivity : AppCompatActivity() {
     private var tabsShown = false
 
     private val viewModel: HomeViewModel by viewModels { HomeViewModel.Factory }
+
+    /** The alert-notifications offer ([HomeViewModel.alertOffer]). */
+    private val alertOfferDialog by lazy {
+        AlertOfferDialog(
+            activity = this,
+            askedBefore = { AlertNotificationPrefs.from(this).permissionRequested },
+            onAccepted = viewModel::onAlertOfferAccepted,
+            onDismissed = viewModel::onAlertOfferDismissed
+        )
+    }
+
+    /** Registered before the Activity starts, as the Activity Result API requires. */
+    private val askNotificationPermission: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            viewModel.onNotificationPermissionResult(granted)
+            checkNotifications()
+        }
 
     /** Tag of the Fragment on screen: a tab or a pushed screen. */
     private var currentTag = HomeDestinations.TRACK
@@ -159,6 +187,11 @@ class HomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect(::handleEvent)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.alertOffer.collect(alertOfferDialog::render)
             }
         }
 
@@ -276,7 +309,44 @@ class HomeActivity : AppCompatActivity() {
                 show(HomeDestinations.TRACK)
                 Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
             }
+
+            // The alert-notifications offer. Sent only when the prompt can show, so API 33+.
+            HomeEvent.RequestNotificationPermission ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    askNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.onNotificationPermissionResult(granted = false)
+                }
+            HomeEvent.StartAlertWatch -> AlertWatch.start(this)
+            HomeEvent.OpenNotificationSettings ->
+                try {
+                    startActivity(AlertWatch.notificationSettingsIntent(this))
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.label_settings_alert_notifications_blocked, Toast.LENGTH_LONG).show()
+                }
         }
+    }
+
+    /**
+     * Track's alert reminder (Batch B) is checked again every time the app
+     * comes back: the phone's notification settings change outside it.
+     */
+    override fun onResume() {
+        super.onResume()
+        checkNotifications()
+    }
+
+    /** What the phone says now about notifications, for [HomeViewModel.onNotificationsChecked]. */
+    private fun checkNotifications() {
+        viewModel.onNotificationsChecked(
+            AlertWatch.permissionState(this, AlertNotificationPrefs.from(this).permissionRequested)
+        )
+    }
+
+    /** The offer's dialog goes with the Activity without counting as Not now. */
+    override fun onDestroy() {
+        alertOfferDialog.release()
+        super.onDestroy()
     }
 
     /** Replaces the whole task with [target], so Back cannot return here. */

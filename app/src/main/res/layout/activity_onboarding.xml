@@ -301,6 +301,17 @@
                         android:gravity="center"
                         android:text="@string/label_onboarding_invite_help"
                         android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
+
+                    <!-- Shown with the code: guardians must turn alert
+                         notifications on (2026-12-11). DESIGN: Jul -->
+                    <TextView
+                        android:id="@+id/tv_onboarding_invite_alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center"
+                        android:text="@string/label_invite_alerts_note"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
                 </LinearLayout>
 
                 <!-- Emergency contacts: the wearer's optional last step. The

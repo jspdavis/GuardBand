@@ -4,6 +4,7 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.ui.contacts.AddBlock
 import com.example.guardband.ui.contacts.ContactRow
 import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.ui.notifications.AlertOffer
 
 /** Why the onboarding screen was opened; decides where it starts and where Done goes. */
 enum class OnboardingMode {
@@ -76,7 +77,13 @@ data class OnboardingUiState(
      */
     val isMockBandAvailable: Boolean = false,
     /** The contacts step's list, as stored; empty until the first read lands. */
-    val contacts: List<EmergencyContact> = emptyList()
+    val contacts: List<EmergencyContact> = emptyList(),
+    /**
+     * The alert-notifications offer on screen (2026-12-11), a dialog; null
+     * when none is. The step it follows has already landed; the next one
+     * waits for the answer.
+     */
+    val alertOffer: AlertOffer? = null
 ) {
     /**
      * The contacts step's one button: "Skip for now" with none, "Continue"
@@ -119,4 +126,13 @@ sealed interface OnboardingEvent {
 
     /** Open the system contact picker (`PhoneContactPicker`). */
     object LaunchContactPicker : OnboardingEvent
+
+    /** Ask for `POST_NOTIFICATIONS` (API 33+); the answer goes to `onNotificationPermissionResult`. */
+    object RequestNotificationPermission : OnboardingEvent
+
+    /** The switch is on and the phone allows it: start the alert watch now (`AlertWatch.start`). */
+    object StartAlertWatch : OnboardingEvent
+
+    /** Open this app's page in the phone's notification settings. */
+    object OpenNotificationSettings : OnboardingEvent
 }

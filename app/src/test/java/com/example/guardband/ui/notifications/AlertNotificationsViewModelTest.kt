@@ -134,4 +134,14 @@ class AlertNotificationsViewModelTest {
             viewModel.events.first()
         )
     }
+
+    /** For the setup and promotion offers' hard-block check (AlertPermission, 2026-12-11). */
+    @Test
+    fun `asking for the permission marks it asked before, and only asking does`() = runTest {
+        viewModel.onAlertNotificationsToggled(on = true, notificationsAllowed = true, canAskPermission = false)
+        assertFalse(prefs.permissionRequested)
+
+        viewModel.onAlertNotificationsToggled(on = true, notificationsAllowed = false, canAskPermission = true)
+        assertTrue(prefs.permissionRequested)
+    }
 }

@@ -265,6 +265,62 @@
                 </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- The alert-notifications reminder (Batch B, 2026-12-11): a primary
+             guardian whose alert notifications are off or blocked. No dismiss
+             button: it goes when they are fixed. It takes the contact
+             prompt's slot, and the prompt returns once it goes. A tap on the
+             card or its button is the fix (HomeViewModel.onAlertReminderClicked).
+             The contact prompt's structure, unstyled. DESIGN: Jul -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_track_alert_reminder"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="16dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/surface_elevated"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="4dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ib_track_settings"
+            app:strokeColor="@color/divider"
+            app:strokeWidth="1dp"
+            tools:visibility="visible">
+
+                <LinearLayout
+                    android:id="@+id/ll_track_alert_reminder"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/tv_track_alert_reminder"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/label_track_alert_reminder_fallback"
+                        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_track_alert_reminder"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:text="@string/btn_alert_offer_turn_on" />
+                </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- The signal stub (2026-12-07; the check-in pill before, styled by
              ishi): the band's latest check-in or alert, in its type's colour,
              with how long ago. It replaced the status card. A tap shows it on

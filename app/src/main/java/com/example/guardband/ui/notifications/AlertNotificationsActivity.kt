@@ -3,8 +3,6 @@ package com.example.guardband.ui.notifications
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -16,8 +14,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -143,25 +139,11 @@ class AlertNotificationsActivity : AppCompatActivity() {
         }
     }
 
-    private fun notificationsAllowed(): Boolean =
-        NotificationManagerCompat.from(this).areNotificationsEnabled()
+    private fun notificationsAllowed(): Boolean = AlertWatch.notificationsAllowed(this)
 
-    /** The runtime prompt exists (API 33+) and has not been granted. */
-    private fun canAskPermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
+    private fun canAskPermission(): Boolean = AlertWatch.canAskPermission(this)
 
-    /** This app's notification page; the app's details page before API 26. */
-    private fun notificationSettingsIntent(): Intent =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.fromParts("package", packageName, null))
-        }
+    private fun notificationSettingsIntent(): Intent = AlertWatch.notificationSettingsIntent(this)
 
     private fun openSystemPage(intent: Intent) {
         try {
