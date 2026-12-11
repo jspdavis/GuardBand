@@ -375,6 +375,27 @@ class TrackViewModel(
         _events.trySend(TrackEvent.OpenCircleOnSafety(circleId))
     }
 
+    /**
+     * The green plus on the own band (2026-12-11): the existing invite, on
+     * the Safety tab's Circles section, where Create invite is the one tap
+     * that makes a code. Nothing is created here. Ignored when the plus is
+     * not offered ([TrackUiState.showInviteButton]): a tap racing a switch.
+     */
+    fun onInviteGuardianClicked() {
+        if (!_uiState.value.showInviteButton) return
+        _events.trySend(TrackEvent.OpenInvite)
+    }
+
+    /**
+     * "See members" on a guarded wearer's profile card: shows (or hides
+     * again) the Circle's member strip in the sheet, from the members
+     * listener Track already has. Only on the profile card.
+     */
+    fun onSeeMembersClicked() {
+        if (!_uiState.value.showProfileSheet) return
+        _uiState.update { it.copy(profileMembersShown = !it.profileMembersShown) }
+    }
+
     /** Manage one of the Circles the account owns, from the switcher on its own band. */
     fun onManageOwnedCircleClicked(circleId: String) {
         if (_uiState.value.ownedCircles.none { it.id == circleId }) return
@@ -436,9 +457,12 @@ class TrackViewModel(
         loaded: Boolean = true,
         failed: Boolean = false,
         panicAcks: Map<Long, Map<String, Long>> = emptyMap(),
-        panicStatuses: Map<Long, AlertStatus> = emptyMap()
+        panicStatuses: Map<Long, AlertStatus> = emptyMap(),
+        placeNames: Map<String, String> = emptyMap()
     ) {
         if (panicAcks != _uiState.value.panicAcks) _uiState.update { it.copy(panicAcks = panicAcks) }
+        // Names the alert screens already found: the profile card reads them, and asks for none.
+        if (placeNames != _uiState.value.placeNames) _uiState.update { it.copy(placeNames = placeNames) }
         if (panicStatuses != _uiState.value.panicStatuses) _uiState.update { it.copy(panicStatuses = panicStatuses) }
         pinSource = forShownBand(alerts)
         alertsLoaded = loaded
@@ -584,7 +608,8 @@ class TrackViewModel(
                 bandPanic = null,
                 trackingActive = false,
                 panicActive = false,
-                panicWithinCap = false
+                panicWithinCap = false,
+                profileMembersShown = false
             )
         }
     }

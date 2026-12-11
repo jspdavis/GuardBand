@@ -360,7 +360,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                         loaded = !state.isLoading,
                         failed = state.errorMessage != null,
                         panicAcks = state.acks,
-                        panicStatuses = state.statuses
+                        panicStatuses = state.statuses,
+                        // Only names already found: Track asks the geocoder for nothing.
+                        placeNames = state.placeNames
                     )
                 }
             }
@@ -1307,6 +1309,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
+            // The invite plus: the existing invite card, on Safety's Circles.
+            is TrackEvent.OpenInvite -> homeViewModel.onSafetySectionRequested(SafetySection.CIRCLES)
             // Manage Circle is the Safety tab since 2026-12-10: Circles for
             // the account's own, Watching for one it guards (2026-12-11).
             is TrackEvent.OpenCircleOnSafety -> homeViewModel.onSafetySectionRequested(

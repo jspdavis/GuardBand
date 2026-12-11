@@ -35,4 +35,10 @@ sealed interface TrackEvent {
 
     /** Open the onboarding screen's join step, the one place a code is typed. */
     object OpenJoinCircle : TrackEvent
+
+    /**
+     * The invite plus (2026-12-11): open the Safety tab on Circles, where
+     * the existing invite card makes a code on its own Create invite tap.
+     */
+    object OpenInvite : TrackEvent
 }

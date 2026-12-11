@@ -1501,4 +1501,118 @@ class TrackViewModelCircleTest {
         assertEquals(TrackView.Guarding(guarded), s.vm.uiState.value.selectedView)
         assertEquals("band-ana", s.bandStore.selected.value)
     }
+
+    // ── The sheet per view (2026-12-11, feature/track-sheet-views) ──────────
+
+    @Test
+    fun `the own band shows the Circle sheet and offers the invite plus`() = runTest {
+        val s = setUp()
+        val state = s.vm.uiState.value
+
+        assertTrue(state.isOwnBand)
+        assertFalse(state.showProfileSheet)
+        assertTrue(state.showInviteButton)
+    }
+
+    @Test
+    fun `a guarded band shows the profile card and no plus`() = runTest {
+        val s = setUp()
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+        val state = s.vm.uiState.value
+
+        assertFalse(state.isOwnBand)
+        assertTrue(state.showProfileSheet)
+        assertFalse(state.showInviteButton)
+    }
+
+    @Test
+    fun `a guardian with no band of its own gets no plus`() = runTest {
+        val s = setUp(ownBand = null, circles = listOf(guarded))
+        val state = s.vm.uiState.value
+
+        assertEquals(TrackView.Guarding(guarded), state.selectedView)
+        assertFalse(state.showInviteButton)
+    }
+
+    @Test
+    fun `the own band whose Circle is not made yet gets no plus`() = runTest {
+        val s = setUp(circles = listOf(guarded))
+
+        assertTrue(s.vm.uiState.value.isOwnBand)
+        assertFalse(s.vm.uiState.value.showInviteButton)
+    }
+
+    @Test
+    fun `the plus opens the invite and creates nothing`() = runTest {
+        val s = setUp()
+
+        s.vm.onInviteGuardianClicked()
+        advanceUntilIdle()
+
+        assertEquals(listOf<TrackEvent>(TrackEvent.OpenInvite), s.events)
+        // No code was made on the way: the invite card's own tap does that.
+        assertEquals(0, s.circles.regenerateCalls)
+    }
+
+    @Test
+    fun `the plus does nothing where it is not offered`() = runTest {
+        val s = setUp()
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+
+        s.vm.onInviteGuardianClicked()
+        advanceUntilIdle()
+
+        assertTrue(s.events.none { it is TrackEvent.OpenInvite })
+    }
+
+    @Test
+    fun `See members reveals the guarded Circle's strip and hides it again`() = runTest {
+        val s = setUp()
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+        assertFalse(s.vm.uiState.value.showProfileMembers)
+
+        s.vm.onSeeMembersClicked()
+        assertTrue(s.vm.uiState.value.showProfileMembers)
+        assertEquals(listOf(ana, meAsGuardian), s.vm.uiState.value.circleMembers)
+
+        s.vm.onSeeMembersClicked()
+        assertFalse(s.vm.uiState.value.showProfileMembers)
+    }
+
+    @Test
+    fun `See members does nothing on the own band`() = runTest {
+        val s = setUp()
+
+        s.vm.onSeeMembersClicked()
+
+        assertFalse(s.vm.uiState.value.profileMembersShown)
+    }
+
+    @Test
+    fun `switching band closes the revealed members`() = runTest {
+        val s = setUp()
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+        s.vm.onSeeMembersClicked()
+
+        s.vm.onViewSelected(CircleSelectionStore.PERSONAL_MODE_ID)
+        advanceUntilIdle()
+        s.vm.onViewSelected(guarded.id)
+        advanceUntilIdle()
+
+        assertFalse(s.vm.uiState.value.profileMembersShown)
+    }
+
+    @Test
+    fun `place names are only taken from the alert screens`() = runTest {
+        val s = setUp()
+        val names = mapOf("10.3000,123.9000" to "Ayala Ave, Makati")
+
+        s.vm.onAlertsChanged(emptyList(), placeNames = names)
+
+        assertEquals(names, s.vm.uiState.value.placeNames)
+    }
 }
