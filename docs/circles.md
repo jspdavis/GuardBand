@@ -1007,9 +1007,12 @@ stub do not.
   "On the move", else "Place name not available". **Track makes no
   geocoder call**: the notice covers alert positions only.
 - **Switching** collapses the sheet to its peek, only when the band
-  changes. The profile card has its own peek (`PROFILE_SHEET_PEEK_DP`,
-  DESIGN: Jul). The sheet holds no scrolling list, so there is no scroll
-  position to keep.
+  changes. The profile card has its own peek, **measured** to end at its
+  buttons' row (`ll_track_profile_actions`), so collapsed it never shows
+  View alerts or See members, even for a band with no location or status
+  yet, whose chips are gone (`PROFILE_SHEET_PEEK_DP`, DESIGN: Jul, only
+  until the card is first laid out). The sheet holds no scrolling list, so
+  there is no scroll position to keep.
 - **Known limit:** the plus lands on Safety's Circles section, whose invite
   card sits under the guardian list. With many guardians the user scrolls
   to it; landing on the card itself would need a change to the Safety tab.

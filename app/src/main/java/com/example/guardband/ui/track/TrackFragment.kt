@@ -88,7 +88,8 @@ import org.osmdroid.views.overlay.Overlay
  * `ll_track_profile_battery` (`iv_track_profile_battery`,
  * `tv_track_profile_battery`), `tv_track_profile_place`,
  * `tv_track_profile_status`, `tv_track_profile_checkin`,
- * `btn_track_profile_view_alerts`, `btn_track_profile_see_members`), plus the top bar's `ib_track_settings`
+ * `ll_track_profile_actions` (`btn_track_profile_view_alerts`,
+ * `btn_track_profile_see_members`)), plus the top bar's `ib_track_settings`
  * (top-left) and `ib_track_notifications` (top-right), placed as on the
  * Contacts and Device tabs.
  *
@@ -187,6 +188,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var tvProfileStatus: TextView
     private lateinit var tvProfileCheckIn: TextView
     private lateinit var btnProfileSeeMembers: Button
+    private lateinit var llProfileActions: View
+
+    /**
+     * The profile card's peek in pixels, measured from where its buttons
+     * start ([measureProfilePeek]); 0 until the card has been laid out,
+     * when [PROFILE_SHEET_PEEK_DP] stands in.
+     */
+    private var profilePeekPx = 0
 
     /**
      * The band the sheet was last rendered for, so it collapses to its peek
@@ -347,6 +356,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         tvProfileStatus = sheetPanel.findViewById(R.id.tv_track_profile_status)
         tvProfileCheckIn = sheetPanel.findViewById(R.id.tv_track_profile_checkin)
         btnProfileSeeMembers = sheetPanel.findViewById(R.id.btn_track_profile_see_members)
+        llProfileActions = sheetPanel.findViewById(R.id.ll_track_profile_actions)
+        // The card's height changes with its chips (none for a band that has
+        // sent nothing yet), so its peek is measured after every layout.
+        llSheetProfile.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            measureProfilePeek()
+        }
         // View alerts: Alert history, which already follows the band Track shows.
         sheetPanel.findViewById<Button>(R.id.btn_track_profile_view_alerts)
             .setOnClickListener { homeViewModel.onSeeAllAlertsClicked() }
@@ -512,6 +527,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         switcherPopup?.dismiss()
         switcherPopup = null
+        profilePeekPx = 0
         sheetBandId = null
         mapActive = null
         mapView.onDetach()
@@ -1032,6 +1048,41 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
+     * The collapsed sheet's height, and the `Space` the map's controls stack
+     * on, which follows it.
+     */
+    private fun applySheetPeek(peekPx: Int) {
+        val behavior = sheetBehavior ?: return
+        if (behavior.peekHeight != peekPx) behavior.peekHeight = peekPx
+        if (spaceSheetPeek.layoutParams.height != peekPx) {
+            spaceSheetPeek.layoutParams = spaceSheetPeek.layoutParams.apply { height = peekPx }
+        }
+    }
+
+    /**
+     * The profile card's peek: from the sheet's top edge down to where its
+     * buttons start, so collapsed it shows the name, the address and the
+     * chips, and never a slice of View alerts or See members. Measured,
+     * because the chips come and go (a band that has sent nothing has none)
+     * and the text grows with the font size. Applied on the next frame,
+     * never inside the layout pass that measured it.
+     */
+    private fun measureProfilePeek() {
+        if (!llSheetProfile.isVisible || llProfileActions.height == 0) return
+        var top = 0
+        var child: View = llProfileActions
+        while (child !== sheetPanel) {
+            top += child.top
+            child = child.parent as? View ?: return
+        }
+        if (top <= 0 || top == profilePeekPx) return
+        profilePeekPx = top
+        llSheetProfile.post {
+            if (view != null && llSheetProfile.isVisible) applySheetPeek(profilePeekPx)
+        }
+    }
+
+    /**
      * The sheet's top: the members of the Circle behind the view (the one
      * guarded, or the one the account owns), a tap on any of them or Manage
      * opening the Circle's screen. Hidden when there is no such Circle.
@@ -1045,11 +1096,10 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             hasCircle -> CIRCLE_SHEET_PEEK_DP
             else -> PERSONAL_SHEET_PEEK_DP
         }
-        val peekPx = (peekDp * resources.displayMetrics.density).toInt()
-        sheetBehavior?.peekHeight = peekPx
-        if (spaceSheetPeek.layoutParams.height != peekPx) {
-            spaceSheetPeek.layoutParams = spaceSheetPeek.layoutParams.apply { height = peekPx }
-        }
+        val peekPx =
+            if (state.showProfileSheet && profilePeekPx > 0) profilePeekPx
+            else (peekDp * resources.displayMetrics.density).toInt()
+        applySheetPeek(peekPx)
         if (!hasCircle) return
 
         val members = state.circleMembers.map { memberUi(it, state) }
@@ -1532,8 +1582,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         const val CIRCLE_SHEET_PEEK_DP = 172f
 
         /**
-         * The profile card's peek (2026-12-11): the name, the address and the
-         * chips; the buttons once dragged up. DESIGN: Jul
+         * The profile card's peek (2026-12-11) before the card is first laid
+         * out; after that it is measured to end above the buttons
+         * ([measureProfilePeek]). DESIGN: Jul
          */
         const val PROFILE_SHEET_PEEK_DP = 140f
 

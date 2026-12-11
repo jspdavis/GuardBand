@@ -121,8 +121,12 @@
             tools:text="Check-in · 4:12 PM" />
     </LinearLayout>
 
-    <!-- View alerts (Alert history for this band) and See members. -->
+    <!-- View alerts (Alert history for this band) and See members. The
+         collapsed sheet's peek ends at this row's top, measured
+         (TrackFragment.measureProfilePeek), so the buttons only show once
+         the sheet is dragged up, whichever chips are showing. -->
     <LinearLayout
+        android:id="@+id/ll_track_profile_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
