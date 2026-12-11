@@ -81,7 +81,9 @@ import kotlinx.coroutines.launch
  * ll_onboarding_contacts_banner, tv_onboarding_contacts_banner,
  * tv_onboarding_contacts_privacy, ll_onboarding_contacts_actions,
  * btn_onboarding_contacts_add, btn_onboarding_contacts_done,
- * ll_onboarding_join, et_onboarding_join_code, tv_onboarding_join_sharing
+ * ll_onboarding_join, fl_onboarding_join_code (ll_onboarding_join_boxes:
+ * tv_onboarding_join_box_1 to _8, under et_onboarding_join_code, an
+ * [InviteCodeField]), tv_onboarding_join_sharing
  * (who sees the phone number, static), tv_onboarding_join_already_member,
  * ll_onboarding_join_actions, btn_onboarding_join, btn_onboarding_join_skip,
  * tv_onboarding_error, progress_onboarding_busy, space_onboarding_bottom,
@@ -117,7 +119,7 @@ open class OnboardingActivity : AppCompatActivity() {
     private lateinit var done: View
     private lateinit var bandId: TextInputEditText
     private lateinit var phone: TextInputEditText
-    private lateinit var joinCode: TextInputEditText
+    private lateinit var joinCode: InviteCodeField
     private lateinit var inviteCode: TextView
     private lateinit var shareButton: MaterialButton
     private lateinit var inviteCreate: MaterialButton
@@ -168,6 +170,7 @@ open class OnboardingActivity : AppCompatActivity() {
         bandId = findViewById(R.id.et_onboarding_band_id)
         phone = findViewById(R.id.et_onboarding_phone)
         joinCode = findViewById(R.id.et_onboarding_join_code)
+        joinCode.bindBoxes(JOIN_CODE_BOXES.map { findViewById<TextView>(it) })
         inviteCode = findViewById(R.id.tv_onboarding_invite_code)
         shareButton = findViewById(R.id.btn_onboarding_share)
         inviteCreate = findViewById(R.id.btn_onboarding_invite_create)
@@ -307,8 +310,11 @@ open class OnboardingActivity : AppCompatActivity() {
         badge.isVisible = heading.badge != null
         heading.badge?.let(badge::setImageResource)
         stepCaption.setText(heading.caption)
-        // The contacts step starts at the top, as its list grows down.
-        topSpace.isVisible = state.screen != OnboardingScreen.CONTACTS
+        // The contacts step starts at the top, as its list grows down; the
+        // role step too, with the band under the question (Stitch band_role,
+        // 2026-12-12).
+        topSpace.isVisible =
+            state.screen != OnboardingScreen.CONTACTS && state.screen != OnboardingScreen.ROLE
         // INVISIBLE, not GONE, so the caption stays centred.
         backButton.visibility =
             if (OnboardingBackArrow.shown(mode, state.screen)) View.VISIBLE else View.INVISIBLE
@@ -520,6 +526,14 @@ open class OnboardingActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** The join step's eight code boxes, in order (Stitch join_as_guardian). */
+        private val JOIN_CODE_BOXES = listOf(
+            R.id.tv_onboarding_join_box_1, R.id.tv_onboarding_join_box_2,
+            R.id.tv_onboarding_join_box_3, R.id.tv_onboarding_join_box_4,
+            R.id.tv_onboarding_join_box_5, R.id.tv_onboarding_join_box_6,
+            R.id.tv_onboarding_join_box_7, R.id.tv_onboarding_join_box_8
+        )
+
         /**
          * Opens onboarding in [mode]: the gate mode as the always-light
          * [OnboardingGateActivity], every other mode as this class.

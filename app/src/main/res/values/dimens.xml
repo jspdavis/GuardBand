@@ -50,7 +50,12 @@
     <dimen name="login_footer_bottom">96dp</dimen>
 
     <!-- Consent (Stitch mockup) -->
-    <dimen name="consent_padding_vertical">64dp</dimen>
+    <!-- One screen, no scrolling (2026-12-12): the space above the title,
+         the smallest gap above the statement (room for Agree's spinner), and
+         the buttons' distance from the bottom, lower than before. -->
+    <dimen name="consent_padding_top">32dp</dimen>
+    <dimen name="consent_gap_min">40dp</dimen>
+    <dimen name="consent_buttons_bottom">24dp</dimen>
     <!-- The notice link's text lines up 32dp in, under the statement. -->
     <dimen name="consent_link_indent">24dp</dimen>
     <!-- A filled icon circle (consent's disclosures, a contact's initials). -->
@@ -59,7 +64,8 @@
     <!-- Onboarding (Stitch mockups) -->
     <dimen name="onboarding_top_bar_top">48dp</dimen>
     <dimen name="onboarding_footer_bottom">48dp</dimen>
-    <dimen name="onboarding_band_size">256dp</dimen>
+    <!-- band_role (2026-12-12): the band at most this square, near the top. -->
+    <dimen name="onboarding_band_size">336dp</dimen>
     <dimen name="onboarding_empty_top">48dp</dimen>
     <dimen name="onboarding_empty_text_width">240dp</dimen>
 </resources>

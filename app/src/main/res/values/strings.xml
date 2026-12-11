@@ -157,7 +157,10 @@
     <string name="label_contact_first_name">First name</string>
     <string name="label_contact_last_name">Last name</string>
     <string name="label_mobile_number">Mobile number</string>
-    <string name="hint_phone_placeholder">+63 9XX XXX XXXX</string>
+    <!-- After the flag (ic_flag_ph), which stands for +63 (Stitch, 2026-12-12).
+         09…, 639… and +639… are still accepted (SafetyContactRules). -->
+    <string name="hint_phone_placeholder">9XX XXX XXXX</string>
+    <string name="cd_phone_country_ph">Philippine number, +63</string>
     <string name="btn_contact_pick_phone">Choose from phone contacts</string>
     <string name="btn_contact_save">Save contact</string>
 
@@ -574,6 +577,8 @@
     <string name="subtitle_onboarding_join">Enter the invite code from the person you look out for.</string>
     <string name="label_onboarding_join_code">Invite code</string>
     <string name="label_onboarding_join_helper">Ask the band wearer to share their invite code.</string>
+    <!-- Between the invite code's two groups of four boxes (InviteCode.display). -->
+    <string name="label_invite_code_separator" translatable="false">-</string>
     <string name="btn_onboarding_not_now">Not now</string>
     <!-- The alert-notifications offer, after a join or a pairing (2026-12-11): the
          alert watch, and a primary guardian's panic alarm, are opt-in. DESIGN: Jul (wording) -->

@@ -422,4 +422,18 @@
     <style name="Widget.GuardBand.TextInputEditText.Stitch" parent="Widget.Material3.TextInputEditText.OutlinedBox.Dense">
         <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.BodyLg</item>
     </style>
+    <!-- One box of the join step's invite code (Stitch join_as_guardian,
+         2026-12-12): eight share the row, 6dp apart, title-md upper case. -->
+    <style name="Widget.GuardBand.CodeBox" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/input_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+        <item name="android:background">@drawable/bg_code_box</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.TitleMd</item>
+    </style>
 </resources>
