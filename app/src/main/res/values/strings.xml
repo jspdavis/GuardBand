@@ -108,25 +108,27 @@
 
     <!-- The signal stub (2026-12-07; the check-in pill before): the band's
          latest check-in or alert. DESIGN: Jul -->
-    <string name="label_track_checkin_header">Last check-in</string>
-    <string name="label_track_signal_header">Latest from the band</string>
-    <string name="label_track_signal_panic">Panic alert</string>
-    <string name="label_track_signal_no_band">No band to show yet</string>
+    <string name="label_track_signal_panic">Panic</string>
+    <string name="label_track_signal_acknowledged">Acknowledged</string>
+    <string name="label_track_signal_checkin">Check-in</string>
+    <string name="label_track_signal_acknowledged_by">Acknowledged by %1$s</string>
+    <string name="label_track_signal_acknowledged_by_more">Acknowledged by %1$s +%2$d</string>
+    <string name="label_track_signal_resolved">Resolved</string>
+    <string name="label_track_signal_battery">Battery %1$d%%</string>
+    <string name="label_track_signal_alert">Alert</string>
+    <string name="label_track_signal_join">Join a Circle</string>
+    <string name="label_track_time_now">now</string>
+    <string name="label_track_time_minutes">%1$dm</string>
+    <string name="label_track_time_hours">%1$dh</string>
+    <string name="label_track_time_days">%1$dd</string>
     <string name="label_track_signal_loading">Checking…</string>
     <string name="label_track_signal_none">Nothing recent</string>
     <string name="label_track_signal_unavailable">Unavailable</string>
-    <string name="label_track_signal_time_unknown">Time unknown</string>
     <string name="cd_track_signal">%1$s, %2$s</string>
     <!-- The face pin and the stub's second line (2026-12-11, feature/track-always-pin) -->
-    <string name="label_track_signal_panic_acknowledged">Panic acknowledged</string>
-    <string name="label_track_signal_panic_resolved">Panic resolved</string>
-    <string name="label_track_signal_last_checkin">Last check-in: %1$s</string>
     <string name="label_track_signal_no_location">No location yet</string>
     <!-- The stub's header for a low-battery signal with a reading (2026-12-11). -->
-    <string name="label_track_signal_low_battery">Low battery · %1$d%%</string>
     <!-- The stub's second line, in orange, under a check-in or an unanswered panic. -->
-    <string name="label_track_signal_battery_low">Battery low: %1$d%%</string>
-    <string name="cd_track_signal_with_extra">%1$s, %2$s. %3$s</string>
     <string name="label_track_last_seen">Last seen %1$s</string>
     <string name="label_track_last_seen_unknown">Last seen: time unknown</string>
     <!-- Under an acknowledged panic's amber face pin (2026-12-11). -->
@@ -141,7 +143,7 @@
 
     <!-- Contacts -->
     <string name="label_contacts_title">Safety</string>
-    <string name="label_contacts_empty">No contacts yet. When you press your band\'s panic button, it texts each person here your first name and a map link to where you are.</string>
+    <string name="label_contacts_empty">Add up to 3 people who will receive SMS alerts with your location when you press your band\'s panic button.</string>
     <string name="cd_delete_contact">Delete contact</string>
     <string name="cd_edit_contact">Edit contact</string>
     <!-- A contact row's more button (Stitch mockup): opens Edit and Delete. -->
@@ -157,7 +159,10 @@
     <string name="label_contact_first_name">First name</string>
     <string name="label_contact_last_name">Last name</string>
     <string name="label_mobile_number">Mobile number</string>
-    <string name="hint_phone_placeholder">+63 9XX XXX XXXX</string>
+    <!-- After the flag (ic_flag_ph), which stands for +63 (Stitch, 2026-12-12).
+         09…, 639… and +639… are still accepted (SafetyContactRules). -->
+    <string name="hint_phone_placeholder">9XX XXX XXXX</string>
+    <string name="cd_phone_country_ph">Philippine number, +63</string>
     <string name="btn_contact_pick_phone">Choose from phone contacts</string>
     <string name="btn_contact_save">Save contact</string>
 
@@ -166,7 +171,7 @@
     <!-- The Safety tab's Circle half (2026-12-10). DESIGN: Jul (wording) -->
     <string name="label_safety_watchers_title">Circles</string>
     <string name="label_safety_watchers_note">You can choose up to 3 primary guardians.</string>
-    <string name="label_safety_watchers_full">You have 3 primary guardians. Turn one off to choose another.</string>
+    <string name="label_safety_watchers_full">You have 3 primary guardians. Remove one\'s primary status to choose another.</string>
     <string name="label_safety_watchers_empty">No one yet. Create an invite and share it with the people who look out for you.</string>
     <string name="label_safety_primary">Primary</string>
     <string name="btn_safety_invite_revoke">Cancel code</string>
@@ -174,17 +179,50 @@
     <string name="btn_contacts_from_circle">Add from your Circle</string>
     <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
     <string name="title_pick_from_circle">Add from your Circle</string>
-    <string name="title_safety_no_band">Not on a band yet</string>
-    <string name="label_safety_no_band">Pair a band to choose who watches over you and who it texts when you need help.</string>
+    <string name="title_safety_no_band">No band paired yet</string>
+    <string name="label_safety_no_band">Pair a GuardBand to create your own safety circle and add primary guardians.</string>
     <string name="btn_safety_pair">Pair a band</string>
     <string name="label_safety_guarding_title">Watching</string>
-    <string name="label_safety_watching_empty">You aren\'t watching anyone yet. Join a Circle with the code its wearer shares.</string>
+    <string name="label_safety_watching_empty">Join a circle with an invite code to watch over family or friends and receive their alerts.</string>
     <string name="cd_safety_sections">Safety sections</string>
+    <!-- The Safety tab, from the Stitch safety_* mockups (2026-12-12) -->
+    <string name="title_contacts_empty">No emergency contacts yet</string>
+    <string name="label_safety_no_band_contacts">Pair a GuardBand to add emergency contacts who receive alerts when you need help.</string>
+    <string name="btn_safety_join_someone">Join someone\'s circle</string>
+    <string name="title_safety_watching_empty">Not watching anyone yet</string>
+    <string name="title_safety_members">Members</string>
+    <string name="title_safety_invite">Invite</string>
+    <string name="label_safety_you">You</string>
+    <string name="label_safety_role_wearer">Wearer</string>
+    <string name="label_safety_role_primary">Primary</string>
+    <string name="label_safety_role_guardian">Guardian</string>
+    <string name="label_safety_role_primary_guardian">Primary Guardian</string>
+    <string name="label_safety_role_supporting">Supporting Guardian</string>
+    <string name="label_safety_member_manage">Manage %1$s\'s role or remove them from your circle.</string>
+    <string name="btn_safety_make_primary">Make primary</string>
+    <string name="btn_safety_remove_primary">Remove primary status</string>
+    <string name="btn_safety_remove_member">Remove from circle</string>
+    <string name="btn_safety_view_map">View Map</string>
+    <string name="btn_safety_join_another">Join another circle</string>
+    <string name="cd_safety_member_details">%1$s, %2$s</string>
+    <string name="cd_safety_member_action">Manage</string>
+    <string name="cd_safety_contact_action">Edit or delete</string>
+    <plurals name="label_safety_watching_count">
+        <item quantity="one">%d circle you\'re watching</item>
+        <item quantity="other">%d circles you\'re watching</item>
+    </plurals>
+    <!-- A Watching card's band strip and dot (2026-12-12): "Reporting", never "Online". -->
+    <string name="label_safety_band_line">%1$s · %2$s</string>
+    <string name="label_safety_band_not_yet">No reports yet</string>
+    <string name="label_safety_battery">%1$d%%</string>
+    <string name="cd_safety_band_reporting">%1$s\'s band is reporting</string>
+    <string name="cd_safety_band_quiet">%1$s\'s band is not reporting right now</string>
+    <string name="cd_safety_battery">Battery %1$d percent</string>
     <string name="label_safety_guarded_primary">You\'re one of their primary guardians.</string>
-    <string name="btn_safety_step_down">Stop being primary</string>
+    <string name="btn_safety_step_down">Step down as Primary</string>
     <string name="label_onboarding_join_sharing">Joining shares your phone number, if you\'ve added one, with this wearer only.</string>
     <string name="btn_contacts_pick">Pick from contacts</string>
-    <string name="btn_contacts_type">Type a number</string>
+    <string name="btn_contacts_type">Add manually</string>
     <string name="label_contacts_full">3 of 3 contacts. Remove one to add another.</string>
     <string name="label_contacts_full_untexted">3 of 3 contacts. A contact the band does not text still counts: remove one to add another.</string>
     <plurals name="label_contacts_over_cap">
@@ -447,7 +485,6 @@
     <!-- Batch C1: who acknowledged a panic. DESIGN: Jul -->
     <string name="label_on_it_one">%1$s is on it</string>
     <string name="label_on_it_someone">A guardian</string>
-    <string name="label_track_signal_on_it">%1$s · %2$s</string>
     <plurals name="label_on_it_more">
         <item quantity="one">%1$s and %2$d other are on it</item>
         <item quantity="other">%1$s and %2$d others are on it</item>
@@ -471,8 +508,37 @@
     <string name="label_track_profile_on_the_move">On the move</string>
     <string name="label_track_profile_place_updated">%1$s · Last updated %2$s</string>
     <string name="label_track_profile_place_updated_unknown">%1$s · Last updated: time unknown</string>
-    <string name="label_track_profile_checkin">Check-in · %1$s</string>
-    <string name="cd_track_profile_checkin">Last check-in at %1$s</string>
+    <string name="label_track_profile_checkin">Check-in %1$s ago</string>
+    <string name="label_track_profile_checkin_now">Check-in just now</string>
+    <string name="label_track_profile_checkin_unknown">Check-in</string>
+    <string name="label_track_profile_seen">Seen %1$s ago</string>
+    <string name="label_track_profile_seen_now">Seen just now</string>
+    <string name="label_track_profile_seen_unknown">Seen: unknown</string>
+    <string name="cd_track_profile_checkin">Last check-in %1$s</string>
+
+    <!-- Track, from the Stitch mockups (2026-12-12). The profile card during
+         an unanswered panic (home_track_watcher_alert); the stub's time after
+         its header ("Last check-in · 4 min ago"); the switcher sheet. -->
+    <string name="label_track_profile_panic_title">Panic triggered</string>
+    <string name="label_track_profile_panic_detail">Triggered at %1$s</string>
+    <string name="label_track_profile_panic_detail_on_it">Triggered at %1$s · %2$s</string>
+    <string name="btn_track_profile_track_incident">Track incident</string>
+    <string name="label_track_signal_time">· %1$s</string>
+    <string name="cd_track_switcher_close">Close the switcher</string>
+    <string name="cd_track_switcher_row">%1$s, %2$s</string>
+    <string name="cd_circle_member_primary">Primary guardian</string>
+    <string name="label_switcher_wearer">Wearer</string>
+    <plurals name="label_switcher_wearer_members">
+        <item quantity="one">Wearer · %1$d member</item>
+        <item quantity="other">Wearer · %1$d members</item>
+    </plurals>
+    <plurals name="label_switcher_guardian_members">
+        <item quantity="one">Guardian · %1$d member</item>
+        <item quantity="other">Guardian · %1$d members</item>
+    </plurals>
+    <!-- The Incident view's one action (Stitch track_incident_*). -->
+    <string name="action_mark_acknowledged">Mark as Acknowledged</string>
+    <string name="action_mark_resolved">Mark as Resolved</string>
 
     <!-- Wearer switcher strings -->
     <string name="label_track_my_band">My band</string>
@@ -485,12 +551,7 @@
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>
     <string name="cd_circle_remove_member">Remove member from Circle</string>
-    <plurals name="label_circle_members_count">
-        <item quantity="one">%1$d member</item>
-        <item quantity="other">%1$d members</item>
-    </plurals>
     <string name="label_circle_personal_mode">My band</string>
-    <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
     <!-- DESIGN: Jul (wording). A Circle has no name since 2026-12-10: it is called after its wearer. -->
@@ -516,7 +577,7 @@
     <string name="label_circle_invite_expires_soon">Expires in &lt;1h</string>
     <string name="btn_circle_copy_code">Copy</string>
     <string name="btn_circle_share_code">Share</string>
-    <string name="btn_circle_regenerate_code">Regenerate</string>
+    <string name="btn_circle_regenerate_code">Generate new code</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
     <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>
@@ -574,6 +635,8 @@
     <string name="subtitle_onboarding_join">Enter the invite code from the person you look out for.</string>
     <string name="label_onboarding_join_code">Invite code</string>
     <string name="label_onboarding_join_helper">Ask the band wearer to share their invite code.</string>
+    <!-- Between the invite code's two groups of four boxes (InviteCode.display). -->
+    <string name="label_invite_code_separator" translatable="false">-</string>
     <string name="btn_onboarding_not_now">Not now</string>
     <!-- The alert-notifications offer, after a join or a pairing (2026-12-11): the
          alert watch, and a primary guardian's panic alarm, are opt-in. DESIGN: Jul (wording) -->

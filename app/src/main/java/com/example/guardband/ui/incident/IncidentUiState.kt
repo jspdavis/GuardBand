@@ -3,6 +3,7 @@ package com.example.guardband.ui.incident
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.CircleMember
+import com.example.guardband.data.model.CircleRole
 import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.ui.alert.PanicChoices
 import com.example.guardband.ui.alert.PanicViewer
@@ -74,6 +75,26 @@ data class IncidentUiState(
 
     /** The status menu's entries for this viewer. */
     val statusChoices: List<StatusChoice> get() = PanicChoices.choicesFor(viewer)
+
+    /**
+     * The one Mark as button under the summary (Stitch track_incident_*,
+     * 2026-12-12), or null when there is nothing left for this viewer to
+     * mark: Acknowledge for a guardian who is not on it yet; then Resolve
+     * for the wearer and a primary guardian; nothing once it is Resolved,
+     * or for a supporting guardian who has acknowledged. The status menu
+     * (a tap on the chip) still offers every choice the viewer has.
+     */
+    val primaryAction: StatusChoice?
+        get() = when {
+            incident == null -> null
+            status == AlertStatus.RESOLVED -> null
+            showsAcknowledge -> StatusChoice.ACKNOWLEDGE
+            StatusChoice.RESOLVE in statusChoices -> StatusChoice.RESOLVE
+            else -> null
+        }
+
+    /** The band's wearer, for the face at the end of the path; null until the members are read. */
+    val wearer: CircleMember? get() = members.firstOrNull { it.role == CircleRole.WEARER }
 
     /** How long ago the panic was; null before it is read or when its time is unreadable. */
     val panicElapsed: Elapsed? get() = incident?.panic?.let(::elapsedOf)

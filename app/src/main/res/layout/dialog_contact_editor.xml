@@ -139,14 +139,20 @@
         android:text="@string/label_mobile_number"
         android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-    <!-- The helper says what the number will be stored as (ContactDialogs). -->
+    <!-- The helper says what the number will be stored as (ContactDialogs).
+         The flag leads the field, as on onboarding's phone step (2026-12-12);
+         white in multiply mode keeps its colours. -->
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/til_contact_phone_input"
         style="@style/Widget.GuardBand.TextInputLayout.Stitch"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/spacing_xs"
-        app:placeholderText="@string/hint_phone_placeholder">
+        app:placeholderText="@string/hint_phone_placeholder"
+        app:startIconContentDescription="@string/cd_phone_country_ph"
+        app:startIconDrawable="@drawable/ic_flag_ph"
+        app:startIconTint="@color/white"
+        app:startIconTintMode="multiply">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/contact_phone_input"

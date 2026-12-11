@@ -1,82 +1,108 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One guardian of the wearer's Circle on the Safety tab (2026-12-10): the
-     face, the name, the Primary switch and Remove. DESIGN: Jul -->
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+    One member of the wearer's Circle on the Safety tab (Stitch
+    safety_circles, 2026-12-12): the face, the name and a role badge. You
+    come first, as the Wearer, with a 2dp brand ring; each guardian has a
+    1dp brand ring at 50% and a Primary or Guardian badge, and holding
+    the row opens the member dialog (a tap does nothing) (Make primary or Remove primary status,
+    Remove from circle). Bound by WatcherAdapter.
+
+    View ids: card_safety_watcher, iv_safety_watcher_avatar,
+    tv_safety_watcher_initials, view_safety_watcher_ring,
+    tv_safety_watcher_name, ll_safety_watcher_badge,
+    iv_safety_watcher_badge_icon, tv_safety_watcher_badge.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_safety_watcher"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
-    app:strokeWidth="0dp">
+    android:layout_marginBottom="@dimen/spacing_sm"
+    android:background="@drawable/bg_safety_row"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/spacing_md"
+    android:paddingTop="@dimen/spacing_sm"
+    android:paddingEnd="@dimen/spacing_md"
+    android:paddingBottom="@dimen/spacing_sm">
+
+    <FrameLayout
+        android:layout_width="44dp"
+        android:layout_height="44dp">
+
+        <ImageView
+            android:id="@+id/iv_safety_watcher_avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_avatar_icon"
+            android:importantForAccessibility="no"
+            android:padding="10dp"
+            android:src="@drawable/ic_profile"
+            app:tint="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/tv_safety_watcher_initials"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_avatar_initials_tint"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/brand_primary_dark"
+            android:visibility="gone"
+            tools:text="JM"
+            tools:visibility="visible" />
+
+        <!-- The ring: its colour and width are set per row in code. -->
+        <View
+            android:id="@+id/view_safety_watcher_ring"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_member_avatar_ring"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="12dp">
-
-        <FrameLayout
-            android:layout_width="40dp"
-            android:layout_height="40dp">
-
-            <ImageView
-                android:id="@+id/iv_safety_watcher_avatar"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_avatar_icon"
-                android:importantForAccessibility="no"
-                android:padding="9dp"
-                android:src="@drawable/ic_profile"
-                app:tint="@color/text_secondary" />
-
-            <TextView
-                android:id="@+id/tv_safety_watcher_initials"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_avatar_initials"
-                android:fontFamily="@font/inter_semibold"
-                android:gravity="center"
-                android:importantForAccessibility="no"
-                android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                android:textColor="@color/white"
-                android:visibility="gone"
-                tools:text="AR"
-                tools:visibility="visible" />
-        </FrameLayout>
+        android:layout_marginStart="@dimen/spacing_md"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/tv_safety_watcher_name"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_primary"
-            tools:text="Ana Reyes" />
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            tools:text="Julian Miguel" />
 
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/sw_safety_watcher_primary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/label_safety_primary"
-            android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall" />
+        <LinearLayout
+            android:id="@+id/ll_safety_watcher_badge"
+            style="@style/Widget.GuardBand.RoleBadge"
+            android:layout_marginTop="2dp">
 
-        <ImageButton
-            android:id="@+id/ib_safety_watcher_remove"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="4dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_circle_remove_member"
-            android:src="@drawable/ic_delete"
-            app:tint="@color/error_red" />
+            <ImageView
+                android:id="@+id/iv_safety_watcher_badge_icon"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shield"
+                app:tint="@color/brand_primary_dark" />
+
+            <TextView
+                android:id="@+id/tv_safety_watcher_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                android:textColor="@color/brand_primary_dark"
+                tools:text="@string/label_safety_role_primary" />
+        </LinearLayout>
     </LinearLayout>
-
-</com.google.android.material.card.MaterialCardView>
+</LinearLayout>

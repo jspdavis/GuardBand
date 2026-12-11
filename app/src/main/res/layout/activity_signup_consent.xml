@@ -5,6 +5,14 @@
     title, two disclosures with filled icon circles, the statement on the
     checkbox, the notice link under it, and Decline / Agree as a pair.
 
+    One screen, never scrolled (2026-12-12): the content fills the space
+    above the buttons. Every gap has a fixed minimum; the two flexible gaps
+    (sp_signup_consent_gap_top, fl_signup_consent_gap) share whatever height
+    is left over, so a tall phone spreads out and a short one closes up. The
+    spinner shown while Agree saves sits in the second gap, so it moves
+    nothing. A very large font scale on a small phone can clip the bottom of
+    the statement: there is no scrolling to fall back on.
+
     The layout keeps sign-up's name and ids: the statement, the checkbox and
     the notice button are the ones CONSENT_VERSION refers to.
     btn_signup_consent_create stays disabled until the box is ticked.
@@ -17,186 +25,192 @@
     android:layout_height="match_parent"
     tools:context=".ui.consent.ConsentRequiredActivity">
 
-    <!-- Scrolls only when it has to (large font scale, small screen);
-         otherwise fillViewport keeps the content centred, as in the mockup. -->
-    <ScrollView
+    <LinearLayout
+        android:id="@+id/ll_signup_consent_content"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:fillViewport="true"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/page_margin"
+        android:paddingTop="@dimen/consent_padding_top"
         app:layout_constraintBottom_toTopOf="@id/ll_signup_consent_buttons"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
-            android:id="@+id/ll_signup_consent_content"
+        <TextView
+            android:id="@+id/tv_signup_consent_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/page_margin"
-            android:paddingTop="@dimen/consent_padding_vertical"
-            android:paddingBottom="@dimen/spacing_lg">
+            android:accessibilityHeading="true"
+            android:gravity="center"
+            android:text="@string/label_signup_consent_title"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+            android:textColor="@color/brand_primary_dark"
+            tools:targetApi="28" />
 
-            <TextView
-                android:id="@+id/tv_signup_consent_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:gravity="center"
-                android:text="@string/label_signup_consent_title"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
-                android:textColor="@color/brand_primary_dark"
-                tools:targetApi="28" />
+        <TextView
+            android:id="@+id/tv_signup_consent_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_sm"
+            android:gravity="center"
+            android:text="@string/label_signup_consent_subtitle"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
 
-            <TextView
-                android:id="@+id/tv_signup_consent_subtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_sm"
-                android:gravity="center"
-                android:text="@string/label_signup_consent_subtitle"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+        <!-- Flexible gap: at least spacing_lg, plus a share of the spare height. -->
+        <Space
+            android:id="@+id/sp_signup_consent_gap_top"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="@dimen/spacing_lg"
+            android:layout_weight="1" />
 
-            <!-- Disclosure 1: the band's location -->
+        <!-- Disclosure 1: the band's location -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/icon_circle_size"
+                android:layout_height="@dimen/icon_circle_size"
+                android:background="@drawable/bg_icon_circle_filled"
+                android:contentDescription="@null"
+                android:padding="10dp"
+                android:src="@drawable/ic_map_pin"
+                app:tint="@color/on_primary" />
+
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_xl"
-                android:orientation="horizontal">
+                android:layout_marginStart="@dimen/spacing_md"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:layout_width="@dimen/icon_circle_size"
-                    android:layout_height="@dimen/icon_circle_size"
-                    android:background="@drawable/bg_icon_circle_filled"
-                    android:contentDescription="@null"
-                    android:padding="10dp"
-                    android:src="@drawable/ic_map_pin"
-                    app:tint="@color/on_primary" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tv_signup_consent_location_title"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/spacing_md"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:text="@string/label_signup_consent_location_title"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                    <TextView
-                        android:id="@+id/tv_signup_consent_location_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/label_signup_consent_location_title"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
-
-                    <TextView
-                        android:id="@+id/tv_signup_consent_location_desc"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="@string/label_signup_consent_location_desc"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
-                </LinearLayout>
+                <TextView
+                    android:id="@+id/tv_signup_consent_location_desc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    android:text="@string/label_signup_consent_location_desc"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
             </LinearLayout>
+        </LinearLayout>
 
-            <!-- Disclosure 2: emergency contacts -->
+        <!-- Disclosure 2: emergency contacts -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/icon_circle_size"
+                android:layout_height="@dimen/icon_circle_size"
+                android:background="@drawable/bg_icon_circle_filled"
+                android:contentDescription="@null"
+                android:padding="10dp"
+                android:src="@drawable/ic_group"
+                app:tint="@color/on_primary" />
+
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_lg"
-                android:orientation="horizontal">
+                android:layout_marginStart="@dimen/spacing_md"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:layout_width="@dimen/icon_circle_size"
-                    android:layout_height="@dimen/icon_circle_size"
-                    android:background="@drawable/bg_icon_circle_filled"
-                    android:contentDescription="@null"
-                    android:padding="10dp"
-                    android:src="@drawable/ic_group"
-                    app:tint="@color/on_primary" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tv_signup_consent_contacts_title"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/spacing_md"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:text="@string/label_signup_consent_contacts_title"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                    <TextView
-                        android:id="@+id/tv_signup_consent_contacts_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/label_signup_consent_contacts_title"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
-
-                    <TextView
-                        android:id="@+id/tv_signup_consent_contacts_desc"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="@string/label_signup_consent_contacts_desc"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
-                </LinearLayout>
+                <TextView
+                    android:id="@+id/tv_signup_consent_contacts_desc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    android:text="@string/label_signup_consent_contacts_desc"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Flexible gap: at least the spinner's height, plus a share of
+             the spare height. The spinner (Agree's write) shows in it. -->
+        <FrameLayout
+            android:id="@+id/fl_signup_consent_gap"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="@dimen/consent_gap_min">
 
             <ProgressBar
                 android:id="@+id/progress_signup_consent"
                 style="@style/Widget.AppCompat.ProgressBar"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/spacing_lg"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
                 android:indeterminateTint="@color/brand_primary"
                 android:visibility="gone"
                 tools:visibility="visible" />
+        </FrameLayout>
 
-            <!-- The statement is the checkbox's own label, so tapping the text
-                 toggles it and TalkBack reads the two as one control.
-                 The statement stays plain text and the link is the separate
-                 button below it. A ClickableSpan inside a checkbox label fights
-                 the toggle (a tap on the link would also tick the box, or not,
-                 depending on where exactly it landed) and costs the
-                 single-control reading above. -->
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/cb_signup_consent"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_xl"
-                android:paddingStart="@dimen/spacing_sm"
-                android:paddingEnd="0dp"
-                android:text="@string/label_signup_consent_statement"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
-                app:buttonTint="@color/brand_primary" />
+        <!-- The statement is the checkbox's own label, so tapping the text
+             toggles it and TalkBack reads the two as one control.
+             The statement stays plain text and the link is the separate
+             button below it. A ClickableSpan inside a checkbox label fights
+             the toggle (a tap on the link would also tick the box, or not,
+             depending on where exactly it landed) and costs the
+             single-control reading above. -->
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/cb_signup_consent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingEnd="0dp"
+            android:text="@string/label_signup_consent_statement"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+            app:buttonTint="@color/brand_primary" />
 
-            <!-- The notice itself, opened in the browser. A hosted page rather
-                 than an in-app screen, so somebody who has uninstalled GuardBand
-                 can still read what they agreed to. Its URL is
-                 HostedPages.privacyNotice. Indented to line up with the
-                 statement, as in the mockup. -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_signup_consent_privacy"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/consent_link_indent"
-                android:layout_marginTop="@dimen/spacing_sm"
-                android:minHeight="48dp"
-                android:paddingHorizontal="@dimen/spacing_sm"
-                android:text="@string/btn_signup_consent_privacy"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
-                android:textColor="@color/brand_primary_dark" />
-        </LinearLayout>
-    </ScrollView>
+        <!-- The notice itself, opened in the browser. A hosted page rather
+             than an in-app screen, so somebody who has uninstalled GuardBand
+             can still read what they agreed to. Its URL is
+             HostedPages.privacyNotice. Indented to line up with the
+             statement, as in the mockup. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_signup_consent_privacy"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/consent_link_indent"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:minHeight="48dp"
+            android:paddingHorizontal="@dimen/spacing_sm"
+            android:text="@string/btn_signup_consent_privacy"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/brand_primary_dark" />
+    </LinearLayout>
 
     <!-- Decline (outlined) and Agree (filled), side by side. Agree and Retry
          share the second slot: render() shows exactly one. Retry resumes at
-         the write. -->
+         the write. Lower than before (2026-12-12), to give the notice
+         button room above them. -->
     <LinearLayout
         android:id="@+id/ll_signup_consent_buttons"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/page_margin"
         android:layout_marginTop="@dimen/spacing_md"
-        android:layout_marginBottom="@dimen/consent_padding_vertical"
+        android:layout_marginBottom="@dimen/consent_buttons_bottom"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

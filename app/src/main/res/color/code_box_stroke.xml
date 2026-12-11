@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An invite code box's border at rest: brand_primary at 50% (Stitch
+     join_as_guardian, 2026-12-12). The current box is bg_code_box's own. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.5" android:color="@color/brand_primary" />
+</selector>

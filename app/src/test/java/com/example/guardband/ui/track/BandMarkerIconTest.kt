@@ -81,9 +81,12 @@ class BandMarkerIconTest {
         icon.bind(BandMarkerFace(photoUrl = null, initials = "AR"))
         val bitmap = (drawn.single() as BitmapDrawable).bitmap
 
-        // 58 x 66 dp, tip 62 dp down at the centre.
+        // 100 x 100 dp with the halos (Stitch, 2026-12-12), the tip 87 dp
+        // down at the centre: halo radius 48 + pad 2, then ring 28 + pointer 9.
         assertEquals(0.5f, icon.anchorU, 0.01f)
-        assertEquals(62f / 66f, icon.anchorV, 0.02f)
-        assertEquals(58f / 66f, bitmap.width.toFloat() / bitmap.height, 0.02f)
+        assertEquals(87f / 100f, icon.anchorV, 0.02f)
+        assertEquals(1f, bitmap.width.toFloat() / bitmap.height, 0.02f)
+        // The bubble opens over the ring's top, not over the halos.
+        assertEquals(22f / 100f, icon.infoAnchorV, 0.02f)
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round map-control icon during a panic (Stitch home_track_watcher_alert):
+     red, greyed out while disabled like map_control_icon. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/text_hint" android:state_enabled="false" />
+    <item android:color="@color/alert_panic" />
+</selector>

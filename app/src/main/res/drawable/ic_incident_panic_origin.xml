@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Incident view's panic origin (Stitch, 2026-12-12): a red disc in a
+     2dp surface rim with the report symbol, anchored at its centre. The
+     rim is surface_bg, so it reads on the dark map too. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:fillColor="@color/alert_panic"
+        android:strokeColor="@color/surface_bg"
+        android:strokeWidth="2"
+        android:pathData="M18,1A17,17 0,1 1,18 35A17,17 0,1 1,18 1z" />
+    <group
+        android:translateX="9"
+        android:translateY="9"
+        android:scaleX="0.75"
+        android:scaleY="0.75">
+        <path
+            android:fillColor="@color/on_panic"
+            android:pathData="M15.73,3H8.27L3,8.27v7.46L8.27,21h7.46L21,15.73V8.27L15.73,3zM12,17.3c-0.72,0 -1.3,-0.58 -1.3,-1.3 0,-0.72 0.58,-1.3 1.3,-1.3 0.72,0 1.3,0.58 1.3,1.3 0,0.72 -0.58,1.3 -1.3,1.3zM13,13h-2V7h2v6z" />
+    </group>
+</vector>

@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1635 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `feature/track-sheet-views` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1683 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `fix/ui-fixes` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -42,6 +42,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
+| `fix/ui-fixes` | Cut from `mvvm-main` at `ef59596` (2026-12-12). The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -117,9 +118,10 @@ com/example/guardband/
 │   │                 deletion, consent, onboarding); a tapped alert notification's band
 │   ├── track/          Track tab (default): one band at a time: the signal stub (TrackSignal, 2026-12-07:
 │   │                 the band's latest check-in or alert; a tap shows it on the map), the switcher pill
-│   │                 (TrackViews: "My band", then each Circle guarded, plus Join, New Circle and Manage),
+│   │                 (TrackViews: "My band", then each Circle guarded, plus Join and Manage; a sheet
+│   │                 from the top over a dim since the Stitch mockups, 2026-12-12),
 │   │                 the emergency-contact prompt (ContactPromptPrefs), and the map, always shown but
-│   │                 with the band on it only during a panic or tracking (2026-12-07); gear + bell,
+│   │                 with the band on it only during a panic or tracking (2026-12-07); bell + gear (top right),
 │   │                 round re-centre (target) button, layers button
 │   │                 (MapLayer: Auto / Street / Satellite / Outdoor / Topo), and the recent-alerts
 │   │                 bottom sheet (RecentAlertsPanel, with the Circle's members; See all → Alert history)
@@ -132,10 +134,17 @@ com/example/guardband/
 │   │                 pills, one section at a time (SafetySection, SafetyPanels; 2026-12-11): Circles,
 │   │                 Contacts, Watching; HomeViewModel.safetySection asks for one. Contacts: at most
 │   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
-│   │                 Type a number into one editor (First and Last name over the one stored name, ContactNames), delete (the
-│   │                 row's more menu or a long-press), a reason on
+│   │                 Add manually into one editor (First and Last name over the one stored name, ContactNames), delete (the
+│   │                 contact dialog, opened by holding the row; a tap does nothing), a reason on
 │   │                 each row the band does not text. (Search, relationship, the Emergency star and the
-│   │                 Assigned guardian card were removed 2026-12-09.)
+│   │                 Assigned guardian card were removed 2026-12-09.) Stitch safety_* mockups (2026-12-12):
+│   │                 a card per contact (item_safety_contact; onboarding keeps item_contact), the Circles
+│   │                 list starts with "You" and holding a guardian's row (not a tap) opens a member dialog (Make primary /
+│   │                 Remove primary status, Remove from circle; RoleBadge), Watching cards have View Map
+│   │                 (HomeViewModel.onViewCircleOnTrack → HomeEvent.ShowTrack), the wearer's photo (one
+│   │                 members read per guarded Circle) and a band strip + Reporting dot from one
+│   │                 devices/{band}/latest listener per guarded band, **only while Watching is on screen**
+│   │                 (SafetyCircleViewModel.setWatchingVisible; BandReport, BandPosition, short place name)
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
 │   ├── alert/          AlertHistoryFragment (pushed from Track's See all): latest status + incident history;
 │   │                 AlertViewModel is host-scoped and also feeds Track's recent-alerts panel;
@@ -188,7 +197,7 @@ Conventions (copy `ui/login/*` as the reference):
 ### Home host (Fragments)
 
 - **No Navigation Component.** `HomeActivity` drives a `BottomNavigationView` (`menu_home_bottom_nav.xml`) with a manual `FragmentManager`: each Fragment is added once by tag, then shown or hidden, so tab state survives switches. Don't add `replace()`, a back stack, or a nav graph. The tags, and how a saved one is read back, are `HomeDestinations`. **The one exception is the Incident view** (`HomeDestinations.INCIDENT`, 2026-10-27): `HomeActivity.showIncident` adds a new `IncidentFragment` (panic number in its arguments) each time one opens, and `show()` **removes** it whenever anything else is shown, so its live RTDB listener ends with it. Back from it returns to the screen that opened it (`incidentReturnTag`: Track or Alert history), not to the last tab. Don't make it added-once-and-hidden: its listener would then run until Log Out.
-- **Tabs (three, icon-only):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
+- **Tabs (three, labelled with an indicator since the Stitch Track mockups, 2026-12-12; icon-only before):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
 - **Auth gate (two checks):** `SplashViewModel` routes on `isLoggedIn()`, and `HomeViewModel` re-checks in `init` and emits `NavigateToLogin`. The second check used to be the load-bearing one, because the in-memory session died with the process; now that the session is `FirebaseAuth.currentUser` it rarely fires, and it is kept for a restore after the account was signed out or disabled elsewhere. Settings, Notifications and Alert history are inside the host, so they're covered too. Since 2026-10-14 the host also keeps the tabs covered until the account's record has been read (see "Consent gate").
 - **Fragments follow the Activity conventions,** with these differences:
   - Use `Fragment(R.layout.x)`, and bind views in `onViewCreated` with `view.findViewById`.
@@ -821,8 +830,8 @@ Incident view) with a 1 dp outline derived from it (`acknowledgedOutline`:
 `PanicAcknowledgement.answerOf` is three-way (`PanicAnswer`: unanswered,
 acknowledged, resolved; Resolved wins); a Resolved panic, or one past the
 cap, follows the normal rules; else `STALE` once `located` is
-`ACTIVE_WINDOW_MS` (30 min) old: grey face, dashed ring, faded marker and a
-"Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
+`ACTIVE_WINDOW_MS` (30 min) old: grey face in a solid grey ring (Stitch, 2026-12-12: no dashes, no
+fade) and a "Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
 ticker, with no upper limit; else `LIVE`. A band that never sent coordinates
 has no face, and the signal stub says "No location yet" (`noLocationYet`).
 The stub says "Panic acknowledged" in amber and "Panic resolved" in
@@ -903,6 +912,16 @@ on purpose. The card is `clickable` so a tap on it never reaches the
 `MapView`; drags are the behavior's. The CoordinatorLayout has an id
 (`track_root`), which is what saves the sheet's state across a restore.
 Don't remove either.
+
+**The Stitch Track mockups (2026-12-12, `fix/ui-fixes`)** restyle all of
+it: an unanswered panic (`TrackUiState.panicChrome`) turns the top fade,
+the pill's dot and ring, the bell, the round controls, the signal stub and
+the sheet's edge red; a guarded band's card then shows "Panic triggered"
+and Track incident (`showProfilePanic`); the face has soft halos in its
+ring's colour and taps only on the face (`FaceMarker`); the sheet's peek
+is measured (`measureSheetPeek`). The Incident view has one amber Mark as
+button (`IncidentUiState.primaryAction`) and the wearer's face at the
+path's end.
 
 **The sheet changes with the band (2026-12-11, `feature/track-sheet-views`,
 [docs/circles.md](docs/circles.md) §18).** One `BottomSheetBehavior`, two
@@ -1175,6 +1194,19 @@ check-in; only the band does (see "Firebase data contract").
   unanswered panic or an acknowledged one within 24 h; a low-battery alert
   never takes the stub off such a panic (see "Track and map").
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
+- **It fades after 12 s (2026-12-12, `SignalStubTimer`)**: a message from
+  the band, or "Nothing recent", since the sheet says the same; a newer
+  message, a panic's answer, another band or a return to Track shows it
+  again. Loading, Unavailable and NoBand ("Join Circle") never fade. It
+  goes invisible, never gone, so the re-centre button stacked on it stays put.
+- **One line, short words (2026-12-12; supersedes the wording quoted
+  above and in "Track and map"):** "Check-in · 5m", "Panic · now",
+  "Acknowledged by Ana · 5m" (+2, or plain "Acknowledged"), "Resolved · 2h",
+  "Battery 15% · 5m", "Alert · 5m", "Checking…", "Nothing recent",
+  "Unavailable", "Join a Circle". No second line: "No location yet" is the
+  map's empty label, and the battery and the last check-in are left to the
+  sheet (`lastCheckInLine` and `signalBatteryLow` are still computed and
+  tested, unused by the stub). TalkBack reads the time in words.
 
 ## Single Circle (`feature/single-circle`, 2026-12-10)
 

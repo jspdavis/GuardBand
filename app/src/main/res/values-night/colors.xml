@@ -74,4 +74,19 @@
     <color name="green_tint">#1E2A1B</color>
     <color name="green_tint_strong">#2A3B25</color>
     <color name="on_primary">#121212</color>
+
+    <!-- Track and Incident, Stitch mockups (2026-12-12). DESIGN: Stitch -->
+    <color name="map_control_stroke">#805E9E46</color>
+    <color name="panic_stroke_soft">#80F28B82</color>
+    <color name="panic_stroke_faint">#66F28B82</color>
+    <color name="panic_tint_soft">#1AF28B82</color>
+    <color name="offline">#7A8577</color>
+    <color name="offline_tint">#232722</color>
+    <color name="track_top_scrim">#D9101410</color>
+    <color name="track_top_scrim_panic">#40F28B82</color>
+    <color name="switcher_scrim">#66E6E6E6</color>
+    <color name="switcher_row_active">#B31E2A1B</color>
+    <color name="switcher_row">#B3232922</color>
+    <color name="on_panic">#1A1F19</color>
+    <color name="on_action_amber">#101410</color>
 </resources>

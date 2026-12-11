@@ -5,7 +5,9 @@
      with See all. Bound by TrackFragment (the members) and
      ui/track/RecentAlertsPanel (the alerts). On a guarded wearer's band only
      the members show, after See members, and the alerts are hidden.
-     Included with the id ll_track_sheet_circle. DESIGN: Jul -->
+     Included with the id ll_track_sheet_circle. Styled from Stitch's
+     home_track_wearer (2026-12-12): title-md headers with label-md links,
+     48dp faces 24dp apart. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -33,14 +35,11 @@
                 android:id="@+id/tv_track_circle_members_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:fontFamily="@font/inter_semibold"
+                android:fontFeatureSettings="tnum"
                 android:maxLines="1"
-                android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
                 tools:text="Circle Members (3)" />
 
             <com.google.android.material.button.MaterialButton
@@ -48,11 +47,13 @@
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
+                android:layout_marginEnd="-8dp"
                 android:minWidth="0dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:text="@string/btn_circle_manage"
-                android:textColor="@color/brand_primary" />
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark" />
 
         </LinearLayout>
 
@@ -61,7 +62,8 @@
             android:id="@+id/rv_track_circle_avatars"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginStart="-12dp"
+            android:layout_marginTop="8dp"
             android:clipToPadding="false"
             android:orientation="horizontal"
             android:overScrollMode="never"
@@ -85,6 +87,7 @@
         android:id="@+id/ll_track_recent_alerts_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:minHeight="44dp"
         android:orientation="horizontal">
@@ -93,23 +96,23 @@
             android:id="@+id/tv_track_recent_alerts_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
             android:layout_weight="1"
-            android:fontFamily="@font/inter_semibold"
             android:text="@string/label_track_recent_alerts"
-            android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp" />
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd" />
 
         <Button
             android:id="@+id/btn_track_recent_alerts_see_all"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="-8dp"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:contentDescription="@string/cd_track_recent_alerts_see_all"
-            android:fontFamily="@font/inter_semibold"
             android:text="@string/btn_track_recent_alerts_see_all"
-            android:textColor="@color/brand_green" />
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/brand_primary_dark" />
     </LinearLayout>
 
     <!-- Body: one of spinner, error, empty or the rows. -->

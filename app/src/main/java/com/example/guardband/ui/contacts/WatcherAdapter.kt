@@ -3,27 +3,31 @@ package com.example.guardband.ui.contacts
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 import com.example.guardband.ui.avatar.AvatarImage
-import com.google.android.material.materialswitch.MaterialSwitch
 
 /**
- * The Safety tab's Circles section ("People who watch over you" until 2026-12-11): one row per
- * guardian of the wearer's Circle, with a Primary switch and Remove. The
- * switch shows the stored value: a tap only asks ([onPrimaryToggled]), and
- * the row is re-bound to whatever the Circle record then says.
+ * The Safety tab's Circles section (Stitch safety_circles, 2026-12-12): the
+ * wearer's own row first ("You", the Wearer badge), then one row per
+ * guardian with a Primary or Guardian badge. **Holding** a guardian's row
+ * opens the member dialog ([onRowHeld]), where it is made primary or
+ * removed; a tap does nothing (the user's choice, 2026-12-12), and the
+ * wearer's own row does nothing either way. TalkBack offers the hold as a
+ * "Manage" action. (A Primary switch and a Remove button sat on each row
+ * until 2026-12-12.)
  */
 class WatcherAdapter(
-    private val onPrimaryToggled: (WatcherRow, Boolean) -> Unit,
-    private val onRemoveClicked: (WatcherRow) -> Unit
+    private val onRowHeld: (WatcherRow) -> Unit
 ) : ListAdapter<WatcherRow, WatcherAdapter.ViewHolder>(DIFF) {
 
-    /** While a change is in flight every control is off. */
+    /** While a change is in flight no row opens its dialog. */
     var isMutating: Boolean = false
         set(value) {
             if (field == value) return
@@ -43,8 +47,10 @@ class WatcherAdapter(
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val name: TextView = itemView.findViewById(R.id.tv_safety_watcher_name)
-        private val primary: MaterialSwitch = itemView.findViewById(R.id.sw_safety_watcher_primary)
-        private val remove: ImageButton = itemView.findViewById(R.id.ib_safety_watcher_remove)
+        private val ring: View = itemView.findViewById(R.id.view_safety_watcher_ring)
+        private val badge: View = itemView.findViewById(R.id.ll_safety_watcher_badge)
+        private val badgeIcon: ImageView = itemView.findViewById(R.id.iv_safety_watcher_badge_icon)
+        private val badgeText: TextView = itemView.findViewById(R.id.tv_safety_watcher_badge)
         private val avatar = AvatarImage(
             itemView.findViewById(R.id.iv_safety_watcher_avatar),
             itemView.findViewById(R.id.tv_safety_watcher_initials)
@@ -55,21 +61,33 @@ class WatcherAdapter(
             val context = itemView.context
             if (bound?.face != row.face) avatar.show(row.face.photoUrl, row.face.initials)
             bound = row
-            name.text = row.name.ifBlank { context.getString(R.string.label_track_wearer_unknown) }
+            val shown = if (row.isWearer) context.getString(R.string.label_safety_you)
+            else row.name.ifBlank { context.getString(R.string.label_track_wearer_unknown) }
+            name.text = shown
+            RoleBadge.ring(ring, strong = row.isWearer)
+            RoleBadge.bindMember(badge, badgeIcon, badgeText, row)
 
-            primary.setOnCheckedChangeListener(null)
-            primary.isChecked = row.isPrimary
-            primary.isEnabled = row.primaryEnabled && !isMutating
-            primary.setOnCheckedChangeListener { button, checked ->
-                // Back to the stored value; the record's change moves it for real.
-                button.setOnCheckedChangeListener(null)
-                button.isChecked = row.isPrimary
-                bind(row)
-                onPrimaryToggled(row, checked)
+            itemView.setOnClickListener(null)
+            itemView.isClickable = false
+            if (row.isWearer) {
+                itemView.setOnLongClickListener(null)
+                itemView.isLongClickable = false
+                itemView.contentDescription = null
+                // A recycled guardian row's "Manage" label goes too.
+                ViewCompat.replaceAccessibilityAction(itemView, AccessibilityActionCompat.ACTION_LONG_CLICK, null, null)
+            } else {
+                itemView.isEnabled = !isMutating
+                itemView.setOnLongClickListener {
+                    onRowHeld(row)
+                    true
+                }
+                itemView.contentDescription =
+                    context.getString(R.string.cd_safety_member_details, shown, badgeText.text)
+                ViewCompat.replaceAccessibilityAction(
+                    itemView, AccessibilityActionCompat.ACTION_LONG_CLICK,
+                    context.getString(R.string.cd_safety_member_action), null
+                )
             }
-
-            remove.isEnabled = !isMutating
-            remove.setOnClickListener { onRemoveClicked(row) }
         }
 
         fun recycle() {

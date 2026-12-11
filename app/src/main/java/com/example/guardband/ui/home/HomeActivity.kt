@@ -279,6 +279,7 @@ class HomeActivity : AppCompatActivity() {
             HomeEvent.ShowNotifications -> show(HomeDestinations.NOTIFICATIONS)
             // A tab: shown with the bar back and its item checked.
             HomeEvent.ShowContacts -> show(HomeDestinations.CONTACTS)
+            HomeEvent.ShowTrack -> show(HomeDestinations.TRACK)
             HomeEvent.ShowAlertHistory -> show(HomeDestinations.ALERT_HISTORY)
             is HomeEvent.ShowIncident -> showIncident(event.panicSequenceId)
 

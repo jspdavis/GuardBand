@@ -19,6 +19,8 @@ data class CircleMemberUi(
     val deviceId: String?,
     val isCurrentUser: Boolean,
     val face: BandMarkerFace,
+    /** One of the Circle's primary guardians (up to three): a shield on the strip. */
+    val isPrimary: Boolean = false,
     val isLoading: Boolean = false,
     val hasError: Boolean = false,
     val hasReported: Boolean = false,

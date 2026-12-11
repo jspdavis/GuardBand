@@ -23,11 +23,14 @@ import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.alert.StatusChoice
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
+import com.example.guardband.ui.track.BandMarkerFace
+import com.example.guardband.ui.track.BandMarkerIcon
 import com.example.guardband.ui.track.Elapsed
 import com.example.guardband.ui.track.MapAttribution
 import com.example.guardband.ui.track.MapTilerMap
 import com.example.guardband.ui.track.MapTilerTileSource
 import com.example.guardband.ui.track.OsmdroidConfig
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import org.osmdroid.util.BoundingBox
@@ -47,9 +50,14 @@ import org.osmdroid.views.overlay.Polyline
  * [onCreate], before the `MapView` inflates; [MapTilerMap] for the no-key
  * guard, the base map Track last used, the dark map in dark mode and the
  * logo; [MapAttribution] for the credits. Its overlays, bottom to top: the
- * path ([Polyline], from the panic through every tracked position in
- * `sequenceId` order), the panic's pin, and the end marker at the newest
- * tracked position. None has a bubble; the summary says what they are.
+ * path ([Polyline], red, from the panic through every tracked position in
+ * `sequenceId` order), the panic's origin (a red disc with the report
+ * symbol), and the wearer's face at the newest tracked position, drawn by
+ * Track's [BandMarkerIcon] in a red ring (amber once someone is on it, green
+ * once resolved). None has a bubble; the summary says what they are.
+ *
+ * Styled from Stitch's track_incident_wearer / _watcher (2026-12-12): the
+ * summary ends in one amber Mark as button, [IncidentUiState.primaryAction].
  *
  * The map fits the path once, when the incident is first drawn; later
  * updates extend the path without moving the camera, so a guardian who has
@@ -62,9 +70,10 @@ import org.osmdroid.views.overlay.Polyline
  * incident_error_view, incident_error_message, incident_retry_button,
  * incident_summary, iv_incident_icon, tv_incident_type, tv_incident_status,
  * tv_incident_time, ll_incident_place, tv_incident_place, ll_incident_battery,
- * iv_incident_battery_icon, tv_incident_battery, tv_incident_updates,
- * tv_incident_latest_update, tv_incident_no_updates, tv_incident_on_it,
- * btn_incident_acknowledge (Batch C1).
+ * iv_incident_battery_icon, tv_incident_battery, card_incident_updates,
+ * tv_incident_updates, tv_incident_latest_update, tv_incident_no_updates,
+ * ll_incident_on_it, tv_incident_on_it (Batch C1), view_incident_live_dot,
+ * ll_incident_sheet, cg_incident_pills, btn_incident_action.
  */
 class IncidentFragment : Fragment(R.layout.fragment_incident) {
 
@@ -84,10 +93,12 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
     private lateinit var errorView: View
     private lateinit var tvError: TextView
     private lateinit var summary: View
-    private lateinit var ivIcon: ImageView
     private lateinit var tvStatus: TextView
+    private lateinit var llOnIt: View
     private lateinit var tvOnIt: TextView
-    private lateinit var btnAcknowledge: View
+    private lateinit var btnAction: MaterialButton
+    private lateinit var liveDot: View
+    private lateinit var faceIcon: BandMarkerIcon
     private lateinit var tvTime: TextView
     private lateinit var placeRow: View
     private lateinit var tvPlace: TextView
@@ -124,11 +135,14 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         errorView = view.findViewById(R.id.incident_error_view)
         tvError = view.findViewById(R.id.incident_error_message)
         summary = view.findViewById(R.id.incident_summary)
-        ivIcon = view.findViewById(R.id.iv_incident_icon)
         tvStatus = view.findViewById(R.id.tv_incident_status)
+        llOnIt = view.findViewById(R.id.ll_incident_on_it)
         tvOnIt = view.findViewById(R.id.tv_incident_on_it)
-        btnAcknowledge = view.findViewById(R.id.btn_incident_acknowledge)
-        btnAcknowledge.setOnClickListener { viewModel.onAcknowledgeClicked() }
+        liveDot = view.findViewById(R.id.view_incident_live_dot)
+        btnAction = view.findViewById(R.id.btn_incident_action)
+        btnAction.setOnClickListener {
+            viewModel.uiState.value.primaryAction?.let(viewModel::onStatusChoice)
+        }
         tvTime = view.findViewById(R.id.tv_incident_time)
         placeRow = view.findViewById(R.id.ll_incident_place)
         tvPlace = view.findViewById(R.id.tv_incident_place)
@@ -153,7 +167,13 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         )
         attribution.expand()
 
-        bindPanicBadge()
+        // The wearer's face at the end of the path, as on Track.
+        faceIcon = BandMarkerIcon(requireContext(), viewLifecycleOwner) { icon ->
+            endMarker?.let {
+                it.icon = icon
+                mapView.invalidate()
+            }
+        }
         setUpMap()
 
         tvStatus.setOnClickListener { showStatusDialog() }
@@ -184,6 +204,7 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
     override fun onDestroyView() {
         mapView.onDetach()
         attribution.release()
+        faceIcon.release()
         path = null
         panicMarker = null
         endMarker = null
@@ -208,19 +229,24 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         val density = resources.displayMetrics.density
         path = Polyline(mapView).apply {
             setInfoWindow(null)
-            outlinePaint.color = requireContext().getColor(R.color.alert_tracking)
+            outlinePaint.color = ColorUtils.setAlphaComponent(
+                requireContext().getColor(R.color.alert_panic), PATH_ALPHA
+            )
             outlinePaint.strokeWidth = PATH_WIDTH_DP * density
+            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+            outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
         }.also { mapView.overlays.add(it) }
         panicMarker = Marker(mapView).apply {
-            icon = ContextCompat.getDrawable(requireContext(), R.drawable.ic_alert_pin_panic)
-            setAnchor(PIN_ANCHOR_U, PIN_ANCHOR_V)
+            icon = ContextCompat.getDrawable(requireContext(), R.drawable.ic_incident_panic_origin)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             setInfoWindow(null)
             setPanToView(false)
             isEnabled = false
         }.also { mapView.overlays.add(it) }
+        // Until the face is drawn, the old end dot stands in.
         endMarker = Marker(mapView).apply {
             icon = ContextCompat.getDrawable(requireContext(), R.drawable.ic_incident_end)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            setAnchor(faceIcon.anchorU, faceIcon.anchorV)
             setInfoWindow(null)
             setPanToView(false)
             isEnabled = false
@@ -305,6 +331,16 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         if (incident == null) return
 
         drawIncident(incident)
+        // Red while open, amber once someone is on it, green once resolved.
+        faceIcon.bind(
+            state.wearer?.let { BandMarkerFace.ofMember(name = it.displayName, photoUrl = it.photoUrl) }
+                ?: BandMarkerFace(photoUrl = null, initials = ""),
+            when (state.shownStatus) {
+                AlertStatus.ACTIVE -> BandMarkerIcon.RingStyle.PANIC
+                AlertStatus.ACKNOWLEDGED -> BandMarkerIcon.RingStyle.ACKNOWLEDGED
+                AlertStatus.RESOLVED -> BandMarkerIcon.RingStyle.NORMAL
+            }
+        )
         renderSummary(state, incident)
     }
 
@@ -324,12 +360,20 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         val panic = incident.panic
         tvTime.text = timeText(panic, state.panicElapsed)
 
-        // Who is on it, and Acknowledge for a guardian who is not yet (Batch C1).
+        // Who is on it (Batch C1), and the one Mark as button for this viewer.
         val onIt = state.onIt
-        tvOnIt.isVisible = onIt != null
+        llOnIt.isVisible = onIt != null
         if (onIt != null) tvOnIt.text = OnItText.of(context, onIt)
-        btnAcknowledge.isVisible = state.showsAcknowledge
-        btnAcknowledge.isEnabled = !state.isAcknowledging
+        val action = state.primaryAction
+        btnAction.isVisible = action != null
+        btnAction.isEnabled = !state.isAcknowledging
+        when (action) {
+            StatusChoice.ACKNOWLEDGE -> btnAction.setText(R.string.action_mark_acknowledged)
+            StatusChoice.RESOLVE -> btnAction.setText(R.string.action_mark_resolved)
+            else -> Unit
+        }
+        // The top bar's red dot: the panic is still open.
+        liveDot.isVisible = state.shownStatus != AlertStatus.RESOLVED
 
         // Status chip for this panic: Acknowledged once anyone is on it.
         val status = state.shownStatus
@@ -422,14 +466,6 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         return getString(R.string.label_incident_time, relative, absolute)
     }
 
-    /** The panic's symbol on the alert cards' pale badge. */
-    private fun bindPanicBadge() {
-        val color = requireContext().getColor(R.color.alert_panic)
-        ivIcon.imageTintList = ColorStateList.valueOf(color)
-        ivIcon.backgroundTintList =
-            ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, BADGE_ALPHA))
-    }
-
     private fun handleEvent(event: IncidentEvent) {
         when (event) {
             is IncidentEvent.ShowMessage ->
@@ -455,15 +491,12 @@ class IncidentFragment : Fragment(R.layout.fragment_incident) {
         /** The margin around a fitted path. DESIGN: Jul */
         private const val FIT_BORDER_DP = 48
 
-        /** The path's width. DESIGN: Jul */
-        private const val PATH_WIDTH_DP = 4f
+        /** The path's width and opacity (Stitch: 3.5, at 85%). */
+        private const val PATH_WIDTH_DP = 3.5f
+        private const val PATH_ALPHA = 0xD9
 
         /** The badge's shade, as on the alert cards. DESIGN: Jul */
         private const val BADGE_ALPHA = 0x29
-
-        /** The panic pin's tip, as on Track: (12, 30) of its 24 x 32 viewport. */
-        private const val PIN_ANCHOR_U = 0.5f
-        private const val PIN_ANCHOR_V = 30f / 32f
 
         /** The Incident view of the panic numbered [panicSequenceId]. Only the host calls this. */
         fun newInstance(panicSequenceId: Long) = IncidentFragment().apply {

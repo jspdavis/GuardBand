@@ -7,8 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -26,6 +27,7 @@ import com.example.guardband.R
 import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.SafetyContactRules
+import com.example.guardband.ui.avatar.AvatarImage
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
@@ -40,19 +42,29 @@ import kotlinx.coroutines.launch
  *
  * The header says "n of 3 contacts"; with none, the empty state says what a
  * contact receives. Two buttons add one: **Pick from contacts** (the system
- * picker, [PhoneContactPicker], no permission) and **Type a number**. Both
+ * picker, [PhoneContactPicker], no permission) and **Add manually**. Both
  * open the same editor, which shows the number as it will be stored. With
  * three stored the buttons are off and one line says why
  * ([ContactsUiState.addBlock]). A row the band does not text says so.
- * Tap a row to edit it; the trash icon or a long-press deletes it, after a
- * confirmation.
+ * Hold a row for its dialog (Edit contact, Delete contact); a tap does
+ * nothing. Delete contact still asks once more before it deletes.
  *
  * Search, the relationship filters, the Emergency star and the Assigned
  * guardian card were removed on 2026-12-09.
  *
+ * **The Stitch safety_* mockups (2026-12-12)** restyle all of it: the title
+ * with the bell and the gear on one row; the Circles list starts with you
+ * (the Wearer), each guardian carries a Primary or Guardian badge and, held,
+ * opens a member dialog (Make primary or Remove primary status, Remove from
+ * circle) in place of the row's switch and trash; a contact is a card of its
+ * own and, held, opens a contact dialog (Edit contact, Delete contact) in
+ * place of the more menu and the hold-to-delete; Watching is a card per Circle with View Map, Leave Circle
+ * and Step down as Primary, then Join another circle; and "No band paired
+ * yet" has its own line on Circles and on Contacts.
+ *
  * **A wearer's Circle lives here too (2026-12-10)**, in place of Manage
- * Circle: the Circles section (each guardian with a Primary switch
- * and Remove), the invite controls, and "Add from your Circle" for the
+ * Circle: the Circles section (each guardian with a role badge and a
+ * dialog to make it primary or remove it), the invite controls, and "Add from your Circle" for the
  * texted list ([SafetyCircleViewModel]). There is no Delete Circle.
  *
  * **Three pills, one section at a time (2026-12-11):** Circles, Contacts
@@ -67,6 +79,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
     private lateinit var tvCount: TextView
     private lateinit var llNoBand: View
+    private lateinit var tvNoBandBody: TextView
+    private lateinit var btnJoinSomeone: View
+    private lateinit var tvGuardingCount: TextView
     private lateinit var llTexted: View
     private lateinit var llGuarding: View
     private lateinit var guardedAdapter: GuardedAdapter
@@ -128,19 +143,29 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
         }
 
-        view.findViewById<ImageButton>(R.id.ib_contacts_settings)
+        view.findViewById<View>(R.id.ib_contacts_settings)
             .setOnClickListener { homeViewModel.onSettingsClicked() }
-        view.findViewById<ImageButton>(R.id.ib_contacts_notifications)
+        view.findViewById<View>(R.id.ib_contacts_notifications)
             .setOnClickListener { homeViewModel.onNotificationsClicked() }
 
         tvCount      = view.findViewById(R.id.tv_contacts_count)
         llNoBand     = view.findViewById(R.id.ll_safety_no_band)
+        tvNoBandBody = view.findViewById(R.id.tv_safety_no_band_body)
+        btnJoinSomeone = view.findViewById(R.id.btn_safety_join_someone)
+        btnJoinSomeone.setOnClickListener {
+            startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
+        }
+        tvGuardingCount = view.findViewById(R.id.tv_safety_guarding_count)
+        view.findViewById<View>(R.id.btn_safety_join_another).setOnClickListener {
+            startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
+        }
         llTexted     = view.findViewById(R.id.ll_safety_texted)
         llGuarding   = view.findViewById(R.id.ll_safety_guarding)
         view.findViewById<View>(R.id.btn_safety_pair).setOnClickListener {
             startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.PAIR))
         }
         guardedAdapter = GuardedAdapter(
+            onViewMapClicked = { row -> row.bandId?.let { homeViewModel.onViewCircleOnTrack(row.circleId, it) } },
             onLeaveClicked = ::confirmLeave,
             onStepDownClicked = { circleViewModel.onStepDownClicked(it.circleId) }
         )
@@ -151,10 +176,13 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         btnType      = view.findViewById(R.id.btn_contacts_type)
         tvAddBlocked = view.findViewById(R.id.tv_contacts_add_blocked)
 
+        // A hold opens the contact dialog; a tap does nothing (2026-12-12).
+        // onDeleteClicked serves only a more button, which this row has not.
         adapter = ContactAdapter(
-            onEditClicked     = viewModel::onEditClicked,
+            onEditClicked     = null,
             onDeleteClicked   = ::confirmDelete,
-            onItemLongClicked = ::confirmDelete
+            onItemLongClicked = ::showContactDialog,
+            layout            = R.layout.item_safety_contact
         )
         view.findViewById<RecyclerView>(R.id.rv_contacts).adapter = adapter
 
@@ -168,10 +196,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         llWatchers = view.findViewById(R.id.ll_safety_watchers)
         tvWatchersNote = view.findViewById(R.id.tv_safety_watchers_note)
         tvWatchersEmpty = view.findViewById(R.id.tv_safety_watchers_empty)
-        watcherAdapter = WatcherAdapter(
-            onPrimaryToggled = { row, primary -> circleViewModel.onPrimaryToggled(row.uid, primary) },
-            onRemoveClicked = ::confirmRemoveWatcher
-        )
+        watcherAdapter = WatcherAdapter(onRowHeld = ::showMemberDialog)
         view.findViewById<RecyclerView>(R.id.rv_safety_watchers).adapter = watcherAdapter
         tvInviteCode = view.findViewById(R.id.tv_safety_invite_code)
         tvInviteExpiry = view.findViewById(R.id.tv_safety_invite_expiry)
@@ -246,10 +271,48 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             guardsAny = circle.showGuarding
         )
         llNoBand.isVisible = panels.noBand
+        // The no-band card says what pairing gives on each section.
+        tvNoBandBody.setText(
+            if (section == SafetySection.CONTACTS) R.string.label_safety_no_band_contacts
+            else R.string.label_safety_no_band
+        )
+        btnJoinSomeone.isVisible = section == SafetySection.CIRCLES
         llWatchers.isVisible = panels.watchers
         llTexted.isVisible = panels.texted
         llGuarding.isVisible = panels.guarding
         llWatchingEmpty.isVisible = panels.watchingEmpty && !circle.isLoading
+        updateWatchingVisible()
+    }
+
+    /**
+     * The guarded bands are read only while Watching is on screen
+     * ([SafetyCircleViewModel.setWatchingVisible]): the section picked, the
+     * tab shown (the host hides tabs, which leaves them resumed) and the
+     * Fragment started.
+     */
+    private fun updateWatchingVisible() {
+        if (view == null) return
+        circleViewModel.setWatchingVisible(started && !isHidden && section == SafetySection.WATCHING)
+    }
+
+    /** Set in onStart and onStop: the lifecycle reaches STARTED only after onStart returns. */
+    private var started = false
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        updateWatchingVisible()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        started = false
+        updateWatchingVisible()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        updateWatchingVisible()
     }
 
     private fun sectionOf(chipId: Int): SafetySection? = when (chipId) {
@@ -291,7 +354,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private fun renderCircle(state: SafetyCircleUiState) {
         renderPanels()
         watcherAdapter.isMutating = state.isMutating
-        watcherAdapter.submitList(state.watchers)
+        watcherAdapter.submitList(state.memberRows)
         tvWatchersEmpty.isVisible = state.watchers.isEmpty() && !state.isLoading
         tvWatchersNote.isVisible = state.watchers.isNotEmpty()
         tvWatchersNote.setText(
@@ -333,6 +396,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
         guardedAdapter.isMutating = state.isMutating
         guardedAdapter.submitList(state.guardedRows)
+        tvGuardingCount.text = resources.getQuantityString(
+            R.plurals.label_safety_watching_count, state.guardedRows.size, state.guardedRows.size
+        )
     }
 
     private fun confirmLeave(row: GuardedRow) {
@@ -385,6 +451,78 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
+    }
+
+    // ── The member and contact dialogs (Stitch, 2026-12-12) ─────────────────
+
+    /**
+     * A guardian's dialog: the face, the name and the badge, then Make
+     * primary or Remove primary status, and Remove from circle (which asks
+     * once more). Make primary is off, with the reason, while three are
+     * primary.
+     */
+    private fun showMemberDialog(row: WatcherRow) {
+        if (row.isWearer) return
+        val content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_safety_member, null)
+        val name = row.name.ifBlank { getString(R.string.label_track_wearer_unknown) }
+        val avatar = AvatarImage(
+            content.findViewById(R.id.iv_safety_member_avatar),
+            content.findViewById(R.id.tv_safety_member_initials)
+        )
+        avatar.show(row.face.photoUrl, row.face.initials)
+        RoleBadge.ring(content.findViewById(R.id.view_safety_member_ring), strong = false)
+        content.findViewById<TextView>(R.id.tv_safety_member_name).text = name
+        RoleBadge.bindMember(
+            content.findViewById(R.id.ll_safety_member_badge),
+            content.findViewById<ImageView>(R.id.iv_safety_member_badge_icon),
+            content.findViewById(R.id.tv_safety_member_badge),
+            row
+        )
+        content.findViewById<TextView>(R.id.tv_safety_member_message).text =
+            getString(R.string.label_safety_member_manage, name)
+
+        val primary = content.findViewById<MaterialButton>(R.id.btn_safety_member_primary)
+        primary.setText(if (row.isPrimary) R.string.btn_safety_remove_primary else R.string.btn_safety_make_primary)
+        primary.isEnabled = row.primaryEnabled
+        content.findViewById<View>(R.id.tv_safety_member_full).isVisible = !row.primaryEnabled
+
+        val dialog = MaterialAlertDialogBuilder(requireContext()).setView(content).create()
+        content.findViewById<View>(R.id.ib_safety_member_close).setOnClickListener { dialog.dismiss() }
+        content.findViewById<View>(R.id.btn_safety_member_cancel).setOnClickListener { dialog.dismiss() }
+        primary.setOnClickListener {
+            circleViewModel.onPrimaryToggled(row.uid, !row.isPrimary)
+            dialog.dismiss()
+        }
+        content.findViewById<View>(R.id.btn_safety_member_remove).setOnClickListener {
+            dialog.dismiss()
+            confirmRemoveWatcher(row)
+        }
+        dialog.setOnDismissListener { avatar.dispose() }
+        // The card draws its own surface, outline and corners (bg_dialog_card).
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+    }
+
+    /** A contact's dialog: Edit contact (the editor) or Delete contact (which asks once more). */
+    private fun showContactDialog(contact: EmergencyContact) {
+        val content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_safety_contact, null)
+        content.findViewById<TextView>(R.id.tv_safety_contact_initials).text = ContactNames.initials(contact.name)
+        content.findViewById<TextView>(R.id.tv_safety_contact_name).text = contact.name
+        content.findViewById<TextView>(R.id.tv_safety_contact_phone).text = PhoneDisplay.format(contact.phone)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext()).setView(content).create()
+        content.findViewById<View>(R.id.ib_safety_contact_close).setOnClickListener { dialog.dismiss() }
+        content.findViewById<View>(R.id.btn_safety_contact_cancel).setOnClickListener { dialog.dismiss() }
+        content.findViewById<View>(R.id.btn_safety_contact_edit).setOnClickListener {
+            dialog.dismiss()
+            viewModel.onEditClicked(contact)
+        }
+        content.findViewById<View>(R.id.btn_safety_contact_delete).setOnClickListener {
+            dialog.dismiss()
+            confirmDelete(contact)
+        }
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
     }
 
     private fun confirmRemoveWatcher(row: WatcherRow) {

@@ -16,6 +16,9 @@ sealed interface HomeEvent {
     /** Switch to the Safety tab; the section is [HomeViewModel.safetySection]. */
     object ShowContacts : HomeEvent
 
+    /** Switch to the Track tab (the Safety tab's View Map, 2026-12-12); the band is already chosen. */
+    object ShowTrack : HomeEvent
+
     /** Open the full alert history, from the Track tab's recent-alerts panel. */
     object ShowAlertHistory : HomeEvent
 

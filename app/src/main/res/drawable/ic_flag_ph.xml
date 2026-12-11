@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Philippine flag at the start of the mobile number fields (Stitch
+     add_your_mobile_number, 2026-12-12): drawn from the mockup's SVG, with
+     its rounded corners and faint outline. The numbers are Philippine
+     mobiles only (SafetyContactRules), so it is a label, not a picker.
+     Its colours are the flag's, the same in both themes; a TextInputLayout
+     showing it as its start icon keeps them with a white tint in multiply
+     mode (startIconTint, startIconTintMode). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="16dp"
+    android:viewportWidth="36"
+    android:viewportHeight="24">
+
+    <group>
+        <clip-path android:pathData="M3,0 H33 A3,3 0 0 1 36,3 V21 A3,3 0 0 1 33,24 H3 A3,3 0 0 1 0,21 V3 A3,3 0 0 1 3,0 Z" />
+
+        <path
+            android:fillColor="#0038A8"
+            android:pathData="M0,0 H36 V12 H0 Z" />
+        <path
+            android:fillColor="#CE1126"
+            android:pathData="M0,12 H36 V24 H0 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M0,0 L18,12 L0,24 Z" />
+
+        <!-- The sun and the three stars. -->
+        <path
+            android:fillColor="#FCD116"
+            android:pathData="M4,12 a2.2,2.2 0 1 0 4.4,0 a2.2,2.2 0 1 0 -4.4,0 Z" />
+        <path
+            android:fillColor="#FCD116"
+            android:pathData="M1.3,4.2 a0.9,0.9 0 1 0 1.8,0 a0.9,0.9 0 1 0 -1.8,0 Z" />
+        <path
+            android:fillColor="#FCD116"
+            android:pathData="M1.3,19.8 a0.9,0.9 0 1 0 1.8,0 a0.9,0.9 0 1 0 -1.8,0 Z" />
+        <path
+            android:fillColor="#FCD116"
+            android:pathData="M13.3,12 a0.9,0.9 0 1 0 1.8,0 a0.9,0.9 0 1 0 -1.8,0 Z" />
+
+        <!-- The mockup's 1 px ring at 8% black, so the white triangle keeps
+             an edge on a white field. -->
+        <path
+            android:pathData="M3,0.75 H33 A2.25,2.25 0 0 1 35.25,3 V21 A2.25,2.25 0 0 1 33,23.25 H3 A2.25,2.25 0 0 1 0.75,21 V3 A2.25,2.25 0 0 1 3,0.75 Z"
+            android:strokeWidth="1.5"
+            android:strokeColor="#14000000" />
+    </group>
+</vector>

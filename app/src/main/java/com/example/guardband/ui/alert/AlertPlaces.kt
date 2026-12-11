@@ -42,6 +42,19 @@ internal object AlertPlaces {
         return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
+    /**
+     * One short name for a tight line (the Safety tab's Watching cards,
+     * 2026-12-12): the city, else the area, the province or the street.
+     * Null when the place has none of them.
+     */
+    fun shortLabel(place: Place): String? =
+        listOf(
+            place.city,
+            place.area,
+            place.province,
+            place.street?.takeUnless { it.trim().equals(UNNAMED_ROAD, ignoreCase = true) }
+        ).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) }
+
     /** What Google's geocoder calls a road without a name. */
     private const val UNNAMED_ROAD = "Unnamed Road"
 }

@@ -150,14 +150,19 @@
                     android:visibility="gone">
 
                     <!-- The photo's white background is framed with round
-                         corners, so it reads as a card in dark mode. -->
+                         corners, so it reads as a card in dark mode.
+                         Stitch band_role (2026-12-12): up to
+                         onboarding_band_size (336dp) square, narrower on a
+                         narrow phone (the height follows the width). -->
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/iv_onboarding_band"
-                        android:layout_width="@dimen/onboarding_band_size"
-                        android:layout_height="@dimen/onboarding_band_size"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_gravity="center_horizontal"
+                        android:adjustViewBounds="true"
                         android:importantForAccessibility="no"
-                        android:scaleType="centerCrop"
+                        android:maxHeight="@dimen/onboarding_band_size"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/onboarding_band"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Rounded.Xl" />
                 </FrameLayout>
@@ -179,6 +184,9 @@
                         android:text="@string/label_mobile_number"
                         android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
+                    <!-- The flag leads the field (Stitch, 2026-12-12); white in
+                         multiply mode keeps its colours. No country chevron:
+                         Philippine mobiles only, so there is nothing to pick. -->
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.GuardBand.TextInputLayout.Stitch"
                         android:layout_width="match_parent"
@@ -186,7 +194,11 @@
                         android:layout_marginTop="@dimen/spacing_xs"
                         app:helperText="@string/label_onboarding_phone_helper"
                         app:helperTextEnabled="true"
-                        app:placeholderText="@string/hint_phone_placeholder">
+                        app:placeholderText="@string/hint_phone_placeholder"
+                        app:startIconContentDescription="@string/cd_phone_country_ph"
+                        app:startIconDrawable="@drawable/ic_flag_ph"
+                        app:startIconTint="@color/white"
+                        app:startIconTintMode="multiply">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_onboarding_phone"
@@ -460,24 +472,95 @@
                         android:text="@string/label_onboarding_join_code"
                         android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                    <com.google.android.material.textfield.TextInputLayout
-                        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                    <!-- The code in eight boxes, four on each side of a hyphen
+                         (Stitch join_as_guardian, 2026-12-12). The boxes only
+                         show it: the one real field, et_onboarding_join_code
+                         (InviteCodeField), lies over them with its text,
+                         hint, cursor and handles transparent, so typing,
+                         backspace and paste work as in any field, and
+                         TalkBack reads that field, not the boxes. -->
+                    <FrameLayout
+                        android:id="@+id/fl_onboarding_join_code"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs">
+
+                        <LinearLayout
+                            android:id="@+id/ll_onboarding_join_boxes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="-3dp"
+                            android:gravity="center_vertical"
+                            android:importantForAccessibility="noHideDescendants"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_1"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_2"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_3"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_4"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingHorizontal="2dp"
+                                android:text="@string/label_invite_code_separator"
+                                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                                android:textColor="@color/text_secondary" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_5"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_6"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_7"
+                                style="@style/Widget.GuardBand.CodeBox" />
+
+                            <TextView
+                                android:id="@+id/tv_onboarding_join_box_8"
+                                style="@style/Widget.GuardBand.CodeBox" />
+                        </LinearLayout>
+
+                        <com.example.guardband.ui.onboarding.InviteCodeField
+                            android:id="@+id/et_onboarding_join_code"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@null"
+                            android:cursorVisible="true"
+                            android:hint="@string/hint_circle_invite_code"
+                            android:importantForAutofill="no"
+                            android:inputType="textCapCharacters|textNoSuggestions"
+                            android:maxLines="1"
+                            android:padding="0dp"
+                            android:textColor="@android:color/transparent"
+                            android:textColorHighlight="@android:color/transparent"
+                            android:textColorHint="@android:color/transparent"
+                            android:textCursorDrawable="@null"
+                            android:textSelectHandle="@drawable/handle_none"
+                            android:textSelectHandleLeft="@drawable/handle_none"
+                            android:textSelectHandleRight="@drawable/handle_none" />
+                    </FrameLayout>
+
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_xs"
-                        app:helperText="@string/label_onboarding_join_helper"
-                        app:helperTextEnabled="true"
-                        app:placeholderText="@string/hint_circle_invite_code">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/et_onboarding_join_code"
-                            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:importantForAutofill="no"
-                            android:inputType="textCapCharacters|textNoSuggestions"
-                            android:maxLines="1" />
-                    </com.google.android.material.textfield.TextInputLayout>
+                        android:text="@string/label_onboarding_join_helper"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
 
                     <!-- Who sees the number (2026-12-10). -->
                     <TextView

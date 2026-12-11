@@ -1,12 +1,20 @@
 package com.example.guardband.ui.contacts
 
+import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
+import com.example.guardband.data.repository.AlertError
 import com.example.guardband.data.repository.CircleError
+import com.example.guardband.data.repository.PlaceLookup
+import com.example.guardband.testing.FakeAlertRepository
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeCircleRepository
+import com.example.guardband.testing.FakePlaceRepository
 import com.example.guardband.testing.MainDispatcherRule
+import com.example.guardband.ui.avatar.AvatarPhoto
+import com.example.guardband.ui.device.BandPosition
 import com.example.guardband.ui.track.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -58,6 +66,33 @@ class SafetyCircleViewModelTest {
         return Opened(vm, seen)
     }
 
+    /** [open] with the guarded bands readable: [bands] by band id. */
+    private fun TestScope.openWithBands(
+        bands: Map<String, FakeAlertRepository>,
+        places: FakePlaceRepository = FakePlaceRepository()
+    ): Opened {
+        val vm = SafetyCircleViewModel(
+            circles, FakeAuthRepository(signedIn = true), Clock { now }, emptyFlow(),
+            alertsFor = { band -> bands.getValue(band) },
+            placeRepository = places
+        )
+        val seen = mutableListOf<SafetyCircleEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
+        advanceUntilIdle()
+        return Opened(vm, seen)
+    }
+
+    /** A report from bandX at [atIso], at Cebu City unless [location] says otherwise. */
+    private fun report(
+        type: AlertType = AlertType.CHECKIN,
+        atIso: String = NOW_ISO,
+        location: Alert.Location? = Alert.Location(10.3157, 123.8854),
+        percent: Int = 84
+    ) = Alert(
+        schemaVersion = "1.0", deviceId = "bandX", type = type.name, timestamp = atIso,
+        location = location, battery = Alert.Battery(percent, false), sequenceId = 7
+    )
+
     private fun seed(vararg members: CircleMember, circle: Circle = own) {
         circles.circlesFlow.value = Result.success(listOf(circle.copy(primaryUids = members.filter { it.isPrimary }.map { it.uid }), guarded))
         circles.setMembers(circle.id, listOf(wearerMember) + members)
@@ -73,6 +108,153 @@ class SafetyCircleViewModelTest {
         assertEquals(listOf(false, true), s.watchers.map { it.isPrimary })
         assertEquals(listOf("bandX"), s.guarded.map { it.id })
         assertTrue(s.showWatchers)
+    }
+
+    @Test
+    fun `the Circles list starts with the wearer's own row, never a guardian and never primary`() = runTest {
+        seed(guardian("g1", "Ana"), guardian("g2", "Ben", primary = true))
+        val s = open().state
+
+        val wearer = s.wearer!!
+        assertEquals(me, wearer.uid)
+        assertTrue(wearer.isWearer)
+        assertFalse(wearer.isPrimary)
+        assertFalse(wearer.primaryEnabled)
+        assertEquals(listOf(me, "g1", "g2"), s.memberRows.map { it.uid })
+        // The wearer's row counts for nothing the guardians decide.
+        assertEquals(1, s.primaryCount)
+        assertEquals(listOf("g1", "g2"), s.watchers.map { it.uid })
+    }
+
+    @Test
+    fun `losing the own Circle drops the wearer's row too`() = runTest {
+        seed(guardian("g1", "Ana"))
+        val o = open()
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        advanceUntilIdle()
+        assertNull(o.state.wearer)
+        assertTrue(o.state.memberRows.isEmpty())
+    }
+
+    // ── The Watching cards' photos and bands (2026-12-12) ───────────────────
+
+    @Test
+    fun `a Watching card shows the wearer's photo once that Circle's members are read`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val photo = "https://example.com/xia.jpg"
+        circles.setMembers(
+            guarded.id,
+            listOf(CircleMember(uid = "uid-x", displayName = "Xia Cruz", role = CircleRole.WEARER, photoUrl = photo))
+        )
+        val row = open().state.guardedRows.single()
+
+        assertEquals(AvatarPhoto.vettedUrl(photo), row.face?.photoUrl)
+        assertEquals("XC", row.face?.initials)
+    }
+
+    @Test
+    fun `the guarded bands are read only while Watching shows`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val band = FakeAlertRepository(latest = report())
+        val o = openWithBands(mapOf("bandX" to band))
+
+        assertEquals(0, band.activeLatestCollectors)
+        assertNull(o.state.guardedRows.single().band)
+
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+        assertEquals(1, band.activeLatestCollectors)
+        assertTrue(o.state.guardedRows.single().band!!.hasReported)
+
+        o.vm.setWatchingVisible(false)
+        advanceUntilIdle()
+        assertEquals(0, band.activeLatestCollectors)
+        // Hidden, the card keeps what it last showed.
+        assertTrue(o.state.guardedRows.single().band!!.hasReported)
+    }
+
+    @Test
+    fun `an alert's position is named by its city, with the battery and a Reporting dot`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val places = FakePlaceRepository()
+        val o = openWithBands(mapOf("bandX" to FakeAlertRepository(latest = report())), places)
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+
+        val band = o.state.guardedRows.single().band!!
+        assertEquals(BandPosition.Named("Cebu City"), band.position)
+        assertEquals(84, band.battery?.percent)
+        assertTrue(band.isReporting)
+        assertEquals(1, places.asked.size)
+    }
+
+    @Test
+    fun `a tracking position reads On the move and is never sent to the geocoder`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val places = FakePlaceRepository()
+        val o = openWithBands(
+            mapOf("bandX" to FakeAlertRepository(latest = report(type = AlertType.TRACKING_UPDATE))), places
+        )
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+
+        assertEquals(BandPosition.Moving, o.state.guardedRows.single().band!!.position)
+        assertTrue(places.asked.isEmpty())
+    }
+
+    @Test
+    fun `a band quiet for more than three minutes is not reporting`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val o = openWithBands(mapOf("bandX" to FakeAlertRepository(latest = report(atIso = "1970-01-01T00:00:00Z"))))
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+
+        val band = o.state.guardedRows.single().band!!
+        assertTrue(band.hasReported)
+        assertFalse(band.isReporting)
+    }
+
+    @Test
+    fun `an unnamed place stays unnamed when the geocoder has nothing`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val places = FakePlaceRepository { _, _ -> PlaceLookup.NotFound }
+        val o = openWithBands(mapOf("bandX" to FakeAlertRepository(latest = report())), places)
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+
+        assertEquals(BandPosition.Unnamed, o.state.guardedRows.single().band!!.position)
+    }
+
+    @Test
+    fun `losing access to a band clears its card, another failure keeps it`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val bandX = FakeAlertRepository(latest = report())
+        val o = openWithBands(mapOf("bandX" to bandX))
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+
+        bandX.failLatest(AlertError.Network)
+        advanceUntilIdle()
+        assertTrue(o.state.guardedRows.single().band!!.hasReported)
+
+        bandX.failLatest(AlertError.PermissionDenied)
+        advanceUntilIdle()
+        assertNull(o.state.guardedRows.single().band)
+    }
+
+    @Test
+    fun `a Circle left takes its band listener with it`() = runTest {
+        circles.circlesFlow.value = Result.success(listOf(guarded))
+        val bandX = FakeAlertRepository(latest = report())
+        val o = openWithBands(mapOf("bandX" to bandX))
+        o.vm.setWatchingVisible(true)
+        advanceUntilIdle()
+        assertEquals(1, bandX.activeLatestCollectors)
+
+        circles.circlesFlow.value = Result.success(emptyList())
+        advanceUntilIdle()
+        assertEquals(0, bandX.activeLatestCollectors)
+        assertTrue(o.state.guardedRows.isEmpty())
     }
 
     @Test
@@ -227,9 +409,20 @@ class SafetyCircleViewModelTest {
         assertNull(s.ownCircle)
         assertTrue(s.showGuarding)
         assertEquals(
-            listOf(GuardedRow("bandX", "Xia", true), GuardedRow("bandY", "Yuri", false)),
-            s.guardedRows
+            listOf(Triple("bandX", "Xia", true), Triple("bandY", "Yuri", false)),
+            s.guardedRows.map { Triple(it.circleId, it.wearerLabel, it.isPrimary) }
         )
+    }
+
+    @Test
+    fun `a Watching card carries the wearer's initials and the Circle's band, for View Map`() = runTest {
+        val other = Circle(id = "bandY", ownerUid = "uid-y", ownerName = "Yuri Santos", memberCount = 2, bandId = "bandY")
+        circles.circlesFlow.value = Result.success(listOf(guarded.copy(ownerName = "Xia Cruz"), other))
+        val rows = open().state.guardedRows
+
+        assertEquals(listOf("XC", "YS"), rows.map { it.face?.initials })
+        assertEquals(listOf<String?>(null, null), rows.map { it.face?.photoUrl })
+        assertEquals(listOf("bandX", "bandY"), rows.map { it.bandId })
     }
 
     @Test
@@ -270,5 +463,10 @@ class SafetyCircleViewModelTest {
         advanceUntilIdle()
         assertTrue(circles.stepDownCalls.isEmpty())
         assertTrue(o.messages().isEmpty())
+    }
+
+    private companion object {
+        /** The test clock's `now` (1 000 000 ms) as a band timestamp. */
+        const val NOW_ISO = "1970-01-01T00:16:40Z"
     }
 }

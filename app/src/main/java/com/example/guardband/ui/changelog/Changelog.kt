@@ -38,13 +38,17 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-12",
-            title = "Track's sheet changes with the band, and a plus to invite a guardian",
+            title = "The Stitch designs for sign-up, Track and Safety, and Track's sheet per band",
             changes = listOf(
+                "Sign-up follows the Stitch designs: mobile numbers lead with the Philippine flag, the invite code is typed into eight boxes, and consent fits on one screen. The keyboard now covers these screens instead of pushing them around.",
+                "Track follows the Stitch designs: a fade at the top, the band pill, round controls, a restyled sheet and alert rows, and a red look while a panic is unanswered. The signal card is one short line that fades after 12 seconds, and Track's text is 10% smaller.",
+                "The Safety tab follows the Stitch designs. Circles has a Members list (you first, then each guardian with a Primary or Guardian badge) and an Invite card. Contacts are cards of their own. Holding a guardian or a contact opens its dialog (make primary or remove; edit or delete), and removing or deleting still asks once more.",
+                "Watching shows a card for each Circle you guard: the wearer's photo, a dot that is green while the band is reporting, where it last was and how long ago, and its battery. View Map opens Track on that band. The band is read only while Watching is on screen.",
                 "On your own band, Track's sheet keeps the Circle's members and the recent alerts, and a green plus above the layers button opens Safety → Circles to invite a guardian. No code is made until you tap Create invite.",
                 "On a band you guard, the sheet shows the wearer's card: name, battery, where the band last was and when, \"Reporting\" or \"Last seen\" (never \"Online\"), and the last check-in's time. View alerts opens that band's Alert history, and See members shows the Circle's members.",
                 "Switching bands collapses the sheet, and collapsed it never shows part of the card's buttons, even for a band that has sent nothing yet."
             ),
-            commit = "b359afa"
+            commit = "4ef9556"
         ),
         ChangelogEntry(
             date = "2026-12-11",

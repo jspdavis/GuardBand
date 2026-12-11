@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Safety tab's section pills: no visible ring when selected, the brand at 50% otherwise. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/button_pill_bg" android:state_checked="true" />
+    <item android:color="@color/map_control_stroke" />
+</selector>

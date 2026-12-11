@@ -48,8 +48,9 @@ import kotlinx.coroutines.launch
  * btn_signup_consent_privacy, btn_signup_back (Decline),
  * btn_signup_consent_create (Agree), btn_signup_consent_retry,
  * progress_signup_consent. Not bound: tv_signup_consent_subtitle, the
- * disclosure rows' texts, ll_signup_consent_content,
- * ll_signup_consent_buttons and fl_signup_consent_create (Agree's and
+ * disclosure rows' texts, ll_signup_consent_content (one screen, never
+ * scrolled, 2026-12-12; its flexible gaps sp_signup_consent_gap_top and
+ * fl_signup_consent_gap, which holds the spinner), ll_signup_consent_buttons and fl_signup_consent_create (Agree's and
  * Retry's shared slot).
  *
  * Flow: Home gate → ConsentRequiredActivity → (Agree) HomeActivity

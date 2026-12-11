@@ -117,6 +117,7 @@ class TrackViewModel(
     private val _uiState = MutableStateFlow(
         TrackUiState(
             markerFace = markerFace(),
+            ownFace = markerFace(),
             selectedLayer = layerPrefs.layer,
             contactPromptDismissed = authRepository.currentUser()?.id
                 ?.let { contactPromptPrefs?.isDismissed(it) } ?: false

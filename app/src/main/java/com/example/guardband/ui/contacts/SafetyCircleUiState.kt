@@ -1,23 +1,29 @@
 package com.example.guardband.ui.contacts
 
+import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.repository.CircleWritePlan
+import com.example.guardband.ui.device.BandPosition
 import com.example.guardband.ui.track.BandMarkerFace
+import com.example.guardband.ui.track.BandReport
+import com.example.guardband.ui.track.Elapsed
 
 /**
- * One guardian of the wearer's own Circle, on the Safety tab's "People who
- * watch over you" (2026-12-10).
+ * One member of the wearer's own Circle, on the Safety tab's Circles
+ * section (2026-12-10): a guardian, or the wearer itself ([isWearer], the
+ * "You" row the Stitch mockup puts first, 2026-12-12).
  *
- * @param primaryEnabled the Primary switch may be turned on or off: always
- *   for a primary guardian, and for the others only while fewer than three
- *   are primary.
+ * @param primaryEnabled the guardian may be made primary or stop being one:
+ *   always for a primary guardian, and for the others only while fewer than
+ *   three are primary. Never for the wearer's own row.
  */
 data class WatcherRow(
     val uid: String,
     val name: String,
     val face: BandMarkerFace,
     val isPrimary: Boolean,
-    val primaryEnabled: Boolean
+    val primaryEnabled: Boolean,
+    val isWearer: Boolean = false
 )
 
 /** The wearer's invite, as the Safety tab shows it. */
@@ -38,7 +44,55 @@ sealed interface InviteState {
  * Track), "" when the record has none; [isPrimary] says the wearer made this
  * account one of its primary guardians, which it may drop.
  */
-data class GuardedRow(val circleId: String, val wearerLabel: String, val isPrimary: Boolean)
+data class GuardedRow(
+    val circleId: String,
+    val wearerLabel: String,
+    val isPrimary: Boolean,
+    /**
+     * The wearer's face for the card: its photo once the Circle's members
+     * have been read (2026-12-12), its initials from the Circle record until
+     * then.
+     */
+    val face: BandMarkerFace? = null,
+    /** The Circle's band, for View Map (Track on that band). */
+    val bandId: String? = null,
+    /**
+     * What the band last reported, for the card's strip and dot; null until
+     * the band has been read (it is read only while Watching shows) or after
+     * access to it ended.
+     */
+    val band: GuardedBand? = null
+)
+
+/**
+ * A guarded band on its Watching card (Stitch safety_watching, 2026-12-12),
+ * from `devices/{band}/latest` through [BandReport], the one place those
+ * rules live.
+ *
+ * [isReporting] is the dot: "Reporting", never "Online" (CLAUDE.md, "Track
+ * and map"). An idle band sends nothing, so it is false most of the time.
+ * [position] follows [BandPosition.of]: an alert's position by a name looked
+ * up for it, a tracking position as "On the move", never coordinates.
+ */
+data class GuardedBand(
+    val hasReported: Boolean,
+    val isReporting: Boolean,
+    val elapsed: Elapsed?,
+    val battery: Alert.Battery?,
+    val isBatteryLow: Boolean,
+    val position: BandPosition
+) {
+    companion object {
+        fun of(report: BandReport, nowMillis: Long, placeNames: Map<String, String>) = GuardedBand(
+            hasReported = report.hasReported,
+            isReporting = report.isReporting(nowMillis),
+            elapsed = report.elapsed(nowMillis),
+            battery = report.battery,
+            isBatteryLow = report.isBatteryLow,
+            position = BandPosition.of(report.location, report.locationFromTracking, placeNames)
+        )
+    }
+}
 
 /** A guardian who shared a number with the wearer: a candidate for "Add from your Circle". */
 data class CircleCandidate(val uid: String, val name: String, val phone: String)
@@ -55,6 +109,8 @@ data class SafetyCircleUiState(
     val isLoading: Boolean = true,
     val ownCircle: Circle? = null,
     val watchers: List<WatcherRow> = emptyList(),
+    /** The wearer's own row ("You"), first in the Circles list; null until the members are read. */
+    val wearer: WatcherRow? = null,
     val guarded: List<Circle> = emptyList(),
     /** [guarded] as rows, in the same order. */
     val guardedRows: List<GuardedRow> = emptyList(),
@@ -63,9 +119,12 @@ data class SafetyCircleUiState(
     /** The members of the own Circle could not be read; the list keeps what it had. */
     val membersFailed: Boolean = false
 ) {
+    /** The Circles list as shown: the wearer's own row, then [watchers]. */
+    val memberRows: List<WatcherRow> get() = listOfNotNull(wearer) + watchers
+
     val primaryCount: Int get() = watchers.count { it.isPrimary }
 
-    /** Three primary guardians: the others' switches are off, and a line says why. */
+    /** Three primary guardians: the others' Make primary is off, and a line says why. */
     val primaryFull: Boolean get() = primaryCount >= CircleWritePlan.PRIMARY_SLOTS.size
 
     val showWatchers: Boolean get() = ownCircle != null

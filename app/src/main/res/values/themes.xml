@@ -159,15 +159,26 @@
         <item name="elevation">0dp</item>
         <item name="itemIconTint">@color/bottom_nav_item</item>
         <item name="itemTextColor">@color/bottom_nav_item</item>
-        <item name="itemActiveIndicatorStyle">@null</item>
-        <!-- Icons only. The menu titles stay: TalkBack reads them, and a long
-             press shows them as a tooltip. -->
-        <item name="labelVisibilityMode">unlabeled</item>
-        <!-- M3's minimum is 80dp, sized for icon + label. With no label, 56dp,
-             and no item padding so the icons sit centred. -->
-        <item name="android:minHeight">56dp</item>
-        <item name="itemPaddingTop">0dp</item>
-        <item name="itemPaddingBottom">0dp</item>
+        <!-- Labelled, with a green_tint pill behind the selected icon (the
+             Stitch Track mockups, 2026-12-12; icon-only before). -->
+        <item name="itemActiveIndicatorStyle">@style/Widget.GuardBand.BottomNavigation.Indicator</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <!-- Every part 10% under the Stitch mockup's (2026-12-12): label
+             14sp, icon 24dp, pill 64 x 32dp, padding 12dp, bar 80dp. -->
+        <item name="itemTextAppearanceActive">@style/TextAppearance.GuardBand.BottomNavigation</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.GuardBand.BottomNavigation</item>
+        <item name="itemIconSize">21.6dp</item>
+        <item name="itemPaddingTop">10.8dp</item>
+        <item name="itemPaddingBottom">10.8dp</item>
+        <item name="android:minHeight">72dp</item>
+    </style>
+    <style name="Widget.GuardBand.BottomNavigation.Indicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/green_tint</item>
+        <item name="android:width">57.6dp</item>
+        <item name="android:height">28.8dp</item>
+    </style>
+    <style name="TextAppearance.GuardBand.BottomNavigation" parent="TextAppearance.GuardBand.Stitch.LabelMd">
+        <item name="android:textSize">12.6sp</item>
     </style>
 
     <!-- Settings rows: tappable label with a chevron, and the hairline between rows.
@@ -421,5 +432,158 @@
     <!-- The text inside a Stitch input: body-lg. -->
     <style name="Widget.GuardBand.TextInputEditText.Stitch" parent="Widget.Material3.TextInputEditText.OutlinedBox.Dense">
         <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.BodyLg</item>
+    </style>
+    <!-- One box of the join step's invite code (Stitch join_as_guardian,
+         2026-12-12): eight share the row, 6dp apart, title-md upper case. -->
+    <style name="Widget.GuardBand.CodeBox" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/input_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+        <item name="android:background">@drawable/bg_code_box</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.TitleMd</item>
+    </style>
+
+    <!-- ── Track and the Incident view (Stitch mockups, 2026-12-12) ───────── -->
+    <!-- The round controls over the map (layers, re-centre): 44dp, a brand
+         ring at 50% on the surface, a brand_primary_dark icon. A panic turns
+         the ring and the icon red in code (TrackFragment.renderPanicChrome). -->
+    <style name="Widget.GuardBand.Button.MapControl" parent="Widget.GuardBand.Button.RoundIcon">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="cornerRadius">22dp</item>
+        <item name="strokeColor">@color/map_control_stroke</item>
+        <item name="backgroundTint">@color/surface_elevated</item>
+        <item name="iconTint">@color/map_control_icon</item>
+        <item name="iconSize">20dp</item>
+        <item name="rippleColor">@color/green_tint_strong</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">2dp</item>
+    </style>
+    <!-- The invite plus: filled, the Stitch primary. -->
+    <style name="Widget.GuardBand.Button.MapControl.Primary">
+        <item name="strokeWidth">0dp</item>
+        <item name="backgroundTint">@color/button_pill_bg</item>
+        <item name="iconTint">@color/on_primary</item>
+        <item name="android:elevation">4dp</item>
+    </style>
+    <!-- The bell and the gear on Track's top row: 48dp, a text_primary icon. -->
+    <style name="Widget.GuardBand.Button.MapControl.Top">
+        <item name="android:layout_width">@dimen/icon_button_size</item>
+        <item name="android:layout_height">@dimen/icon_button_size</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="iconTint">@color/text_primary</item>
+        <item name="iconSize">24dp</item>
+        <item name="rippleColor">@color/surface_muted</item>
+    </style>
+    <!-- Track's sheet and the switcher: 28dp corners on their open edge. -->
+    <style name="ShapeAppearance.GuardBand.SheetTop.Xl" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/radius_xl</item>
+        <item name="cornerSizeTopRight">@dimen/radius_xl</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="ShapeAppearance.GuardBand.SheetBottom.Xl" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">0dp</item>
+        <item name="cornerSizeTopRight">0dp</item>
+        <item name="cornerSizeBottomLeft">@dimen/radius_xl</item>
+        <item name="cornerSizeBottomRight">@dimen/radius_xl</item>
+    </style>
+    <!-- A small pill on a sheet: a chip that is not a button (status,
+         check-in, battery, place). label-md. -->
+    <style name="Widget.GuardBand.InfoPill" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+    <!-- The Incident view's Mark as button: amber, dark text, 48dp. -->
+    <style name="Widget.GuardBand.Button.PillAmber" parent="Widget.GuardBand.Button.Pill">
+        <item name="backgroundTint">@color/action_amber</item>
+        <item name="android:textColor">@color/on_action_amber</item>
+        <item name="iconTint">@color/on_action_amber</item>
+        <item name="rippleColor">#33000000</item>
+    </style>
+
+    <!-- ── The Safety tab (Stitch safety_* mockups, 2026-12-12) ───────────── -->
+    <!-- A section pill (Circles, Contacts, Watching): 40dp, 16dp each side,
+         the primary when selected, a brand ring at 50% otherwise. -->
+    <style name="Widget.GuardBand.Chip.Section" parent="Widget.GuardBand.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_section_bg_state</item>
+        <item name="chipStrokeColor">@color/chip_section_stroke_state</item>
+        <item name="chipMinHeight">40dp</item>
+        <item name="chipStartPadding">8dp</item>
+        <item name="textStartPadding">8dp</item>
+        <item name="textEndPadding">8dp</item>
+        <item name="chipEndPadding">8dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Chip.Section</item>
+        <item name="android:textColor">@color/chip_section_text_state</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Chip.Section" parent="TextAppearance.GuardBand.Stitch.LabelMd">
+        <item name="android:textColor">@color/chip_section_text_state</item>
+    </style>
+
+    <!-- A line button: the surface, a 1dp outline, text_primary text and
+         icon. Its variants change the ring and the colour. 48dp tall unless
+         the layout says otherwise. -->
+    <style name="Widget.GuardBand.Button.PillLine" parent="Widget.GuardBand.Button.PillOutlined">
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">@color/button_line_text_state</item>
+        <item name="iconTint">@color/button_line_text_state</item>
+        <item name="rippleColor">@color/surface_muted</item>
+    </style>
+    <!-- The brand ring at 50% (Copy, Join another circle). -->
+    <style name="Widget.GuardBand.Button.PillLine.Brand">
+        <item name="strokeColor">@color/map_control_stroke</item>
+    </style>
+    <!-- Destructive (Remove from circle): the panic red, its ring at 50%. -->
+    <style name="Widget.GuardBand.Button.PillLine.Panic">
+        <item name="strokeColor">@color/panic_stroke_soft</item>
+        <item name="android:textColor">@color/button_line_panic_state</item>
+        <item name="iconTint">@color/button_line_panic_state</item>
+    </style>
+    <!-- The member dialog's role button: the tonal green with a brand ring at 50%. -->
+    <style name="Widget.GuardBand.Button.PillTonal.Ringed">
+        <item name="strokeColor">@color/map_control_stroke</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+    <!-- A quiet text button (Generate new code, Cancel code, a dialog's
+         Cancel): 40dp, label-md, no background. -->
+    <style name="Widget.GuardBand.Button.TextLabel" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">40dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:textColor">@color/button_on_tint_state</item>
+        <item name="rippleColor">@color/green_tint_strong</item>
+    </style>
+    <!-- A role badge (Wearer, Primary, Guardian): a small pill holding an
+         optional 12dp icon and a caption. Its colours are set in code
+         (RoleBadge). -->
+    <style name="Widget.GuardBand.RoleBadge" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingBottom">2dp</item>
+        <item name="android:background">@drawable/bg_chip_tint</item>
     </style>
 </resources>
