@@ -841,13 +841,7 @@ signal (`focusedSignal`) moves the face to that alert's place (where the
 band is, during a panic or tracking) until a newer signal, a band switch or
 leaving Track; one with no location of its own says so and the face stays.
 `checkInOnMap`, 2026-12-07's untapped recent check-in, is gone: the face
-covers it. The re-centre button goes to `mapLocation`. **TEMPORARY:** a
-debug build turns the face stale after 2 minutes
-(`BuildConfig.TRACK_STALE_AFTER_MS`, `TrackViewModel(staleAfterMs)`), and
-ends an acknowledged panic's amber after 5 minutes
-(`BuildConfig.TRACK_ACK_CAP_MS`, `TrackViewModel(acknowledgedCapMs)`), for
-the device test; remove both (`app/build.gradle.kts` and the Factory)
-before the branch merges. A guardian still sees each
+covers it. The re-centre button goes to `mapLocation`. A guardian still sees each
 alert's place on its row, and a panic's path in the Incident view. The
 Device tab shows the account's own band's status (2026-10-27).
 **`ui/track/BandReport` is the one place these rules live** (retained

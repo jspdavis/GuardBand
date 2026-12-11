@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.guardband.BuildConfig
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
@@ -105,12 +104,12 @@ class TrackViewModel(
     private val circleSelectionStore: CircleSelectionStore? = null,
     private val bandRepository: BandRepository? = null,
     private val contactPromptPrefs: ContactPromptPrefs? = null,
-    /** When the face pin turns stale ([TrackUiState.locatedStale]): [ACTIVE_WINDOW_MS], shorter only on a debug build. */
+    /** When the face pin turns stale ([TrackUiState.locatedStale]): [ACTIVE_WINDOW_MS]; a test may pass another. */
     private val staleAfterMs: Long = ACTIVE_WINDOW_MS,
     /**
      * How long after its timestamp an acknowledged panic stays amber
-     * ([TrackUiState.panicWithinCap]): [ACKNOWLEDGED_CAP_MS], shorter only on
-     * a debug build.
+     * ([TrackUiState.panicWithinCap]): [ACKNOWLEDGED_CAP_MS]; a test may pass
+     * another.
      */
     private val acknowledgedCapMs: Long = ACKNOWLEDGED_CAP_MS
 ) : ViewModel() {
@@ -936,16 +935,7 @@ class TrackViewModel(
                     circleRepository = RepositoryProvider.circleRepository,
                     circleSelectionStore = RepositoryProvider.circleSelectionStore,
                     bandRepository = RepositoryProvider.bandRepository,
-                    contactPromptPrefs = ContactPromptPrefs.from(checkNotNull(this[APPLICATION_KEY])),
-                    // TEMPORARY (feature/track-always-pin): 2 minutes on a debug
-                    // build, for the device test. Pass ACTIVE_WINDOW_MS (or drop
-                    // the argument) before the branch merges.
-                    staleAfterMs = BuildConfig.TRACK_STALE_AFTER_MS,
-                    // TEMPORARY (feature/track-always-pin): an acknowledged
-                    // panic stays amber 5 minutes on a debug build, for the
-                    // device test. Pass ACKNOWLEDGED_CAP_MS (or drop the
-                    // argument) before the branch merges.
-                    acknowledgedCapMs = BuildConfig.TRACK_ACK_CAP_MS
+                    contactPromptPrefs = ContactPromptPrefs.from(checkNotNull(this[APPLICATION_KEY]))
                 )
             }
         }
