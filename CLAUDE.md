@@ -41,6 +41,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/ui-design` | Cut from the tip of `feature/single-circle` (2026-12-10). UI design fixes and screens built from Jul's Stitch mockups. Layout and styling work; data, rules and permissions are not its job. Committed as `19f91df` and **merged into `mvvm-main` on 2026-12-11**, bringing `feature/single-circle` with it; pushed that day. |
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
+| `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. Not merged, not pushed. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -902,6 +903,19 @@ on purpose. The card is `clickable` so a tap on it never reaches the
 `MapView`; drags are the behavior's. The CoordinatorLayout has an id
 (`track_root`), which is what saves the sheet's state across a restore.
 Don't remove either.
+
+**The sheet changes with the band (2026-12-11, `feature/track-sheet-views`,
+[docs/circles.md](docs/circles.md) §18).** One `BottomSheetBehavior`, two
+contents switched by `TrackUiState.isOwnBand`: the own band's members and
+recent alerts (`view_track_sheet_circle.xml`, ids unchanged), or a guarded
+wearer's profile card (`view_track_sheet_profile.xml`). The invite plus
+(`track_invite_button`, `showInviteButton`: own band, views read, its
+Circle there) opens Safety → Circles and creates nothing. The card's
+status chip is `profileStatus`, the Device tab's wording from `BandReport`:
+**never "Online"**. Its address is `BandPosition.of`, the Device tab's rule
+(now one function): only names `AlertViewModel` already found
+(`placeNames`, handed over), tracking positions "On the move"; **Track
+never calls the geocoder.** A band change collapses the sheet.
 
 **The band's marker is a face (2026-10-19).** `ui/track/BandMarkerIcon` draws
 a round photo or initials in a white ring with a pointer whose tip is the

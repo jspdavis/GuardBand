@@ -962,3 +962,88 @@ database-rules.md §13.3: publish the rules, then delete `deviceViewers`,
 install the new build everywhere. Each wearer's Home gate makes the band's
 Circle; guardians join again with a new code; wearers set primaries again.
 §14.3 and §15.4 there say what older builds lose.
+
+## 18. Track's sheet per view (`feature/track-sheet-views`, 2026-12-11)
+
+Track's bottom sheet changes with the band shown. Only the sheet and one
+button over the map change; the map, the face, the pins and the signal
+stub do not.
+
+- **One sheet, two contents.** It is still the one `BottomSheetBehavior`
+  (`view_track_recent_alerts.xml`), with `view_track_sheet_circle.xml`
+  (the members with Manage, then the recent alerts with See all: the
+  layout it always had, ids unchanged) and `view_track_sheet_profile.xml`.
+  `TrackUiState.isOwnBand` (`selectedView is TrackView.Own`) and
+  `showProfileSheet` (a guarded band) decide which shows. With no view at
+  all the Circle layout stays, with nothing in it, as before.
+- **Own band** ("My band"): as before, plus the **invite plus**
+  (`track_invite_button`) above the layers button. It opens the Safety tab
+  on Circles (`TrackEvent.OpenInvite`, `HomeViewModel.onSafetySectionRequested`),
+  where the invite card's **Create invite** is still the only tap that
+  makes a code (24 h). Nothing is created by the plus. The member cap (10)
+  is still enforced at join, as before: a full Circle can still make a
+  code, and the person joining is told the Circle is full.
+- **When the plus shows** (`showInviteButton`): the own band, once the
+  views are read, and once the account's Circle exists. Hidden on anyone
+  else's band (a wearer looking at someone they guard included), for a
+  guardian with no band, while the Home gate is still making a missing
+  Circle, and while views load. Ownership decides, never the `role` hint:
+  an account that said "guardian" but paired a band gets it.
+- **Someone else's band:** the wearer's profile card. Name (the wearer's
+  member record), battery chip (the alert rows' symbol; orange text at
+  `LOW_BATTERY_PERCENT` or below), the address with "Last updated", a
+  **status chip in the Device tab's words** (`profileStatus`: "Reporting"
+  within 180 s, else "Last seen 30 min ago" or "time unknown"; hidden for
+  a band that never reported) and **"Check-in · 4:12 PM"** (hidden when the
+  band never checked in). **Never "Online"**: the band sends only on
+  events, so nothing can know that. **View alerts** is Alert history,
+  which already follows the band Track shows. **See members** reveals the
+  Circle's existing member strip in the sheet and opens it (the members
+  listener Track already had, the rules guardians already have); a band
+  change closes it again. No new screen: Safety's Watching lists no members.
+- **The address uses the Device tab's rule** (`BandPosition.of`, now the
+  one function both call): an alert's position by a name `AlertViewModel`
+  **already** found (handed over as `placeNames`), a tracking update's as
+  "On the move", else "Place name not available". **Track makes no
+  geocoder call**: the notice covers alert positions only.
+- **Switching** collapses the sheet to its peek, only when the band
+  changes. The profile card has its own peek (`PROFILE_SHEET_PEEK_DP`,
+  DESIGN: Jul). The sheet holds no scrolling list, so there is no scroll
+  position to keep.
+- **Known limit:** the plus lands on Safety's Circles section, whose invite
+  card sits under the guardian list. With many guardians the user scrolls
+  to it; landing on the card itself would need a change to the Safety tab.
+
+### 18.1 Device checks
+
+Two phones: **A** wears a band (Mock Sender, or a paired band) and owns its
+Circle; **B** is a guardian in A's Circle. A third account **C**, a guardian
+with no band of its own, helps with the last checks.
+
+1. On A, Track on "My band": the sheet shows "Circle Members (N)" with
+   Manage, then Recent alerts with See all, as before. The green plus is
+   above the layers button.
+2. On A, tap the plus: the Safety tab opens on Circles. No code is made
+   until **Create invite** is tapped; the code shows with its 24 h expiry.
+3. On A, if A also guards someone (join another Circle with A), pick that
+   person in the top pill: the plus goes, the sheet becomes the profile
+   card. Back to "My band": the plus is back and the sheet is collapsed.
+4. On B, Track opens on A's band (B has no band): profile card with A's
+   name, battery, address line, status chip and check-in chip. **No plus.**
+5. On B, status chip: right after a Mock Sender message from A it reads
+   "Reporting" in green; three minutes later it reads "Last seen 3 min ago"
+   (it ages every 30 s). It never says "Online".
+6. On A's Mock Sender, double-press for a check-in: B's address line names
+   the place (once the alert rows have its name) and the check-in chip
+   shows its clock time. Hold for a panic so tracking starts: the address
+   line reads "On the move" while the newest position is a tracking update.
+7. Drop A's battery slider to 20% or below: B's battery chip text turns
+   orange; above 20% it goes back.
+8. On B, **View alerts** opens Alert history for A's band. **See members**
+   opens the sheet and shows the member strip; the button reads Hide
+   members. Switch away and back: the strip is closed again.
+9. A band that has never checked in (a fresh Mock Sender identity paired on
+   A, only a panic sent): B's card has no check-in chip. A band that never
+   reported at all: no status chip.
+10. Sign in as C (guardian role, no band, in A's Circle): no "My band" in the
+    pill, no plus anywhere, the profile card on A's band.
