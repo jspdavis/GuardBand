@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Login, from the Stitch mockup login_google_only: the green hero, the boy
+    in his bubble, and one square Google button under "Continue with".
+    The mockup's Facebook button is left out: Google is the only sign-in.
+-->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -8,133 +13,99 @@
     android:background="@drawable/login_hero_bg"
     tools:context=".ui.login.LoginActivity">
 
-    <!-- DESIGN: Jul -->
-    <View
-        android:layout_width="240dp"
-        android:layout_height="240dp"
-        android:layout_marginStart="-96dp"
-        android:layout_marginTop="-96dp"
-        android:background="@drawable/login_decor_circle"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <View
-        android:layout_width="160dp"
-        android:layout_height="160dp"
-        android:layout_marginTop="32dp"
-        android:layout_marginEnd="-96dp"
-        android:background="@drawable/login_decor_circle"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/login_sheet_guide"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.6" />
-
-    <!-- The picture takes whatever height the text leaves, so a short screen
-         or a large font shrinks it instead of pushing the text away. -->
-    <ImageView
-        android:id="@+id/iv_login_illustration"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginHorizontal="24dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="16dp"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/login_illustration"
-        app:layout_constraintBottom_toTopOf="@id/tv_login_title"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/tv_login_title"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="24dp"
-        android:accessibilityHeading="true"
-        android:fontFamily="@font/poppins_bold"
-        android:gravity="center"
-        android:text="@string/label_login_welcome"
-        android:textColor="@color/login_on_hero"
-        android:textSize="32sp"
-        app:layout_constraintBottom_toTopOf="@id/tv_login_subtitle"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        tools:targetApi="28" />
-
-    <TextView
-        android:id="@+id/tv_login_subtitle"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="24dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="40dp"
-        android:fontFamily="@font/poppins_medium"
-        android:gravity="center"
-        android:text="@string/label_login_subtitle"
-        android:textColor="@color/login_on_hero_muted"
-        android:textSize="16sp"
-        app:layout_constraintBottom_toTopOf="@id/login_sheet_guide"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <!-- Starts 28dp above the guideline, overlapping the hero. The wrapper
-         exists so layoutAnimation can slide the sheet in without code. -->
+    <!-- The mockup scales its 370 x 340 picture frame to 125% on a 390 wide
+         screen, so it overflows both sides: the negative margins do that at
+         any width. The bubble and the picture share the frame's viewport, so
+         the picture's bottom keeps tracing the bubble. -->
     <FrameLayout
+        android:id="@+id/fl_login_art"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="-28dp"
-        android:layoutAnimation="@anim/login_sheet_layout"
+        android:layout_marginStart="-36dp"
+        android:layout_marginEnd="-36dp"
+        android:layout_marginBottom="@dimen/login_art_to_footer"
+        app:layout_constraintBottom_toTopOf="@id/ll_login_continue_with"
+        app:layout_constraintDimensionRatio="370:340"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_bias="1">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_login_bubble" />
+
+        <ImageView
+            android:id="@+id/iv_login_illustration"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/login_person" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/ll_login_continue_with"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/page_margin"
+        android:layout_marginBottom="@dimen/spacing_lg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toTopOf="@id/login_google_button"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintWidth_max="260dp">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="@color/login_divider" />
+
+        <TextView
+            android:id="@+id/tv_login_continue_with"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/spacing_md"
+            android:text="@string/label_login_continue_with"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/login_on_hero" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="@color/login_divider" />
+    </LinearLayout>
+
+    <!-- Google's own mark on a white square, the mockup's mini button. Its
+         name is its content description, since it shows no text. -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/login_google_button"
+        style="@style/Widget.Material3.Button.OutlinedButton.Icon"
+        android:layout_width="@dimen/button_pill_height"
+        android:layout_height="@dimen/button_pill_height"
+        android:layout_marginBottom="@dimen/login_footer_bottom"
+        android:contentDescription="@string/btn_continue_google"
+        android:elevation="4dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:padding="0dp"
+        app:backgroundTint="@color/login_google_bg"
+        app:cornerRadius="@dimen/radius_lg"
+        app:icon="@drawable/ic_google"
+        app:iconGravity="textStart"
+        app:iconPadding="0dp"
+        app:iconSize="24dp"
+        app:iconTint="@null"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@id/login_sheet_guide">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/login_sheet_bg"
-            android:gravity="bottom"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="24dp"
-            android:paddingBottom="32dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/login_google_button"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:fontFamily="@font/poppins_medium"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:text="@string/btn_continue_google"
-                android:textColor="@color/login_google_text"
-                android:textSize="16sp"
-                app:backgroundTint="@color/login_google_bg"
-                app:cornerRadius="28dp"
-                app:icon="@drawable/ic_google"
-                app:iconGravity="textStart"
-                app:iconPadding="12dp"
-                app:iconSize="20dp"
-                app:iconTint="@null"
-                app:strokeColor="@color/login_google_stroke" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:fontFamily="@font/poppins_medium"
-                android:gravity="center"
-                android:text="@string/label_login_helper"
-                android:textColor="@color/login_helper_text"
-                android:textSize="12sp" />
-        </LinearLayout>
-    </FrameLayout>
+        app:strokeColor="@color/login_google_stroke"
+        app:strokeWidth="1dp" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

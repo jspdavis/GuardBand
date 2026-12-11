@@ -38,6 +38,7 @@ import com.example.guardband.ui.alert.AlertViewModel
 import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
+import com.example.guardband.ui.contacts.SafetySection
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
@@ -59,7 +60,7 @@ import org.osmdroid.views.overlay.Overlay
  * always shown (2026-12-07), but the band's face, its pins and the re-centre
  * button only while there is something to follow, a panic or a tracking
  * session ([TrackUiState.mapActive]); otherwise it is empty, on the default
- * Cebu view, with "No active alert" in `track_empty_view`. Track always shows **one band**: the
+ * Cebu view, with no label. Track always shows **one band**: the
  * account's own, or the wearer's in a Circle it guards ([TrackView]), picked
  * from the top pill's dropdown.
  *
@@ -574,12 +575,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 card.strokeWidth = strokeWidth
                 card.setStrokeColor(android.content.res.ColorStateList.valueOf(brandGreen))
                 text.setTextColor(brandGreen)
-                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.poppins_semibold)
+                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.inter_semibold)
             } else {
                 card.strokeWidth = 0
                 card.setStrokeColor(android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT))
                 text.setTextColor(textPrimary)
-                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.poppins)
+                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.inter)
             }
         }
     }
@@ -989,8 +990,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
-            // The empty map's label: no panic, no tracking session, nothing tapped.
-            !state.bandOnMap -> getString(R.string.label_track_no_active_alert)
+            // No panic, no tracking session, nothing tapped: the empty map
+            // needs no label (its "No active alert" was removed 2026-12-11).
+            !state.bandOnMap -> null
             // The face is on the map (a tapped signal, a recent check-in).
             state.mapLocation != null -> null
             !state.hasReported -> getString(R.string.label_track_never_reported)
@@ -1125,8 +1127,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
-            // Manage Circle is the Safety tab since 2026-12-10.
-            is TrackEvent.OpenCircleOnSafety -> homeViewModel.onContactsSummaryClicked()
+            // Manage Circle is the Safety tab since 2026-12-10: Circles for
+            // the account's own, Watching for one it guards (2026-12-11).
+            is TrackEvent.OpenCircleOnSafety -> homeViewModel.onSafetySectionRequested(
+                SafetySection.forCircle(
+                    event.circleId,
+                    lastState?.ownedCircles.orEmpty().map { it.id }
+                )
+            )
         }
     }
 

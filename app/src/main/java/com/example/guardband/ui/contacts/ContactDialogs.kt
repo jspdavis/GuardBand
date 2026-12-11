@@ -23,29 +23,39 @@ import com.google.android.material.textfield.TextInputLayout
 object ContactDialogs {
 
     /**
-     * The add/edit dialog: a name and a phone number (no relationship since
-     * 2026-12-09). [contact] is null for a blank new contact, a contact with
-     * no id for a new one prefilled from the picker, and a stored contact to
-     * edit it. Save hands both fields to [onSave] as typed; the phone is
-     * normalised by the repository, never here.
+     * The add/edit dialog (Stitch mockup, 2026-12-11): First and Last name
+     * over the one stored name ([ContactNames]), and a phone number (no
+     * relationship since 2026-12-09). [contact] is null for a blank new
+     * contact, a contact with no id for a new one prefilled from the picker,
+     * and a stored contact to edit it. Save hands the joined name and the
+     * number to [onSave] as typed; the phone is normalised by the repository,
+     * never here.
      *
      * Under the number, the field shows what it will be stored as
      * ([ContactInput.storedFormOf]), or that only Philippine mobiles are
      * accepted, so the user sees the stored form before saving.
+     *
+     * [onPickFromContacts], when given, adds "Choose from phone contacts" to
+     * a new contact's dialog: it closes the dialog and opens the picker,
+     * whose answer comes back as a prefilled dialog.
      */
     fun showEditor(
         context: Context,
         contact: EmergencyContact?,
+        onPickFromContacts: (() -> Unit)? = null,
         onSave: (name: String, phone: String) -> Unit
     ) {
         val content = LayoutInflater.from(context).inflate(R.layout.dialog_contact_editor, null)
 
-        val etName = content.findViewById<TextInputEditText>(R.id.contact_name_input)
+        val etFirst = content.findViewById<TextInputEditText>(R.id.contact_first_name_input)
+        val etLast = content.findViewById<TextInputEditText>(R.id.contact_last_name_input)
         val etPhone = content.findViewById<TextInputEditText>(R.id.contact_phone_input)
         val tilPhone = content.findViewById<TextInputLayout>(R.id.til_contact_phone_input)
 
         etPhone.doAfterTextChanged { tilPhone.helperText = phoneHelper(context, it?.toString().orEmpty()) }
-        etName.setText(contact?.name.orEmpty())
+        val (first, last) = ContactNames.split(contact?.name.orEmpty())
+        etFirst.setText(first)
+        etLast.setText(last)
         etPhone.setText(contact?.phone.orEmpty())
         tilPhone.helperText = phoneHelper(context, etPhone.text?.toString().orEmpty())
 
@@ -56,13 +66,21 @@ object ContactDialogs {
 
         val dialog = MaterialAlertDialogBuilder(context).setView(content).create()
 
+        content.findViewById<View>(R.id.ib_dialog_contact_close).setOnClickListener { dialog.dismiss() }
         content.findViewById<View>(R.id.btn_dialog_contact_cancel).setOnClickListener { dialog.dismiss() }
         content.findViewById<View>(R.id.btn_dialog_contact_save).setOnClickListener {
-            onSave(etName.text.toString(), etPhone.text.toString())
+            onSave(ContactNames.join(etFirst.text.toString(), etLast.text.toString()), etPhone.text.toString())
             dialog.dismiss()
         }
+        content.findViewById<View>(R.id.btn_dialog_contact_pick).apply {
+            visibility = if (isNew && onPickFromContacts != null) View.VISIBLE else View.GONE
+            setOnClickListener {
+                dialog.dismiss()
+                onPickFromContacts?.invoke()
+            }
+        }
 
-        // Remove the default system window background overlay so the card's surface and geometry shine through
+        // The card draws its own surface, outline and corners (bg_dialog_card).
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
         dialog.show()

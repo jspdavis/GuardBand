@@ -8,12 +8,12 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.BuildConfig
 import com.example.guardband.R
+import com.example.guardband.ui.registration.RegistrationActivity
 import com.example.guardband.ui.reset.EmailActionLink
 import com.example.guardband.ui.splash.SplashActivity
 import kotlinx.coroutines.launch
@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  *
  * Flow: (verify link) → ResetPasswordActivity → VerifyEmailActivity → SplashActivity
  */
-class VerifyEmailActivity : AppCompatActivity() {
+class VerifyEmailActivity : RegistrationActivity() {
 
     private val viewModel: VerifyEmailViewModel by viewModels { VerifyEmailViewModel.Factory }
 

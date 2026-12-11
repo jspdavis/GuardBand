@@ -18,6 +18,7 @@ import com.example.guardband.ui.auth.GoogleIdTokenProvider
 import com.example.guardband.ui.auth.LoginNavigation
 import com.example.guardband.ui.home.HomeActivity
 import com.example.guardband.ui.login.LoginActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 import kotlinx.coroutines.launch
 
 /**
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
  *       VerifyRequiredActivity → (Log Out) LoginActivity
  *       VerifyRequiredActivity → (Wrong email?) AccountActivity → (Back) here
  */
-class VerifyRequiredActivity : AppCompatActivity() {
+class VerifyRequiredActivity : RegistrationActivity() {
 
     private val viewModel: VerifyRequiredViewModel by viewModels {
         VerifyRequiredViewModel.Factory

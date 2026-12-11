@@ -25,8 +25,26 @@ enum class OnboardingMode {
  * optional last step, reached only from [INVITE] in [OnboardingMode.GATE]:
  * never an [OnboardingGate] step, so nothing stored can send anyone to it.
  * [PHONE] (2026-12-10) is the same: reached only from [ROLE], never a gate step.
+ * [DONE] (2026-12-11, "You're all set") ends the gate mode's setup, after
+ * the contacts step or the join step; it stores nothing, and Continue (or
+ * Back) leaves as Finish always did.
  */
-enum class OnboardingScreen { CHECKING, FAILED, ROLE, PHONE, PAIR_BAND, INVITE, CONTACTS, JOIN }
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PHONE, PAIR_BAND, INVITE, CONTACTS, JOIN, DONE }
+
+/**
+ * Whether the setup screens' round back arrow shows: only where Back steps
+ * within the flow or closes a screen opened over the tabs, never where it
+ * would leave the app from the gate's first step.
+ */
+object OnboardingBackArrow {
+    fun shown(mode: OnboardingMode, screen: OnboardingScreen): Boolean = when (screen) {
+        OnboardingScreen.CHECKING, OnboardingScreen.FAILED, OnboardingScreen.DONE -> false
+        else -> mode != OnboardingMode.GATE ||
+            screen == OnboardingScreen.PHONE ||
+            screen == OnboardingScreen.PAIR_BAND ||
+            screen == OnboardingScreen.JOIN
+    }
+}
 
 data class OnboardingUiState(
     val screen: OnboardingScreen = OnboardingScreen.CHECKING,

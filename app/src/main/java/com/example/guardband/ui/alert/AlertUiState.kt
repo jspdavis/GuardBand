@@ -153,7 +153,14 @@ data class AlertUiState(
         )
     }
 
-    /** [history] under a heading for each day, as the Alert history screen lists it. */
-    fun historyItems(zone: TimeZone = TimeZone.getDefault()): List<AlertListItem> =
-        AlertDays.group(rowsOf(history), nowMillis, zone)
+    /**
+     * [history] under a heading for each day, as the Alert history screen
+     * lists it; [include] narrows it first (the inbox's filter chips), and a
+     * day left with no row gets no heading.
+     */
+    fun historyItems(
+        zone: TimeZone = TimeZone.getDefault(),
+        include: (Alert) -> Boolean = { true }
+    ): List<AlertListItem> =
+        AlertDays.group(rowsOf(history.filter(include)), nowMillis, zone)
 }

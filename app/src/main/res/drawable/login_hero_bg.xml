@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The green hero (Stitch: gradient to bottom right, brand primary through
+     brand primary dark to the hero's bottom). Login and "You're all set". -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="270"
-        android:startColor="@color/login_hero_top"
-        android:endColor="@color/login_hero_bottom" />
+    <gradient
+        android:angle="315"
+        android:centerColor="@color/login_hero_center"
+        android:endColor="@color/login_hero_end"
+        android:startColor="@color/login_hero_start"
+        android:type="linear" />
 </shape>

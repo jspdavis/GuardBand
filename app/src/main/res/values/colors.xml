@@ -17,9 +17,13 @@
     <color name="brand_primary">#4E8B38</color>
     <color name="brand_primary_dark">#3D6F2C</color>
     <!-- Redesign greens (2026-10-13): pill buttons, icon tints, screen titles -->
-    <color name="brand_green">#478831</color>
-    <color name="brand_green_dark">#3D7D28</color>
+    <color name="brand_green">#4E8B38</color>
     <color name="brand_accent">#1A1A1A</color>
+
+    <!-- Sign-up's window (Theme.GuardBand.Registration): deliberately no
+         night value, because the system draws the starting window from the
+         phone's own setting. Sign-up is always light (2026-12-11). -->
+    <color name="registration_window_bg">#FFFFFF</color>
 
     <!-- Splash -->
     <color name="splash_bg">#FFFFFF</color>
@@ -27,41 +31,41 @@
 
     <!-- Surface / background -->
     <color name="surface_bg">#FFFFFF</color>
-    <color name="surface_card">#F4F4F6</color>
-    <color name="surface_muted">#E5E7EB</color>
+    <color name="surface_card">#F5F7F4</color>
+    <color name="surface_muted">#E1E5DE</color>
     <!-- The round buttons and pills that float over the map, and the tabs'
          top buttons. White in light mode; a raised grey in dark. -->
     <color name="surface_elevated">#FFFFFF</color>
-    <color name="input_bg">#FFFFFF</color>
+    <color name="input_bg">#F5F7F4</color>
 
     <!-- Strokes / dividers -->
     <color name="stroke_default">#1A1A1A</color>
-    <color name="stroke_muted">#888888</color>
-    <color name="divider">#E0E0E0</color>
+    <color name="stroke_muted">#8A9487</color>
+    <color name="divider">#E1E5DE</color>
 
     <!-- Text -->
     <color name="text_primary">#1A1A1A</color>
-    <color name="text_secondary">#555555</color>
-    <color name="text_hint">#8E8E93</color>
+    <color name="text_secondary">#5F6B5C</color>
+    <color name="text_hint">#5F6B5C</color>
     <color name="text_link">#1976D2</color>
 
     <!-- Status / feedback -->
-    <color name="error_red">#D32F2F</color>
+    <color name="error_red">#D93025</color>
     <color name="success_green">#4E8B38</color>
 
     <!-- Alert types (alert rows, Alert history) -->
-    <color name="alert_panic">#D32F2F</color>
+    <color name="alert_panic">#D93025</color>
     <color name="alert_checkin">#4E8B38</color>
-    <color name="alert_low_battery">#F57C00</color>
-    <color name="alert_tracking">#1976D2</color>
+    <color name="alert_low_battery">#F5A100</color>
+    <color name="alert_tracking">#3A7CA5</color>
     <!-- A panic's card: a pale red fill and a soft red outline, so a panic
          stands out from the grey cards around it. DESIGN: Jul -->
-    <color name="alert_panic_container">#FDECEC</color>
+    <color name="alert_panic_container">#FCE8E6</color>
     <color name="alert_panic_outline">#F2BDBD</color>
 
     <!-- Password rules -->
     <color name="rule_met">#4E8B38</color>
-    <color name="rule_unmet">#D32F2F</color>
+    <color name="rule_unmet">#D93025</color>
     <color name="rule_neutral">#8E8E93</color>
 
     <!-- The dark "Retry"/"Cancel" buttons (bg_retry_gradient), white text. -->
@@ -76,4 +80,27 @@
          light in dark mode. DESIGN: Jul (MapTiler offers a white logo) -->
     <color name="map_attribution_bg">#B3FFFFFF</color>
     <color name="map_attribution_text">#555555</color>
+
+    <!-- The pill button (Widget.GuardBand.Button.Pill): Stitch's primary.
+         Its text is on_primary. -->
+    <color name="button_pill_bg">#3D6F2C</color>
+    <!-- Welcome's picture (WelcomeIllustrationView): the map circle's rim
+         and the active pins' rings, the rim's soft glow, the greyed pin's
+         ring, and a wash over the map so it reads pale, as in the mockup. -->
+    <color name="welcome_rim">@color/brand_primary</color>
+    <color name="welcome_rim_glow">#664E8B38</color>
+    <color name="welcome_pin_inactive">#8A9487</color>
+    <color name="welcome_map_scrim">#33EEF5EA</color>
+
+    <!-- Stitch design system (2026-12-11): the tokens it has that the app
+         had no name for. The existing names above carry Stitch's values
+         where the two overlap (surface variant is surface_card, outline is
+         divider and surface_muted). -->
+    <!-- Hairline borders: inputs, cards, the round back button. -->
+    <color name="outline">#E1E5DE</color>
+    <!-- Pale green fills: icon badges, chips, the info banner, tonal buttons. -->
+    <color name="green_tint">#EEF5EA</color>
+    <color name="green_tint_strong">#DCEBD3</color>
+    <!-- Text and icons on button_pill_bg: white here, near-black in dark mode. -->
+    <color name="on_primary">#FFFFFF</color>
 </resources>

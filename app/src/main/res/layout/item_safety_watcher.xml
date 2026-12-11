@@ -39,7 +39,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/bg_avatar_initials"
-                android:fontFamily="@font/poppins_semibold"
+                android:fontFamily="@font/inter_semibold"
                 android:gravity="center"
                 android:importantForAccessibility="no"
                 android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"

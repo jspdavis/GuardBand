@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Login screen only: system bars that continue the hero and the sheet. -->
+<!-- The green hero screens: system bars that continue the gradient. -->
 <resources>
-    <style name="Theme.GuardBand.Login" parent="Theme.GuardBand">
-        <item name="android:statusBarColor">@color/login_hero_top</item>
+    <style name="Theme.GuardBand.Login" parent="Theme.GuardBand.Registration">
+        <item name="android:statusBarColor">@color/login_hero_start</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">@color/login_sheet</item>
-        <item name="android:windowLightNavigationBar">@bool/theme_light_status_bar</item>
+        <item name="android:navigationBarColor">@color/login_hero_end</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

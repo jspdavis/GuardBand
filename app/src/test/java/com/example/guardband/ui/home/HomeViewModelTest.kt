@@ -13,6 +13,7 @@ import com.example.guardband.testing.FakeCircleRepository
 import com.example.guardband.testing.FakePendingInviteStore
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
+import com.example.guardband.ui.contacts.SafetySection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -457,7 +458,23 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf<HomeEvent>(HomeEvent.ShowContacts), opened.events)
+        assertEquals(SafetySection.CONTACTS, opened.vm.safetySection.value)
         assertEquals(HomeGateState.OPEN, opened.gate)
+    }
+
+    @Test
+    fun `a Safety section asked for is held until the tab shows it`() = runTest {
+        agreed("1.6")
+        val opened = open()
+
+        opened.vm.onSafetySectionRequested(SafetySection.WATCHING)
+        advanceUntilIdle()
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowContacts), opened.events)
+        assertEquals(SafetySection.WATCHING, opened.vm.safetySection.value)
+
+        opened.vm.onSafetySectionShown()
+        assertEquals(null, opened.vm.safetySection.value)
     }
 
     // ── A tapped notification ─────────────────────────────────────────────────

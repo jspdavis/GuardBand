@@ -388,12 +388,13 @@ Realtime Database data view.
    gone; the stub over the map, just above the sheet, took its place).
    The map is always shown. With no panic, no tracking session and nothing
    tapped it is **empty**: the default Cebu view, no face, no pins, no
-   re-centre button, and "No active alert" over it. It never shows a quiet
+   re-centre button and no label (its "No active alert" was removed on
+   2026-12-11). It never shows a quiet
    wearer's last position by itself.
    1. *No band:* a third Google account. Sign in, Agree, choose **I look out
       for someone**, then **Not now** on the join step. The stub says "No
       band to show yet / Join Circle"; tapping it opens the join step. The
-      map is empty, without the "No active alert" label.
+      map is empty.
    2. *Nothing yet:* A, right after pairing and before the mock band sends
       anything. The stub says "Latest from the band / Nothing recent".
    3. *Check-in:* A sends a check-in (Mock Sender, double-press). On A and on
@@ -412,7 +413,7 @@ Realtime Database data view.
       map centres on the face where the band is now and its bubble offers
       **View incident**, which opens the Incident view. Hold 5 s to cancel:
       the band sends a check-in, the stub turns back to "Last check-in",
-      and the map goes back to empty Cebu with "No active alert". Without a
+      and the map goes back to empty Cebu. Without a
       cancel, the band stays on the map until the last tracking update is
       30 minutes old.
    6. *Low battery:* drop the Mock Sender's slider to 20%. The stub turns
@@ -554,7 +555,7 @@ app's side.
       before).
    2. *Without a tap:* A sends a check-in. On A and on B (viewing A's
       Circle) the face appears at the check-in's place with no tap, no
-      pins, and no "No active alert" label; its bubble is not opened.
+      pins; its bubble is not opened.
    3. *Clears:* each of these takes it off and leaves the map empty on the
       default view: waiting 30 minutes from the check-in's time (the stub
       still says "Last check-in · 30 min ago", and a tap still shows it);
@@ -680,7 +681,8 @@ during a panic or a tracking session**: a panic, or a `TRACKING_UPDATE` in
 (`TrackUiState.mapActive`). Only then (or at a tapped signal or a recent
 check-in, the face alone) do the face, the pins, a pin's label and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
 the camera centres on the band. Otherwise the map is empty on the default
-Cebu view with "No active alert" (`track_empty_view`); with no band at all,
+Cebu view, unlabelled (`track_empty_view` said "No active alert" until
+2026-12-11); with no band at all,
 just the empty map and the stub's Join Circle. The camera goes back to Cebu
 each time the map stops being active, so an empty map never sits over the
 wearer's last position. No location permission; the map is paused while the
@@ -872,7 +874,12 @@ mergeable on its own as the fallback.
 
 ### 17.2 Where it is managed: the Safety tab
 
-The wearer's Safety tab holds **"People who watch over you"**: the Circle's
+The Safety tab has three pills since 2026-12-11 (`SafetySection`): **Circles**,
+**Contacts** and **Watching**, one section at a time; the Device tab's
+contacts row opens Contacts, Track's Manage opens Circles (the account's
+own) or Watching (a guarded one).
+
+The wearer's **Circles** pill holds who watches over them: the Circle's
 guardians, each with a **Primary** switch and **Remove**, and the invite
 controls (Create invite on a tap, Share, Copy, New code, Cancel code). The
 invite step after pairing opens with **no code**: one is made only when the
@@ -880,9 +887,10 @@ wearer taps Create invite, because a live 24-hour code nobody asked for is
 a credential the wearer does not know exists. Track's Manage and member
 strip open the Safety tab.
 
-An account with no band sees "Not on a band yet" with Pair a band, and
-**"People you look out for"**: each Circle it guards, with **Leave** and,
-for a primary guardian, **Stop being primary**.
+An account with no band sees "Not on a band yet" with Pair a band under
+Circles and Contacts, and **Watching** lists each Circle it guards, with
+**Leave** and, for a primary guardian, **Stop being primary** (with none,
+a line and Join Circle).
 
 ### 17.3 Primary and supporting guardians
 

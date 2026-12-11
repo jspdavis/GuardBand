@@ -4,10 +4,10 @@
     mode, under the same name. Anything not listed here (white, black, the
     map credits) is the same in both modes.
 
-    Placeholders on Material's dark-theme guidance (a near-black surface,
-    lighter raised surfaces, off-white text, the brand and alert colours a
-    step lighter so they keep their contrast on dark), not a Figma palette.
-    DESIGN: Jul
+    Since 2026-12-11 these are the Stitch design system's dark tokens
+    (a green-black background, lighter raised surfaces, the brand and alert
+    colours a step lighter so they keep their contrast). Names Stitch has no
+    token for keep their earlier placeholder values.
 -->
 <resources>
     <!-- Brand palette: a step lighter, so green text and icons stay
@@ -15,50 +15,63 @@
     <color name="brand_primary">#5E9E46</color>
     <color name="brand_primary_dark">#4E8B38</color>
     <color name="brand_green">#5E9E46</color>
-    <color name="brand_green_dark">#4E8B38</color>
     <color name="brand_accent">#E6E6E6</color>
 
     <!-- Splash -->
-    <color name="splash_bg">#121212</color>
-    <color name="splash_text">#ECECEC</color>
+    <color name="splash_bg">#101410</color>
+    <color name="splash_text">#E6E6E6</color>
 
     <!-- Surface / background -->
-    <color name="surface_bg">#121212</color>
-    <color name="surface_card">#1E1F1E</color>
-    <color name="surface_muted">#2C2D2C</color>
-    <color name="surface_elevated">#FF2A2B2A</color>
-    <color name="input_bg">#1E1F1E</color>
+    <color name="surface_bg">#101410</color>
+    <color name="surface_card">#232922</color>
+    <color name="surface_muted">#343B32</color>
+    <color name="surface_elevated">#FF1A1F19</color>
+    <color name="input_bg">#232922</color>
 
     <!-- Strokes / dividers -->
     <color name="stroke_default">#E6E6E6</color>
-    <color name="stroke_muted">#8E8E93</color>
-    <color name="divider">#2E302E</color>
+    <color name="stroke_muted">#7A8577</color>
+    <color name="divider">#343B32</color>
 
     <!-- Text -->
-    <color name="text_primary">#ECECEC</color>
-    <color name="text_secondary">#B3B3B8</color>
-    <color name="text_hint">#8E8E93</color>
+    <color name="text_primary">#E6E6E6</color>
+    <color name="text_secondary">#A9B3A6</color>
+    <color name="text_hint">#A9B3A6</color>
     <color name="text_link">#64B5F6</color>
 
     <!-- Status / feedback -->
-    <color name="error_red">#EF5350</color>
-    <color name="success_green">#66BB6A</color>
+    <color name="error_red">#F28B82</color>
+    <color name="success_green">#5E9E46</color>
 
     <!-- Alert types -->
-    <color name="alert_panic">#EF5350</color>
-    <color name="alert_checkin">#66BB6A</color>
-    <color name="alert_low_battery">#FFA726</color>
-    <color name="alert_tracking">#42A5F5</color>
-    <color name="alert_panic_container">#3A1E1E</color>
+    <color name="alert_panic">#F28B82</color>
+    <color name="alert_checkin">#5E9E46</color>
+    <color name="alert_low_battery">#FFC857</color>
+    <color name="alert_tracking">#7FB3D5</color>
+    <color name="alert_panic_container">#3B1E1C</color>
     <color name="alert_panic_outline">#7A3434</color>
 
     <!-- Password rules -->
-    <color name="rule_met">#66BB6A</color>
-    <color name="rule_unmet">#EF5350</color>
+    <color name="rule_met">#5E9E46</color>
+    <color name="rule_unmet">#F28B82</color>
     <color name="rule_neutral">#8E8E93</color>
 
     <!-- The dark buttons, lifted off the near-black screen. -->
     <color name="retry_gradient_start">#3A3B3A</color>
     <color name="retry_gradient_end">#5A5C5A</color>
 
+
+    <!-- Stitch's dark primary, with near-black text (on_primary): 4.5:1. -->
+    <color name="button_pill_bg">#4E8B38</color>
+    <!-- Welcome's picture: welcome_rim follows brand_primary. The map is
+         dimmed rather than washed out, so it does not glare on dark. -->
+    <color name="welcome_rim_glow">#665E9E46</color>
+    <color name="welcome_pin_inactive">#7A8577</color>
+    <color name="welcome_map_scrim">#59121212</color>
+
+    <!-- Stitch design system (2026-12-11): see values/colors.xml. -->
+    <color name="outline">#343B32</color>
+    <color name="green_tint">#1E2A1B</color>
+    <color name="green_tint_strong">#2A3B25</color>
+    <color name="on_primary">#121212</color>
 </resources>

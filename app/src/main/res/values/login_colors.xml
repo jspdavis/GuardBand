@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Login screen only. DESIGN: Jul -->
+<!-- The green hero screens: Login and onboarding's "You're all set".
+     Values from the Stitch tokens; values-night has the dark ones. -->
 <resources>
-    <color name="login_hero_top">#2E7D1F</color>
-    <color name="login_hero_bottom">#1F5C14</color>
+    <color name="login_hero_start">#4E8B38</color>
+    <color name="login_hero_center">#3D6F2C</color>
+    <color name="login_hero_end">#1F5C14</color>
     <color name="login_on_hero">#FFFFFF</color>
-    <color name="login_on_hero_muted">#EAF6E7</color>
-    <color name="login_decor">#0FFFFFFF</color>
-    <color name="login_sheet">#FFFFFF</color>
-    <color name="login_helper_text">#555F57</color>
+    <!-- green_tint at 40%: the hairlines beside "Continue with". -->
+    <color name="login_divider">#66EEF5EA</color>
+    <!-- The bubble behind the pictures. Light in both modes: the pictures
+         were drawn for it, and a dark bubble reads as a hole in the green. -->
+    <color name="hero_bubble">#EEF5EA</color>
     <!-- Google's light button, the same in both modes. -->
     <color name="login_google_bg">#FFFFFF</color>
-    <color name="login_google_stroke">#747775</color>
-    <color name="login_google_text">#1F1F1F</color>
+    <color name="login_google_stroke">#E1E5DE</color>
 </resources>

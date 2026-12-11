@@ -30,6 +30,7 @@ import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
@@ -50,9 +51,15 @@ import kotlinx.coroutines.launch
  * guardian card were removed on 2026-12-09.
  *
  * **A wearer's Circle lives here too (2026-12-10)**, in place of Manage
- * Circle: "People who watch over you" (each guardian with a Primary switch
+ * Circle: the Circles section (each guardian with a Primary switch
  * and Remove), the invite controls, and "Add from your Circle" for the
  * texted list ([SafetyCircleViewModel]). There is no Delete Circle.
+ *
+ * **Three pills, one section at a time (2026-12-11):** Circles, Contacts
+ * and Watching ([SafetySection]); [SafetyPanels] decides what each shows.
+ * The pick is view state, kept across a view recreation; a tap elsewhere
+ * that wants a section (the Device tab's contacts row, Track's contact
+ * prompt and Manage) asks through [HomeViewModel.safetySection].
  *
  * View ids: see fragment_contacts.xml's header comment.
  */
@@ -81,6 +88,11 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var llInviteActions: View
     private lateinit var llInviteManage: View
     private lateinit var circleButtons: List<View>
+    private lateinit var llWatchingEmpty: View
+    private lateinit var sectionGroup: ChipGroup
+
+    /** The pill selected: view state, like a scroll offset. */
+    private var section = SafetySection.DEFAULT
 
     /**
      * Host-scoped since 2026-10-27, like [AlertViewModel][com.example.guardband.ui.alert.AlertViewModel]:
@@ -99,6 +111,21 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        section = SafetySection.fromName(savedInstanceState?.getString(STATE_SECTION))
+        sectionGroup = view.findViewById(R.id.cg_safety_sections)
+        sectionGroup.check(chipOf(section))
+        sectionGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            val picked = checkedIds.firstOrNull()?.let(::sectionOf) ?: return@setOnCheckedStateChangeListener
+            if (picked != section) {
+                section = picked
+                renderPanels()
+            }
+        }
+        llWatchingEmpty = view.findViewById(R.id.ll_safety_watching_empty)
+        view.findViewById<View>(R.id.btn_safety_join).setOnClickListener {
+            startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
+        }
 
         view.findViewById<ImageButton>(R.id.ib_contacts_settings)
             .setOnClickListener { homeViewModel.onSettingsClicked() }
@@ -181,6 +208,59 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
                 circleViewModel.events.collect(::handleCircleEvent)
             }
         }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                homeViewModel.safetySection.collect { asked ->
+                    if (asked == null) return@collect
+                    showSection(asked)
+                    homeViewModel.onSafetySectionShown()
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SECTION, section.name)
+    }
+
+    // ── Sections ──────────────────────────────────────────────────────────────
+
+    private fun showSection(asked: SafetySection) {
+        section = asked
+        if (sectionGroup.checkedChipId != chipOf(asked)) sectionGroup.check(chipOf(asked))
+        renderPanels()
+    }
+
+    /** The panels of the selected pill, from both reads' latest state. */
+    private fun renderPanels() {
+        val contacts = viewModel.uiState.value
+        val circle = circleViewModel.uiState.value
+        val panels = SafetyPanels.of(
+            section = section,
+            wearsNoBand = contacts.showNoBand,
+            hasContacts = contacts.contacts.isNotEmpty(),
+            ownCircle = circle.showWatchers,
+            guardsAny = circle.showGuarding
+        )
+        llNoBand.isVisible = panels.noBand
+        llWatchers.isVisible = panels.watchers
+        llTexted.isVisible = panels.texted
+        llGuarding.isVisible = panels.guarding
+        llWatchingEmpty.isVisible = panels.watchingEmpty && !circle.isLoading
+    }
+
+    private fun sectionOf(chipId: Int): SafetySection? = when (chipId) {
+        R.id.chip_safety_circles -> SafetySection.CIRCLES
+        R.id.chip_safety_contacts -> SafetySection.CONTACTS
+        R.id.chip_safety_watching -> SafetySection.WATCHING
+        else -> null
+    }
+
+    private fun chipOf(section: SafetySection): Int = when (section) {
+        SafetySection.CIRCLES -> R.id.chip_safety_circles
+        SafetySection.CONTACTS -> R.id.chip_safety_contacts
+        SafetySection.WATCHING -> R.id.chip_safety_watching
     }
 
     // ── Rendering ─────────────────────────────────────────────────────────────
@@ -191,9 +271,8 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         tvCount.isVisible = !state.isLoading
         tvCount.text = getString(R.string.label_contacts_count, state.count, SafetyContactRules.MAX_CONTACTS)
 
-        // No band: the pairing prompt; the texted list only if it holds anything.
-        llNoBand.isVisible = state.showNoBand
-        llTexted.isVisible = !state.showNoBand || state.contacts.isNotEmpty()
+        // Which panels show is the selected pill's (SafetyPanels).
+        renderPanels()
         llEmpty.isVisible = state.showEmpty
 
         btnPick.isEnabled = state.canAdd
@@ -206,9 +285,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         renderFromCircle()
     }
 
-    /** People who watch over you, and the invite. Only for a wearer whose Circle exists. */
+    /** Circles (who watches over you, the invite) and Watching; [renderPanels] picks which shows. */
     private fun renderCircle(state: SafetyCircleUiState) {
-        llWatchers.isVisible = state.showWatchers
+        renderPanels()
         watcherAdapter.isMutating = state.isMutating
         watcherAdapter.submitList(state.watchers)
         tvWatchersEmpty.isVisible = state.watchers.isEmpty() && !state.isLoading
@@ -248,7 +327,6 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         circleButtons.forEach { it.isEnabled = !state.isMutating }
         renderFromCircle()
 
-        llGuarding.isVisible = state.showGuarding
         guardedAdapter.isMutating = state.isMutating
         guardedAdapter.submitList(state.guardedRows)
     }
@@ -346,7 +424,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     // Add / edit and delete: shared with onboarding (ContactDialogs).
 
     private fun showEditor(contact: EmergencyContact?) {
-        ContactDialogs.showEditor(requireContext(), contact) { name, phone ->
+        ContactDialogs.showEditor(requireContext(), contact, onPickFromContacts = viewModel::onPickClicked) { name, phone ->
             viewModel.onEditorSubmitted(contactId = contact?.id.orEmpty(), name = name, phone = phone)
         }
     }
@@ -355,5 +433,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         ContactDialogs.confirmDelete(requireContext(), contact) {
             viewModel.onDeleteConfirmed(contact.id)
         }
+    }
+
+    private companion object {
+        const val STATE_SECTION = "safety_section"
     }
 }

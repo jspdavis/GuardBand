@@ -174,6 +174,11 @@ class OnboardingViewModel(
                 show(if (chosenRole != null) OnboardingScreen.PHONE else OnboardingScreen.ROLE)
                 true
             }
+            // Setup is finished: Back leaves as Continue does.
+            OnboardingScreen.DONE -> {
+                finish()
+                true
+            }
             else -> false
         }
     }
@@ -588,7 +593,7 @@ class OnboardingViewModel(
     }
 
     /**
-     * "Skip for now" (none) or "Continue" (one or more): both go to Track,
+     * "Skip" (none) or "Continue" (one or more): both go on to "You're all set", then Track,
      * with no warning. Either counts as having seen Track's contact prompt,
      * so it is not shown straight after; the prompt's own rule then holds (a
      * dismissal lasts until the wearer has a contact, so deleting back down
@@ -597,7 +602,7 @@ class OnboardingViewModel(
     fun onContactsDoneClicked() {
         if (_uiState.value.screen != OnboardingScreen.CONTACTS || _uiState.value.isBusy) return
         authRepository.currentUser()?.id?.let(contactPrompt::dismiss)
-        finish()
+        finishSetup()
     }
 
     private fun contactWriteFailed(error: Throwable) {
@@ -655,7 +660,7 @@ class OnboardingViewModel(
                 .onSuccess { circle ->
                     pendingInvites.clear()
                     _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, PersonNames.firstName(circle.ownerName).ifEmpty { MSG_JOINED_FALLBACK })))
-                    finish()
+                    finishSetup()
                 }
                 .onFailure { error ->
                     if (error == CircleError.AlreadyMember) {
@@ -672,10 +677,27 @@ class OnboardingViewModel(
         }
     }
 
-    /** "Not now": a guardian may join later from Track. The waiting link is dropped. */
+    /** "Not now": a guardian may join later from Track. The waiting link is dropped. Ends the setup ([finishSetup]). */
     fun onSkipJoinClicked() {
         if (_uiState.value.isBusy) return
         pendingInvites.clear()
+        finishSetup()
+    }
+
+    // ── You're all set (2026-12-11) ─────────────────────────────────────────
+
+    /**
+     * The end of a setup: in the gate mode, the "You're all set" screen
+     * ([OnboardingScreen.DONE]); from a screen opened over the tabs, straight
+     * back to them.
+     */
+    private fun finishSetup() {
+        if (mode == OnboardingMode.GATE) show(OnboardingScreen.DONE) else finish()
+    }
+
+    /** "You're all set"'s Continue: leaves for Home, as every setup used to. */
+    fun onAllSetContinueClicked() {
+        if (_uiState.value.screen != OnboardingScreen.DONE) return
         finish()
     }
 

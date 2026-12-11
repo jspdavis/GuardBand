@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Home gate's cover content (fl_home_gate in activity_home.xml): the
+    spinner while the account's record is read, or the retry panel when it
+    could not be. HomeActivity inflates it from a light-mode context, so it is
+    always light like sign-up (ui/registration/RegistrationActivity), whatever
+    the theme. Its colours are the usual names; the context picks their light
+    values.
+-->
+<!-- DESIGN: Jul -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface_bg">
+
+    <ProgressBar
+        android:id="@+id/progress_home_gate"
+        style="@style/Widget.AppCompat.ProgressBar"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="center"
+        android:contentDescription="@string/cd_home_gate_progress"
+        android:indeterminateDrawable="@drawable/bg_spinner_gradient" />
+
+    <LinearLayout
+        android:id="@+id/ll_home_gate_failed"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="32dp"
+        android:paddingEnd="32dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tv_home_gate_failed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/label_home_gate_failed"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+            android:textColor="@color/text_secondary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_home_gate_retry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/btn_alert_retry" />
+    </LinearLayout>
+</FrameLayout>

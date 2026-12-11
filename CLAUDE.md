@@ -81,11 +81,16 @@ com/example/guardband/
 │   ├── FirebaseProvider.kt     the one FirebaseAuth / FirebaseDatabase instance
 │   └── RepositoryProvider.kt   manual wiring; swap implementations here
 ├── ui/
-│   ├── splash/         Splash → Home if signed in, else Login (2 s countdown)
+│   ├── registration/   RegistrationActivity: sign-up's screens extend it, always light (see "Dark mode")
+│   ├── splash/         Splash → Home if signed in, else Welcome on a fresh install, else Login (2 s countdown)
+│   ├── welcome/        WelcomeActivity: once per phone, signed out, before Login (WelcomePrefs; 2026-12-10)
+│   │                 WelcomeIllustrationView draws its picture (map circle, rim, AI-generated face pins;
+│   │                 WelcomeIllustrationGeometry, pure); the map is OpenStreetMap data, credited on screen
 │   ├── auth/           GoogleIdTokenProvider + GoogleIdTokenResult (the only androidx.credentials users)
 │   ├── avatar/         AvatarPhoto (pure: which Google photo, if any) + AvatarImage (the Coil binder);
 │   │                 the Device tab's avatar, photo or initials (Track's avatar was removed 2026-10-19)
-│   ├── login/          Google only since 2026-12-05: picture on a green hero, bottom sheet with the Google button
+│   ├── login/          Google only since 2026-12-05: picture in a bubble on the green hero, "Continue with" and a
+│   │                 square Google button (Stitch mockup, 2026-12-11)
 │   │                 (ui/signup/, the old sign-up Contacts, Consent and Welcome screens, was deleted
 │   │                 2026-12-06: a new account meets the consent gate, then onboarding)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
@@ -93,8 +98,10 @@ com/example/guardband/
 │   │                 ConsentGate (pure) decides
 │   ├── onboarding/     after consent, behind the Home gate: role (wearer or guardian), pair a band,
 │   │                 then (linear, never gate steps) an optional Circle with its code and optional
-│   │                 emergency contacts (wearer, gate mode), or join one. OnboardingMode GATE / PAIR
-│   │                 (Device tab: pair only, no Circle) / JOIN / CREATE (Track's New Circle)
+│   │                 emergency contacts (wearer, gate mode), or join one; the gate mode ends on "You're all
+│   │                 set" (OnboardingScreen.DONE, 2026-12-11). OnboardingMode GATE / PAIR
+│   │                 (Device tab: pair only, no Circle) / JOIN / CREATE (Track's New Circle);
+│   │                 the gate mode runs as OnboardingGateActivity, always light
 │   ├── invite/         JoinLinkActivity: the /join App Link, which holds an invite code
 │   ├── reset/          New Credentials, opened by the App Link in a reset email (no request screen
 │   │                 since 2026-12-05: a dead link leads back to Login);
@@ -118,9 +125,12 @@ com/example/guardband/
 │   ├── circle/         CircleManagementActivity: rename, invite code, members, leave (a guardian) or
 │   │                 delete (the owner). **Deleted on `feature/single-circle`**: the Safety tab manages
 │   │                 the one Circle there
-│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): at most
+│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): three
+│   │                 pills, one section at a time (SafetySection, SafetyPanels; 2026-12-11): Circles,
+│   │                 Contacts, Watching; HomeViewModel.safetySection asks for one. Contacts: at most
 │   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
-│   │                 Type a number into one editor, delete (trash icon or long-press the row), a reason on
+│   │                 Type a number into one editor (First and Last name over the one stored name, ContactNames), delete (the
+│   │                 row's more menu or a long-press), a reason on
 │   │                 each row the band does not text. (Search, relationship, the Emergency star and the
 │   │                 Assigned guardian card were removed 2026-12-09.)
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
@@ -144,7 +154,8 @@ com/example/guardband/
 │   │                 danger zone (DeleteAccountViewModel)
 │   ├── changelog/      ChangelogActivity, opened from Settings; Changelog.entries is the progress log
 │   └── notifications/  pushed from Track's bell: the inbox, the band's non-tracking alerts by day with place
-│                     names (NotificationsViewModel, Fragment-scoped, its own history subscription). Also the opt-in alert watch:
+│                     names (NotificationsViewModel, Fragment-scoped, its own history subscription),
+│                     filtered by chips: All, Panic, Check-in, Low battery (InboxFilter, 2026-12-11). Also the opt-in alert watch:
 │                     AlertNotificationsActivity (the switch, opened from Settings),
 │                     AlertWatchService (foreground service, one listener per band in AlertWatchTargets)
 │                     + AlertWatch (start/stop), AlertNotifier (channels, wording, one tap intent per band),
@@ -319,7 +330,7 @@ band and its owner only; notice 1.6 covers it ([docs/database-rules.md](docs/dat
 - **At most three, no minimum** (2026-12-09). `SafetyContactRules.MAX_CONTACTS` (3) counts what is stored: an account holding more from before can edit and delete but not add. The band texts the first three valid ones (`BandContactsCopy.select`); every other row says why it is not texted. The last contact can be deleted and the list can be empty. The private list's rules **cannot** count children; the band's copy is capped by its fixed keys `0`-`2`. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so old callers compile.
 - **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. (The `emergency` star, which only sorted and badged, was removed on 2026-12-09.)
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child, so each check (the contact still exists) commits with its change. It mattered most while there were count bounds; there are none now.
-- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip for now (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's buttons (Pick from contacts, Type a number), cap, dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
+- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip (gate mode only): one button, "Skip" with none and "Continue" with some, both to "You're all set", then Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. Its Add contact opens the Safety tab's editor, which offers "Choose from phone contacts" (the same picker); it reuses the Safety tab's cap, dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
 - **Consent is recorded, not just collected.** `recordConsent` (the consent gate's Agree) writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in one write. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to. `finalizeSignUp`, the old sign-up's atomic profile + contacts + consent write, shares its builder and has no caller left; it goes with the password code.
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
@@ -800,7 +811,7 @@ leaving Track; and a **check-in under 30 minutes old with a location**
 that check-in does not come back by itself (`bandOnMap` covers all three).
 Low battery is tap-only. Alert places are already on the sheet's rows, so
 neither shows anything new. The re-centre button goes to `mapLocation`. Otherwise the map is empty on the default Cebu
-view with "No active alert", and the camera returns there each time the map
+view, with no label (its "No active alert" was removed 2026-12-11), and the camera returns there each time the map
 stops being active, so it never sits over a quiet wearer's last position.
 This is deliberate: it matches what the wearer agreed to and keeps Track
 from being a live-location view. (The `track_status_idle` cover that hid
@@ -983,7 +994,8 @@ Profile. Four things are easy to break:
 - **It is the account's own band.** `DevicePairing` is `Loading`, `Unpaired`
   or `Paired`, from `RepositoryProvider.bandRepository` through
   `BandSelection.ownBandOf` (the band it *wears*; guarded bands belong to
-  Track). No band means Unpaired: there is no demo band. "Pair a band" opens
+  Track). No band means Unpaired: there is no demo band. "Pair a band", a
+  button in the band card shown only while Unpaired (2026-12-11), opens
   onboarding's pair step (`OnboardingMode.PAIR`); the first account to claim
   a band id owns it (no proof yet). The id is for display only. No band
   nickname: new stored data needs the notice first.
@@ -1267,13 +1279,30 @@ every start, because AppCompat keeps it in memory only.
   no chip and turns white on the dark map (see "Track and map"). See
   [docs/osmdroid.md](docs/osmdroid.md) §4.8.
 - The status bar follows: `surface_bg`, with `@bool/theme_light_status_bar`
-  for its icons. The green login and onboarding screens are the brand in both modes.
+  for its icons.
+- **Sign-up is always light (2026-12-11).** Splash, Welcome, Login, Loading,
+  the consent and verification gates, the email-link screens, the join
+  link's hand-off and onboarding's gate mode extend
+  `ui/registration/RegistrationActivity`, which sets the Activity's night
+  mode to "no" in `attachBaseContext`, **before** `super` (any later and
+  AppCompat recreates the Activity, which sets it again: a loop). Their
+  manifest theme, `Theme.GuardBand.Registration` (Login's extends it), makes
+  the starting window white from `registration_window_bg`, which has no
+  night value. Onboarding's gate mode is its own class,
+  `OnboardingGateActivity` (`OnboardingActivity.intent` picks it), because
+  the Intent cannot be read that early; onboarding opened from a tab, the
+  Home host and everything after it follow the theme, **except the Home
+  gate's cover** (`fl_home_gate`, between consent and onboarding): its
+  content, `view_home_gate.xml`, is inflated from
+  `RegistrationActivity.lightContext`, and `HomeActivity` keeps the status
+  bar white while it shows.
 
 ## UI workflow (agent vs. designer)
 - Figma is the visual source of truth and is owned by Jul. The agent does not need the wireframes pasted in.
 - The agent builds: layout skeletons with stable snake_case view IDs, binding to state, buttons and click handlers, state/event plumbing, strings in strings.xml, and accessibility labels. It uses theme tokens only.
 - The agent does NOT: tune spacing, colors, typography, or icons beyond placeholders. Mark such spots with `<!-- DESIGN: Jul -->`.
 - Each screen's KDoc lists its view IDs so the layout XML can be restyled without touching logic.
+- **On `feature/ui-design` the Stitch mockups are the source of truth, and the agent implements them**: spacing, colour, type, corner radii and icons included. A `<!-- DESIGN: Jul -->` marker is removed once its spot matches a mockup and stays everywhere else. Data, rules, permissions and dependencies are still out of scope there.
 
 ## Changing the launcher icon
 

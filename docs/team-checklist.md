@@ -28,13 +28,14 @@ per band, Track's members and Manage opening Safety, up to three primary
 guardians with the alarm and Acknowledge, Add from your Circle, the Device
 tab's account details and phone number, the Mock Sender in Settings).
 
-- [ ] 🟩 **Safety as three tabs (Circles, Contacts, Watching)** · *Jul, then app team on `feature/ui-design`*
-  All three exist as sections of one scrolling page: "People who watch over
-  you", "People we text", "People you look out for". Turning them into tabs
-  is layout work.
-- [ ] 🟩 **Notification filters: All, Panic, Check-in, Low battery** · *app team on `feature/ui-design`*
-  The bell's list shows every non-tracking alert with no filter. App-only:
-  no data or rules change.
+- [x] 🟩 **Safety as three tabs (Circles, Contacts, Watching)** · *Jul, then app team on `feature/ui-design`*
+  Done on `feature/ui-design` (2026-12-11, not merged): three pills under
+  the Safety title, one section at a time (`SafetySection`). The Device
+  tab's contacts row opens Contacts; Track's Manage opens Circles or
+  Watching.
+- [x] 🟩 **Notification filters: All, Panic, Check-in, Low battery** · *app team on `feature/ui-design`*
+  Done on `feature/ui-design` (2026-12-11, not merged): chips over the
+  bell's list (`InboxFilter`). App-only: no data or rules change.
 - [ ] 🟩 **The band on the Device tab as a 3D model** · *Jul (modelling)*
   The turntable viewer is built and shows a flat placeholder until the
   frames exist. A real 3D (`.glb`) viewer is a later option and needs a

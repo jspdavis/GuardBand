@@ -18,8 +18,8 @@
         <item name="android:windowBackground">@color/surface_bg</item>
 
         <!-- Font -->
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
 
         <!-- Default widget styles -->
         <item name="materialButtonStyle">@style/Widget.GuardBand.Button</item>
@@ -45,66 +45,76 @@
 
     <style name="Theme.GuardBand" parent="Base.Theme.GuardBand" />
 
-    <!-- Text appearances: Material3 roles with Poppins (M3 hardcodes its own font family) -->
+    <!-- Sign-up's screens (ui/registration/RegistrationActivity): always
+         light. The Activity sets its own night mode; this only makes the
+         window the system draws before it (the starting window, Android 12's
+         launch splash) light too, from colours with no night value. -->
+    <style name="Theme.GuardBand.Registration">
+        <item name="android:windowBackground">@color/registration_window_bg</item>
+        <item name="android:statusBarColor">@color/registration_window_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- Text appearances: Material3 roles with Inter (M3 hardcodes its own font family) -->
     <style name="TextAppearance.GuardBand.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.BodySmall" parent="TextAppearance.Material3.BodySmall">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <style name="TextAppearance.GuardBand.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
-        <item name="fontFamily">@font/poppins</item>
-        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
     <!-- The Track map's credits: one step under LabelSmall's 11sp. Not
          smaller: the licence asks for a credit that is easily readable.
@@ -202,27 +212,36 @@
         <item name="android:background">@color/divider</item>
     </style>
 
-    <!-- The old sign-up look, still used by onboarding (activity_onboarding.xml).
-         Geometry here is the agreed concept; exact values are still Jul's.
-    -->
-    <!-- DESIGN: Jul -->
-    <style name="TextAppearance.GuardBand.SignUpTitle" parent="TextAppearance.GuardBand.HeadlineSmall">
-        <item name="android:textColor">@color/brand_primary</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="Widget.GuardBand.SignUpContinue" parent="Widget.GuardBand.Button">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">24dp</item>
-        <item name="cornerRadius">28dp</item>
-
-    </style>
-
     <!-- Shapes -->
     <style name="ShapeAppearance.GuardBand.Circle" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- A filter chip (the inbox's All / Panic / Check-in / Low battery):
+         a pill, dark green with white text when selected, else outlined. -->
+    <style name="Widget.GuardBand.Chip.Filter" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_filter_bg_state</item>
+        <item name="chipStrokeColor">@color/chip_filter_stroke_state</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipMinHeight">36dp</item>
+        <item name="chipStartPadding">6dp</item>
+        <item name="chipEndPadding">6dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipIconVisible">false</item>
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Chip.Filter</item>
+        <item name="android:textColor">@color/chip_filter_text_state</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.GuardBand.Circle</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Chip.Filter" parent="TextAppearance.GuardBand.Stitch.LabelMd">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/chip_filter_text_state</item>
+    </style>
+
+    <!-- A Stitch picture card: 28dp corners (onboarding's band photo). -->
+    <style name="ShapeAppearance.GuardBand.Rounded.Xl" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_xl</item>
     </style>
 
     <!-- Map type bottom sheet dialog -->
@@ -242,5 +261,165 @@
         <item name="cornerSizeTopRight">16dp</item>
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <!-- From the Stitch mockups (2026-12-10) -->
+    <!-- The Stitch type scale, all Inter. Sizes and tracking are the
+         mockups'; line heights are left to the font, which is within a
+         point or two of theirs. -->
+    <style name="TextAppearance.GuardBand.Stitch.DisplayLg" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/inter_bold</item>
+        <item name="android:fontFamily">@font/inter_bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:letterSpacing">-0.016</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.TitleLg" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">@font/inter_bold</item>
+        <item name="android:fontFamily">@font/inter_bold</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.TitleMd" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.BodyLg" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.BodyMd" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.LabelMd" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0.017</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <!-- The Stitch primary button: a filled pill. Height is button_pill_height
+         (or input_height for the dialog's smaller pair), set in the layout;
+         insets are zeroed so that height is the button's own. -->
+    <style name="Widget.GuardBand.Button.Pill" parent="Widget.GuardBand.Button">
+        <item name="cornerRadius">28dp</item>
+        <item name="backgroundTint">@color/button_pill_bg_state</item>
+        <item name="android:textColor">@color/button_pill_text_state</item>
+        <item name="iconTint">@color/button_pill_text_state</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconPadding">8dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
+    <!-- The pill on Welcome and "You're all set": body-lg text. -->
+    <style name="Widget.GuardBand.Button.Pill.Large">
+        <item name="android:textSize">16sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <!-- The Stitch secondary button: a 2dp brand border on the surface. -->
+    <style name="Widget.GuardBand.Button.PillOutlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">28dp</item>
+        <item name="strokeColor">@color/button_outlined_stroke_state</item>
+        <item name="strokeWidth">2dp</item>
+        <item name="backgroundTint">@color/surface_bg</item>
+        <item name="android:textColor">@color/button_on_tint_state</item>
+        <item name="iconTint">@color/button_on_tint_state</item>
+        <item name="rippleColor">@color/green_tint_strong</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconPadding">8dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
+    <!-- The Stitch tonal button: green tint, no border. -->
+    <style name="Widget.GuardBand.Button.PillTonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="cornerRadius">28dp</item>
+        <item name="backgroundTint">@color/green_tint</item>
+        <item name="android:textColor">@color/button_on_tint_state</item>
+        <item name="iconTint">@color/button_on_tint_state</item>
+        <item name="rippleColor">@color/green_tint_strong</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconPadding">8dp</item>
+    </style>
+    <!-- The round back arrow at the top left of the setup screens: 48dp,
+         an outline ring on the surface. -->
+    <style name="Widget.GuardBand.Button.RoundIcon" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">@dimen/icon_button_size</item>
+        <item name="android:layout_height">@dimen/icon_button_size</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="backgroundTint">@color/surface_bg</item>
+        <item name="iconTint">@color/text_primary</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconSize">24dp</item>
+    </style>
+
+    <!-- The Stitch input: its label is a TextView above (label-md), its
+         helper a caption below, so the box carries no floating hint. -->
+    <style name="Widget.GuardBand.TextInputLayout.Stitch" parent="Widget.Material3.TextInputLayout.OutlinedBox.Dense">
+        <item name="boxCornerRadiusTopStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_md</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxStrokeColor">@color/input_stitch_stroke</item>
+        <item name="boxBackgroundColor">@color/input_bg</item>
+        <item name="hintEnabled">false</item>
+        <item name="placeholderTextColor">@color/text_secondary</item>
+        <item name="helperTextTextAppearance">@style/TextAppearance.GuardBand.Stitch.Caption</item>
+        <item name="helperTextTextColor">@color/text_secondary</item>
+    </style>
+    <!-- The text inside a Stitch input: body-lg. -->
+    <style name="Widget.GuardBand.TextInputEditText.Stitch" parent="Widget.Material3.TextInputEditText.OutlinedBox.Dense">
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.BodyLg</item>
     </style>
 </resources>

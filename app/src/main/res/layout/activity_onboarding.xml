@@ -1,446 +1,771 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Onboarding (2026-12-06): role, pair a band, create a Circle and share its
-    invite, or join one. One screen, one panel at a time; OnboardingViewModel
-    decides which (OnboardingScreen). A skeleton: spacing, type and the role
-    cards are Jul's to style.
+    Onboarding: role, phone, pair a band and share its invite, emergency
+    contacts, or join a Circle, then "You're all set". One screen, one step
+    at a time; OnboardingViewModel decides which (OnboardingScreen).
+
+    From the Stitch mockups (2026-12-11): band_role, add_your_mobile_number,
+    pair_band, join_as_guardian, add_emergency_contacts(_1_added) and
+    welcome_split_sheet ("You're all set"). The invite step has no mockup and
+    borrows pair_band's look.
+
+    Each step is two views: its content (ll_onboarding_<step>) in the
+    scrolling body, and its buttons (ll_onboarding_<step>_actions) in the
+    footer, so the buttons stay at the bottom as in the mockups. The shared
+    title, subtitle and badge are set per step by OnboardingActivity.
 -->
-<!-- DESIGN: Jul -->
-<ScrollView
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/surface_bg"
-    android:fillViewport="true"
     tools:context=".ui.onboarding.OnboardingActivity">
 
     <LinearLayout
+        android:id="@+id/ll_onboarding_main"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="32dp"
-        android:paddingTop="48dp"
-        android:paddingEnd="32dp"
-        android:paddingBottom="32dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tv_onboarding_title"
+        <!-- Top bar: the round back arrow and the step's caption -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:accessibilityHeading="true"
-            android:textAppearance="@style/TextAppearance.GuardBand.SignUpTitle"
-            android:textColor="@color/brand_green_dark"
-            tools:text="@string/title_onboarding_role" />
+            android:paddingHorizontal="@dimen/page_margin"
+            android:paddingTop="@dimen/onboarding_top_bar_top">
 
-        <TextView
-            android:id="@+id/tv_onboarding_subtitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_secondary"
-            tools:text="@string/subtitle_onboarding_role" />
-
-        <!-- Checking: a read is in flight -->
-        <ProgressBar
-            android:id="@+id/progress_onboarding"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="48dp"
-            android:visibility="gone" />
-
-        <!-- Failed: the read did not come back -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_failed"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_onboarding_back"
+                style="@style/Widget.GuardBand.Button.RoundIcon"
+                android:contentDescription="@string/cd_back"
+                android:visibility="invisible"
+                app:icon="@drawable/ic_arrow_back" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/tv_onboarding_step"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/label_onboarding_failed"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                android:textColor="@color/text_primary" />
+                android:layout_gravity="center"
+                android:layout_marginHorizontal="@dimen/icon_button_size"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                tools:text="@string/onboarding_step_account" />
+        </FrameLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_retry"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_onboarding_retry" />
-        </LinearLayout>
-
-        <!-- Role -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_role"
+        <ScrollView
+            android:id="@+id/sv_onboarding"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_role_wearer"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_onboarding_role_wearer" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/label_onboarding_role_wearer"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_role_guardian"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/btn_onboarding_role_guardian" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/label_onboarding_role_guardian"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
-        </LinearLayout>
-
-        <!-- Your mobile number (2026-12-10): optional, after the role, both
-             roles. Continue stores the field, Skip for now writes nothing.
-             DESIGN: Jul -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_phone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.GuardBand.TextInputLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_onboarding_phone">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_onboarding_phone"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:autofillHints="phoneNumber"
-                    android:inputType="phone"
-                    android:maxLength="20"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_phone_continue"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_onboarding_contacts_continue" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_phone_skip"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_contacts_skip" />
-        </LinearLayout>
-
-        <!-- Pair a band -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_pair"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.GuardBand.TextInputLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_onboarding_band_id">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_onboarding_band_id"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:importantForAutofill="no"
-                    android:inputType="text|textNoSuggestions"
-                    android:maxLength="64"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_pair"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_onboarding_pair" />
-
-            <!-- Debug builds only (MockBandSources); gone in release. -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_mock_band"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_mock_band"
-                android:visibility="gone" />
-
-            <!-- Debug builds only, like the button above: a new mock band
-                 identity (after a Console cleanup), and the Mock Sender. -->
             <LinearLayout
-                android:id="@+id/ll_onboarding_mock_tools"
+                android:id="@+id/ll_onboarding_body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/page_margin"
+                android:paddingVertical="@dimen/spacing_lg">
+
+                <!-- Centres the content; gone on the top-aligned contacts step. -->
+                <Space
+                    android:id="@+id/space_onboarding_top"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/iv_onboarding_badge"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="@dimen/spacing_sm"
+                    android:background="@drawable/bg_icon_circle_tint"
+                    android:importantForAccessibility="no"
+                    android:padding="12dp"
+                    android:visibility="gone"
+                    app:tint="@color/brand_primary_dark"
+                    tools:src="@drawable/ic_watch"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/tv_onboarding_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                    tools:targetApi="28"
+                    tools:text="@string/title_onboarding_role" />
+
+                <TextView
+                    android:id="@+id/tv_onboarding_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                    tools:text="@string/subtitle_onboarding_role" />
+
+                <!-- Checking: a read is in flight -->
+                <ProgressBar
+                    android:id="@+id/progress_onboarding"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    android:indeterminateTint="@color/brand_primary"
+                    android:visibility="gone" />
+
+                <!-- Failed: the read did not come back -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_failed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="@string/label_onboarding_failed"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_onboarding_retry"
+                        style="@style/Widget.GuardBand.Button.Pill"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/button_pill_height"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="@string/btn_onboarding_retry" />
+                </LinearLayout>
+
+                <!-- Role: the band, under the question -->
+                <FrameLayout
+                    android:id="@+id/ll_onboarding_role"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:visibility="gone">
+
+                    <!-- The photo's white background is framed with round
+                         corners, so it reads as a card in dark mode. -->
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/iv_onboarding_band"
+                        android:layout_width="@dimen/onboarding_band_size"
+                        android:layout_height="@dimen/onboarding_band_size"
+                        android:layout_gravity="center_horizontal"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/onboarding_band"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Rounded.Xl" />
+                </FrameLayout>
+
+                <!-- Your mobile number (2026-12-10): optional, after the role,
+                     both roles. Continue stores the field, Skip writes nothing. -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_phone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:labelFor="@id/et_onboarding_phone"
+                        android:text="@string/label_mobile_number"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        app:helperText="@string/label_onboarding_phone_helper"
+                        app:helperTextEnabled="true"
+                        app:placeholderText="@string/hint_phone_placeholder">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/et_onboarding_phone"
+                            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:autofillHints="phoneNumber"
+                            android:fontFeatureSettings="tnum"
+                            android:inputType="phone"
+                            android:maxLength="20"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <!-- Pair a band: the band id. No QR scanning (not built). -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_pair"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:labelFor="@id/et_onboarding_band_id"
+                        android:text="@string/hint_onboarding_band_id"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/et_onboarding_band_id"
+                            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:importantForAutofill="no"
+                            android:inputType="text|textNoSuggestions"
+                            android:maxLength="64"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Debug builds only (MockBandSources); gone in release. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_onboarding_mock_band"
+                        style="@style/Widget.GuardBand.Button.PillTonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/input_height"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="@string/btn_onboarding_mock_band"
+                        android:visibility="gone" />
+
+                    <!-- Debug builds only, like the button above: a new mock band
+                         identity (after a Console cleanup), and the Mock Sender. -->
+                    <LinearLayout
+                        android:id="@+id/ll_onboarding_mock_tools"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_onboarding_reset_mock_band"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/btn_onboarding_reset_mock_band"
+                            android:textColor="@color/brand_primary_dark" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_onboarding_open_mock_sender"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_sm"
+                            android:text="@string/btn_onboarding_open_mock_sender"
+                            android:textColor="@color/brand_primary_dark" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- The band's Circle's invite (2026-12-10: the claim makes the
+                     Circle). No mockup: pair_band's look. -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_invite"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tv_onboarding_invite_code"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.DisplayLg"
+                        android:textIsSelectable="true"
+                        tools:text="ABCD-2345" />
+
+                    <TextView
+                        android:id="@+id/tv_onboarding_invite_help"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center"
+                        android:text="@string/label_onboarding_invite_help"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
+                </LinearLayout>
+
+                <!-- Emergency contacts: the wearer's optional last step. The
+                     editor and the delete confirmation are the Safety tab's
+                     (ContactDialogs), and the rows are its item_contact with
+                     remove only. -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- "N of 3 maximum" -->
+                    <LinearLayout
+                        android:id="@+id/ll_onboarding_contacts_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:background="@drawable/bg_chip_tint"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="@dimen/spacing_md"
+                        android:paddingVertical="@dimen/spacing_xs">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_group"
+                            app:tint="@color/brand_primary_dark" />
+
+                        <TextView
+                            android:id="@+id/tv_onboarding_contacts_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_xs"
+                            android:fontFeatureSettings="tnum"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                            android:textColor="@color/brand_primary_dark"
+                            tools:text="0 of 3 maximum" />
+                    </LinearLayout>
+
+                    <!-- None yet -->
+                    <LinearLayout
+                        android:id="@+id/ll_onboarding_contacts_empty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/onboarding_empty_top"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <ImageView
+                            android:layout_width="64dp"
+                            android:layout_height="64dp"
+                            android:background="@drawable/bg_icon_circle_tint"
+                            android:importantForAccessibility="no"
+                            android:padding="16dp"
+                            android:src="@drawable/ic_person_add"
+                            app:tint="@color/brand_primary_dark" />
+
+                        <TextView
+                            android:id="@+id/tv_onboarding_contacts_empty"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_md"
+                            android:gravity="center"
+                            android:text="@string/label_onboarding_contacts_empty"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_xs"
+                            android:gravity="center"
+                            android:maxWidth="@dimen/onboarding_empty_text_width"
+                            android:text="@string/label_onboarding_contacts_empty_body"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+                    </LinearLayout>
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rv_onboarding_contacts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:background="@drawable/bg_list_card"
+                        android:nestedScrollingEnabled="false"
+                        android:overScrollMode="never"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                        tools:itemCount="1"
+                        tools:listitem="@layout/item_contact" />
+
+                    <!-- How many more fit, or why none does -->
+                    <LinearLayout
+                        android:id="@+id/ll_onboarding_contacts_banner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:background="@drawable/bg_info_banner"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/spacing_md"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_info"
+                            app:tint="@color/brand_primary_dark" />
+
+                        <TextView
+                            android:id="@+id/tv_onboarding_contacts_banner"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_md"
+                            android:layout_weight="1"
+                            android:accessibilityLiveRegion="polite"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                            android:textColor="@color/text_primary"
+                            tools:text="You can add up to 2 more emergency contacts, or continue now." />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_onboarding_contacts_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="@string/label_onboarding_contacts_privacy"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
+                </LinearLayout>
+
+                <!-- Join a Circle. No QR scanning (not built). -->
+                <LinearLayout
+                    android:id="@+id/ll_onboarding_join"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_lg"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:labelFor="@id/et_onboarding_join_code"
+                        android:text="@string/label_onboarding_join_code"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        app:helperText="@string/label_onboarding_join_helper"
+                        app:helperTextEnabled="true"
+                        app:placeholderText="@string/hint_circle_invite_code">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/et_onboarding_join_code"
+                            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:importantForAutofill="no"
+                            android:inputType="textCapCharacters|textNoSuggestions"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Who sees the number (2026-12-10). -->
+                    <TextView
+                        android:id="@+id/tv_onboarding_join_sharing"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="@string/label_onboarding_join_sharing"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption" />
+
+                    <!-- The code is for a Circle this account is already in:
+                         shown instead of Join (2026-12-07). -->
+                    <TextView
+                        android:id="@+id/tv_onboarding_join_already_member"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:accessibilityLiveRegion="polite"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_onboarding_error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:accessibilityLiveRegion="polite"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                    android:textColor="@color/error_red"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/progress_onboarding_busy"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:indeterminateTint="@color/brand_primary"
+                    android:visibility="gone" />
+
+                <Space
+                    android:id="@+id/space_onboarding_bottom"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Footer: the current step's buttons -->
+        <FrameLayout
+            android:id="@+id/fl_onboarding_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_md"
+            android:paddingBottom="@dimen/onboarding_footer_bottom">
+
+            <!-- Role: side by side -->
+            <LinearLayout
+                android:id="@+id/ll_onboarding_role_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:visibility="gone">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_onboarding_reset_mock_band"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/btn_onboarding_role_wearer"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="@string/btn_onboarding_reset_mock_band" />
+                    android:layout_marginEnd="@dimen/spacing_xs"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:minHeight="@dimen/button_pill_height"
+                    android:paddingHorizontal="@dimen/spacing_sm"
+                    android:text="@string/btn_onboarding_role_wearer"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_watch"
+                    app:iconPadding="@dimen/spacing_xs"
+                    app:iconSize="18dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_onboarding_open_mock_sender"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/btn_onboarding_role_guardian"
+                    style="@style/Widget.GuardBand.Button.PillOutlined"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/btn_onboarding_open_mock_sender" />
+                    android:layout_marginStart="@dimen/spacing_xs"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:minHeight="@dimen/button_pill_height"
+                    android:paddingHorizontal="@dimen/spacing_sm"
+                    android:text="@string/btn_onboarding_role_guardian"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_safety"
+                    app:iconPadding="@dimen/spacing_xs"
+                    app:iconSize="18dp" />
             </LinearLayout>
-        </LinearLayout>
 
-        <!-- The band's Circle's invite (2026-12-10: the claim makes the Circle) -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_invite"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tv_onboarding_invite_code"
+            <LinearLayout
+                android:id="@+id/ll_onboarding_phone_actions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textAppearance="@style/TextAppearance.GuardBand.HeadlineMedium"
-                android:textColor="@color/text_primary"
-                android:textIsSelectable="true"
-                tools:text="ABCD-2345" />
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tv_onboarding_invite_help"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="@string/label_onboarding_invite_help"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_share"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/btn_onboarding_share" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_invite_create"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/btn_onboarding_invite_create" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_invite_done"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_done" />
-        </LinearLayout>
-
-        <!-- Emergency contacts: the wearer's optional last step. The editor
-             and the delete confirmation are the Safety tab's (ContactDialogs),
-             and the rows are its item_contact with remove only. -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_contacts"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tv_onboarding_contacts_privacy"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/label_onboarding_contacts_privacy"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_onboarding_contacts"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:nestedScrollingEnabled="false"
-                android:overScrollMode="never"
-                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-
-            <TextView
-                android:id="@+id/tv_onboarding_contacts_empty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/label_onboarding_contacts_empty"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                android:textColor="@color/text_secondary" />
-
-            <!-- The Safety tab's two ways to add, off at 3 with the reason
-                 below (2026-12-09). DESIGN: Jul -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_contacts_pick"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_contacts_pick" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_contacts_type"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_contacts_type" />
-
-            <TextView
-                android:id="@+id/tv_onboarding_contacts_blocked"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary"
-                android:visibility="gone"
-                tools:text="@string/label_contacts_full"
-                tools:visibility="visible" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_contacts_done"
-                style="@style/Widget.GuardBand.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                tools:text="@string/btn_onboarding_contacts_skip" />
-        </LinearLayout>
-
-        <!-- Join a Circle -->
-        <LinearLayout
-            android:id="@+id/ll_onboarding_join"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.GuardBand.TextInputLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_circle_invite_code">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_onboarding_join_code"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_phone_continue"
+                    style="@style/Widget.GuardBand.Button.Pill"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:importantForAutofill="no"
-                    android:inputType="textCapCharacters|textNoSuggestions"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_onboarding_contacts_continue" />
 
-            <!-- Who sees the number (2026-12-10). DESIGN: Jul -->
-            <TextView
-                android:id="@+id/tv_onboarding_join_sharing"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_phone_skip"
+                    style="@style/Widget.GuardBand.Button.PillOutlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:text="@string/btn_onboarding_contacts_skip" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_onboarding_pair_actions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/label_onboarding_join_sharing"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_pair"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_onboarding_pair" />
+            </LinearLayout>
+
+            <!-- Create invite until there is a code; then Share. -->
+            <LinearLayout
+                android:id="@+id/ll_onboarding_invite_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_share"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_onboarding_share"
+                    app:icon="@drawable/ic_share" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_invite_create"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_onboarding_invite_create" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_invite_done"
+                    style="@style/Widget.GuardBand.Button.PillOutlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:text="@string/btn_onboarding_done" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_onboarding_contacts_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Opens the shared editor, which also offers the picker.
+                     Off at 3, with the reason in the banner. -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_contacts_add"
+                    style="@style/Widget.GuardBand.Button.PillOutlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_onboarding_contacts_add"
+                    app:icon="@drawable/ic_person_add" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_contacts_done"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    tools:text="@string/btn_onboarding_contacts_skip" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_onboarding_join_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_join"
+                    style="@style/Widget.GuardBand.Button.Pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:text="@string/btn_join_circle" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_onboarding_join_skip"
+                    style="@style/Widget.GuardBand.Button.PillOutlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/button_pill_height"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:text="@string/btn_onboarding_not_now" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- You're all set (Stitch welcome_split_sheet): the green hero, the
+         three friends in their bubble, and the white sheet. -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/cl_onboarding_done"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/login_hero_bg"
+        android:clickable="true"
+        android:focusable="false"
+        android:visibility="gone">
+
+        <!-- The bubble and the picture share the frame's viewport. -->
+        <FrameLayout
+            android:id="@+id/fl_onboarding_done_art"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="@dimen/spacing_lg"
+            android:layout_marginBottom="@dimen/spacing_md"
+            app:layout_constraintBottom_toTopOf="@id/ll_onboarding_done_sheet"
+            app:layout_constraintDimensionRatio="396:374"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_onboarding_done_bubble" />
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/onboarding_done_people" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/ll_onboarding_done_sheet"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_sheet_top"
+            android:elevation="8dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_xl"
+            android:paddingBottom="@dimen/onboarding_footer_bottom"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <TextView
+                android:id="@+id/tv_onboarding_done_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:text="@string/welcome_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.DisplayLg"
+                tools:targetApi="28" />
+
+            <TextView
+                android:id="@+id/tv_onboarding_done_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xs"
+                android:text="@string/label_onboarding_done_subtitle"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
                 android:textColor="@color/text_secondary" />
 
-            <!-- The code is for a Circle this account is already in: shown
-                 instead of Join (2026-12-07). DESIGN: Jul -->
-            <TextView
-                android:id="@+id/tv_onboarding_join_already_member"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:accessibilityLiveRegion="polite"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                android:textColor="@color/text_secondary"
-                android:visibility="gone" />
-
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_join"
-                style="@style/Widget.GuardBand.Button"
+                android:id="@+id/btn_onboarding_done_continue"
+                style="@style/Widget.GuardBand.Button.Pill.Large"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/btn_join_circle" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_onboarding_join_skip"
-                style="@style/Widget.GuardBand.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_onboarding_not_now" />
+                android:layout_height="@dimen/button_pill_height"
+                android:layout_marginTop="@dimen/spacing_lg"
+                android:text="@string/btn_onboarding_contacts_continue" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/tv_onboarding_error"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:accessibilityLiveRegion="polite"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-            android:textColor="@color/error_red"
-            android:visibility="gone" />
-
-        <ProgressBar
-            android:id="@+id/progress_onboarding_busy"
-            style="?android:attr/progressBarStyleSmall"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:visibility="gone" />
-    </LinearLayout>
-</ScrollView>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

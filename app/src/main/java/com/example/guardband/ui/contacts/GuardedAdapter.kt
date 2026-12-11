@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.R
 
 /**
- * The Safety tab's "People you look out for" (2026-12-10): one row per
+ * The Safety tab's Watching section ("People you look out for" until 2026-12-11): one row per
  * Circle the account guards, with Leave, and Stop being primary where the
  * wearer made it a primary guardian.
  */

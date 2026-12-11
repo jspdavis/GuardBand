@@ -13,7 +13,7 @@ import com.example.guardband.ui.avatar.AvatarImage
 import com.google.android.material.materialswitch.MaterialSwitch
 
 /**
- * The Safety tab's "People who watch over you" (2026-12-10): one row per
+ * The Safety tab's Circles section ("People who watch over you" until 2026-12-11): one row per
  * guardian of the wearer's Circle, with a Primary switch and Remove. The
  * switch shows the stored value: a tap only asks ([onPrimaryToggled]), and
  * the row is re-bound to whatever the Circle record then says.

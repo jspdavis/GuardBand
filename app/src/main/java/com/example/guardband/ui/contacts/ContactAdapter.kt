@@ -2,9 +2,11 @@ package com.example.guardband.ui.contacts
 
 import android.content.res.Resources
 import android.view.LayoutInflater
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.recyclerview.widget.DiffUtil
@@ -17,13 +19,16 @@ import com.example.guardband.data.repository.BandContactsCopy
 /**
  * Contact rows for the Safety tab and onboarding (`item_contact.xml`).
  *
- * Each row is a name and a phone number, and, when the band does not text
- * that contact, one line saying why ([ContactRow.notTexted], 2026-12-09).
- * The Emergency star and its badge are gone with the relationship.
+ * Each row is initials, a name and a phone number (grouped for reading by
+ * [PhoneDisplay], Stitch mockup 2026-12-11), and, when the band does not
+ * text that contact, one line saying why ([ContactRow.notTexted],
+ * 2026-12-09). The Emergency star and its badge are gone with the
+ * relationship.
  *
- * A tap on the row edits it; the trash icon and a long-press delete it.
- * Onboarding's step shows the same rows with remove only: a null
- * [onEditClicked] makes the row inert.
+ * A tap on the row edits it, a long-press deletes it, and the more button
+ * opens a menu with both. Onboarding's step shows the same rows with remove
+ * only: a null [onEditClicked] makes the row inert and leaves Edit out of
+ * the menu.
  */
 class ContactAdapter(
     private val onEditClicked: ((EmergencyContact) -> Unit)?,
@@ -41,22 +46,37 @@ class ContactAdapter(
         holder.bind(getItem(position))
     }
 
+    /**
+     * A row's divider depends on its position, which a diff does not rebind:
+     * when the first row changes, the first two are bound again.
+     */
+    override fun onCurrentListChanged(previousList: List<ContactRow>, currentList: List<ContactRow>) {
+        val firstChanged = previousList.firstOrNull()?.contact?.id != currentList.firstOrNull()?.contact?.id
+        if (firstChanged && currentList.isNotEmpty()) notifyItemRangeChanged(0, minOf(2, currentList.size))
+    }
+
     inner class ContactViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val divider: View         = itemView.findViewById(R.id.v_item_contact_divider)
+        private val tvInitials: TextView  = itemView.findViewById(R.id.tv_item_contact_initials)
         private val tvName: TextView      = itemView.findViewById(R.id.tv_item_contact_name)
         private val tvPhone: TextView     = itemView.findViewById(R.id.tv_item_contact_phone)
         private val tvNotTexted: TextView = itemView.findViewById(R.id.tv_item_contact_not_texted)
-        private val ibDelete: ImageButton = itemView.findViewById(R.id.ib_item_contact_delete)
+        private val ibMore: ImageButton   = itemView.findViewById(R.id.ib_item_contact_more)
 
         fun bind(row: ContactRow) {
             val contact = row.contact
+            // The hairline divides rows: none above the first.
+            divider.visibility = if (bindingAdapterPosition > 0) View.VISIBLE else View.GONE
+            tvInitials.text = ContactNames.initials(contact.name)
             tvName.text = contact.name
-            tvPhone.text = contact.phone
+            tvPhone.text = PhoneDisplay.format(contact.phone)
 
             val reason = row.notTexted
             tvNotTexted.visibility = if (reason == null) View.GONE else View.VISIBLE
             if (reason != null) tvNotTexted.setText(wordingOf(reason))
 
-            ibDelete.setOnClickListener { onDeleteClicked(contact) }
+            ibMore.contentDescription = itemView.context.getString(R.string.cd_contact_more, contact.name)
+            ibMore.setOnClickListener { showMenu(it, contact) }
 
             // Clicking anywhere on the contact card triggers the edit action
             if (onEditClicked != null) {
@@ -72,6 +92,21 @@ class ContactAdapter(
                 true
             }
         }
+
+        /** Edit (when the screen offers it) and Delete. */
+        private fun showMenu(anchor: View, contact: EmergencyContact) {
+            val menu = PopupMenu(anchor.context, anchor)
+            if (onEditClicked != null) menu.menu.add(Menu.NONE, MENU_EDIT, Menu.NONE, R.string.cd_edit_contact)
+            menu.menu.add(Menu.NONE, MENU_DELETE, Menu.NONE, R.string.cd_delete_contact)
+            menu.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    MENU_EDIT -> onEditClicked?.invoke(contact)
+                    MENU_DELETE -> onDeleteClicked(contact)
+                }
+                true
+            }
+            menu.show()
+        }
     }
 
     private object ContactDiff : DiffUtil.ItemCallback<ContactRow>() {
@@ -83,6 +118,9 @@ class ContactAdapter(
     }
 
     companion object {
+        private const val MENU_EDIT = 1
+        private const val MENU_DELETE = 2
+
         /** The row's "Not texted: …" line for each reason. */
         @StringRes
         fun wordingOf(reason: BandContactsCopy.NotTexted): Int = when (reason) {

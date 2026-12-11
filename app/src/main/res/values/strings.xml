@@ -6,13 +6,11 @@
     <string name="splash_tagline">Stay safe. Stay connected.</string>
 
     <!-- Login -->
-    <string name="label_login_welcome">Welcome to GuardBand!</string>
-    <string name="label_login_subtitle">Know they\'re safe, wherever they go</string>
+    <string name="label_login_continue_with">Continue with</string>
     <string name="hint_password">Password</string>
 
-    <!-- Google sign-in. Wording only; Google's button branding is Jul's. -->
+    <!-- Google sign-in: the square button's content description. -->
     <string name="btn_continue_google">Sign in with Google</string>
-    <string name="label_login_helper">Sign in securely with your Google account.</string>
 
     <!-- Sign Up – Step 1, Account -->
     <string name="hint_confirm_password">Confirm password</string>
@@ -35,13 +33,17 @@
     <!-- The consent layout's own label; ConsentRequiredActivity relabels it Agree. -->
     <string name="btn_get_started">Get started</string>
 
+    <!-- Welcome (fresh install only) -->
+    <string name="welcome_title">Welcome to\nGuardBand</string>
+    <string name="welcome_subtitle">Let\'s get you set up!</string>
+    <string name="welcome_get_started">Get started</string>
+    <string name="welcome_map_credit">Map data © OpenStreetMap contributors</string>
+
     <!-- Sign Up – Name -->
     <string name="hint_full_name">Full name</string>
     <string name="btn_next">Next</string>
 
     <!-- Contact editor (Safety tab) -->
-    <string name="hint_contact_name">Contact name</string>
-    <string name="hint_contact_phone">Phone number</string>
     <string name="btn_submit">Submit</string>
 
     <!-- Forgot – Request -->
@@ -127,32 +129,42 @@
     <string name="label_contacts_empty">No contacts yet. When you press your band\'s panic button, it texts each person here your first name and a map link to where you are.</string>
     <string name="cd_delete_contact">Delete contact</string>
     <string name="cd_edit_contact">Edit contact</string>
+    <!-- A contact row's more button (Stitch mockup): opens Edit and Delete. -->
+    <string name="cd_contact_more">More options for %1$s</string>
     <string name="dialog_delete_contact_title">Delete contact?</string>
     <string name="dialog_delete_contact_message">%1$s will no longer receive your alerts.</string>
     <string name="btn_delete">Delete</string>
     <string name="btn_cancel">Cancel</string>
-    <string name="btn_save">Save</string>
     <string name="btn_retry">Retry</string>
     <string name="dialog_contact_add_title">Add contact</string>
     <string name="dialog_contact_edit_title">Edit contact</string>
+    <!-- The contact dialog (Stitch mockup, 2026-12-11) -->
+    <string name="label_contact_first_name">First name</string>
+    <string name="label_contact_last_name">Last name</string>
+    <string name="label_mobile_number">Mobile number</string>
+    <string name="hint_phone_placeholder">+63 9XX XXX XXXX</string>
+    <string name="btn_contact_pick_phone">Choose from phone contacts</string>
+    <string name="btn_contact_save">Save contact</string>
 
     <!-- Safety tab (2026-12-09). DESIGN: Jul (all wording is a placeholder) -->
     <string name="label_contacts_count">%1$d of %2$d contacts</string>
     <!-- The Safety tab's Circle half (2026-12-10). DESIGN: Jul (wording) -->
-    <string name="label_safety_watchers_title">People who watch over you</string>
+    <string name="label_safety_watchers_title">Circles</string>
     <string name="label_safety_watchers_note">You can choose up to 3 primary guardians.</string>
     <string name="label_safety_watchers_full">You have 3 primary guardians. Turn one off to choose another.</string>
     <string name="label_safety_watchers_empty">No one yet. Create an invite and share it with the people who look out for you.</string>
     <string name="label_safety_primary">Primary</string>
     <string name="btn_safety_invite_revoke">Cancel code</string>
-    <string name="label_safety_texted_title">People we text</string>
+    <string name="label_safety_texted_title">Contacts</string>
     <string name="btn_contacts_from_circle">Add from your Circle</string>
     <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
     <string name="title_pick_from_circle">Add from your Circle</string>
     <string name="title_safety_no_band">Not on a band yet</string>
     <string name="label_safety_no_band">Pair a band to choose who watches over you and who it texts when you need help.</string>
     <string name="btn_safety_pair">Pair a band</string>
-    <string name="label_safety_guarding_title">People you look out for</string>
+    <string name="label_safety_guarding_title">Watching</string>
+    <string name="label_safety_watching_empty">You aren\'t watching anyone yet. Join a Circle with the code its wearer shares.</string>
+    <string name="cd_safety_sections">Safety sections</string>
     <string name="label_safety_guarded_primary">You\'re one of their primary guardians.</string>
     <string name="btn_safety_step_down">Stop being primary</string>
     <string name="label_onboarding_join_sharing">Joining shares your phone number, if you\'ve added one, with this wearer only.</string>
@@ -253,7 +265,6 @@
     <string name="btn_own_phone_remove">Remove</string>
     <string name="btn_own_phone_save">Save</string>
     <string name="label_device_pair">Pair a band</string>
-    <string name="label_device_coming_soon">Coming soon</string>
     <string name="label_device_how_title">How the band works</string>
     <string name="label_device_how_panic">Panic: hold the button to send an alert.</string>
     <string name="label_device_how_checkin">Check-in: double-press for a silent \"I\'m safe\".</string>
@@ -342,6 +353,14 @@
     <string name="cd_delete_account_progress">Deleting your account</string>
 
     <!-- Notifications -->
+    <string name="label_notifications_filter_all">All</string>
+    <string name="label_notifications_filter_panic">Panic</string>
+    <string name="label_notifications_filter_checkin">Check-in</string>
+    <string name="label_notifications_filter_low_battery">Low battery</string>
+    <string name="cd_notifications_filter">Show alerts of one type</string>
+    <string name="label_notifications_filter_empty_panic">No panic alerts.</string>
+    <string name="label_notifications_filter_empty_checkin">No check-ins.</string>
+    <string name="label_notifications_filter_empty_low_battery">No low battery alerts.</string>
     <string name="label_notifications_title">Notifications</string>
     <string name="label_notifications_empty">No notifications yet.</string>
 
@@ -434,7 +453,6 @@
     <string name="label_track_contact_prompt">Your band has no one to text yet. Add an emergency contact.</string>
     <string name="btn_track_contact_prompt_add">Add</string>
     <string name="cd_track_contact_prompt_dismiss">Dismiss the emergency contact reminder</string>
-    <string name="label_track_no_active_alert">No active alert</string>
 
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>
@@ -451,7 +469,7 @@
     <string name="title_circle_of">%1$s\'s Circle</string>
     <string name="action_create_circle">Create a Circle</string>
     <string name="hint_circle_invite_code">8-character invitation code</string>
-    <string name="btn_join_circle">Join</string>
+    <string name="btn_join_circle">Join with code</string>
     <string name="label_circle_members_header">Circle Members (%1$d)</string>
     <string name="btn_circle_manage">Manage</string>
     <string name="label_circle_member_you">You</string>
@@ -483,20 +501,19 @@
     <string name="toast_circle_left">You left the Circle.</string>
 
     <!-- Onboarding (2026-12-06): role, pair, create, invite, join -->
-    <string name="title_onboarding_role">How will you use GuardBand?</string>
-    <string name="subtitle_onboarding_role">You can pair a band later if you start as a guardian.</string>
-    <string name="btn_onboarding_role_wearer">I wear a GuardBand</string>
-    <string name="label_onboarding_role_wearer">Pair your band and invite the people who should see where you are.</string>
-    <string name="btn_onboarding_role_guardian">I look out for someone</string>
-    <string name="label_onboarding_role_guardian">Join their Circle with the code or link they send you.</string>
+    <string name="title_onboarding_role">Have a GuardBand?</string>
+    <string name="subtitle_onboarding_role">Pair your band for personal safety, or join as a Guardian to look after someone.</string>
+    <string name="btn_onboarding_role_wearer">I have a band</string>
+    <string name="btn_onboarding_role_guardian">I am a Guardian</string>
     <!-- The phone step (2026-12-10). DESIGN: Jul (wording) -->
-    <string name="title_onboarding_phone">Your mobile number</string>
+    <string name="title_onboarding_phone">Add your mobile number</string>
     <string name="subtitle_onboarding_phone">Optional. If you join someone\'s Circle, they can see it. Nobody else can.</string>
     <string name="hint_onboarding_phone">Mobile number</string>
-    <string name="title_onboarding_pair">Pair your band</string>
-    <string name="subtitle_onboarding_pair">Enter the band id the band shows.</string>
+    <string name="label_onboarding_phone_helper">Optional. You can add or change it any time on the Device tab.</string>
+    <string name="title_onboarding_pair">Connect your GuardBand</string>
+    <string name="subtitle_onboarding_pair">Enter the band id your band shows, below.</string>
     <string name="hint_onboarding_band_id">Band id</string>
-    <string name="btn_onboarding_pair">Pair band</string>
+    <string name="btn_onboarding_pair">Pair with code</string>
     <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>
     <string name="btn_onboarding_reset_mock_band">Reset mock band</string>
     <string name="btn_onboarding_open_mock_sender">Open Mock Sender</string>
@@ -507,21 +524,38 @@
     <string name="dialog_replace_band_title">Pair a different band?</string>
     <string name="dialog_replace_band_message">Your Circle belongs to the band you wear now. Pairing another band ends that Circle: its guardians lose access to your alerts, and you invite them again to the new band\'s Circle.</string>
     <string name="btn_replace_band">Pair this band</string>
-    <string name="label_onboarding_invite_help">You can make a new code any time from Manage Circle.</string>
+    <string name="label_onboarding_invite_help">You can make a new code any time from the Safety tab.</string>
     <string name="btn_onboarding_share">Share invite</string>
     <!-- Makes the code only on a tap (2026-12-10). DESIGN: Jul -->
     <string name="btn_onboarding_invite_create">Create invite</string>
     <string name="btn_onboarding_done">Done</string>
-    <string name="title_onboarding_contacts">Emergency contacts</string>
-    <string name="subtitle_onboarding_contacts">These are the people your band texts when you press panic. Add up to 3, or none for now.</string>
+    <string name="title_onboarding_contacts">Add emergency contacts</string>
+    <string name="subtitle_onboarding_contacts">These are the people your band texts when you need help.</string>
     <string name="label_onboarding_contacts_privacy">Pick a contact or type a number. GuardBand keeps only the name and number you choose, never the rest of your phone\'s contacts. Up to 3; you can change them any time in the Safety tab.</string>
-    <string name="label_onboarding_contacts_empty">No contacts added yet.</string>
-    <string name="btn_onboarding_contacts_skip">Skip for now</string>
+    <string name="label_onboarding_contacts_empty">No contacts added yet</string>
+    <string name="label_onboarding_contacts_empty_body">Add a trusted person your band can text during an alert.</string>
+    <string name="label_onboarding_contacts_count">%1$d of %2$d maximum</string>
+    <plurals name="label_onboarding_contacts_more">
+        <item quantity="one">You can add 1 more emergency contact, or continue now.</item>
+        <item quantity="other">You can add up to %d more emergency contacts, or continue now.</item>
+    </plurals>
+    <string name="btn_onboarding_contacts_add">Add contact</string>
+    <string name="btn_onboarding_contacts_skip">Skip</string>
     <string name="btn_onboarding_contacts_continue">Continue</string>
-    <string name="title_onboarding_join">Join a Circle</string>
-    <string name="subtitle_onboarding_join">Enter the code from the person you look out for.</string>
+    <string name="title_onboarding_join">Connect as a Guardian</string>
+    <string name="subtitle_onboarding_join">Enter the invite code from the person you look out for.</string>
+    <string name="label_onboarding_join_code">Invite code</string>
+    <string name="label_onboarding_join_helper">Ask the band wearer to share their invite code.</string>
     <string name="btn_onboarding_not_now">Not now</string>
     <string name="title_onboarding_checking">Getting ready</string>
+    <!-- The setup screens' top-bar captions (Stitch mockups, 2026-12-11) -->
+    <string name="onboarding_step_account">Account setup</string>
+    <string name="onboarding_step_pair">Pair your band</string>
+    <string name="onboarding_step_guardian">Guardian setup</string>
+    <string name="onboarding_step_contacts">Emergency contacts</string>
+    <string name="onboarding_step_invite">Invite guardians</string>
+    <!-- You're all set (Stitch welcome_split_sheet); its title is welcome_title. -->
+    <string name="label_onboarding_done_subtitle">You\'re all set. Stay connected with the people who matter.</string>
     <string name="label_onboarding_failed">Couldn\'t load your account. Check your connection and try again.</string>
     <string name="btn_onboarding_retry">Try again</string>
     <string name="toast_join_link_invalid">That invitation link isn\'t valid.</string>

@@ -12,7 +12,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.Group
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +20,7 @@ import com.example.guardband.BuildConfig
 import com.example.guardband.R
 import com.example.guardband.ui.auth.PasswordCriteriaList
 import com.example.guardband.ui.login.LoginActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 import com.example.guardband.ui.verify.VerifyEmailActivity
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
  * (back stack cleared at each step)
  *       (verify link) → ResetPasswordActivity → VerifyEmailActivity
  */
-class ResetPasswordActivity : AppCompatActivity() {
+class ResetPasswordActivity : RegistrationActivity() {
 
     private val viewModel: ResetPasswordViewModel by viewModels {
         ResetPasswordViewModel.Factory

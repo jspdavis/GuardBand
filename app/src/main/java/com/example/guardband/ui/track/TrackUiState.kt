@@ -209,7 +209,7 @@ data class TrackUiState(
      * band's position, its face and the alert pins show only while there is
      * something to follow, a panic or a tracking session under
      * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
-     * the default Cebu view, labelled "No active alert": it never shows a
+     * the default Cebu view, unlabelled (2026-12-11): it never shows a
      * quiet wearer's last position, which is what the wearer agreed to. The
      * two exceptions show the face alone at one alert's place, never the
      * pins: a tapped signal ([focusedSignal]) and a check-in under 30

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Welcome: shown once on a fresh install, between Splash and Login
+     (Stitch mockup, 2026-12-10). View IDs are listed in WelcomeActivity. -->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".ui.welcome.WelcomeActivity">
+
+    <!-- The picture takes whatever height the text leaves, so a short screen
+         or a large font shrinks it instead of pushing the button away. -->
+    <com.example.guardband.ui.welcome.WelcomeIllustrationView
+        android:id="@+id/welcome_illustration"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginBottom="@dimen/welcome_illustration_gap"
+        app:layout_constraintBottom_toTopOf="@id/tv_welcome_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- The map picture is OpenStreetMap data: its credit, in the gap under
+         the circle. Not in the mockup; the licence requires it. Never under
+         10sp. -->
+    <TextView
+        android:id="@+id/tv_welcome_map_credit"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/welcome_margin_horizontal"
+        android:layout_marginBottom="@dimen/welcome_credit_to_title"
+        android:text="@string/welcome_map_credit"
+        android:textAppearance="@style/TextAppearance.GuardBand.MapAttribution"
+        android:textColor="@color/text_secondary"
+        app:layout_constraintBottom_toTopOf="@id/tv_welcome_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_welcome_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/welcome_margin_horizontal"
+        android:accessibilityHeading="true"
+        android:text="@string/welcome_title"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.DisplayLg"
+        app:layout_constraintBottom_toTopOf="@id/tv_welcome_subtitle"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        tools:targetApi="28" />
+
+    <TextView
+        android:id="@+id/tv_welcome_subtitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/welcome_margin_horizontal"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="@dimen/welcome_subtitle_to_button"
+        android:text="@string/welcome_subtitle"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+        android:textColor="@color/text_secondary"
+        app:layout_constraintBottom_toTopOf="@id/btn_welcome_get_started"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_welcome_get_started"
+        style="@style/Widget.GuardBand.Button.Pill.Large"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/button_pill_height"
+        android:layout_marginHorizontal="@dimen/welcome_margin_horizontal"
+        android:layout_marginBottom="@dimen/welcome_button_bottom"
+        android:text="@string/welcome_get_started"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

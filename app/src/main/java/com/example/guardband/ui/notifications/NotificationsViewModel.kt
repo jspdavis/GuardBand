@@ -49,6 +49,11 @@ import kotlinx.coroutines.launch
  *
  * [ticks] drives "5 min ago" ageing; injected so tests never wait on a real
  * delay.
+ *
+ * **The filter chips** (2026-12-11) are [filter], an [InboxFilter], kept
+ * apart from [uiState] because that is the alert screens' shared
+ * [AlertUiState]. The Fragment narrows the list with it; nothing is read
+ * again.
  */
 class NotificationsViewModel(
     private val alertRepository: AlertRepository,
@@ -59,6 +64,9 @@ class NotificationsViewModel(
 
     private val _uiState = MutableStateFlow(AlertUiState(isLoading = true))
     val uiState: StateFlow<AlertUiState> = _uiState.asStateFlow()
+
+    private val _filter = MutableStateFlow(InboxFilter.ALL)
+    val filter: StateFlow<InboxFilter> = _filter.asStateFlow()
 
     private val _events = Channel<NotificationsEvent>(Channel.BUFFERED)
     val events: Flow<NotificationsEvent> = _events.receiveAsFlow()
@@ -79,6 +87,10 @@ class NotificationsViewModel(
                 _uiState.update { it.copy(nowMillis = clock.nowMillis()) }
             }
         }
+    }
+
+    fun onFilterSelected(filter: InboxFilter) {
+        _filter.value = filter
     }
 
     fun onRetryClicked() {

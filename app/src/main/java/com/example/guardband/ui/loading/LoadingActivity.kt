@@ -4,12 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.addCallback
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.guardband.R
 import com.example.guardband.ui.home.HomeActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 import kotlinx.coroutines.launch
 
 /**
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
  *
  * Automatically advances after [LoadingViewModel]'s delay to simulate a network call.
  */
-class LoadingActivity : AppCompatActivity() {
+class LoadingActivity : RegistrationActivity() {
 
     companion object {
         const val EXTRA_DESTINATION = "extra_destination"

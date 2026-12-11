@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Device tab (the Profile tab until 2026-10-27): the account header, the
- * band card, the connected account, the pairing placeholder and how the band
+ * band card (with Pair a band when no band is worn), the connected account and how the band
  * works. See [DeviceViewModel] for where each value comes from.
  *
  * **It adds no listener.** It hands [DeviceViewModel] the state of the two
@@ -56,12 +56,13 @@ import kotlinx.coroutines.launch
  * iv_device_avatar, tv_device_avatar_initials, tv_device_name,
  * tv_device_email, fl_device_band_viewer, card_device_band, tv_device_band_name, tv_device_band_id,
  * tv_device_band_status, progress_device_band, tv_device_band_message,
+ * btn_device_pair (only while Unpaired),
  * ll_device_band_details, ll_device_battery, iv_device_battery_icon,
  * tv_device_battery, tv_device_no_alerts, ll_device_last_alert,
  * iv_device_last_alert_icon, tv_device_last_alert_type,
  * tv_device_last_alert_time, tv_device_last_alert_place, tv_device_position,
  * card_device_account, tv_device_sign_in_method, tv_device_verification,
- * row_device_contacts, row_device_phone, row_device_pair, card_device_how.
+ * row_device_contacts, row_device_phone, card_device_how.
  *
  * The phone editor (2026-12-10) is a MaterialAlertDialog on
  * `dialog_own_phone.xml`: til_own_phone, et_own_phone, tv_own_phone_note.
@@ -75,6 +76,7 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
     private lateinit var tvBandStatus: TextView
     private lateinit var progressBand: ProgressBar
     private lateinit var tvBandMessage: TextView
+    private lateinit var btnPair: View
     private lateinit var llBandDetails: View
     private lateinit var ivBatteryIcon: ImageView
     private lateinit var tvBattery: TextView
@@ -140,7 +142,8 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
         // The upgrade path too: a guardian pairs a band here and becomes a
         // wearer; onboarding then asks for a Circle only if they have none.
-        view.findViewById<View>(R.id.row_device_pair).setOnClickListener {
+        btnPair = view.findViewById(R.id.btn_device_pair)
+        btnPair.setOnClickListener {
             startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.PAIR))
         }
 
@@ -215,7 +218,6 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
         when (val pairing = state.pairing) {
             DevicePairing.Loading -> renderBandsLoading()
-            // Unreachable until pairing exists; the card still says something.
             DevicePairing.Unpaired -> renderUnpaired()
             is DevicePairing.Paired -> renderBand(pairing)
         }
@@ -281,20 +283,23 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         progressBand.isVisible = true
         llBandDetails.isVisible = false
         tvBandMessage.isVisible = false
+        btnPair.isVisible = false
     }
 
+    /** No band worn: the card offers Pair a band, and nothing else. */
     private fun renderUnpaired() {
         tvBandId.text = ""
         tvBandStatus.isVisible = false
         progressBand.isVisible = false
         llBandDetails.isVisible = false
-        tvBandMessage.isVisible = true
-        tvBandMessage.setText(R.string.label_device_coming_soon)
+        tvBandMessage.isVisible = false
+        btnPair.isVisible = true
     }
 
     private fun renderBand(pairing: DevicePairing.Paired) {
         val band = pairing.band
         tvBandId.text = getString(R.string.label_device_band_id, pairing.bandId)
+        btnPair.isVisible = false
 
         progressBand.isVisible = band.isLoading
         val message = when {

@@ -43,7 +43,7 @@
                 android:id="@+id/tv_switcher_row_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/poppins_semibold"
+                android:fontFamily="@font/inter_semibold"
                 android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
                 android:textColor="@color/text_primary"
                 tools:text="Family Circle" />

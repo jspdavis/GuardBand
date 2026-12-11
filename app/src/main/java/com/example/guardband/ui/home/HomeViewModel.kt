@@ -17,6 +17,7 @@ import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
+import com.example.guardband.ui.contacts.SafetySection
 import com.example.guardband.ui.notifications.PanicAlarmSignals
 import com.example.guardband.ui.notifications.PanicKey
 import com.example.guardband.ui.incident.IncidentEntry
@@ -128,6 +129,15 @@ class HomeViewModel(
 
     /** Whether the tabs may show yet. See the class KDoc. */
     val gate: StateFlow<HomeGateState> = _gate.asStateFlow()
+
+    /**
+     * The Safety tab section a tap elsewhere asked for (2026-12-11): the
+     * Device tab's contacts row and Track's contact prompt want Contacts,
+     * Track's Manage wants Circles or Watching. Held until the Safety tab
+     * shows it ([onSafetySectionShown]), because the tab may not exist yet.
+     */
+    private val _safetySection = MutableStateFlow<SafetySection?>(null)
+    val safetySection: StateFlow<SafetySection?> = _safetySection.asStateFlow()
 
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
@@ -336,9 +346,20 @@ class HomeViewModel(
         _events.trySend(HomeEvent.ShowSettings)
     }
 
-    /** The Device tab's emergency-contacts row: switch to the Contacts tab. */
+    /** The Device tab's emergency-contacts row: the Safety tab, on Contacts. */
     fun onContactsSummaryClicked() {
+        onSafetySectionRequested(SafetySection.CONTACTS)
+    }
+
+    /** Switch to the Safety tab, on [section]. */
+    fun onSafetySectionRequested(section: SafetySection) {
+        _safetySection.value = section
         _events.trySend(HomeEvent.ShowContacts)
+    }
+
+    /** The Safety tab has shown the section asked for. */
+    fun onSafetySectionShown() {
+        _safetySection.value = null
     }
 
     fun onNotificationsClicked() {

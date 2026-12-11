@@ -6,17 +6,10 @@ import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 
 /**
- * Shared wording and colour helpers for [CircleMemberUi] across the Track
+ * Shared wording helpers for [CircleMemberUi] across the Track
  * bottom sheet, selected-member card, and Circle Management screen.
  */
 internal object CircleMemberFormatting {
-
-    fun statusColorRes(member: CircleMemberUi): Int = when {
-        member.deviceId == null || !member.hasReported -> R.color.text_secondary
-        member.status == WearerLiveStatus.PANIC -> R.color.alert_panic
-        member.status == WearerLiveStatus.SAFE -> R.color.alert_checkin
-        else -> R.color.text_secondary
-    }
 
     fun statusText(context: Context, member: CircleMemberUi): String = when {
         member.deviceId == null -> context.getString(R.string.label_circle_member_no_band)

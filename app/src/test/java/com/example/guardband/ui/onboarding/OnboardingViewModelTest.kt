@@ -773,21 +773,25 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun `Skip for now with no contacts goes on to Track, with no error`() = runTest {
+    fun `Skip with no contacts goes on to You're all set, then Track, with no error`() = runTest {
         val opened = atContacts()
         assertTrue(opened.state.contactsButtonSkips)
 
         opened.vm.onContactsDoneClicked()
         advanceUntilIdle()
 
-        assertTrue(opened.finished)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+        assertFalse(opened.finished)
         assertTrue(contacts.added.isEmpty())
         assertNull(opened.state.errorMessage)
         assertTrue(opened.messages().isEmpty())
+
+        opened.vm.onAllSetContinueClicked()
+        assertTrue(opened.finished)
     }
 
     @Test
-    fun `Continue with a contact goes on to Track too`() = runTest {
+    fun `Continue with a contact goes on to You're all set too`() = runTest {
         val opened = atContacts()
         opened.vm.onContactSubmitted("Ana", "09171234567")
         advanceUntilIdle()
@@ -795,7 +799,69 @@ class OnboardingViewModelTest {
 
         opened.vm.onContactsDoneClicked()
 
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+        assertFalse(opened.finished)
+    }
+
+    @Test
+    fun `Back on You're all set leaves as Continue does`() = runTest {
+        val opened = atContacts()
+        opened.vm.onContactsDoneClicked()
+
+        assertTrue(opened.vm.onBack())
         assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `You're all set's Continue does nothing on any other step`() = runTest {
+        val opened = atContacts()
+
+        opened.vm.onAllSetContinueClicked()
+
+        assertFalse(opened.finished)
+        assertEquals(OnboardingScreen.CONTACTS, opened.state.screen)
+    }
+
+    @Test
+    fun `a guardian's setup ends on You're all set too, joined or not`() = runTest {
+        val skipped = open()
+        skipped.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+        skipped.vm.onPhoneSkipClicked()
+        skipped.vm.onSkipJoinClicked()
+        assertEquals(OnboardingScreen.DONE, skipped.state.screen)
+        assertFalse(skipped.finished)
+
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        // A fresh account again: the first half stored its role.
+        profiles.roles.remove(uid)
+        val joined = open()
+        assertEquals(OnboardingScreen.ROLE, joined.state.screen)
+        joined.vm.onRoleChosen(UserRole.GUARDIAN)
+        advanceUntilIdle()
+        joined.vm.onPhoneSkipClicked()
+        joined.vm.onJoinCodeChanged("ABCD2345")
+        joined.vm.onJoinClicked()
+        advanceUntilIdle()
+        assertEquals(OnboardingScreen.DONE, joined.state.screen)
+        assertFalse(joined.finished)
+    }
+
+    @Test
+    fun `the back arrow shows only where Back stays in the flow or returns to the tabs`() {
+        val gate = OnboardingMode.GATE
+        val shownInGate = OnboardingScreen.entries.filter { OnboardingBackArrow.shown(gate, it) }
+        assertEquals(
+            listOf(OnboardingScreen.PHONE, OnboardingScreen.PAIR_BAND, OnboardingScreen.JOIN),
+            shownInGate
+        )
+        assertTrue(OnboardingBackArrow.shown(OnboardingMode.PAIR, OnboardingScreen.PAIR_BAND))
+        assertTrue(OnboardingBackArrow.shown(OnboardingMode.JOIN, OnboardingScreen.JOIN))
+        for (mode in OnboardingMode.entries) {
+            assertFalse(OnboardingBackArrow.shown(mode, OnboardingScreen.CHECKING))
+            assertFalse(OnboardingBackArrow.shown(mode, OnboardingScreen.FAILED))
+            assertFalse(OnboardingBackArrow.shown(mode, OnboardingScreen.DONE))
+        }
     }
 
     @Test
@@ -923,7 +989,7 @@ class OnboardingViewModelTest {
         joining.vm.onPhoneSkipClicked()
         assertEquals(OnboardingScreen.JOIN, joining.state.screen)
         joining.vm.onSkipJoinClicked()
-        assertTrue(joining.finished)
+        assertEquals(OnboardingScreen.DONE, joining.state.screen)
 
         circles.inviteCodes["ABCD2345"] = "c9" to false
         val joined = open(mode = OnboardingMode.JOIN)

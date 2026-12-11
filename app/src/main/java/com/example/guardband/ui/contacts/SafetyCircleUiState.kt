@@ -33,7 +33,7 @@ sealed interface InviteState {
 }
 
 /**
- * A Circle the account guards, on "People you look out for" (2026-12-10):
+ * A Circle the account guards, on the Watching section (2026-12-10):
  * [wearerLabel] is the wearer's first name ("Ana C." on a clash, as on
  * Track), "" when the record has none; [isPrimary] says the wearer made this
  * account one of its primary guardians, which it may drop.
@@ -71,7 +71,7 @@ data class SafetyCircleUiState(
     val showWatchers: Boolean get() = ownCircle != null
 
     /**
-     * "People you look out for": only when the account guards at least one
+     * The Watching section's list: only when the account guards at least one
      * Circle (for a wearer, one that is not its own; decision 8).
      */
     val showGuarding: Boolean get() = guardedRows.isNotEmpty()

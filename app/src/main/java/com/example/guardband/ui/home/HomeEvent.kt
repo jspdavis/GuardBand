@@ -13,7 +13,7 @@ sealed interface HomeEvent {
     object ShowAlertNotifications : HomeEvent
     object ShowNotifications : HomeEvent
 
-    /** Switch to the Contacts tab, from the Device tab's contacts row. */
+    /** Switch to the Safety tab; the section is [HomeViewModel.safetySection]. */
     object ShowContacts : HomeEvent
 
     /** Open the full alert history, from the Track tab's recent-alerts panel. */

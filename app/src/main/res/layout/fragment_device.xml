@@ -104,7 +104,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@drawable/bg_avatar_initials"
-                        android:fontFamily="@font/poppins_semibold"
+                        android:fontFamily="@font/inter_semibold"
                         android:gravity="center"
                         android:importantForAccessibility="no"
                         android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
@@ -126,7 +126,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:fontFamily="@font/poppins_semibold"
+                        android:fontFamily="@font/inter_semibold"
                         android:maxLines="1"
                         android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
                         android:textColor="@color/text_primary"
@@ -199,7 +199,7 @@
                                 android:id="@+id/tv_device_band_name"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:fontFamily="@font/poppins_semibold"
+                                android:fontFamily="@font/inter_semibold"
                                 android:text="@string/label_device_band_name"
                                 android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
                                 android:textColor="@color/text_primary" />
@@ -250,6 +250,20 @@
                         android:textColor="@color/text_secondary"
                         android:visibility="gone"
                         tools:text="@string/label_device_no_data" />
+
+                    <!-- No band worn: the way to pair one (2026-12-11; it was a
+                         row under the card). Hidden once a band is paired. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_device_pair"
+                        style="@style/Widget.GuardBand.Button.Pill"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/label_device_pair"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_add"
+                        app:iconGravity="textStart"
+                        tools:visibility="visible" />
 
                     <LinearLayout
                         android:id="@+id/ll_device_band_details"
@@ -354,7 +368,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:fontFamily="@font/poppins_semibold"
+                                        android:fontFamily="@font/inter_semibold"
                                         android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
                                         tools:text="Panic"
                                         tools:textColor="@color/alert_panic" />
@@ -523,45 +537,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- d) Pairing row: tap opens the invite-code dialog. -->
-            <LinearLayout
-                android:id="@+id/row_device_pair"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:alpha="1"
-                android:enabled="true"
-                android:gravity="center_vertical"
-                android:minHeight="56dp"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_add"
-                    app:tint="@color/text_secondary" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_weight="1"
-                    android:text="@string/label_device_pair"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                    android:textColor="@color/text_primary" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_device_coming_soon"
-                    android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone" />
-            </LinearLayout>
-
             <!-- e) How the band works: plain copy. DESIGN: Jul -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_device_how"
@@ -582,7 +557,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/poppins_semibold"
+                        android:fontFamily="@font/inter_semibold"
                         android:text="@string/label_device_how_title"
                         android:textAppearance="@style/TextAppearance.GuardBand.LabelMedium"
                         android:textColor="@color/text_primary" />

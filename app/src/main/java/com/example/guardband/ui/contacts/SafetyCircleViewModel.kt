@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The Circle half of the Safety tab (2026-12-10), which replaced Manage
- * Circle: for a wearer, "People who watch over you" (each guardian with a
+ * Circle: for a wearer, the Circles section (each guardian with a
  * Primary switch and Remove) with the invite controls (create on a tap,
  * share, copy, regenerate, revoke), and "Add from your Circle" for the
  * texted list; the Circles the account guards, for "People you look out
@@ -155,7 +155,7 @@ class SafetyCircleViewModel(
         mutate({ circleRepository.removeMember(circle.id, uid) }, success = MSG_MEMBER_REMOVED)
     }
 
-    // ── People you look out for (a guardian's side) ──────────────────────────
+    // ── Watching (a guardian's side) ──────────────────────────
 
     /**
      * After the leave confirmation: the account stops seeing that wearer's
