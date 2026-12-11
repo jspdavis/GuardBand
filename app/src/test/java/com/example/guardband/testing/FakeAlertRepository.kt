@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 /**
  * [AlertRepository] whose emissions a test drives by hand, so it can push new
@@ -122,8 +124,17 @@ class FakeAlertRepository(
 
     private val latestLocatedFlow = replayingFlow<Result<Alert?>>()
 
-    /** Empty until a test emits, like [observeIncident]. */
-    override fun observeLatestLocated(): Flow<Result<Alert?>> = latestLocatedFlow
+    /**
+     * `latest` when it has a location, as the real read answers without a
+     * page (and `latest`'s failures pass through, as there); a test that
+     * needs the paged answer pushes it with [emitLatestLocated], which holds
+     * until `latest` next changes. With no location in `latest` the derived
+     * answer is null: "never sent coordinates".
+     */
+    override fun observeLatestLocated(): Flow<Result<Alert?>> = merge(
+        latestFlow.map { result -> result.map { it?.takeIf { alert -> alert.location != null } } },
+        latestLocatedFlow
+    )
 
     /** Pushes the newest located message (or none) at any live collector. */
     fun emitLatestLocated(alert: Alert?) {

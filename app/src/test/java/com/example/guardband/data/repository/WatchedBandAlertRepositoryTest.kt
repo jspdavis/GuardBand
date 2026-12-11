@@ -59,7 +59,7 @@ class WatchedBandAlertRepositoryTest {
     @Test
     fun `the typed read and the located read go to the watched band`() = runTest {
         val alerts = repository.observeAlerts(AlertRepository.DEFAULT_HISTORY_WINDOW).first()
-        bandA.emitLatestLocated(alert(3, "TRACKING_UPDATE", deviceId = "band-a"))
+        bandA.emitLatest(alert(3, "TRACKING_UPDATE", deviceId = "band-a"))
         val located = repository.observeLatestLocated().first()
 
         assertEquals("band-a", alerts.getOrThrow().alerts.single().deviceId)

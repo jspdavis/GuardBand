@@ -796,26 +796,58 @@ card is gone (2026-12-07)**: the signal stub over the map says what the
 band last sent (see "Signal stub"). `WearerStatus` and `alertAudience` are
 still computed (the empty map's label; the no-Circle prompt to come) but
 nothing shows last seen or battery on Track any more; the Device tab does.
-**The map is always shown
-(2026-12-07), but the band is on it only during a panic or a tracking
-session** (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes
-old, `ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`).
-Only then do the face, the pins and the re-centre button show
-(`mapLocation`, `mapPins`, `mapPinLabel`; draw from those, never from
-`location` or `alertPins`). **The two exceptions show the face alone:** a
-tapped signal (`focusedSignal`), at that alert's place (or where the band
-is, during a panic or tracking), until a newer signal, a band switch or
-leaving Track; and a **check-in under 30 minutes old with a location**
-(`checkInOnMap`, last notes 2026-12-07), shown without a tap and cleared at
-30 minutes, by a newer alert, a band switch or leaving Track, after which
-that check-in does not come back by itself (`bandOnMap` covers all three).
-Low battery is tap-only. Alert places are already on the sheet's rows, so
-neither shows anything new. The re-centre button goes to `mapLocation`. Otherwise the map is empty on the default Cebu
-view, with no label (its "No active alert" was removed 2026-12-11), and the camera returns there each time the map
-stops being active, so it never sits over a quiet wearer's last position.
-This is deliberate: it matches what the wearer agreed to and keeps Track
-from being a live-location view. (The `track_status_idle` cover that hid
-the map until then is gone.) A guardian still sees each
+**The face is always on the map (2026-12-11, `feature/track-always-pin`,
+notice 1.7), at the band's last known position:** `TrackUiState.located`,
+the newest message with coordinates of any type
+(`AlertRepository.observeLatestLocated`, `LatestLocatedFinder`), however old.
+This reverses 2026-12-07's "never a quiet wearer's last position"; notice 1.7
+says so (no re-consent: `MINIMUM_VERSION` stays 1.6). **`TrackUiState.pinStyle`
+(`PinStyle`) decides its look:** `PANIC` (the red ring, `RingStyle.PANIC`)
+while the latest alert that is neither tracking nor low battery is a panic
+**nobody has acknowledged** (**a low-battery alert never ends a panic**,
+2026-12-11; a check-in still does: `TrackViewModel.latestPanic`)
+(`PanicAcknowledgement`: any guardian ack, or status Acknowledged or
+Resolved), however old, never faded; else **`ACKNOWLEDGED`** (2026-12-11)
+while that panic is acknowledged, **not Resolved**, and under
+`ACKNOWLEDGED_CAP_MS` (24 h from the panic's timestamp, `panicWithinCap`,
+on the ticker): the full-colour face, never faded, in an amber ring
+(`alert_low_battery`, the Acknowledged chip's colour in the rows and the
+Incident view) with a 1 dp outline derived from it (`acknowledgedOutline`:
+55% of each channel, `#875900` light, `#8C6E30` dark), a check badge, and
+"Acknowledged · Last seen 2 hr ago" under it (`showAcknowledgedLabel`).
+`PanicAcknowledgement.answerOf` is three-way (`PanicAnswer`: unanswered,
+acknowledged, resolved; Resolved wins); a Resolved panic, or one past the
+cap, follows the normal rules; else `STALE` once `located` is
+`ACTIVE_WINDOW_MS` (30 min) old: grey face, dashed ring, faded marker and a
+"Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
+ticker, with no upper limit; else `LIVE`. A band that never sent coordinates
+has no face, and the signal stub says "No location yet" (`noLocationYet`).
+The stub says "Panic acknowledged" in amber and "Panic resolved" in
+`brand_primary` green (`signalPanicAnswer`), always with the panic icon,
+and "Last check-in: 3 hr ago" under another signal (`lastCheckInLine`).
+**Low battery on the stub (2026-12-11):** a low-battery signal's header is
+"Low battery · 15%" (`signalBatteryPercent`; plain "Low battery" with no
+reading); an unanswered panic, and an acknowledged one within the cap,
+stays the signal through the low-battery alerts after it (a resolved one,
+or one past the cap, gives way); and under a check-in or such a panic, a last known
+battery (`TrackUiState.battery`, from `latest`) at or below 20% puts
+"Battery low: 15%" in orange on the second line (`signalBatteryLow`), in
+place of the last check-in; "No location yet" keeps priority.
+**The small alert pins are unchanged:** only during a panic or a tracking
+session (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes old,
+`ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`;
+`mapPins`, `mapPinLabel`; draw from those, never from `alertPins`). A tapped
+signal (`focusedSignal`) moves the face to that alert's place (where the
+band is, during a panic or tracking) until a newer signal, a band switch or
+leaving Track; one with no location of its own says so and the face stays.
+`checkInOnMap`, 2026-12-07's untapped recent check-in, is gone: the face
+covers it. The re-centre button goes to `mapLocation`. **TEMPORARY:** a
+debug build turns the face stale after 2 minutes
+(`BuildConfig.TRACK_STALE_AFTER_MS`, `TrackViewModel(staleAfterMs)`), and
+ends an acknowledged panic's amber after 5 minutes
+(`BuildConfig.TRACK_ACK_CAP_MS`, `TrackViewModel(acknowledgedCapMs)`), for
+the device test; remove both (`app/build.gradle.kts` and the Factory)
+before the branch merges. A guardian still sees each
 alert's place on its row, and a panic's path in the Incident view. The
 Device tab shows the account's own band's status (2026-10-27).
 **`ui/track/BandReport` is the one place these rules live** (retained
@@ -891,7 +923,8 @@ check-in or low-battery alert never takes a panic's pin; the dedupe runs
 before the cap. A panic pin opens its Incident view; other pins open a label
 ("Check-in, 5 min ago"). **The face's bubble is `BandBubbleWindow`**, not
 osmdroid's stock one, because it offers "View incident" while
-`TrackUiState.bandPanic` is set (the latest non-tracking alert is a panic):
+`TrackUiState.bandPanic` is set (the latest non-tracking alert, low
+battery skipped, is a panic):
 the way to a panic whose pin the face hides. Don't swap it back. **The
 overlay order is load-bearing:** the pins' `FolderOverlay` at index 0, the face
 above it, and a pass-through tap watcher last, which closes the label on every
@@ -1122,8 +1155,15 @@ check-in; only the band does (see "Firebase data contract").
   the Fragment centres on the face and opens its bubble, which offers
   **View incident** when the latest alert is a panic (`bandPanic`). A
   signal with no location says so in a toast instead.
-- **A recent check-in needs no tap** (`checkInOnMap`, 2026-12-07): see
-  "Track and map". Its 30 minutes are `ACTIVE_WINDOW_MS`, on the same ticker.
+- **The face needs no tap at all** (2026-12-11): it stands at the band's
+  last known position (see "Track and map"); `checkInOnMap` is gone. The
+  stub says "Panic acknowledged" in amber or "Panic resolved" in green for
+  an answered panic (2026-12-11), "Last check-in: 3 hr
+  ago" under another signal, and "No location yet" when the band has never
+  sent coordinates. **Low battery** (2026-12-11): "Low battery · 15%" as
+  the header; "Battery low: 15%" in orange under a check-in, an
+  unanswered panic or an acknowledged one within 24 h; a low-battery alert
+  never takes the stub off such a panic (see "Track and map").
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
 
 ## Single Circle (`feature/single-circle`, 2026-12-10)

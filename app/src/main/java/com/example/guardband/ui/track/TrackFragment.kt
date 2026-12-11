@@ -35,7 +35,6 @@ import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
-import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.contacts.SafetySection
@@ -134,6 +133,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private var ivCheckInStatus: ImageView? = null
     private var flCheckInIndicator: View? = null
     private var tvCheckInLabel: TextView? = null
+    private var llSignalExtra: View? = null
+    private var ivSignalNoLocation: ImageView? = null
+    private var tvSignalExtra: TextView? = null
     private lateinit var recentAlerts: RecentAlertsPanel
     private lateinit var attribution: MapAttribution
     private lateinit var mapLogo: ImageView
@@ -180,6 +182,15 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     /** Where [marker] is, so a report that repeats its position redraws nothing. */
     private var markerLocation: Alert.Location? = null
+
+    /**
+     * "Last seen 2 hr ago" under a stale face ([TrackUiState.showStaleLabel],
+     * 2026-12-11), a second marker drawn as text, and what it says and where,
+     * so an unchanged label redraws nothing.
+     */
+    private var staleLabelMarker: Marker? = null
+    private var staleLabelText: String? = null
+    private var staleLabelLocation: Alert.Location? = null
 
     /** The alert pins, one folder at the bottom of the overlays, under the face. */
     private var pinFolder: FolderOverlay? = null
@@ -255,6 +266,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         ivCheckInStatus    = view.findViewById(R.id.iv_track_checkin_status)
         flCheckInIndicator = view.findViewById(R.id.fl_track_checkin_indicator)
         tvCheckInLabel     = view.findViewById(R.id.tv_track_checkin_label)
+        llSignalExtra      = view.findViewById(R.id.ll_track_signal_extra)
+        ivSignalNoLocation = view.findViewById(R.id.iv_track_signal_no_location)
+        tvSignalExtra      = view.findViewById(R.id.tv_track_signal_extra)
 
         spaceSheetPeek = view.findViewById(R.id.space_track_sheet_peek)
         sheetPanel = view.findViewById(R.id.track_recent_alerts_panel)
@@ -324,7 +338,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                         state.history,
                         loaded = !state.isLoading,
                         failed = state.errorMessage != null,
-                        panicAcks = state.acks
+                        panicAcks = state.acks,
+                        panicStatuses = state.statuses
                     )
                 }
             }
@@ -422,6 +437,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         markerIcon.release()
         marker = null
         markerLocation = null
+        staleLabelMarker = null
+        staleLabelText = null
+        staleLabelLocation = null
         bandIcon = null
         pinFolder = null
         pinMarkers.clear()
@@ -594,8 +612,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      */
     private fun onRecenter() {
         followBand = true
-        // Where the face is (a tapped signal or a recent check-in included),
-        // not the band's last report, which may be somewhere else.
+        // Where the face is (a tapped signal's place included), not the
+        // band's last report, which may be somewhere else.
         val location = viewModel.uiState.value.mapLocation
         if (location == null) {
             mapView.controller.animateTo(GeoPoint(DEFAULT_LAT, DEFAULT_LNG))
@@ -651,10 +669,76 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     private fun removeMarker() {
+        removeStaleLabel()
         if (marker == null && markerLocation == null) return
         marker?.let { mapView.overlays.remove(it) }
         marker = null
         markerLocation = null
+        mapView.invalidate()
+    }
+
+    /**
+     * A stale face is faded as well as grey and dashed ([PinStyle.STALE]);
+     * an unanswered panic, and an acknowledged one, never are. Set only on a
+     * change.
+     */
+    private fun applyPinFade(style: PinStyle) {
+        val face = marker ?: return
+        val alpha = if (style == PinStyle.STALE) STALE_PIN_ALPHA else 1f
+        if (face.alpha == alpha) return
+        face.alpha = alpha
+        mapView.invalidate()
+    }
+
+    /**
+     * "Last seen 2 hr ago" under a stale face, or "Acknowledged · Last seen
+     * 2 hr ago" under an acknowledged panic's amber one (2026-12-11), on a
+     * light chip like the credits, so it reads on any base map. A plain text
+     * marker: no bubble, and a tap on it does nothing. It ages on the
+     * ViewModel's ticker, and is redrawn only when its words or its place
+     * change. DESIGN: Jul
+     */
+    private fun renderStaleLabel(state: TrackUiState) {
+        val location = state.mapLocation
+        val acknowledged = state.showAcknowledgedLabel
+        if (!(state.showStaleLabel || acknowledged) || location == null || marker == null) {
+            removeStaleLabel()
+            return
+        }
+        val elapsed = state.locatedElapsed?.let(::elapsedText)
+        val text = when {
+            acknowledged && elapsed != null -> getString(R.string.label_track_acknowledged_last_seen, elapsed)
+            acknowledged -> getString(R.string.label_track_acknowledged_last_seen_unknown)
+            elapsed != null -> getString(R.string.label_track_last_seen, elapsed)
+            else -> getString(R.string.label_track_last_seen_unknown)
+        }
+        val label = staleLabelMarker ?: Marker(mapView).also {
+            it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_TOP)
+            it.setInfoWindow(null)
+            it.setOnMarkerClickListener { _, _ -> true }
+            it.textLabelBackgroundColor = requireContext().getColor(R.color.map_attribution_bg)
+            it.textLabelForegroundColor = requireContext().getColor(R.color.map_attribution_text)
+            it.textLabelFontSize = (STALE_LABEL_TEXT_SP * resources.displayMetrics.scaledDensity).toInt()
+            addUnderTapWatcher(it)
+            staleLabelMarker = it
+        }
+        if (text == staleLabelText && location == staleLabelLocation) return
+        if (text != staleLabelText) {
+            label.setTextIcon(text)
+            label.title = text
+            staleLabelText = text
+        }
+        label.position = GeoPoint(location.lat, location.lng)
+        staleLabelLocation = location
+        mapView.invalidate()
+    }
+
+    private fun removeStaleLabel() {
+        val label = staleLabelMarker ?: return
+        mapView.overlays.remove(label)
+        staleLabelMarker = null
+        staleLabelText = null
+        staleLabelLocation = null
         mapView.invalidate()
     }
 
@@ -670,16 +754,20 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // update never reloads the tiles.
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
-        renderSignal(state.signal, state.signalOnIt)
+        renderSignal(state)
         btnNavigate.isEnabled = state.navigateEnabled
 
         // Before showFix, so a marker created now gets the face. Draws nothing
-        // when the face is the same as last time.
-        markerIcon.bind(state.markerFace)
-        // During a panic or a tracking session, or at a tapped signal; otherwise
-        // a quiet band's retained position is never drawn (TrackUiState.mapLocation).
+        // when the face and its ring are the same as last time: red for an
+        // unanswered panic, grey and dashed once stale (TrackUiState.pinStyle).
+        markerIcon.bind(state.markerFace, BandMarkerIcon.RingStyle.of(state.pinStyle))
+        // The band's last known position, however old (2026-12-11, notice
+        // 1.7), or a tapped signal's place; nothing only when the band has
+        // never sent coordinates (TrackUiState.mapLocation).
         val location = state.mapLocation
         if (location != null) showFix(location) else removeMarker()
+        applyPinFade(state.pinStyle)
+        renderStaleLabel(state)
 
         renderCircleBottomSheet(state)
         // Pins before the label, which opens on one of them.
@@ -920,18 +1008,38 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * and symbol, with how long ago it was. A tap puts it on the map
      * ([TrackViewModel.onSignalClicked]); with no band, it opens the join step.
      */
-    private fun renderSignal(signal: TrackSignal, onIt: OnIt?) {
+    private fun renderSignal(state: TrackUiState) {
         val context = context ?: return
+        val signal = state.signal
+        val onIt = state.signalOnIt
         val (header, colorRes, iconRes) = when (signal) {
             is TrackSignal.Latest -> {
                 val type = signal.type
                 Triple(
                     when (type) {
                         AlertType.CHECKIN -> getString(R.string.label_track_checkin_header)
-                        AlertType.PANIC -> getString(R.string.label_track_signal_panic)
+                        // Red, amber or green with the panic's answer (2026-12-11),
+                        // always with the panic icon, so the stub never hides that
+                        // the last thing the band sent was a panic.
+                        AlertType.PANIC -> getString(
+                            when (state.signalPanicAnswer) {
+                                PanicAnswer.ACKNOWLEDGED -> R.string.label_track_signal_panic_acknowledged
+                                PanicAnswer.RESOLVED -> R.string.label_track_signal_panic_resolved
+                                else -> R.string.label_track_signal_panic
+                            }
+                        )
+                        // "Low battery · 15%", or plain "Low battery" with no reading.
+                        AlertType.LOW_BATTERY -> state.signalBatteryPercent
+                            ?.let { getString(R.string.label_track_signal_low_battery, it) }
+                            ?: getString(AlertFormatting.typeLabel(type))
                         else -> getString(AlertFormatting.typeLabel(type))
                     },
-                    AlertFormatting.typeColor(type),
+                    when (state.signalPanicAnswer) {
+                        // The Acknowledged and Resolved chips' colours (rows, Incident view).
+                        PanicAnswer.ACKNOWLEDGED -> R.color.alert_low_battery
+                        PanicAnswer.RESOLVED -> R.color.brand_primary
+                        else -> AlertFormatting.typeColor(type)
+                    },
                     if (type == AlertType.CHECKIN) R.drawable.ic_check_circle else AlertFormatting.typeIcon(type)
                 )
             }
@@ -954,9 +1062,31 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         flCheckInIndicator?.backgroundTintList =
             ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x29))
 
+        // The second line: the band has never sent coordinates (so the map is
+        // empty), the battery at 20% or below under a check-in or an unanswered
+        // panic (in orange), or the last check-in under another signal.
+        val lastCheckIn = state.lastCheckInLine
+        val batteryLow = state.signalBatteryLow.takeUnless { state.noLocationYet }
+        val extra = when {
+            state.noLocationYet -> getString(R.string.label_track_signal_no_location)
+            batteryLow != null -> getString(R.string.label_track_signal_battery_low, batteryLow.percent)
+            lastCheckIn != null -> getString(R.string.label_track_signal_last_checkin, signalText(lastCheckIn))
+            else -> null
+        }
+        llSignalExtra?.isVisible = extra != null
+        ivSignalNoLocation?.isVisible = state.noLocationYet
+        tvSignalExtra?.text = extra
+        tvSignalExtra?.setTextColor(
+            context.getColor(if (batteryLow != null) R.color.alert_low_battery else R.color.text_secondary)
+        )
+
         val tappable = signal is TrackSignal.Latest || signal == TrackSignal.NoBand
         cardCheckIn?.isClickable = tappable
-        cardCheckIn?.contentDescription = getString(R.string.cd_track_signal, header, tvCheckIn.text)
+        cardCheckIn?.contentDescription = if (extra == null) {
+            getString(R.string.cd_track_signal, header, tvCheckIn.text)
+        } else {
+            getString(R.string.cd_track_signal_with_extra, header, tvCheckIn.text, extra)
+        }
     }
 
     /** The stub's second line. [Elapsed] becomes text here, since a ViewModel cannot reach a `plurals`. */
@@ -965,13 +1095,16 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         TrackSignal.NoBand -> getString(R.string.action_join_circle)
         TrackSignal.None -> getString(R.string.label_track_signal_none)
         TrackSignal.Unavailable -> getString(R.string.label_track_signal_unavailable)
-        is TrackSignal.Latest -> when (val elapsed = signal.elapsed) {
-            null -> getString(R.string.label_track_signal_time_unknown)
-            is Elapsed.Seconds -> getString(R.string.label_alert_just_now)
-            is Elapsed.Minutes -> quantity(R.plurals.label_alert_minutes_ago, elapsed.value)
-            is Elapsed.Hours -> quantity(R.plurals.label_alert_hours_ago, elapsed.value)
-            is Elapsed.Days -> quantity(R.plurals.label_device_days_ago, elapsed.value)
-        }
+        is TrackSignal.Latest -> signal.elapsed?.let(::elapsedText)
+            ?: getString(R.string.label_track_signal_time_unknown)
+    }
+
+    /** "just now", "5 min ago", "2 hr ago", "3 days ago": the alert rows' wording. */
+    private fun elapsedText(elapsed: Elapsed): String = when (elapsed) {
+        is Elapsed.Seconds -> getString(R.string.label_alert_just_now)
+        is Elapsed.Minutes -> quantity(R.plurals.label_alert_minutes_ago, elapsed.value)
+        is Elapsed.Hours -> quantity(R.plurals.label_alert_hours_ago, elapsed.value)
+        is Elapsed.Days -> quantity(R.plurals.label_device_days_ago, elapsed.value)
     }
 
     private fun quantity(resId: Int, value: Long): String =
@@ -993,7 +1126,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             // No panic, no tracking session, nothing tapped: the empty map
             // needs no label (its "No active alert" was removed 2026-12-11).
             !state.bandOnMap -> null
-            // The face is on the map (a tapped signal, a recent check-in).
+            // The face is on the map (the band's last known position, or a tapped signal).
             state.mapLocation != null -> null
             !state.hasReported -> getString(R.string.label_track_never_reported)
             !state.hasFix -> getString(R.string.label_track_no_fix)
@@ -1164,6 +1297,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
          * zoom a re-centre comes back to when the user had zoomed out past it.
          */
         const val FIX_ZOOM = 16.0
+
+        /** How opaque a stale face is ([PinStyle.STALE]). DESIGN: Jul */
+        const val STALE_PIN_ALPHA = 0.6f
+
+        /** The "Last seen" label's text size; above the 10 sp floor the credits keep. */
+        const val STALE_LABEL_TEXT_SP = 12f
 
         /** How long the re-centre's pan and zoom take. */
         const val RECENTER_ANIMATION_MS = 600L

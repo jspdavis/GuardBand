@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -22,6 +25,7 @@ import coil.transform.Transformation
 import com.example.guardband.R
 import com.example.guardband.ui.avatar.AvatarPhoto
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Draws the band's marker: a round face (the photo, or initials on brand
@@ -44,6 +48,16 @@ import kotlin.math.max
  * initials. Nothing here recycles a bitmap: Coil owns the photo ones, and an
  * initials one lives as long as the drawable that holds it.
  *
+ * **Ring styles** ([RingStyle], the face pin's [PinStyle] since 2026-12-11):
+ * the white ring; red for an unanswered panic; and STALE, the face in grey
+ * inside a dashed grey ring, for a band last seen long ago (the Fragment
+ * also fades the marker and labels it "Last seen", so grey is never the
+ * only sign); and ACKNOWLEDGED (2026-12-11), the full-colour face in an
+ * amber ring (`alert_low_battery`, the Acknowledged chip's colour) with a
+ * 1 dp darker outline ([acknowledgedOutline]) and a check badge at its top
+ * right (the Fragment adds "Acknowledged · Last seen", so amber is never the
+ * only sign). Each style is cached apart in Coil.
+ *
  * The link is never logged, and nothing is stored beyond Coil's own caches,
  * the same ones the Device tab's avatar already uses.
  *
@@ -56,7 +70,25 @@ internal class BandMarkerIcon(
 ) {
 
     /** Ring visual state for a wearer's marker on the map. */
-    enum class RingStyle { NORMAL, SELECTED, PANIC }
+    enum class RingStyle {
+        NORMAL, SELECTED, PANIC,
+
+        /** Last seen long ago: grey face, dashed grey ring. DESIGN: Jul */
+        STALE,
+
+        /** A panic someone is on: amber ring, darker 1 dp outline, check badge. */
+        ACKNOWLEDGED;
+
+        companion object {
+            /** The ring for the face pin's [PinStyle]. */
+            fun of(style: PinStyle): RingStyle = when (style) {
+                PinStyle.PANIC -> PANIC
+                PinStyle.ACKNOWLEDGED -> ACKNOWLEDGED
+                PinStyle.STALE -> STALE
+                PinStyle.LIVE -> NORMAL
+            }
+        }
+    }
 
     private val composer = Composer(context)
 
@@ -124,6 +156,8 @@ internal class BandMarkerIcon(
         private val brandGreen = ContextCompat.getColor(context, R.color.brand_green)
         private val panicRed = ContextCompat.getColor(context, R.color.alert_panic)
         private val selectedRing = ContextCompat.getColor(context, R.color.brand_primary)
+        private val ackAmber = ContextCompat.getColor(context, R.color.alert_low_battery)
+        private val ackOutline = acknowledgedOutline(ackAmber)
         private val typeface = ResourcesCompat.getFont(context, R.font.inter_semibold)
         private val glyph = ContextCompat.getDrawable(context, R.drawable.ic_profile)?.mutate()
         private val dpi = context.resources.displayMetrics.densityDpi
@@ -138,7 +172,7 @@ internal class BandMarkerIcon(
         fun transformationFor(style: RingStyle): Transformation = transformations.getValue(style)
 
         fun initials(text: String, style: RingStyle = RingStyle.NORMAL): Bitmap = compose(style) { canvas ->
-            canvas.drawCircle(cx, cy, faceRadius, fill(brandGreen))
+            canvas.drawCircle(cx, cy, faceRadius, fill(if (style == RingStyle.STALE) STALE_FACE else brandGreen))
             if (text.isEmpty()) {
                 drawGlyph(canvas)
             } else {
@@ -167,6 +201,9 @@ internal class BandMarkerIcon(
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                     .apply { setLocalMatrix(matrix) }
+                if (style == RingStyle.STALE) {
+                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                }
             }
             canvas.drawCircle(cx, cy, faceRadius, paint)
         }
@@ -189,15 +226,63 @@ internal class BandMarkerIcon(
             val ringColor = when (style) {
                 RingStyle.PANIC -> panicRed
                 RingStyle.SELECTED -> selectedRing
-                RingStyle.NORMAL -> Color.WHITE
+                RingStyle.ACKNOWLEDGED -> ackAmber
+                RingStyle.NORMAL, RingStyle.STALE -> Color.WHITE
             }
             val ring = fill(ringColor).apply {
                 setShadowLayer(px(SHADOW_RADIUS_DP), 0f, px(SHADOW_DY_DP), SHADOW_COLOR)
             }
             canvas.drawPath(outline, ring)
+            if (style == RingStyle.ACKNOWLEDGED) {
+                // Amber is light: the outline keeps the ring's edge on a light map.
+                canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = px(ACK_OUTLINE_DP)
+                    color = ackOutline
+                })
+            }
 
             face(canvas)
+            if (style == RingStyle.STALE) drawDashedRing(canvas)
+            if (style == RingStyle.ACKNOWLEDGED) drawCheckBadge(canvas)
             return bitmap
+        }
+
+        /**
+         * ACKNOWLEDGED's badge: an amber disc with a white check, in a white
+         * rim, at the face's top right. Drawn with a Path rather than a shared
+         * drawable, because [photo] runs on Coil's thread.
+         */
+        private fun drawCheckBadge(canvas: Canvas) {
+            val offset = (ringRadius - px(BADGE_INSET_DP)) * DIAGONAL
+            val bx = cx + offset
+            val by = cy - offset
+            canvas.drawCircle(bx, by, px(BADGE_DP / 2), fill(Color.WHITE))
+            canvas.drawCircle(bx, by, px(BADGE_DP / 2 - BADGE_RIM_DP), fill(ackAmber))
+            val check = Path().apply {
+                moveTo(bx - px(3f), by)
+                lineTo(bx - px(0.9f), by + px(2.2f))
+                lineTo(bx + px(3.1f), by - px(2.1f))
+            }
+            canvas.drawPath(check, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = px(1.8f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = Color.WHITE
+            })
+        }
+
+        /** STALE's dashed ring, over the white one, so the face reads "old" without its colour. */
+        private fun drawDashedRing(canvas: Canvas) {
+            val dash = px(STALE_DASH_DP)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = px(RING_DP)
+                color = STALE_RING
+                pathEffect = DashPathEffect(floatArrayOf(dash, dash * 0.75f), 0f)
+            }
+            canvas.drawCircle(cx, cy, ringRadius - px(RING_DP) / 2, paint)
         }
 
         private fun drawGlyph(canvas: Canvas) {
@@ -226,5 +311,34 @@ internal class BandMarkerIcon(
         const val SHADOW_RADIUS_DP = 3f
         const val SHADOW_DY_DP = 1f
         const val SHADOW_COLOR = 0x55000000
+
+        /** STALE's grey initials face and dashed ring. Placeholders: DESIGN: Jul */
+        const val STALE_FACE = 0xFF9E9E9E.toInt()
+        const val STALE_RING = 0xFF616161.toInt()
+        const val STALE_DASH_DP = 4f
+
+        /** ACKNOWLEDGED's outline and badge. DESIGN: Jul */
+        const val ACK_OUTLINE_DP = 1f
+        const val BADGE_DP = 16f
+        const val BADGE_RIM_DP = 1.5f
+        const val BADGE_INSET_DP = 4f
+        const val DIAGONAL = 0.70710677f
     }
+}
+
+/**
+ * The share of each channel [acknowledgedOutline] keeps: 55%, i.e. 45% of
+ * the way to black.
+ */
+internal const val ACK_OUTLINE_KEEP = 0.55f
+
+/**
+ * The 1 dp outline around ACKNOWLEDGED's amber ring, derived from the amber
+ * (2026-12-11) rather than a colour token of its own: each channel times
+ * [ACK_OUTLINE_KEEP], rounded, fully opaque. `#F5A100` gives `#875900`; the
+ * dark theme's `#FFC857` gives `#8C6E30`. Pure, so it is a JVM test.
+ */
+internal fun acknowledgedOutline(amber: Int): Int {
+    fun channel(shift: Int) = (((amber shr shift) and 0xFF) * ACK_OUTLINE_KEEP).roundToInt()
+    return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
 }

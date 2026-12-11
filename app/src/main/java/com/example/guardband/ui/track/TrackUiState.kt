@@ -1,7 +1,9 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.AlertType
+import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
@@ -69,23 +71,50 @@ data class TrackUiState(
     val panicAcks: Map<Long, Map<String, Long>> = emptyMap(),
 
     /**
+     * The shown band's panic statuses (Active, Acknowledged, Resolved),
+     * handed over with the alerts. With [panicAcks], what decides whether
+     * [bandPanic] is still unanswered ([PanicAcknowledgement]).
+     */
+    val panicStatuses: Map<Long, AlertStatus> = emptyMap(),
+
+    /**
+     * The newest check-in among the alerts, aged on the ticker, or null: the
+     * stub's "Last check-in: 3 hr ago" line while its main line is another
+     * type (2026-12-11), even when the check-in is long off the map.
+     */
+    val lastCheckIn: TrackSignal.Latest? = null,
+
+    /**
      * The signal the stub's tap put on the map, or null. While set, the
-     * band's face is drawn at its place even with no panic or tracking
-     * session ([mapLocation]): the user asked to see where it was sent. It
-     * goes when a newer signal arrives, the band changes, or Track is left.
+     * band's face is drawn at its place instead of at [located], unless a
+     * panic or tracking session is on ([mapLocation]): the user asked to see
+     * where it was sent. It goes when a newer signal arrives, the band
+     * changes, or Track is left.
      */
     val focusedSignal: Alert? = null,
 
+    // ── The face pin (2026-12-11, feature/track-always-pin) ─────────────────
+
     /**
-     * A check-in shown on the map **without a tap** (2026-12-07), or null:
-     * the band's latest signal, when it is a `CHECKIN` with a location under
-     * [TrackViewModel.ACTIVE_WINDOW_MS] old. The face alone, at its place,
-     * like [focusedSignal]. It goes after 30 minutes (on the ticker), when a
-     * newer alert arrives, when the band changes or when Track is left, and
-     * does not come back for that check-in; the stub's tap still shows it.
-     * A low-battery alert is never shown this way, only on a tap.
+     * The band's newest message **with coordinates**, of any type, tracking
+     * updates included ([com.example.guardband.data.repository.AlertRepository.observeLatestLocated]),
+     * or null when it has never sent one. Where the face stands, however old
+     * it is: the map is never empty for a band that has reported a position.
      */
-    val checkInOnMap: Alert? = null,
+    val located: Alert? = null,
+
+    /** The located read has answered for the band on screen: null [located] then means "never". */
+    val locatedLoaded: Boolean = false,
+
+    /** How long ago [located] was sent, on the ticker; null when its time cannot be read. */
+    val locatedElapsed: Elapsed? = null,
+
+    /**
+     * [located] is at least the stale threshold old
+     * ([TrackViewModel.ACTIVE_WINDOW_MS]; shorter on a debug build for
+     * testing), or its time cannot be read. Recomputed on the ticker.
+     */
+    val locatedStale: Boolean = false,
 
     /**
      * The selected base map (D7), kept here so it survives a theme change: the
@@ -122,8 +151,9 @@ data class TrackUiState(
      * The panic the band's bubble offers as "View incident", or null when it
      * offers none. Set while the band's latest **non-tracking** alert (D2's
      * latest, the one Alert history's card shows) is a panic: it stays through
-     * the tracking updates that follow it, and goes when a check-in or a
-     * low-battery alert arrives. The way to a panic whose pin the face hides.
+     * the tracking updates that follow it, and goes when a check-in (or an
+     * unknown type) arrives. A low-battery alert never ends it (2026-12-11):
+     * it is skipped. The way to a panic whose pin the face hides.
      */
     val bandPanic: Alert? = null,
 
@@ -167,6 +197,14 @@ data class TrackUiState(
     val panicActive: Boolean = false,
 
     /**
+     * [bandPanic] is under [TrackViewModel.ACKNOWLEDGED_CAP_MS] (24 h) old,
+     * from its own timestamp: how long an acknowledged panic stays amber
+     * ([PinStyle.ACKNOWLEDGED]). Recomputed on the ticker. An unanswered
+     * panic ignores it: red has no limit.
+     */
+    val panicWithinCap: Boolean = false,
+
+    /**
      * The account's emergency contacts have loaded, and there are none. A
      * failed read is not "none" ([TrackViewModel.onContactsChanged]).
      */
@@ -205,34 +243,140 @@ data class TrackUiState(
     val hasFix: Boolean get() = location != null
 
     /**
-     * **The map is always there (2026-12-07); what is on it is not.** The
-     * band's position, its face and the alert pins show only while there is
-     * something to follow, a panic or a tracking session under
-     * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
-     * the default Cebu view, unlabelled (2026-12-11): it never shows a
-     * quiet wearer's last position, which is what the wearer agreed to. The
-     * two exceptions show the face alone at one alert's place, never the
-     * pins: a tapped signal ([focusedSignal]) and a check-in under 30
-     * minutes old ([checkInOnMap]); that place is already on the alert's row.
+     * A panic or a tracking session under [TrackViewModel.ACTIVE_WINDOW_MS]
+     * old: the small alert pins show only then ([mapPins]), and a tap on
+     * the stub follows the band rather than moving the face. **The face
+     * itself no longer waits for it** (2026-12-11, notice 1.7): it stands at
+     * the band's last known position ([located]) however long the band has
+     * been quiet, faded when stale ([pinStyle]).
      */
     val mapActive: Boolean get() = panicActive || trackingActive
 
     /**
-     * The position the map may put the face on: [location] while
-     * [mapActive]; otherwise the place of the signal the user tapped
-     * ([focusedSignal]), or of a recent check-in ([checkInOnMap]); otherwise
-     * null. [location] itself is kept (D3) for the moment the map is active
-     * again; nothing draws it in between, so an untouched empty map never
-     * shows a quiet wearer's last position.
+     * Where the face stands: [located] during a panic or tracking session
+     * (the tapped signal's place only if there is none yet); otherwise the
+     * place of the signal the user tapped ([focusedSignal]), else [located].
+     * Null only when the band has never sent coordinates (and nothing with
+     * a place was tapped).
      */
     val mapLocation: Alert.Location?
         get() = when {
-            mapActive -> location ?: focusedSignal?.location ?: checkInOnMap?.location
-            else -> focusedSignal?.location ?: checkInOnMap?.location
+            mapActive -> located?.location ?: focusedSignal?.location
+            else -> focusedSignal?.location ?: located?.location
         }
 
-    /** The band's face is on the map: a panic or tracking session, a tapped signal, or a recent check-in. */
-    val bandOnMap: Boolean get() = mapActive || focusedSignal != null || checkInOnMap != null
+    /** The band's face is on the map: it has a place to stand. */
+    val bandOnMap: Boolean get() = mapLocation != null
+
+    /** [bandPanic] has been answered, acknowledged or resolved ([PanicAcknowledgement]). */
+    val bandPanicAcknowledged: Boolean
+        get() = bandPanic?.let { PanicAcknowledgement.isAcknowledged(it.sequenceId, panicAcks, panicStatuses) } ?: false
+
+    /** Where [bandPanic] stands; null with no current panic. */
+    val bandPanicAnswer: PanicAnswer?
+        get() = bandPanic?.let { PanicAcknowledgement.answerOf(it.sequenceId, panicAcks, panicStatuses) }
+
+    /**
+     * How the face is drawn: red while a panic is unanswered, however old;
+     * amber while it is acknowledged, not resolved and within
+     * [panicWithinCap] (2026-12-11); otherwise faded once [located] is stale;
+     * otherwise in full colour. A resolved panic, or one past the cap,
+     * follows the normal rules.
+     */
+    val pinStyle: PinStyle
+        get() = when {
+            bandPanic != null && !bandPanicAcknowledged -> PinStyle.PANIC
+            bandPanicAnswer == PanicAnswer.ACKNOWLEDGED && panicWithinCap -> PinStyle.ACKNOWLEDGED
+            locatedStale -> PinStyle.STALE
+            else -> PinStyle.LIVE
+        }
+
+    /**
+     * "Last seen 2 hr ago" ([locatedElapsed]) under a faded face: shown with
+     * [PinStyle.STALE] while the face stands at [located], not at a tapped
+     * signal's place. Shown even when the time cannot be read.
+     */
+    val showStaleLabel: Boolean
+        get() = pinStyle == PinStyle.STALE && bandOnMap && mapLocation == located?.location
+
+    /**
+     * "Acknowledged · Last seen 2 hr ago" ([locatedElapsed]) under an amber
+     * face (2026-12-11): always shown with [PinStyle.ACKNOWLEDGED], however
+     * recent, so an amber pin never looks live; not while a tapped signal
+     * moves the face elsewhere.
+     */
+    val showAcknowledgedLabel: Boolean
+        get() = pinStyle == PinStyle.ACKNOWLEDGED && bandOnMap && mapLocation == located?.location
+
+    /**
+     * The band has been read and has never sent coordinates: no face can be
+     * drawn, so the stub explains the empty map ("No location yet").
+     */
+    val noLocationYet: Boolean
+        get() = !(viewsResolved && selectedView == null) && locatedLoaded && located == null
+
+    /**
+     * Where the stub's panic stands (2026-12-11): "Panic alert" in red,
+     * "Panic acknowledged" in amber, "Panic resolved" in green. Null when the
+     * signal is not a panic.
+     */
+    val signalPanicAnswer: PanicAnswer?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            if (latest.type != AlertType.PANIC) return null
+            return PanicAcknowledgement.answerOf(latest.alert.sequenceId, panicAcks, panicStatuses)
+        }
+
+    /** The stub's signal is a panic acknowledged and not resolved: "Panic acknowledged", amber. */
+    val signalAcknowledged: Boolean
+        get() = signalPanicAnswer == PanicAnswer.ACKNOWLEDGED
+
+    /**
+     * The stub's "Last check-in" line: when its main line is not a check-in
+     * itself, and [signalBatteryLow] does not take the line.
+     */
+    val lastCheckInLine: TrackSignal.Latest?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            if (signalBatteryLow != null) return null
+            return lastCheckIn.takeIf { latest.type != AlertType.CHECKIN }
+        }
+
+    /**
+     * The level for a low-battery signal's header, "Low battery · 15%"
+     * (2026-12-11); null under any other signal, and for a low-battery alert
+     * that carries no reading (plain "Low battery").
+     */
+    val signalBatteryPercent: Int?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            if (latest.type != AlertType.LOW_BATTERY) return null
+            return latest.alert.battery?.percent
+        }
+
+    /**
+     * The stub's "Battery low: 15%" line (2026-12-11): the band's last known
+     * [battery] at or below [AlertFormatting.LOW_BATTERY_PERCENT], under a
+     * check-in, an unanswered panic, or an acknowledged one within
+     * [panicWithinCap] (the panics the stub stays on through a low-battery
+     * alert). Null under any other signal (a low-battery signal says its
+     * level in the header; a resolved panic, or one past the cap, keeps its
+     * usual line), and once a report comes in above the level.
+     */
+    val signalBatteryLow: Alert.Battery?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            val low = battery?.takeIf { it.percent <= AlertFormatting.LOW_BATTERY_PERCENT } ?: return null
+            return when (latest.type) {
+                AlertType.CHECKIN -> low
+                AlertType.PANIC -> when (signalPanicAnswer) {
+                    PanicAnswer.UNANSWERED -> low
+                    PanicAnswer.ACKNOWLEDGED -> low.takeIf { panicWithinCap }
+                    else -> null
+                }
+                else -> null
+            }
+        }
 
     /** The pins the map may draw: [alertPins] while [mapActive], else none. */
     val mapPins: List<AlertPin> get() = if (mapActive) alertPins else emptyList()

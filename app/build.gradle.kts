@@ -91,6 +91,17 @@ android {
 
         // Read only by ui/track/MapTilerTileSource.
         buildConfigField("String", "MAPTILER_API_KEY", "\"$mapTilerApiKey\"")
+
+        // TEMPORARY (feature/track-always-pin, Phase 2 device test): when
+        // Track's face pin turns stale. 30 minutes, TrackViewModel.ACTIVE_WINDOW_MS,
+        // everywhere but the debug build below. Remove both lines, and the
+        // Factory's use of it, before the branch merges.
+        buildConfigField("long", "TRACK_STALE_AFTER_MS", "1800000L")
+        // TEMPORARY (feature/track-always-pin): how long an acknowledged
+        // panic stays amber. 24 hours, TrackViewModel.ACKNOWLEDGED_CAP_MS,
+        // everywhere but the debug build below. Remove both lines, and the
+        // Factory's use of it, before the branch merges.
+        buildConfigField("long", "TRACK_ACK_CAP_MS", "86400000L")
     }
 
     // buildConfigField needs this explicitly from AGP 8 onwards.
@@ -99,6 +110,14 @@ android {
     }
 
     buildTypes {
+        // TEMPORARY (feature/track-always-pin): a debug build's face pin turns
+        // stale after 2 minutes, so the stale state can be seen without waiting
+        // 30, and an acknowledged panic stays amber 5 minutes, not 24 hours.
+        // Remove both before the branch merges (see defaultConfig).
+        debug {
+            buildConfigField("long", "TRACK_STALE_AFTER_MS", "120000L")
+            buildConfigField("long", "TRACK_ACK_CAP_MS", "300000L")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

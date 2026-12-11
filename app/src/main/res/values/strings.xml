@@ -117,6 +117,21 @@
     <string name="label_track_signal_unavailable">Unavailable</string>
     <string name="label_track_signal_time_unknown">Time unknown</string>
     <string name="cd_track_signal">%1$s, %2$s</string>
+    <!-- The face pin and the stub's second line (2026-12-11, feature/track-always-pin) -->
+    <string name="label_track_signal_panic_acknowledged">Panic acknowledged</string>
+    <string name="label_track_signal_panic_resolved">Panic resolved</string>
+    <string name="label_track_signal_last_checkin">Last check-in: %1$s</string>
+    <string name="label_track_signal_no_location">No location yet</string>
+    <!-- The stub's header for a low-battery signal with a reading (2026-12-11). -->
+    <string name="label_track_signal_low_battery">Low battery · %1$d%%</string>
+    <!-- The stub's second line, in orange, under a check-in or an unanswered panic. -->
+    <string name="label_track_signal_battery_low">Battery low: %1$d%%</string>
+    <string name="cd_track_signal_with_extra">%1$s, %2$s. %3$s</string>
+    <string name="label_track_last_seen">Last seen %1$s</string>
+    <string name="label_track_last_seen_unknown">Last seen: time unknown</string>
+    <!-- Under an acknowledged panic's amber face pin (2026-12-11). -->
+    <string name="label_track_acknowledged_last_seen">Acknowledged · Last seen %1$s</string>
+    <string name="label_track_acknowledged_last_seen_unknown">Acknowledged · Last seen: time unknown</string>
 
     <!-- Recent alerts panel over the map; See all opens the Alert history screen. -->
     <string name="label_track_recent_alerts">Recent alerts</string>
