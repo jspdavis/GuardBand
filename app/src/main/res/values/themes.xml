@@ -24,6 +24,8 @@
         <!-- Default widget styles -->
         <item name="materialButtonStyle">@style/Widget.GuardBand.Button</item>
         <item name="textInputStyle">@style/Widget.GuardBand.TextInputLayout</item>
+        <!-- Every dialog: the screen's own surface, never Material's purple-tinted default -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.GuardBand.MaterialAlertDialog</item>
 
         <!-- Text appearances -->
         <item name="textAppearanceDisplayLarge">@style/TextAppearance.GuardBand.DisplayLarge</item>
@@ -253,6 +255,20 @@
     <style name="ShapeAppearance.GuardBand.Rounded.Xl" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/radius_xl</item>
+    </style>
+
+    <!-- Dialogs (MaterialAlertDialogBuilder). Material 3 fills a dialog with
+         colorSurfaceContainerHigh, which this theme never set, so Material's
+         baseline purple tint showed (#ECE6F0 light, #2B2930 dark). Here it is
+         surface_bg: white, or the dark screens' near-black. No elevation
+         overlay, so dark mode does not lighten it either. -->
+    <style name="ThemeOverlay.GuardBand.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/surface_bg</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_bg</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="elevationOverlayEnabled">false</item>
     </style>
 
     <!-- Map type bottom sheet dialog -->

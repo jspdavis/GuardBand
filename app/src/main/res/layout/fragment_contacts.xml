@@ -42,8 +42,9 @@
     tv_contacts_empty, rv_contacts, btn_contacts_pick, btn_contacts_type,
     btn_contacts_from_circle, tv_contacts_circle_snapshot,
     tv_contacts_add_blocked.
-    DESIGN: Jul (the two empty-state pictures: the mockups' illustrations
-    are not in the app yet, so a band icon and a pin icon stand in)
+    The two empty-state pictures are art_safety_pair (no band) and
+    art_safety_watching (Watching, none guarded): transparent, so one file
+    serves both themes.
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -175,18 +176,15 @@
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <!-- DESIGN: Jul (the mockup's pairing illustration, 144 x 176) -->
                 <ImageView
                     android:id="@+id/iv_safety_no_band_art"
-                    android:layout_width="120dp"
-                    android:layout_height="120dp"
+                    android:layout_width="144dp"
+                    android:layout_height="176dp"
                     android:layout_marginTop="@dimen/spacing_md"
                     android:layout_marginBottom="@dimen/spacing_lg"
-                    android:background="@drawable/bg_icon_circle_tint"
                     android:importantForAccessibility="no"
-                    android:padding="32dp"
-                    android:src="@drawable/ic_band_wearer"
-                    app:tint="@color/brand_primary_dark" />
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/art_safety_pair" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -598,17 +596,14 @@
                 android:padding="@dimen/spacing_lg"
                 android:visibility="gone">
 
-                <!-- DESIGN: Jul (the mockup's watching illustration, 144 x 176) -->
                 <ImageView
-                    android:layout_width="120dp"
-                    android:layout_height="120dp"
+                    android:layout_width="144dp"
+                    android:layout_height="176dp"
                     android:layout_marginTop="@dimen/spacing_md"
                     android:layout_marginBottom="@dimen/spacing_lg"
-                    android:background="@drawable/bg_icon_circle_tint"
                     android:importantForAccessibility="no"
-                    android:padding="32dp"
-                    android:src="@drawable/ic_map_pin"
-                    app:tint="@color/brand_primary_dark" />
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/art_safety_watching" />
 
                 <TextView
                     android:layout_width="wrap_content"
