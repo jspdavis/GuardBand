@@ -16,7 +16,6 @@ import com.example.guardband.data.repository.PhoneRepository
 import com.example.guardband.data.repository.PhoneWritePlan
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
-import com.example.guardband.ui.alert.AlertPlaces
 import com.example.guardband.ui.alert.AlertUiState
 import com.example.guardband.ui.contacts.ContactsUiState
 import com.example.guardband.ui.track.BandMarkerFace
@@ -262,13 +261,8 @@ class DeviceViewModel(
      * screens already found for it: a tracking update's position is never
      * sent to the geocoder, so it reads as [BandPosition.Moving].
      */
-    private fun positionOf(alerts: AlertUiState): BandPosition {
-        val location = band.location ?: return BandPosition.None
-        if (band.locationFromTracking) return BandPosition.Moving
-        return alerts.placeNames[AlertPlaces.keyOf(location)]
-            ?.let { BandPosition.Named(it) }
-            ?: BandPosition.Unnamed
-    }
+    private fun positionOf(alerts: AlertUiState): BandPosition =
+        BandPosition.of(band.location, band.locationFromTracking, alerts.placeNames)
 
     private fun loadProfile() {
         val uid = authRepository.currentUser()?.id ?: return
