@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One emergency contact (Stitch safety_contacts_member_dialog,
+    2026-12-12): the initials, the name and the number with a close button,
+    then Edit contact (the editor dialog), Delete contact (which asks once
+    more) and Cancel. ContactsFragment.showContactDialog binds it.
+
+    View ids: tv_safety_contact_initials, tv_safety_contact_name,
+    tv_safety_contact_phone, ib_safety_contact_close,
+    btn_safety_contact_edit, btn_safety_contact_delete,
+    btn_safety_contact_cancel.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_card"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_lg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_safety_contact_initials"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_avatar_initials_tint"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/brand_primary_dark"
+            tools:text="JR" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_safety_contact_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                tools:targetApi="28"
+                tools:text="Julian Miguel Roldan" />
+
+            <TextView
+                android:id="@+id/tv_safety_contact_phone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                tools:text="+63 917 124 1720" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/ib_safety_contact_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top"
+            android:layout_marginTop="-8dp"
+            android:layout_marginEnd="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_dialog_close"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_contact_edit"
+        style="@style/Widget.GuardBand.Button.PillTonal.Ringed"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/input_height"
+        android:layout_marginTop="@dimen/spacing_lg"
+        android:text="@string/cd_edit_contact"
+        app:icon="@drawable/ic_edit"
+        app:iconPadding="@dimen/spacing_xs" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_contact_delete"
+        style="@style/Widget.GuardBand.Button.PillLine.Panic"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/input_height"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/cd_delete_contact"
+        app:icon="@drawable/ic_delete"
+        app:iconPadding="@dimen/spacing_xs" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_contact_cancel"
+        style="@style/Widget.GuardBand.Button.TextLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/btn_cancel"
+        android:textColor="@color/text_secondary" />
+</LinearLayout>

@@ -133,10 +133,17 @@ com/example/guardband/
 │   │                 pills, one section at a time (SafetySection, SafetyPanels; 2026-12-11): Circles,
 │   │                 Contacts, Watching; HomeViewModel.safetySection asks for one. Contacts: at most
 │   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
-│   │                 Type a number into one editor (First and Last name over the one stored name, ContactNames), delete (the
-│   │                 row's more menu or a long-press), a reason on
+│   │                 Add manually into one editor (First and Last name over the one stored name, ContactNames), delete (the
+│   │                 contact dialog, opened by holding the row; a tap does nothing), a reason on
 │   │                 each row the band does not text. (Search, relationship, the Emergency star and the
-│   │                 Assigned guardian card were removed 2026-12-09.)
+│   │                 Assigned guardian card were removed 2026-12-09.) Stitch safety_* mockups (2026-12-12):
+│   │                 a card per contact (item_safety_contact; onboarding keeps item_contact), the Circles
+│   │                 list starts with "You" and holding a guardian's row (not a tap) opens a member dialog (Make primary /
+│   │                 Remove primary status, Remove from circle; RoleBadge), Watching cards have View Map
+│   │                 (HomeViewModel.onViewCircleOnTrack → HomeEvent.ShowTrack), the wearer's photo (one
+│   │                 members read per guarded Circle) and a band strip + Reporting dot from one
+│   │                 devices/{band}/latest listener per guarded band, **only while Watching is on screen**
+│   │                 (SafetyCircleViewModel.setWatchingVisible; BandReport, BandPosition, short place name)
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
 │   ├── alert/          AlertHistoryFragment (pushed from Track's See all): latest status + incident history;
 │   │                 AlertViewModel is host-scoped and also feeds Track's recent-alerts panel;

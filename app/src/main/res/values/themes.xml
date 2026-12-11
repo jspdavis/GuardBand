@@ -514,4 +514,76 @@
         <item name="iconTint">@color/on_action_amber</item>
         <item name="rippleColor">#33000000</item>
     </style>
+
+    <!-- ── The Safety tab (Stitch safety_* mockups, 2026-12-12) ───────────── -->
+    <!-- A section pill (Circles, Contacts, Watching): 40dp, 16dp each side,
+         the primary when selected, a brand ring at 50% otherwise. -->
+    <style name="Widget.GuardBand.Chip.Section" parent="Widget.GuardBand.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_section_bg_state</item>
+        <item name="chipStrokeColor">@color/chip_section_stroke_state</item>
+        <item name="chipMinHeight">40dp</item>
+        <item name="chipStartPadding">8dp</item>
+        <item name="textStartPadding">8dp</item>
+        <item name="textEndPadding">8dp</item>
+        <item name="chipEndPadding">8dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Chip.Section</item>
+        <item name="android:textColor">@color/chip_section_text_state</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Chip.Section" parent="TextAppearance.GuardBand.Stitch.LabelMd">
+        <item name="android:textColor">@color/chip_section_text_state</item>
+    </style>
+
+    <!-- A line button: the surface, a 1dp outline, text_primary text and
+         icon. Its variants change the ring and the colour. 48dp tall unless
+         the layout says otherwise. -->
+    <style name="Widget.GuardBand.Button.PillLine" parent="Widget.GuardBand.Button.PillOutlined">
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">@color/button_line_text_state</item>
+        <item name="iconTint">@color/button_line_text_state</item>
+        <item name="rippleColor">@color/surface_muted</item>
+    </style>
+    <!-- The brand ring at 50% (Copy, Join another circle). -->
+    <style name="Widget.GuardBand.Button.PillLine.Brand">
+        <item name="strokeColor">@color/map_control_stroke</item>
+    </style>
+    <!-- Destructive (Remove from circle): the panic red, its ring at 50%. -->
+    <style name="Widget.GuardBand.Button.PillLine.Panic">
+        <item name="strokeColor">@color/panic_stroke_soft</item>
+        <item name="android:textColor">@color/button_line_panic_state</item>
+        <item name="iconTint">@color/button_line_panic_state</item>
+    </style>
+    <!-- The member dialog's role button: the tonal green with a brand ring at 50%. -->
+    <style name="Widget.GuardBand.Button.PillTonal.Ringed">
+        <item name="strokeColor">@color/map_control_stroke</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+    <!-- A quiet text button (Generate new code, Cancel code, a dialog's
+         Cancel): 40dp, label-md, no background. -->
+    <style name="Widget.GuardBand.Button.TextLabel" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">40dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:textColor">@color/button_on_tint_state</item>
+        <item name="rippleColor">@color/green_tint_strong</item>
+    </style>
+    <!-- A role badge (Wearer, Primary, Guardian): a small pill holding an
+         optional 12dp icon and a caption. Its colours are set in code
+         (RoleBadge). -->
+    <style name="Widget.GuardBand.RoleBadge" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingBottom">2dp</item>
+        <item name="android:background">@drawable/bg_chip_tint</item>
+    </style>
 </resources>

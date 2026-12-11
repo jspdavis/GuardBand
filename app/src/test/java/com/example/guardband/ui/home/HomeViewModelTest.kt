@@ -477,6 +477,28 @@ class HomeViewModelTest {
         assertEquals(null, opened.vm.safetySection.value)
     }
 
+    @Test
+    fun `View Map on a Watching card chooses that Circle and its band, then shows Track`() = runTest {
+        agreed("1.6")
+        val circleStore = com.example.guardband.testing.FakeCircleSelectionStore("personal")
+        val vm = HomeViewModel(
+            FakeAuthRepository(signedIn = true, emailVerified = true, providers = setOf(SignInProvider.PASSWORD)),
+            profiles.also { it.roles.putIfAbsent(uid, UserRole.GUARDIAN) }, circles, invites,
+            bandSelectionStore = bandStore, circleSelectionStore = circleStore, panicSignals = signals
+        )
+        val seen = mutableListOf<HomeEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
+        advanceUntilIdle()
+        seen.clear()
+
+        vm.onViewCircleOnTrack("circle-x", "band-x")
+        advanceUntilIdle()
+
+        assertEquals("circle-x", circleStore.selected.value)
+        assertEquals("band-x", bandStore.selected.value)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowTrack), seen)
+    }
+
     // ── A tapped notification ─────────────────────────────────────────────────
 
     @Test

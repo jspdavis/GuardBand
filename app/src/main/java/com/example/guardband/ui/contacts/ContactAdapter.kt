@@ -8,7 +8,10 @@ import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.annotation.LayoutRes
 import androidx.annotation.StringRes
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -29,16 +32,26 @@ import com.example.guardband.data.repository.BandContactsCopy
  * opens a menu with both. Onboarding's step shows the same rows with remove
  * only: a null [onEditClicked] makes the row inert and leaves Edit out of
  * the menu.
+ *
+ * [layout] picks the row: `item_contact` (onboarding: one list card, a
+ * hairline between rows, the more button) or `item_safety_contact` (the
+ * Safety tab, Stitch safety_contacts 2026-12-12: a card per contact, no
+ * more button). A layout without the divider or the more button simply has
+ * none. The Safety tab passes no [onEditClicked] and opens its contact
+ * dialog (Edit contact, Delete contact) from [onItemLongClicked]: **a hold,
+ * not a tap** (the user's choice, 2026-12-12), and TalkBack offers it as
+ * "Edit or delete".
  */
 class ContactAdapter(
     private val onEditClicked: ((EmergencyContact) -> Unit)?,
     private val onDeleteClicked: (EmergencyContact) -> Unit,
     private val onItemLongClicked: ((EmergencyContact) -> Unit)? = null,
+    @LayoutRes private val layout: Int = R.layout.item_contact,
 ) : ListAdapter<ContactRow, ContactAdapter.ContactViewHolder>(ContactDiff) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ContactViewHolder {
         val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_contact, parent, false)
+            .inflate(layout, parent, false)
         return ContactViewHolder(view)
     }
 
@@ -56,17 +69,17 @@ class ContactAdapter(
     }
 
     inner class ContactViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val divider: View         = itemView.findViewById(R.id.v_item_contact_divider)
+        private val divider: View?        = itemView.findViewById(R.id.v_item_contact_divider)
         private val tvInitials: TextView  = itemView.findViewById(R.id.tv_item_contact_initials)
         private val tvName: TextView      = itemView.findViewById(R.id.tv_item_contact_name)
         private val tvPhone: TextView     = itemView.findViewById(R.id.tv_item_contact_phone)
         private val tvNotTexted: TextView = itemView.findViewById(R.id.tv_item_contact_not_texted)
-        private val ibMore: ImageButton   = itemView.findViewById(R.id.ib_item_contact_more)
+        private val ibMore: ImageButton?  = itemView.findViewById(R.id.ib_item_contact_more)
 
         fun bind(row: ContactRow) {
             val contact = row.contact
             // The hairline divides rows: none above the first.
-            divider.visibility = if (bindingAdapterPosition > 0) View.VISIBLE else View.GONE
+            divider?.visibility = if (bindingAdapterPosition > 0) View.VISIBLE else View.GONE
             tvInitials.text = ContactNames.initials(contact.name)
             tvName.text = contact.name
             tvPhone.text = PhoneDisplay.format(contact.phone)
@@ -75,8 +88,15 @@ class ContactAdapter(
             tvNotTexted.visibility = if (reason == null) View.GONE else View.VISIBLE
             if (reason != null) tvNotTexted.setText(wordingOf(reason))
 
-            ibMore.contentDescription = itemView.context.getString(R.string.cd_contact_more, contact.name)
-            ibMore.setOnClickListener { showMenu(it, contact) }
+            ibMore?.contentDescription = itemView.context.getString(R.string.cd_contact_more, contact.name)
+            ibMore?.setOnClickListener { showMenu(it, contact) }
+            if (ibMore == null && onItemLongClicked != null) {
+                // No more button: TalkBack names what holding the row does.
+                ViewCompat.replaceAccessibilityAction(
+                    itemView, AccessibilityActionCompat.ACTION_LONG_CLICK,
+                    itemView.context.getString(R.string.cd_safety_contact_action), null
+                )
+            }
 
             // Clicking anywhere on the contact card triggers the edit action
             if (onEditClicked != null) {
@@ -86,7 +106,8 @@ class ContactAdapter(
                 itemView.isClickable = false
             }
 
-            // Hold/long-click on the row triggers quick deletion dialog
+            // A hold: the caller's action (the Safety tab's contact dialog),
+            // else the delete confirmation (onboarding).
             itemView.setOnLongClickListener {
                 (onItemLongClicked ?: onDeleteClicked)(contact)
                 true

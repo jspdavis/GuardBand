@@ -143,7 +143,7 @@
 
     <!-- Contacts -->
     <string name="label_contacts_title">Safety</string>
-    <string name="label_contacts_empty">No contacts yet. When you press your band\'s panic button, it texts each person here your first name and a map link to where you are.</string>
+    <string name="label_contacts_empty">Add up to 3 people who will receive SMS alerts with your location when you press your band\'s panic button.</string>
     <string name="cd_delete_contact">Delete contact</string>
     <string name="cd_edit_contact">Edit contact</string>
     <!-- A contact row's more button (Stitch mockup): opens Edit and Delete. -->
@@ -171,7 +171,7 @@
     <!-- The Safety tab's Circle half (2026-12-10). DESIGN: Jul (wording) -->
     <string name="label_safety_watchers_title">Circles</string>
     <string name="label_safety_watchers_note">You can choose up to 3 primary guardians.</string>
-    <string name="label_safety_watchers_full">You have 3 primary guardians. Turn one off to choose another.</string>
+    <string name="label_safety_watchers_full">You have 3 primary guardians. Remove one\'s primary status to choose another.</string>
     <string name="label_safety_watchers_empty">No one yet. Create an invite and share it with the people who look out for you.</string>
     <string name="label_safety_primary">Primary</string>
     <string name="btn_safety_invite_revoke">Cancel code</string>
@@ -179,17 +179,50 @@
     <string name="btn_contacts_from_circle">Add from your Circle</string>
     <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
     <string name="title_pick_from_circle">Add from your Circle</string>
-    <string name="title_safety_no_band">Not on a band yet</string>
-    <string name="label_safety_no_band">Pair a band to choose who watches over you and who it texts when you need help.</string>
+    <string name="title_safety_no_band">No band paired yet</string>
+    <string name="label_safety_no_band">Pair a GuardBand to create your own safety circle and add primary guardians.</string>
     <string name="btn_safety_pair">Pair a band</string>
     <string name="label_safety_guarding_title">Watching</string>
-    <string name="label_safety_watching_empty">You aren\'t watching anyone yet. Join a Circle with the code its wearer shares.</string>
+    <string name="label_safety_watching_empty">Join a circle with an invite code to watch over family or friends and receive their alerts.</string>
     <string name="cd_safety_sections">Safety sections</string>
+    <!-- The Safety tab, from the Stitch safety_* mockups (2026-12-12) -->
+    <string name="title_contacts_empty">No emergency contacts yet</string>
+    <string name="label_safety_no_band_contacts">Pair a GuardBand to add emergency contacts who receive alerts when you need help.</string>
+    <string name="btn_safety_join_someone">Join someone\'s circle</string>
+    <string name="title_safety_watching_empty">Not watching anyone yet</string>
+    <string name="title_safety_members">Members</string>
+    <string name="title_safety_invite">Invite</string>
+    <string name="label_safety_you">You</string>
+    <string name="label_safety_role_wearer">Wearer</string>
+    <string name="label_safety_role_primary">Primary</string>
+    <string name="label_safety_role_guardian">Guardian</string>
+    <string name="label_safety_role_primary_guardian">Primary Guardian</string>
+    <string name="label_safety_role_supporting">Supporting Guardian</string>
+    <string name="label_safety_member_manage">Manage %1$s\'s role or remove them from your circle.</string>
+    <string name="btn_safety_make_primary">Make primary</string>
+    <string name="btn_safety_remove_primary">Remove primary status</string>
+    <string name="btn_safety_remove_member">Remove from circle</string>
+    <string name="btn_safety_view_map">View Map</string>
+    <string name="btn_safety_join_another">Join another circle</string>
+    <string name="cd_safety_member_details">%1$s, %2$s</string>
+    <string name="cd_safety_member_action">Manage</string>
+    <string name="cd_safety_contact_action">Edit or delete</string>
+    <plurals name="label_safety_watching_count">
+        <item quantity="one">%d circle you\'re watching</item>
+        <item quantity="other">%d circles you\'re watching</item>
+    </plurals>
+    <!-- A Watching card's band strip and dot (2026-12-12): "Reporting", never "Online". -->
+    <string name="label_safety_band_line">%1$s · %2$s</string>
+    <string name="label_safety_band_not_yet">No reports yet</string>
+    <string name="label_safety_battery">%1$d%%</string>
+    <string name="cd_safety_band_reporting">%1$s\'s band is reporting</string>
+    <string name="cd_safety_band_quiet">%1$s\'s band is not reporting right now</string>
+    <string name="cd_safety_battery">Battery %1$d percent</string>
     <string name="label_safety_guarded_primary">You\'re one of their primary guardians.</string>
-    <string name="btn_safety_step_down">Stop being primary</string>
+    <string name="btn_safety_step_down">Step down as Primary</string>
     <string name="label_onboarding_join_sharing">Joining shares your phone number, if you\'ve added one, with this wearer only.</string>
     <string name="btn_contacts_pick">Pick from contacts</string>
-    <string name="btn_contacts_type">Type a number</string>
+    <string name="btn_contacts_type">Add manually</string>
     <string name="label_contacts_full">3 of 3 contacts. Remove one to add another.</string>
     <string name="label_contacts_full_untexted">3 of 3 contacts. A contact the band does not text still counts: remove one to add another.</string>
     <plurals name="label_contacts_over_cap">
@@ -544,7 +577,7 @@
     <string name="label_circle_invite_expires_soon">Expires in &lt;1h</string>
     <string name="btn_circle_copy_code">Copy</string>
     <string name="btn_circle_share_code">Share</string>
-    <string name="btn_circle_regenerate_code">Regenerate</string>
+    <string name="btn_circle_regenerate_code">Generate new code</string>
     <string name="btn_circle_leave">Leave Circle</string>
     <string name="dialog_circle_leave_title">Leave Circle?</string>
     <string name="dialog_circle_leave_message">You will lose access to this band\'s alerts and location straight away.</string>

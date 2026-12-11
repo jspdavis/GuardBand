@@ -1,66 +1,246 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One Circle the account guards, on the Safety tab's "People you look out
-     for" (2026-12-10): the wearer's name, whether this account is a primary
-     guardian there (with Stop being primary), and Leave. DESIGN: Jul -->
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+    One Circle the account guards, on the Safety tab's Watching section
+    (Stitch safety_watching, 2026-12-12): the wearer's face and "Ana's
+    Circle" with a Primary Guardian or Supporting Guardian badge, then View
+    Map (Track on that band) and Leave Circle, and for a primary guardian
+    Step down as Primary. A primary guardian's card and face have the brand
+    ring; a supporting guardian's the plain outline. Bound by GuardedAdapter.
+
+    View ids: card_safety_guarded, iv_safety_guarded_avatar,
+    tv_safety_guarded_initials, view_safety_guarded_ring,
+    tv_safety_guarded_name, ll_safety_guarded_badge,
+    iv_safety_guarded_badge_icon, tv_safety_guarded_badge,
+    view_safety_guarded_dot, ll_safety_guarded_strip,
+    tv_safety_guarded_place, iv_safety_guarded_battery,
+    tv_safety_guarded_battery,
+    btn_safety_guarded_view_map, btn_safety_guarded_leave,
+    btn_safety_guarded_step_down.
+
+    The dot and the strip (2026-12-12) come from the band's latest report,
+    read only while Watching shows (SafetyCircleViewModel): green dot while
+    it is reporting, grey otherwise ("Reporting", never "Online"); the
+    strip says where (a place name, "On the move", never coordinates), how
+    long ago, and the battery. Both stay hidden until the band is read.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_safety_guarded"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
-    app:strokeWidth="0dp">
+    android:layout_marginBottom="@dimen/spacing_sm"
+    android:background="@drawable/bg_safety_card"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_md">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_safety_guarded_name"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_primary"
-            tools:text="Ana\'s Circle" />
+        <FrameLayout
+            android:layout_width="48dp"
+            android:layout_height="48dp">
 
-        <TextView
-            android:id="@+id/tv_safety_guarded_primary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/label_safety_guarded_primary"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-            android:textColor="@color/text_secondary"
-            android:visibility="gone"
-            tools:visibility="visible" />
+            <ImageView
+                android:id="@+id/iv_safety_guarded_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_icon"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_profile"
+                app:tint="@color/text_secondary" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_safety_guarded_step_down"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_safety_step_down"
+            <TextView
+                android:id="@+id/tv_safety_guarded_initials"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_initials_tint"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark"
                 android:visibility="gone"
+                tools:text="JM"
                 tools:visibility="visible" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_safety_guarded_leave"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
+            <View
+                android:id="@+id/view_safety_guarded_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_member_avatar_ring"
+                android:importantForAccessibility="no" />
+
+            <View
+                android:id="@+id/view_safety_guarded_dot"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="bottom|end"
+                android:background="@drawable/bg_status_dot"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_safety_guarded_name"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/btn_circle_leave" />
+                android:accessibilityHeading="true"
+                    tools:targetApi="28"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                tools:text="Julian\'s Circle" />
+
+            <LinearLayout
+                android:id="@+id/ll_safety_guarded_badge"
+                style="@style/Widget.GuardBand.RoleBadge"
+                android:layout_marginTop="@dimen/spacing_xs">
+
+                <ImageView
+                    android:id="@+id/iv_safety_guarded_badge_icon"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="@dimen/spacing_xs"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/brand_primary_dark" />
+
+                <TextView
+                    android:id="@+id/tv_safety_guarded_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                    android:textColor="@color/brand_primary_dark"
+                    tools:text="@string/label_safety_role_primary_guardian" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
-</com.google.android.material.card.MaterialCardView>
+    <!-- The band strip: where and when, then the battery. -->
+    <LinearLayout
+        android:id="@+id/ll_safety_guarded_strip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:background="@drawable/bg_safety_strip"
+        android:gravity="center_vertical"
+        android:minHeight="36dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingTop="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_md"
+        android:paddingBottom="@dimen/spacing_sm"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/iv_safety_guarded_place"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_map_pin"
+            app:tint="@color/brand_primary_dark" />
+
+        <TextView
+            android:id="@+id/tv_safety_guarded_place"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+            android:textColor="@color/text_primary"
+            tools:text="Mandaue · 4 min ago" />
+
+        <ImageView
+            android:id="@+id/iv_safety_guarded_battery"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="@dimen/spacing_sm"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_battery_full"
+            app:tint="@color/brand_primary_dark" />
+
+        <TextView
+            android:id="@+id/tv_safety_guarded_battery"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+            android:textColor="@color/brand_primary_dark"
+            tools:text="84%" />
+    </LinearLayout>
+
+    <!-- The actions, under a hairline. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:background="@color/outline" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_safety_guarded_view_map"
+            style="@style/Widget.GuardBand.Button.PillTonal"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:text="@string/btn_safety_view_map"
+            app:icon="@drawable/ic_map"
+            app:iconSize="18dp"
+            app:iconPadding="@dimen/spacing_xs" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_safety_guarded_leave"
+            style="@style/Widget.GuardBand.Button.PillLine"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:text="@string/btn_circle_leave"
+            android:textColor="@color/button_line_panic_state"
+            app:icon="@drawable/ic_logout"
+            app:iconPadding="@dimen/spacing_xs"
+            app:iconSize="18dp"
+            app:iconTint="@color/button_line_panic_state" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_guarded_step_down"
+        style="@style/Widget.GuardBand.Button.PillLine"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/btn_safety_step_down"
+        android:textColor="@color/button_line_secondary_state"
+        android:visibility="gone"
+        app:icon="@drawable/ic_remove_moderator"
+        app:iconPadding="@dimen/spacing_xs"
+        app:iconSize="18dp"
+        app:iconTint="@color/button_line_secondary_state"
+        tools:visibility="visible" />
+</LinearLayout>

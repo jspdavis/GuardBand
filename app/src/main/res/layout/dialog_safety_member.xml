@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    A guardian of the wearer's Circle (Stitch safety_circles_member_dialog,
+    2026-12-12): the face, the name and the role badge with a close button,
+    one line, then Make primary or Remove primary status, Remove from circle
+    (which asks once more) and Cancel. ContactsFragment.showMemberDialog
+    binds it.
+
+    View ids: iv_safety_member_avatar, tv_safety_member_initials,
+    view_safety_member_ring, tv_safety_member_name, ll_safety_member_badge,
+    iv_safety_member_badge_icon, tv_safety_member_badge,
+    ib_safety_member_close, tv_safety_member_message,
+    tv_safety_member_full, btn_safety_member_primary,
+    btn_safety_member_remove, btn_safety_member_cancel.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_card"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_lg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="48dp"
+            android:layout_height="48dp">
+
+            <ImageView
+                android:id="@+id/iv_safety_member_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_icon"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_profile"
+                app:tint="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_safety_member_initials"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_initials_tint"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark"
+                android:visibility="gone"
+                tools:text="JM"
+                tools:visibility="visible" />
+
+            <View
+                android:id="@+id/view_safety_member_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_member_avatar_ring"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_safety_member_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                tools:targetApi="28"
+                tools:text="Julian Miguel" />
+
+            <LinearLayout
+                android:id="@+id/ll_safety_member_badge"
+                style="@style/Widget.GuardBand.RoleBadge"
+                android:layout_marginTop="2dp">
+
+                <ImageView
+                    android:id="@+id/iv_safety_member_badge_icon"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/spacing_xs"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/brand_primary_dark" />
+
+                <TextView
+                    android:id="@+id/tv_safety_member_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                    android:textColor="@color/brand_primary_dark"
+                    tools:text="@string/label_safety_role_primary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/ib_safety_member_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top"
+            android:layout_marginTop="-8dp"
+            android:layout_marginEnd="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_dialog_close"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_safety_member_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+        tools:text="Manage Julian Miguel\'s role or remove them from your circle." />
+
+    <!-- With three primary guardians, beside an off Make primary. -->
+    <TextView
+        android:id="@+id/tv_safety_member_full"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_xs"
+        android:text="@string/label_safety_watchers_full"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+        android:visibility="gone" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_member_primary"
+        style="@style/Widget.GuardBand.Button.PillTonal.Ringed"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/input_height"
+        android:layout_marginTop="@dimen/spacing_lg"
+        android:text="@string/btn_safety_remove_primary"
+        app:icon="@drawable/ic_shield"
+        app:iconSize="16dp"
+        app:iconPadding="@dimen/spacing_xs" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_member_remove"
+        style="@style/Widget.GuardBand.Button.PillLine.Panic"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/input_height"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/btn_safety_remove_member"
+        app:icon="@drawable/ic_person_remove"
+        app:iconPadding="@dimen/spacing_xs" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_safety_member_cancel"
+        style="@style/Widget.GuardBand.Button.TextLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/btn_cancel"
+        android:textColor="@color/text_secondary" />
+</LinearLayout>

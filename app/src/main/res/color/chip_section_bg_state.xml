@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Safety tab's section pills (Stitch safety_*): the primary when selected, else the surface. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/button_pill_bg" android:state_checked="true" />
+    <item android:color="@color/surface_bg" />
+</selector>

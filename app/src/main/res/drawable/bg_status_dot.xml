@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Watching card's Reporting dot on the face: brand_primary while the band
+     is reporting, offline grey otherwise (set in code, GuardedAdapter), in a
+     2dp surface rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/brand_primary" />
+    <stroke android:width="2dp" android:color="@color/surface_bg" />
+</shape>

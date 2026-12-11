@@ -521,6 +521,18 @@ class HomeViewModel(
         _events.trySend(HomeEvent.ShowContacts)
     }
 
+    /**
+     * View Map on a Watching card (Stitch safety_watching, 2026-12-12): Track
+     * on the Circle [circleId] and its band [bandId], chosen the way a `/join`
+     * link for a Circle already joined chooses it. Track refuses a band no
+     * view has any more and keeps its own.
+     */
+    fun onViewCircleOnTrack(circleId: String, bandId: String) {
+        circleSelectionStore?.select(circleId)
+        bandSelectionStore?.select(bandId)
+        _events.trySend(HomeEvent.ShowTrack)
+    }
+
     /** The Safety tab has shown the section asked for. */
     fun onSafetySectionShown() {
         _safetySection.value = null
