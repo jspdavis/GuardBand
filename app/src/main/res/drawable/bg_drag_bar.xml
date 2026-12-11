@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sheet's 40 x 4dp handle bar (the switcher's, which is not draggable). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/outline" />
+    <corners android:radius="2dp" />
+</shape>

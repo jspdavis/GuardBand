@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -29,14 +28,18 @@ import kotlin.math.roundToInt
 
 /**
  * Draws the band's marker: a round face (the photo, or initials on brand
- * green) in a white ring with a soft shadow, and a short pointer underneath
- * whose tip is the band's position. See `docs/osmdroid.md` §5.4.
+ * green) inside a thin surface rim and a coloured ring, two soft halos of
+ * the ring's colour behind it, and a short pointer underneath whose tip is
+ * the band's position. See `docs/osmdroid.md` §5.4. Styled from the Stitch
+ * Track mockups (2026-12-12).
  *
- * Geometry, in dp: a 44 dp face inside a 3 dp ring (50 dp across), a pointer
- * 8 dp tall and 14 dp wide below it, and 4 dp of room on every side for the
- * shadow. The bitmap is 58 × 66 dp and the tip sits at its horizontal centre,
- * 62 dp down: give the Marker [anchorU], [anchorV], which are computed from
- * the rounded pixel size so the tip lands on the position to the pixel.
+ * Geometry, in dp: a 44 dp face, a 2 dp surface rim and a 4 dp ring (56 dp
+ * across), halos 80 and 96 dp across, and a pointer 9 dp tall and 14 dp
+ * wide. The bitmap is about 100 dp square and the tip sits at its horizontal
+ * centre: give the Marker [anchorU], [anchorV], which are computed from the
+ * rounded pixel size so the tip lands on the position to the pixel. The
+ * halos are only drawn: a tap counts only on the face ([faceCenterAbovePx],
+ * [hitRadiusPx]), so they never hide an alert pin from a finger.
  *
  * **[bind] draws only when the face changes.** The initials version is drawn
  * at once, on the calling thread (one small bitmap), and handed to [onIcon],
@@ -49,10 +52,11 @@ import kotlin.math.roundToInt
  * initials one lives as long as the drawable that holds it.
  *
  * **Ring styles** ([RingStyle], the face pin's [PinStyle] since 2026-12-11):
- * the white ring; red for an unanswered panic; and STALE, the face in grey
- * inside a dashed grey ring, for a band last seen long ago (the Fragment
- * also fades the marker and labels it "Last seen", so grey is never the
- * only sign); and ACKNOWLEDGED (2026-12-11), the full-colour face in an
+ * brand green; red for an unanswered panic; and STALE, a grey, 75%-opaque
+ * face in a grey ring with grey halos, for a band last seen long ago (the
+ * Fragment also labels it "Last seen", so grey is never the only sign; it
+ * was a dashed ring on a faded marker until 2026-12-12); and ACKNOWLEDGED
+ * (2026-12-11), the full-colour face in an
  * amber ring (`alert_low_battery`, the Acknowledged chip's colour) with a
  * 1 dp darker outline ([acknowledgedOutline]) and a check badge at its top
  * right (the Fragment adds "Acknowledged · Last seen", so amber is never the
@@ -73,7 +77,7 @@ internal class BandMarkerIcon(
     enum class RingStyle {
         NORMAL, SELECTED, PANIC,
 
-        /** Last seen long ago: grey face, dashed grey ring. DESIGN: Jul */
+        /** Last seen long ago: grey face at 75%, grey ring and halos. */
         STALE,
 
         /** A panic someone is on: amber ring, darker 1 dp outline, check badge. */
@@ -95,6 +99,15 @@ internal class BandMarkerIcon(
     /** Where the pointer's tip is in the icon; the Marker's anchor. */
     val anchorU: Float get() = composer.anchorU
     val anchorV: Float get() = composer.anchorV
+
+    /** The info window's anchor: the top of the ring, not of the halos. */
+    val infoAnchorV: Float get() = composer.infoAnchorV
+
+    /** How far above the tip the face's centre is, in pixels, for a hit test. */
+    val faceCenterAbovePx: Float get() = composer.faceCenterAbovePx
+
+    /** The radius a tap must fall within, round the face's centre, in pixels. */
+    val hitRadiusPx: Float get() = composer.ringRadius
 
     private var face: BandMarkerFace? = null
     private var ringStyle: RingStyle = RingStyle.NORMAL
@@ -141,21 +154,29 @@ internal class BandMarkerIcon(
         private fun px(dp: Float) = dp * density
 
         private val pad = px(PAD_DP)
-        private val ringRadius = px(FACE_DP / 2 + RING_DP)
+        val ringRadius = px(FACE_DP / 2 + RIM_DP + RING_DP)
+        private val rimRadius = px(FACE_DP / 2 + RIM_DP)
         private val faceRadius = px(FACE_DP / 2)
-        private val cx = pad + ringRadius
-        private val cy = pad + ringRadius
+        private val haloInner = px(HALO_INNER_DP / 2)
+        private val haloOuter = px(HALO_OUTER_DP / 2)
+        private val cx = pad + haloOuter
+        private val cy = pad + haloOuter
         private val tipY = cy + ringRadius + px(POINTER_DP)
-        private val width = (2 * (pad + ringRadius)).toInt()
-        private val height = (tipY + pad).toInt()
+        private val width = (2 * (pad + haloOuter)).toInt()
+        private val height = (maxOf(tipY, cy + haloOuter) + pad).toInt()
 
         /** The tip as fractions of the bitmap, from the rounded pixel size, not the dp. */
         val anchorU = cx / width
         val anchorV = tipY / height
+        val infoAnchorV = (cy - ringRadius) / height
+        val faceCenterAbovePx = tipY - cy
 
         private val brandGreen = ContextCompat.getColor(context, R.color.brand_green)
+        private val liveRing = ContextCompat.getColor(context, R.color.brand_primary)
         private val panicRed = ContextCompat.getColor(context, R.color.alert_panic)
-        private val selectedRing = ContextCompat.getColor(context, R.color.brand_primary)
+        private val selectedRing = ContextCompat.getColor(context, R.color.brand_primary_dark)
+        private val staleRing = ContextCompat.getColor(context, R.color.text_secondary)
+        private val rimColor = ContextCompat.getColor(context, R.color.surface_elevated)
         private val ackAmber = ContextCompat.getColor(context, R.color.alert_low_battery)
         private val ackOutline = acknowledgedOutline(ackAmber)
         private val typeface = ResourcesCompat.getFont(context, R.font.inter_semibold)
@@ -164,7 +185,7 @@ internal class BandMarkerIcon(
 
         private val transformations = RingStyle.entries.associateWith { style ->
             object : Transformation {
-                override val cacheKey = "GuardBandMarker-v2-$dpi-${style.name}"
+                override val cacheKey = "GuardBandMarker-v3-$dpi-${style.name}-$rimColor"
                 override suspend fun transform(input: Bitmap, size: Size): Bitmap = photo(input, style)
             }
         }
@@ -203,15 +224,27 @@ internal class BandMarkerIcon(
                     .apply { setLocalMatrix(matrix) }
                 if (style == RingStyle.STALE) {
                     colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    alpha = STALE_PHOTO_ALPHA
                 }
             }
             canvas.drawCircle(cx, cy, faceRadius, paint)
         }
 
-        /** The ring, pointer and shadow, then [face] on top. */
+        /** The halos, the ring, pointer and shadow, the rim, then [face] on top. */
         private fun compose(style: RingStyle, face: (Canvas) -> Unit): Bitmap {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
+            val ringColor = when (style) {
+                RingStyle.PANIC -> panicRed
+                RingStyle.SELECTED -> selectedRing
+                RingStyle.ACKNOWLEDGED -> ackAmber
+                RingStyle.STALE -> staleRing
+                RingStyle.NORMAL -> liveRing
+            }
+
+            // Two soft halos of the ring's colour, the larger fainter.
+            canvas.drawCircle(cx, cy, haloOuter, fill(withAlpha(ringColor, HALO_OUTER_ALPHA)))
+            canvas.drawCircle(cx, cy, haloInner, fill(withAlpha(ringColor, HALO_INNER_ALPHA)))
 
             val halfBase = px(POINTER_BASE_DP / 2)
             // The pointer starts inside the ring, so ring and pointer are one shape.
@@ -222,12 +255,6 @@ internal class BandMarkerIcon(
                 lineTo(cx + halfBase, shoulderY)
                 lineTo(cx, tipY)
                 close()
-            }
-            val ringColor = when (style) {
-                RingStyle.PANIC -> panicRed
-                RingStyle.SELECTED -> selectedRing
-                RingStyle.ACKNOWLEDGED -> ackAmber
-                RingStyle.NORMAL, RingStyle.STALE -> Color.WHITE
             }
             val ring = fill(ringColor).apply {
                 setShadowLayer(px(SHADOW_RADIUS_DP), 0f, px(SHADOW_DY_DP), SHADOW_COLOR)
@@ -242,8 +269,9 @@ internal class BandMarkerIcon(
                 })
             }
 
+            // The thin surface rim between the ring and the face.
+            canvas.drawCircle(cx, cy, rimRadius, fill(rimColor))
             face(canvas)
-            if (style == RingStyle.STALE) drawDashedRing(canvas)
             if (style == RingStyle.ACKNOWLEDGED) drawCheckBadge(canvas)
             return bitmap
         }
@@ -273,18 +301,6 @@ internal class BandMarkerIcon(
             })
         }
 
-        /** STALE's dashed ring, over the white one, so the face reads "old" without its colour. */
-        private fun drawDashedRing(canvas: Canvas) {
-            val dash = px(STALE_DASH_DP)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = px(RING_DP)
-                color = STALE_RING
-                pathEffect = DashPathEffect(floatArrayOf(dash, dash * 0.75f), 0f)
-            }
-            canvas.drawCircle(cx, cy, ringRadius - px(RING_DP) / 2, paint)
-        }
-
         private fun drawGlyph(canvas: Canvas) {
             val drawable = glyph ?: return
             val half = max(faceRadius * 0.55f, 1f)
@@ -296,6 +312,8 @@ internal class BandMarkerIcon(
             drawable.draw(canvas)
         }
 
+        private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
         private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             style = Paint.Style.FILL
@@ -304,18 +322,24 @@ internal class BandMarkerIcon(
 
     private companion object {
         const val FACE_DP = 44f
-        const val RING_DP = 3f
-        const val POINTER_DP = 8f
+        const val RIM_DP = 2f
+        const val RING_DP = 4f
+        const val POINTER_DP = 9f
         const val POINTER_BASE_DP = 14f
-        const val PAD_DP = 4f
+        const val PAD_DP = 2f
+
+        /** The halos (Stitch): 80 dp at 20%, 96 dp at 15%. */
+        const val HALO_INNER_DP = 80f
+        const val HALO_OUTER_DP = 96f
+        const val HALO_INNER_ALPHA = 0x33
+        const val HALO_OUTER_ALPHA = 0x26
         const val SHADOW_RADIUS_DP = 3f
         const val SHADOW_DY_DP = 1f
         const val SHADOW_COLOR = 0x55000000
 
-        /** STALE's grey initials face and dashed ring. Placeholders: DESIGN: Jul */
+        /** STALE's grey initials face, and its photo's opacity (75%). */
         const val STALE_FACE = 0xFF9E9E9E.toInt()
-        const val STALE_RING = 0xFF616161.toInt()
-        const val STALE_DASH_DP = 4f
+        const val STALE_PHOTO_ALPHA = 0xBF
 
         /** ACKNOWLEDGED's outline and badge. DESIGN: Jul */
         const val ACK_OUTLINE_DP = 1f

@@ -5,11 +5,15 @@
      TrackFragment.renderProfileSheet. Included with the id
      ll_track_sheet_profile, gone until a guarded band is shown.
 
-     Name and battery chip; the address with when it was last updated; the
-     status chip (the Device tab's "Reporting" or "Last seen", never
-     "Online") and the check-in chip; View alerts and See members.
-     The chips are bg_chip_tint pills as placeholders.
-     DESIGN: Jul (skeleton only: spacing, type, chip and button styles) -->
+     Styled from Stitch's home_track_watcher (2026-12-12): the name
+     (title-lg) and the battery pill; the address with when it was last
+     updated; the status chip (the Device tab's "Reporting" or "Last seen",
+     never "Online") and the check-in chip; a hairline, then View alerts and
+     See members.
+
+     While the band's panic is unanswered (home_track_watcher_alert) a red
+     badge leads the name, the battery pill turns red, the chips give way to
+     the Panic triggered card, and the buttons to Track incident. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -17,51 +21,76 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="8dp"
     android:visibility="gone"
     tools:visibility="visible">
 
-    <!-- Name, and the battery chip at the end. -->
+    <!-- The panic badge, the name and place, and the battery pill. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_track_profile_name"
+        <FrameLayout
+            android:id="@+id/fl_track_profile_panic_badge"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_dot"
+            android:backgroundTint="@color/alert_panic"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_report"
+                app:tint="@color/on_panic" />
+        </FrameLayout>
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="@font/inter_semibold"
-            android:maxLines="1"
-            android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            tools:text="Camille Reyes" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_track_profile_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                tools:text="Camille Reyes" />
+
+            <!-- "Ayala Ave, Makati · Last updated 30 min ago". -->
+            <TextView
+                android:id="@+id/tv_track_profile_place"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                tools:text="Ayala Ave, Makati · Last updated 30 min ago" />
+        </LinearLayout>
 
         <!-- Battery: the alert rows' symbol and colour; the text orange at
-             LOW_BATTERY_PERCENT or below. Gone with no reading. -->
+             LOW_BATTERY_PERCENT or below. Red in a red ring during a panic.
+             Gone with no reading. -->
         <LinearLayout
             android:id="@+id/ll_track_profile_battery"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chip_tint"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            style="@style/Widget.GuardBand.InfoPill"
+            android:layout_gravity="top"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/bg_pill_variant"
             android:paddingStart="8dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp">
+            android:paddingEnd="8dp">
 
             <ImageView
                 android:id="@+id/iv_track_profile_battery"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:importantForAccessibility="no"
                 tools:src="@drawable/ic_battery_full" />
 
@@ -70,87 +99,204 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_primary"
+                android:fontFeatureSettings="tnum"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
                 tools:text="84%" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- "Ayala Ave, Makati · Last updated 30 min ago". -->
-    <TextView
-        android:id="@+id/tv_track_profile_place"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-        android:textColor="@color/text_secondary"
-        tools:text="Ayala Ave, Makati · Last updated 30 min ago" />
-
     <!-- Status and check-in chips. -->
     <LinearLayout
+        android:id="@+id/ll_track_profile_chips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_track_profile_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_tint"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-            android:textColor="@color/text_secondary"
-            tools:text="Last seen 30 min ago" />
+        <!-- Green with a brand dot while reporting; grey otherwise. -->
+        <LinearLayout
+            android:id="@+id/ll_track_profile_status"
+            style="@style/Widget.GuardBand.InfoPill"
+            android:background="@drawable/bg_chip_tint">
 
-        <TextView
-            android:id="@+id/tv_track_profile_checkin"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            <View
+                android:id="@+id/view_track_profile_status_dot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/bg_dot"
+                android:backgroundTint="@color/brand_primary"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/tv_track_profile_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark"
+                tools:text="Seen 2h ago" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ll_track_profile_checkin"
+            style="@style/Widget.GuardBand.InfoPill"
             android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chip_tint"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-            android:textColor="@color/text_secondary"
-            tools:text="Check-in · 4:12 PM" />
+            android:background="@drawable/bg_chip_tint">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_check_circle"
+                app:tint="@color/brand_primary_dark" />
+
+            <TextView
+                android:id="@+id/tv_track_profile_checkin"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark"
+                tools:text="Check-in 3h ago" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- View alerts (Alert history for this band) and See members. The
-         collapsed sheet's peek ends at this row's top, measured
-         (TrackFragment.measureProfilePeek), so the buttons only show once
-         the sheet is dragged up, whichever chips are showing. -->
+    <!-- During an unanswered panic, in place of the chips: "Panic
+         triggered", when (and who is on it), and the Active badge. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_track_profile_panic"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/surface_elevated"
+        app:cardCornerRadius="@dimen/radius_lg"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/panic_stroke_soft"
+        app:strokeWidth="2dp"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_track_profile_panic_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/label_track_profile_panic_title"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                    android:textColor="@color/alert_panic" />
+
+                <TextView
+                    android:id="@+id/tv_track_profile_panic_detail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFeatureSettings="tnum"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                    android:textColor="@color/text_primary"
+                    tools:text="Triggered at 5:12 PM" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_track_profile_panic_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_badge_active"
+                android:fontFamily="@font/inter_bold"
+                android:paddingStart="8dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="4dp"
+                android:text="@string/label_alert_status_active"
+                android:textAllCaps="true"
+                android:textColor="@color/on_panic"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- A hairline over the buttons (not during a panic). The collapsed
+         sheet's peek ends at its top (TrackFragment.measureSheetPeek), so
+         the buttons show once the sheet is dragged up. -->
+    <View
+        android:id="@+id/view_track_profile_actions_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="16dp"
+        android:background="@color/outline" />
+
+    <!-- View alerts (Alert history for this band) and See members; during
+         a panic, Track incident alone. -->
     <LinearLayout
         android:id="@+id/ll_track_profile_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
+        <!-- Both buttons: 13sp text, 12dp sides and one line (2026-12-12), so
+             "See members" and "Hide members" never wrap beside the icon. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_track_profile_view_alerts"
-            style="@style/Widget.Material3.Button"
+            style="@style/Widget.GuardBand.Button.PillOutlined"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
+            android:layout_height="@dimen/icon_button_size"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="@string/btn_track_profile_view_alerts"
-            android:textColor="@color/white"
-            app:backgroundTint="@color/brand_primary" />
+            android:textSize="13sp"
+            android:textColor="@color/text_primary"
+            app:backgroundTint="@color/surface_elevated"
+            app:strokeColor="@color/outline"
+            app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_track_profile_see_members"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.GuardBand.Button.PillTonal"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_height="@dimen/icon_button_size"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="@string/btn_track_profile_see_members"
-            android:textColor="@color/brand_primary" />
+            android:textSize="13sp"
+            app:icon="@drawable/ic_group"
+            app:iconPadding="4dp"
+            app:iconSize="18dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_track_profile_track_incident"
+            style="@style/Widget.GuardBand.Button.Pill"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/icon_button_size"
+            android:layout_weight="1"
+            android:text="@string/btn_track_profile_track_incident"
+            android:textColor="@color/on_panic"
+            android:visibility="gone"
+            app:backgroundTint="@color/alert_panic"
+            app:icon="@drawable/ic_my_location"
+            app:iconTint="@color/on_panic"
+            tools:visibility="visible" />
     </LinearLayout>
 </LinearLayout>

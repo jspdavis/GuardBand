@@ -103,4 +103,28 @@
     <color name="green_tint_strong">#DCEBD3</color>
     <!-- Text and icons on button_pill_bg: white here, near-black in dark mode. -->
     <color name="on_primary">#FFFFFF</color>
+
+    <!-- Track and Incident, Stitch mockups (2026-12-12). DESIGN: Stitch -->
+    <!-- The round map controls' and the top pills' ring: brand at 50%. -->
+    <color name="map_control_stroke">#804E8B38</color>
+    <!-- Panic outlines at 50% and 40%, and the panic badge's 10% fill. -->
+    <color name="panic_stroke_soft">#80D93025</color>
+    <color name="panic_stroke_faint">#66D93025</color>
+    <color name="panic_tint_soft">#1AD93025</color>
+    <!-- A band that is not reporting: the status chip's dot and fill. -->
+    <color name="offline">#8A9487</color>
+    <color name="offline_tint">#F0F2EF</color>
+    <!-- The fade under Track's top row, and its red one during a panic. -->
+    <color name="track_top_scrim">#CCFFFFFF</color>
+    <color name="track_top_scrim_panic">#40D93025</color>
+    <!-- The dim behind Track's open switcher. -->
+    <color name="switcher_scrim">#661A1A1A</color>
+    <!-- The switcher's rows: the active one green, the others grey, at 70%. -->
+    <color name="switcher_row_active">#B3EEF5EA</color>
+    <color name="switcher_row">#B3F5F7F4</color>
+    <!-- Text and icons on a solid panic red. -->
+    <color name="on_panic">#FFFFFF</color>
+    <!-- The Incident view's Mark as button: amber in both modes, dark text. -->
+    <color name="action_amber">#F5A100</color>
+    <color name="on_action_amber">#1A1A1A</color>
 </resources>

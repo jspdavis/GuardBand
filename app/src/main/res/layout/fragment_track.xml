@@ -2,18 +2,32 @@
 <!-- Track tab. A CoordinatorLayout so the recent-alerts panel can be a
      draggable bottom sheet (BottomSheetBehavior) over the map. It has an id
      so it saves the sheet's state, collapsed or expanded, across a restore. -->
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<!-- The root is a FrameLayout so the switcher overlay can sit above the
+     CoordinatorLayout without being one of its children. Inside it, the
+     bottom sheet's drag would be lost for good once the switcher had been
+     opened: ViewDragHelper picks the topmost child under the finger by its
+     bounds alone, never its visibility, and a gone overlay keeps the
+     full-screen bounds of its last layout. -->
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/fl_track_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".ui.track.TrackFragment">
+
+<androidx.coordinatorlayout.widget.CoordinatorLayout
     android:id="@+id/track_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/surface_bg"
-    tools:context=".ui.track.TrackFragment">
+    android:background="@color/surface_bg">
 
-    <!-- DESIGN: Jul — spacing and colours are placeholders. Every view below
-         uses theme tokens only. -->
+    <!-- Styled from the Stitch Track mockups (2026-12-12): home_track_wearer,
+         home_track_watcher (and _alert, _collapsed, _dark), and
+         home_track_circle_selector. During an unanswered panic the top fade,
+         the pill, the bell and the round controls turn red in code
+         (TrackFragment.renderPanicChrome). -->
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
@@ -44,56 +58,80 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
 
-        <!-- Top bar switcher: the name of the Circle or person being viewed,
-             and a dropdown arrow. Tapping opens the switcher sheet. -->
+        <!-- The fade under the top row, so the pill and the buttons read on
+             any map: the surface at 80%, red during a panic. Draws nothing
+             else and takes no touch. -->
+        <View
+            android:id="@+id/view_track_top_scrim"
+            android:layout_width="0dp"
+            android:layout_height="96dp"
+            android:background="@drawable/bg_track_top_scrim"
+            android:importantForAccessibility="no"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Top row, left: the switcher pill. A dot, the view's name ("My
+             band", or the wearer's first name) and a down arrow; a tap opens
+             the switcher (view_track_switcher.xml) from the top. -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/track_wearer_switcher"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="16dp"
             android:layout_marginEnd="8dp"
             android:clickable="true"
             android:focusable="true"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="4dp"
             app:cardBackgroundColor="@color/surface_elevated"
-            app:strokeColor="@color/divider"
-            app:strokeWidth="1dp"
-            app:layout_constraintHorizontal_bias="0.5"
-            app:layout_constraintStart_toEndOf="@id/ib_track_settings"
+            app:cardElevation="2dp"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintBottom_toBottomOf="@id/ib_track_settings"
             app:layout_constraintEnd_toStartOf="@id/ib_track_notifications"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="@id/ib_track_settings"
-            app:layout_constraintBottom_toBottomOf="@id/ib_track_settings">
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
+            app:strokeColor="@color/map_control_stroke"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:minHeight="40dp"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="10dp">
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="4dp">
 
-                <!-- The selected Circle's or wearer's name -->
+                <!-- Brand green; red during a panic. -->
+                <View
+                    android:id="@+id/view_track_switcher_dot"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:background="@drawable/bg_dot"
+                    android:backgroundTint="@color/brand_primary"
+                    android:importantForAccessibility="no" />
+
+                <!-- The selected view's name -->
                 <TextView
                     android:id="@+id/tv_wearer_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:maxWidth="130dp"
+                    android:layout_marginStart="8dp"
                     android:ellipsize="end"
                     android:singleLine="true"
                     android:text="@string/label_track_my_band"
-                    android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                    android:textColor="@color/text_primary"
-                    android:textStyle="bold" />
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd" />
 
-                <!-- Dropdown arrow -->
                 <ImageView
                     android:id="@+id/iv_wearer_dropdown_arrow"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:layout_marginStart="2dp"
-                    android:src="@drawable/ic_arrow_drop_down"
+                    android:layout_marginStart="8dp"
                     android:importantForAccessibility="no"
+                    android:src="@drawable/ic_keyboard_arrow_down"
                     app:tint="@color/text_secondary" />
 
             </LinearLayout>
@@ -127,102 +165,74 @@
             tools:text="@string/label_track_no_fix"
             tools:visibility="visible" />
 
-        <!-- ── Top bar: settings · notifications ──────────────────────────
-             The same pair as the Contacts and Device tabs: gear top-left,
-             bell top-right, 36dp like the map controls and 16dp from the
-             sides so the bell lines up with Layers and Navigate below it.
-             Contacts and Profile match since 2026-10-20. DESIGN: Jul -->
+        <!-- ── Top row, right: notifications · settings ────────────────────
+             48dp round buttons on the surface in a brand ring (Stitch). The
+             bell turns red, with the ringing symbol, during a panic. The ids
+             keep their old ImageButton names. -->
 
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/ib_track_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="24dp"
-            android:contentDescription="@string/cd_open_settings"
-            android:src="@drawable/ic_settings"
-            app:backgroundTint="@color/brand_primary_dark"
-            app:elevation="4dp"
-            app:fabCustomSize="36dp"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white" />
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/ib_track_notifications"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            style="@style/Widget.GuardBand.Button.MapControl.Top"
+            android:layout_marginTop="16dp"
             android:layout_marginEnd="16dp"
-            android:contentDescription="@string/cd_open_notifications"
-            android:src="@drawable/ic_notifications"
-            app:backgroundTint="@color/brand_primary_dark"
-            app:elevation="4dp"
-            app:fabCustomSize="36dp"
+            android:contentDescription="@string/cd_open_settings"
+            app:icon="@drawable/ic_settings"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white" />
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/ib_track_notifications"
+            style="@style/Widget.GuardBand.Button.MapControl.Top"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/cd_open_notifications"
+            app:icon="@drawable/ic_notifications"
+            app:layout_constraintEnd_toStartOf="@id/ib_track_settings"
+            app:layout_constraintTop_toTopOf="@id/ib_track_settings" />
 
         <!-- ── Round map controls ─────────────────────────────────────────── -->
 
         <!-- Invite a guardian (2026-12-11): a wearer's own band only
              (TrackUiState.showInviteButton), above the layers button. Opens
              the Safety tab on Circles, where the invite card makes a code on
-             its own Create invite tap. Gone everywhere else.
-             DESIGN: Jul (the green plus; brand_primary as a placeholder) -->
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
+             its own Create invite tap. Gone everywhere else. The filled
+             Stitch primary, 44dp. -->
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/track_invite_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/Widget.GuardBand.Button.MapControl.Primary"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="8dp"
             android:contentDescription="@string/cd_track_invite_guardian"
-            android:src="@drawable/ic_add"
             android:visibility="gone"
-            app:backgroundTint="@color/brand_primary"
-            app:fabCustomSize="36dp"
+            app:icon="@drawable/ic_add"
             app:layout_constraintBottom_toTopOf="@id/track_layers_button"
             app:layout_constraintEnd_toEndOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white"
             tools:visibility="visible" />
 
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/track_layers_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/Widget.GuardBand.Button.MapControl"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="8dp"
             android:contentDescription="@string/cd_map_layers"
-            android:src="@drawable/ic_layers"
-            app:backgroundTint="@color/brand_primary_dark"
-            app:fabCustomSize="36dp"
+            app:icon="@drawable/ic_layers"
             app:layout_constraintBottom_toTopOf="@id/track_navigate_button"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white" />
+            app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- Re-centre (D4): a tap takes the map back to the band's last known
              position, zooms back in if zoomed far out, and resumes following.
-             Disabled with no fix; the icon tint greys out then. The id is
-             from when it was Navigate (it opened Google Maps until 2026-10-27). -->
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
+             Disabled with no fix; the icon greys out then (map_control_icon).
+             The id is from when it was Navigate (it opened Google Maps until
+             2026-10-27). -->
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/track_navigate_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/Widget.GuardBand.Button.MapControl"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="16dp"
+            android:layout_marginBottom="12dp"
             android:contentDescription="@string/cd_track_navigate"
             android:enabled="false"
-            android:src="@drawable/ic_my_location"
-            app:backgroundTint="@color/brand_primary_dark"
-            app:fabCustomSize="36dp"
+            app:icon="@drawable/ic_my_location"
             app:layout_constraintBottom_toTopOf="@id/card_track_checkin"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
-            app:tint="@color/white" />
+            app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- "Add an emergency contact" (2026-12-06): its own small card
              since the status card was removed (2026-12-07). The own band
@@ -343,121 +353,86 @@
                 </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- The signal stub (2026-12-07; the check-in pill before, styled by
-             ishi): the band's latest check-in or alert, in its type's colour,
-             with how long ago. It replaced the status card. A tap shows it on
-             the map (TrackViewModel.onSignalClicked); with no band, it opens
-             Join a Circle. The ids keep their check-in names. DESIGN: Jul -->
+        <!-- The signal stub (2026-12-07; the check-in pill before): the band's
+             latest check-in or alert, in its type's colour, with how long
+             ago, on one line ("Last check-in · 4 min ago", Stitch). A second
+             line only when there is more to say. Solid red during an
+             unanswered panic. A tap shows it on the map
+             (TrackViewModel.onSignalClicked); with no band, it opens Join a
+             Circle. The ids keep their check-in names. -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_track_checkin"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp"
             android:clickable="true"
             android:focusable="true"
-            android:layout_marginBottom="8dp"
-            app:cardBackgroundColor="@color/surface_card"
+            app:cardBackgroundColor="@color/surface_elevated"
             app:cardCornerRadius="20dp"
-            app:cardElevation="4dp"
-            app:strokeColor="@color/stroke_default"
-            app:strokeWidth="1dp"
+            app:cardElevation="2dp"
+            app:layout_constrainedWidth="true"
             app:layout_constraintBottom_toTopOf="@id/barrier_track_credits"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
+            app:layout_constraintStart_toStartOf="parent"
+            app:strokeColor="@color/map_control_stroke"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:minHeight="32dp"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingTop="8dp"
+                android:paddingStart="8dp"
+                android:paddingTop="4dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="8dp">
+                android:paddingBottom="4dp">
 
-                <!-- Dedicated visual status indicator element for the last check-in state - added by ishi -->
+                <!-- The type's symbol on a pale circle of its colour. -->
                 <FrameLayout
                     android:id="@+id/fl_track_checkin_indicator"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="10dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_alert_type_badge">
 
-                    <!-- Visual status indicator dot / icon -->
                     <ImageView
                         android:id="@+id/iv_track_checkin_status"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
                         android:layout_gravity="center"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_check_circle"
                         app:tint="@color/alert_checkin" />
                 </FrameLayout>
 
-                <!-- Check-in label & timestamp/time container -->
+                <!-- One line (2026-12-12): "Check-in" and "· 5m", side by side.
+                     The time is gone when there is none to give. -->
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:orientation="horizontal">
 
-                    <!-- Dedicated status label -->
                     <TextView
                         android:id="@+id/tv_track_checkin_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/inter_semibold"
-                        android:text="@string/label_track_checkin_header"
-                        android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/label_track_signal_loading"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                    <!-- Corresponding timestamp/time display -->
                     <TextView
                         android:id="@+id/track_checkin_pill"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/inter"
-                        android:text="@string/label_track_signal_loading"
-                        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
-
-                    <!-- The stub's second line (2026-12-11): "Last check-in: 3 hr ago"
-                         under another signal, or "No location yet" with a grey
-                         placeholder avatar when the band has never sent
-                         coordinates. Gone otherwise. DESIGN: Jul -->
-                    <LinearLayout
-                        android:id="@+id/ll_track_signal_extra"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:visibility="gone"
-                        tools:visibility="visible">
-
-                        <ImageView
-                            android:id="@+id/iv_track_signal_no_location"
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_avatar_icon"
-                            android:importantForAccessibility="no"
-                            android:padding="2dp"
-                            android:src="@drawable/ic_profile"
-                            android:visibility="gone"
-                            app:tint="@color/text_secondary"
-                            tools:visibility="visible" />
-
-                        <TextView
-                            android:id="@+id/tv_track_signal_extra"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/inter"
-                            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
-                            tools:text="@string/label_track_signal_no_location" />
-                    </LinearLayout>
+                        android:layout_marginStart="4dp"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                        android:visibility="gone" />
                 </LinearLayout>
 
             </LinearLayout>
@@ -561,12 +536,13 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- ── Recent alerts: a draggable bottom sheet over the map ──────────
-         Collapsed, it shows only its handle and its header;
-         dragged up (or its handle tapped) it shows the newest three. See all
-         opens the full history. Not hideable, so it can always be dragged
-         back. Bound by ui/track/RecentAlertsPanel.
-         DESIGN: Jul -->
+    <!-- ── The sheet: a draggable bottom sheet over the map ───────────────
+         On the own band: the Circle's members, then the recent alerts.
+         Collapsed (its peek measured by TrackFragment.measureSheetPeek) it
+         shows the members, as in Stitch's home_track_wearer_collapsed;
+         dragged up it shows the newest three alerts too. On a guarded band:
+         the wearer's profile card. Not hideable, so it can always be dragged
+         back. Bound by TrackFragment and ui/track/RecentAlertsPanel. -->
     <include
         android:id="@+id/track_recent_alerts_panel"
         layout="@layout/view_track_recent_alerts"
@@ -577,3 +553,16 @@
         app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- The switcher (Stitch home_track_circle_selector, 2026-12-12): a sheet
+         from the top over a dim, above the map and the bottom sheet. Gone
+         until the pill is tapped; a tap on the dim, the open pill or Back
+         closes it. Its rows are built by TrackFragment.showSwitcher. Outside
+         the CoordinatorLayout on purpose: see the root's comment. -->
+    <include
+        android:id="@+id/fl_track_switcher"
+        layout="@layout/view_track_switcher"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</FrameLayout>

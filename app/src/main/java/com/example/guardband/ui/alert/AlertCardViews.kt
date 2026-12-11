@@ -86,9 +86,9 @@ internal class AlertCardViews(
         card.setCardBackgroundColor(
             context.getColor(if (panic) R.color.alert_panic_container else R.color.surface_card)
         )
-        card.strokeColor = context.getColor(R.color.alert_panic_outline)
-        card.strokeWidth =
-            if (panic) context.resources.getDimensionPixelSize(R.dimen.alert_card_panic_stroke) else 0
+        // A hairline outline on every card (Stitch, 2026-12-12); red on a panic's.
+        card.strokeColor = context.getColor(if (panic) R.color.alert_panic_outline else R.color.outline)
+        card.strokeWidth = context.resources.getDimensionPixelSize(R.dimen.alert_card_panic_stroke)
 
         val location = alert.location
         placeRow.visibility = if (location == null) View.GONE else View.VISIBLE

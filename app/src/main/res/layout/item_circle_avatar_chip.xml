@@ -1,27 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One member in Track's sheet (Stitch home_track_wearer, 2026-12-12): a
+     48dp face, 72dp apart so the faces have 24dp between them, and the first
+     name (caption). A brand ring for you and for a primary guardian, who
+     also gets a shield badge; an outline ring for the others. Bound by
+     CircleAvatarStripAdapter. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="68dp"
+    android:layout_width="72dp"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackgroundBorderless"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingStart="4dp"
     android:paddingTop="4dp"
-    android:paddingEnd="4dp"
     android:paddingBottom="4dp">
 
     <FrameLayout
-        android:layout_width="50dp"
-        android:layout_height="50dp">
+        android:layout_width="48dp"
+        android:layout_height="48dp">
 
         <ImageView
             android:id="@+id/iv_circle_chip_avatar"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_avatar_icon"
             android:contentDescription="@string/cd_circle_member_avatar"
@@ -31,8 +34,8 @@
 
         <TextView
             android:id="@+id/tv_circle_chip_initials"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_avatar_initials"
             android:fontFamily="@font/inter_semibold"
@@ -44,13 +47,34 @@
             tools:text="AR"
             tools:visibility="visible" />
 
+        <!-- The ring: its colour and width are set per member in code. -->
+        <View
+            android:id="@+id/view_circle_chip_ring"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_member_avatar_ring"
+            android:importantForAccessibility="no" />
+
         <View
             android:id="@+id/view_circle_chip_selected_ring"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:layout_gravity="center"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/bg_member_selected_ring"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <!-- A primary guardian's shield, at the bottom right. -->
+        <ImageView
+            android:id="@+id/iv_circle_chip_primary_badge"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="bottom|end"
+            android:background="@drawable/bg_primary_badge"
+            android:contentDescription="@string/cd_circle_member_primary"
+            android:padding="5dp"
+            android:src="@drawable/ic_shield"
             android:visibility="gone"
+            app:tint="@color/on_primary"
             tools:visibility="visible" />
     </FrameLayout>
 
@@ -62,8 +86,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall"
-        android:textColor="@color/text_primary"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
         tools:text="Alex" />
 
 </LinearLayout>

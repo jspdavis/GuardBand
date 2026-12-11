@@ -1,19 +1,18 @@
 package com.example.guardband.ui.track
 
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -35,7 +34,9 @@ import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
+import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.ui.alert.OnItText
+import com.example.guardband.ui.avatar.AvatarImage
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.contacts.SafetySection
 import com.example.guardband.ui.device.BandPosition
@@ -44,8 +45,9 @@ import com.example.guardband.ui.notifications.AlertReminder
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDragHandleView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -66,7 +68,9 @@ import org.osmdroid.views.overlay.Overlay
  * from the top pill's dropdown.
  *
  * View IDs, so the layout can be restyled without touching this file:
- * `track_root`, `track_map_view`, the contact prompt
+ * `track_root`, `track_map_view`, `view_track_top_scrim`,
+ * `view_track_switcher_dot`, the switcher overlay `fl_track_switcher` (its
+ * ids are listed in `view_track_switcher.xml`), the contact prompt
  * `card_track_contact_prompt` (`ll_track_contact_prompt`:
  * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
  * `ib_track_contact_prompt_dismiss`), the alert reminder
@@ -84,14 +88,25 @@ import org.osmdroid.views.overlay.Overlay
  * `ll_track_circle_panel`, `tv_track_circle_members_title`,
  * `btn_track_circle_manage`, `rv_track_circle_avatars`,
  * `tv_track_circle_members_error` and the alerts, and
- * `ll_track_sheet_profile`: `tv_track_profile_name`,
- * `ll_track_profile_battery` (`iv_track_profile_battery`,
- * `tv_track_profile_battery`), `tv_track_profile_place`,
- * `tv_track_profile_status`, `tv_track_profile_checkin`,
+ * `ll_track_sheet_profile`: `fl_track_profile_panic_badge`,
+ * `tv_track_profile_name`, `ll_track_profile_battery`
+ * (`iv_track_profile_battery`, `tv_track_profile_battery`),
+ * `tv_track_profile_place`, `ll_track_profile_chips`
+ * (`ll_track_profile_status` with `view_track_profile_status_dot` and
+ * `tv_track_profile_status`; `ll_track_profile_checkin` with
+ * `tv_track_profile_checkin`), `card_track_profile_panic`
+ * (`tv_track_profile_panic_title`, `tv_track_profile_panic_detail`,
+ * `tv_track_profile_panic_badge`), `view_track_profile_actions_divider`,
  * `ll_track_profile_actions` (`btn_track_profile_view_alerts`,
- * `btn_track_profile_see_members`)), plus the top bar's `ib_track_settings`
- * (top-left) and `ib_track_notifications` (top-right), placed as on the
- * Contacts and Device tabs.
+ * `btn_track_profile_see_members`, `btn_track_profile_track_incident`)),
+ * plus the top row's `ib_track_notifications` and `ib_track_settings`, both
+ * at the top right since the Stitch mockups (2026-12-12).
+ *
+ * **Styled from the Stitch Track mockups (2026-12-12).** During an
+ * unanswered panic ([TrackUiState.panicChrome]) the top fade, the pill's
+ * dot and ring, the bell, the round controls, the signal stub and the
+ * sheet's edge turn red ([renderPanicChrome]). The switcher is a sheet from
+ * the top over a dim ([showSwitcher]), not a dropdown.
  *
  * Gear and bell forward to the shared [HomeViewModel], which asks the host to
  * show Settings or Notifications; the sheet's "See all" does the same for the
@@ -138,18 +153,27 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     private lateinit var mapView: MapView
     private lateinit var tvEmpty: TextView
-    private lateinit var btnNavigate: FloatingActionButton
+    private lateinit var btnNavigate: MaterialButton
     private lateinit var tvCheckIn: TextView
     private lateinit var cardWearerSwitcher: MaterialCardView
     private lateinit var tvWearerName: TextView
+    private lateinit var switcherDot: View
+    private lateinit var topScrim: View
+    private lateinit var btnNotifications: MaterialButton
     private var lastState: TrackUiState? = null
-    private var cardCheckIn: View? = null
+    private var cardCheckIn: MaterialCardView? = null
+
+    /**
+     * When the signal stub shows (2026-12-12): a message from the band for
+     * [SignalStubTimer.SHOW_MS], then it fades; something new brings it back.
+     */
+    private val stubTimer = SignalStubTimer()
+
+    /** Runs when the stub's time is up. */
+    private val stubTimeUp = Runnable { renderStubVisibility() }
     private var ivCheckInStatus: ImageView? = null
     private var flCheckInIndicator: View? = null
     private var tvCheckInLabel: TextView? = null
-    private var llSignalExtra: View? = null
-    private var ivSignalNoLocation: ImageView? = null
-    private var tvSignalExtra: TextView? = null
     private lateinit var recentAlerts: RecentAlertsPanel
     private lateinit var attribution: MapAttribution
     private lateinit var mapLogo: ImageView
@@ -162,11 +186,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var alertReminder: View
     private lateinit var tvAlertReminder: TextView
     private lateinit var btnAlertReminder: TextView
-    private lateinit var btnLayers: FloatingActionButton
+    private lateinit var btnLayers: MaterialButton
 
     // The sheet's Circle panel: the members of the Circle behind the view
     private lateinit var spaceSheetPeek: View
-    private lateinit var sheetPanel: View
+    private lateinit var sheetPanel: MaterialCardView
+    private lateinit var sheetHandle: BottomSheetDragHandleView
     private var sheetBehavior: BottomSheetBehavior<View>? = null
     private lateinit var llCirclePanel: View
     private lateinit var tvCircleMembersTitle: TextView
@@ -175,7 +200,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // The sheet per view (2026-12-11): the own band's content, or a guarded
     // wearer's profile card, and the invite plus over the map.
-    private lateinit var btnInvite: FloatingActionButton
+    private lateinit var btnInvite: MaterialButton
     private lateinit var llSheetCircle: View
     private lateinit var llSheetProfile: View
     private lateinit var llRecentAlertsHeader: View
@@ -185,17 +210,42 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private lateinit var ivProfileBattery: ImageView
     private lateinit var tvProfileBattery: TextView
     private lateinit var tvProfilePlace: TextView
+    private lateinit var llProfileStatus: View
+    private lateinit var viewProfileStatusDot: View
     private lateinit var tvProfileStatus: TextView
+    private lateinit var llProfileCheckIn: View
     private lateinit var tvProfileCheckIn: TextView
     private lateinit var btnProfileSeeMembers: Button
+    private lateinit var btnProfileViewAlerts: View
+    private lateinit var btnProfileTrackIncident: View
     private lateinit var llProfileActions: View
+    private lateinit var llProfileChips: View
+    private lateinit var flProfilePanicBadge: View
+    private lateinit var cardProfilePanic: View
+    private lateinit var tvProfilePanicDetail: TextView
+    private lateinit var viewProfileActionsDivider: View
+
+    // The switcher: a sheet from the top over a dim (Stitch, 2026-12-12).
+    private lateinit var switcherOverlay: View
+    private lateinit var switcherItems: LinearLayout
+    private lateinit var tvSwitcherName: TextView
+    private lateinit var btnSwitcherManage: View
+    private val switcherAvatars = mutableListOf<AvatarImage>()
+
+    /** Back closes the open switcher; enabled only while it is open. */
+    private val switcherBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeSwitcher()
+    }
 
     /**
-     * The profile card's peek in pixels, measured from where its buttons
-     * start ([measureProfilePeek]); 0 until the card has been laid out,
-     * when [PROFILE_SHEET_PEEK_DP] stands in.
+     * The collapsed sheet's height in pixels, measured to where its first
+     * hidden part starts ([measureSheetPeek]); 0 until the sheet has been
+     * laid out, when the fixed peeks stand in.
      */
-    private var profilePeekPx = 0
+    private var sheetPeekPx = 0
+
+    /** The panic look last applied ([renderPanicChrome]); null before the first. */
+    private var appliedPanicChrome: Boolean? = null
 
     /**
      * The band the sheet was last rendered for, so it collapses to its peek
@@ -204,7 +254,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * sheet a restore brought back expanded.
      */
     private var sheetBandId: String? = null
-    private var switcherPopup: PopupWindow? = null
 
     /**
      * Whether the map was last active ([TrackUiState.mapActive]), so the
@@ -290,6 +339,16 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         OsmdroidConfig.apply(requireContext())
     }
 
+    /**
+     * Track's views, and every row built later from this inflater, are
+     * inflated with text 10% smaller than the rest of the app's
+     * ([TrackTextScale], 2026-12-12).
+     */
+    override fun onGetLayoutInflater(savedInstanceState: Bundle?): LayoutInflater {
+        val inflater = super.onGetLayoutInflater(savedInstanceState)
+        return inflater.cloneInContext(TrackTextScale.wrap(inflater.context))
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -298,10 +357,46 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         cardWearerSwitcher  = view.findViewById(R.id.track_wearer_switcher)
         tvWearerName        = view.findViewById(R.id.tv_wearer_name)
         btnNavigate         = view.findViewById(R.id.track_navigate_button)
+        switcherDot         = view.findViewById(R.id.view_track_switcher_dot)
+        topScrim            = view.findViewById(R.id.view_track_top_scrim)
 
         cardWearerSwitcher.setOnClickListener {
-            lastState?.let { showSwitcherDropdown(it) }
+            lastState?.let { showSwitcher(it) }
         }
+
+        // The switcher sheet: the dim and the open pill close it, its bell
+        // and gear do what the top row's do, and Back closes it too.
+        switcherOverlay = view.findViewById(R.id.fl_track_switcher)
+        switcherItems = view.findViewById(R.id.ll_circle_switcher_items)
+        tvSwitcherName = view.findViewById(R.id.tv_track_switcher_name)
+        btnSwitcherManage = view.findViewById(R.id.btn_switcher_manage_circle)
+        view.findViewById<View>(R.id.view_track_switcher_scrim).setOnClickListener { closeSwitcher() }
+        view.findViewById<View>(R.id.card_track_switcher_pill).setOnClickListener { closeSwitcher() }
+        view.findViewById<View>(R.id.btn_track_switcher_notifications).setOnClickListener {
+            closeSwitcher()
+            homeViewModel.onNotificationsClicked()
+        }
+        view.findViewById<View>(R.id.btn_track_switcher_settings).setOnClickListener {
+            closeSwitcher()
+            homeViewModel.onSettingsClicked()
+        }
+        view.findViewById<View>(R.id.btn_switcher_join_circle).setOnClickListener {
+            closeSwitcher()
+            viewModel.onJoinCircleClicked()
+        }
+        btnSwitcherManage.setOnClickListener {
+            val state = lastState
+            closeSwitcher()
+            // The own band: its Circle (the first, in the old several-Circle
+            // data); a guarded band: that Circle's.
+            val owned = state?.ownedCircles?.firstOrNull()
+            if (state?.selectedView is TrackView.Own && owned != null) {
+                viewModel.onManageOwnedCircleClicked(owned.id)
+            } else {
+                viewModel.onManageCircleClicked()
+            }
+        }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, switcherBack)
 
         // The emergency-contact prompt, its own small card since the status
         // card went (2026-12-07).
@@ -319,19 +414,17 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         alertReminder.setOnClickListener { homeViewModel.onAlertReminderClicked() }
         btnAlertReminder.setOnClickListener { homeViewModel.onAlertReminderClicked() }
 
-        cardCheckIn        = view.findViewById(R.id.card_track_checkin)
+        cardCheckIn        = view.findViewById<MaterialCardView>(R.id.card_track_checkin)
         cardCheckIn?.setOnClickListener { viewModel.onSignalClicked() }
         tvCheckIn          = view.findViewById(R.id.track_checkin_pill)
         ivCheckInStatus    = view.findViewById(R.id.iv_track_checkin_status)
         flCheckInIndicator = view.findViewById(R.id.fl_track_checkin_indicator)
         tvCheckInLabel     = view.findViewById(R.id.tv_track_checkin_label)
-        llSignalExtra      = view.findViewById(R.id.ll_track_signal_extra)
-        ivSignalNoLocation = view.findViewById(R.id.iv_track_signal_no_location)
-        tvSignalExtra      = view.findViewById(R.id.tv_track_signal_extra)
 
         spaceSheetPeek = view.findViewById(R.id.space_track_sheet_peek)
         sheetPanel = view.findViewById(R.id.track_recent_alerts_panel)
-        sheetBehavior = runCatching { BottomSheetBehavior.from(sheetPanel) }.getOrNull()
+        sheetHandle = sheetPanel.findViewById(R.id.track_recent_alerts_drag_handle)
+        sheetBehavior = runCatching { BottomSheetBehavior.from<View>(sheetPanel) }.getOrNull()
         llCirclePanel = sheetPanel.findViewById(R.id.ll_track_circle_panel)
         tvCircleMembersTitle = sheetPanel.findViewById(R.id.tv_track_circle_members_title)
         tvCircleMembersError = sheetPanel.findViewById(R.id.tv_track_circle_members_error)
@@ -353,18 +446,30 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         ivProfileBattery = sheetPanel.findViewById(R.id.iv_track_profile_battery)
         tvProfileBattery = sheetPanel.findViewById(R.id.tv_track_profile_battery)
         tvProfilePlace = sheetPanel.findViewById(R.id.tv_track_profile_place)
+        llProfileStatus = sheetPanel.findViewById(R.id.ll_track_profile_status)
+        viewProfileStatusDot = sheetPanel.findViewById(R.id.view_track_profile_status_dot)
         tvProfileStatus = sheetPanel.findViewById(R.id.tv_track_profile_status)
+        llProfileCheckIn = sheetPanel.findViewById(R.id.ll_track_profile_checkin)
         tvProfileCheckIn = sheetPanel.findViewById(R.id.tv_track_profile_checkin)
         btnProfileSeeMembers = sheetPanel.findViewById(R.id.btn_track_profile_see_members)
+        btnProfileViewAlerts = sheetPanel.findViewById(R.id.btn_track_profile_view_alerts)
+        btnProfileTrackIncident = sheetPanel.findViewById(R.id.btn_track_profile_track_incident)
         llProfileActions = sheetPanel.findViewById(R.id.ll_track_profile_actions)
-        // The card's height changes with its chips (none for a band that has
-        // sent nothing yet), so its peek is measured after every layout.
-        llSheetProfile.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            measureProfilePeek()
+        llProfileChips = sheetPanel.findViewById(R.id.ll_track_profile_chips)
+        flProfilePanicBadge = sheetPanel.findViewById(R.id.fl_track_profile_panic_badge)
+        cardProfilePanic = sheetPanel.findViewById(R.id.card_track_profile_panic)
+        tvProfilePanicDetail = sheetPanel.findViewById(R.id.tv_track_profile_panic_detail)
+        viewProfileActionsDivider = sheetPanel.findViewById(R.id.view_track_profile_actions_divider)
+        // Either content's height changes with what it holds (chips, the
+        // members strip, the font size), so the peek is measured after every
+        // layout of the sheet.
+        sheetPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            measureSheetPeek()
         }
         // View alerts: Alert history, which already follows the band Track shows.
-        sheetPanel.findViewById<Button>(R.id.btn_track_profile_view_alerts)
-            .setOnClickListener { homeViewModel.onSeeAllAlertsClicked() }
+        btnProfileViewAlerts.setOnClickListener { homeViewModel.onSeeAllAlertsClicked() }
+        // Track incident (a panic): the panic's Incident view.
+        btnProfileTrackIncident.setOnClickListener { viewModel.onViewIncidentClicked() }
         btnProfileSeeMembers.setOnClickListener {
             viewModel.onSeeMembersClicked()
             // Revealed members need the room: open the sheet to show them.
@@ -385,8 +490,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // MapTiler's required credits: shown now, then collapsed to an ⓘ.
         // The logo beside them stays.
         mapLogo = view.findViewById(R.id.track_map_logo)
+        // The credits keep their own size: never under 10 sp (docs/osmdroid.md §4.6),
+        // so Track's smaller text (TrackTextScale) is undone for them.
+        val credits = view.findViewById<TextView>(R.id.track_map_attribution)
+        credits.setTextSize(TypedValue.COMPLEX_UNIT_PX, TrackTextScale.unscaledPx(credits.textSize))
         attribution = MapAttribution(
-            view.findViewById(R.id.track_map_attribution),
+            credits,
             view.findViewById(R.id.track_map_attribution_info),
             mapLogo
         )
@@ -402,9 +511,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
         setUpMap(savedInstanceState)
 
-        view.findViewById<ImageButton>(R.id.ib_track_notifications)
-            .setOnClickListener { homeViewModel.onNotificationsClicked() }
-        view.findViewById<ImageButton>(R.id.ib_track_settings)
+        btnNotifications = view.findViewById(R.id.ib_track_notifications)
+        btnNotifications.setOnClickListener { homeViewModel.onNotificationsClicked() }
+        view.findViewById<View>(R.id.ib_track_settings)
             .setOnClickListener { homeViewModel.onSettingsClicked() }
         btnLayers = view.findViewById(R.id.track_layers_button)
         btnLayers.setOnClickListener { showLayerPicker() }
@@ -489,8 +598,16 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // There is no map yet if this arrives before the view is built - a
         // restore the host hides on its way to another tab.
         if (view == null) return
-        // Leaving Track takes a tapped signal off the map (TrackViewModel.onTrackHidden).
-        if (hidden) viewModel.onTrackHidden()
+        // Leaving Track takes a tapped signal off the map (TrackViewModel.onTrackHidden)
+        // and closes the switcher.
+        if (hidden) {
+            viewModel.onTrackHidden()
+            closeSwitcher()
+        } else {
+            // Back on Track: the signal stub shows again, for its full time.
+            stubTimer.reset()
+            renderStubVisibility()
+        }
         if (hidden) mapView.onPause() else if (isResumed) mapView.onResume()
     }
 
@@ -524,10 +641,15 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * MapView has to be detached by hand or the Fragment's view leaks with it.
      */
     override fun onDestroyView() {
+        cardCheckIn?.removeCallbacks(stubTimeUp)
+        cardCheckIn?.animate()?.cancel()
+        // A new view starts with the stub shown.
+        stubTimer.reset()
         // Detaches every overlay too: the face, the pin folder and each pin.
-        switcherPopup?.dismiss()
-        switcherPopup = null
-        profilePeekPx = 0
+        releaseSwitcherAvatars()
+        switcherBack.isEnabled = false
+        sheetPeekPx = 0
+        appliedPanicChrome = null
         sheetBandId = null
         mapActive = null
         mapView.onDetach()
@@ -749,9 +871,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * having zoomed to a fix, touches the map.
      */
     private fun showFix(location: Alert.Location) {
-        val bandMarker = marker ?: Marker(mapView).also {
+        val bandMarker = marker ?: FaceMarker(mapView).also {
             bandIcon?.let { icon -> it.icon = icon }
             it.setAnchor(markerIcon.anchorU, markerIcon.anchorV)
+            // The bubble opens over the ring, not over the halos round it.
+            it.setInfoWindowAnchor(markerIcon.anchorU, markerIcon.infoAnchorV)
             it.title = getString(R.string.label_track_marker_title)
             // Its own bubble, for "View incident"; the tap still opens it as before.
             it.setInfoWindow(bandBubble)
@@ -778,16 +902,19 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
-     * A stale face is faded as well as grey and dashed ([PinStyle.STALE]);
-     * an unanswered panic, and an acknowledged one, never are. Set only on a
-     * change.
+     * The band's face marker. Its picture is about 100 dp square, most of it
+     * the soft halos ([BandMarkerIcon]), so a tap counts only on the face
+     * itself: an alert pin under a halo stays reachable. The face is never
+     * faded (2026-12-12): a stale one is grey in a grey ring.
      */
-    private fun applyPinFade(style: PinStyle) {
-        val face = marker ?: return
-        val alpha = if (style == PinStyle.STALE) STALE_PIN_ALPHA else 1f
-        if (face.alpha == alpha) return
-        face.alpha = alpha
-        mapView.invalidate()
+    private inner class FaceMarker(mapView: MapView) : Marker(mapView) {
+        override fun hitTest(event: MotionEvent, mapView: MapView): Boolean {
+            val tip = mapView.projection.toPixels(position, null)
+            val dx = event.x - tip.x
+            val dy = event.y - (tip.y - markerIcon.faceCenterAbovePx)
+            val r = markerIcon.hitRadiusPx
+            return dx * dx + dy * dy <= r * r
+        }
     }
 
     /**
@@ -818,7 +945,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             it.setOnMarkerClickListener { _, _ -> true }
             it.textLabelBackgroundColor = requireContext().getColor(R.color.map_attribution_bg)
             it.textLabelForegroundColor = requireContext().getColor(R.color.map_attribution_text)
-            it.textLabelFontSize = (STALE_LABEL_TEXT_SP * resources.displayMetrics.scaledDensity).toInt()
+            it.textLabelFontSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                STALE_LABEL_TEXT_SP * TrackTextScale.FACTOR,
+                resources.displayMetrics
+            ).toInt()
             addUnderTapWatcher(it)
             staleLabelMarker = it
         }
@@ -872,6 +1003,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     private fun render(state: TrackUiState) {
         lastState = state
+        renderPanicChrome(state.panicChrome)
         renderWearerSwitcher(state)
         renderContactPrompt()
         renderMapActive(state.bandOnMap)
@@ -881,18 +1013,18 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
         renderSignal(state)
+        renderStubVisibility()
         btnNavigate.isEnabled = state.navigateEnabled
 
         // Before showFix, so a marker created now gets the face. Draws nothing
         // when the face and its ring are the same as last time: red for an
-        // unanswered panic, grey and dashed once stale (TrackUiState.pinStyle).
+        // unanswered panic, grey once stale (TrackUiState.pinStyle).
         markerIcon.bind(state.markerFace, BandMarkerIcon.RingStyle.of(state.pinStyle))
         // The band's last known position, however old (2026-12-11, notice
         // 1.7), or a tapped signal's place; nothing only when the band has
         // never sent coordinates (TrackUiState.mapLocation).
         val location = state.mapLocation
         if (location != null) showFix(location) else removeMarker()
-        applyPinFade(state.pinStyle)
         renderStaleLabel(state)
 
         renderSheet(state)
@@ -964,6 +1096,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
         val bandId = state.selectedView?.bandId
         if (sheetBandId != null && bandId != sheetBandId) {
+            sheetPeekPx = 0
             sheetBehavior?.state = BottomSheetBehavior.STATE_COLLAPSED
         }
         if (bandId != null) sheetBandId = bandId
@@ -972,29 +1105,44 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     /**
      * A guarded wearer's profile card: name and battery, where the band was
      * last and when, its status in the Device tab's words (never "Online"),
-     * and its last check-in's time when it ever checked in.
+     * and its last check-in's time when it ever checked in. During an
+     * unanswered panic ([TrackUiState.showProfilePanic], Stitch
+     * home_track_watcher_alert): a red badge before the name, the battery
+     * pill in red, "Panic triggered" in place of the chips, and Track
+     * incident in place of the two buttons.
      */
     private fun renderProfileSheet(state: TrackUiState) {
         val context = requireContext()
         val view = state.selectedView as? TrackView.Guarding
+        val panic = state.showProfilePanic
         tvProfileName.text = state.wearerName
             ?: view?.circle?.ownerName?.ifBlank { null }
             ?: getString(R.string.label_track_wearer_unknown)
+        flProfilePanicBadge.isVisible = panic
 
-        // Battery: the alert rows' symbol and colour, orange text when low.
+        // Battery: the alert rows' symbol and colour, orange text when low;
+        // red in a red ring during a panic.
         val battery = state.battery
         llProfileBattery.isVisible = battery != null
         if (battery != null) {
+            llProfileBattery.setBackgroundResource(if (panic) R.drawable.bg_pill_panic else R.drawable.bg_pill_variant)
             ivProfileBattery.setImageResource(AlertFormatting.batteryIcon(battery))
-            ivProfileBattery.imageTintList =
-                ColorStateList.valueOf(context.getColor(AlertFormatting.batteryColor(battery)))
+            ivProfileBattery.imageTintList = ColorStateList.valueOf(
+                context.getColor(if (panic) R.color.alert_panic else AlertFormatting.batteryColor(battery))
+            )
             tvProfileBattery.text = getString(
                 if (battery.isCharging) R.string.label_alert_battery_level_charging
                 else R.string.label_alert_battery_level,
                 battery.percent
             )
             tvProfileBattery.setTextColor(
-                context.getColor(if (state.profileBatteryLow) R.color.alert_low_battery else R.color.text_primary)
+                context.getColor(
+                    when {
+                        panic -> R.color.alert_panic
+                        state.profileBatteryLow -> R.color.alert_low_battery
+                        else -> R.color.text_primary
+                    }
+                )
             )
             llProfileBattery.contentDescription = getString(
                 if (battery.isCharging) R.string.label_alert_battery_charging
@@ -1018,27 +1166,72 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
         }
 
-        // Status: the Device tab's wording, green while reporting.
+        // Status: short words that fit the chip (2026-12-12), "Reporting" or
+        // "Seen 2h ago", never "Online"; TalkBack gets the Device tab's full
+        // wording. Green with a brand dot while reporting, grey otherwise.
         val status = state.profileStatus
-        tvProfileStatus.isVisible = status != ProfileStatus.Hidden
+        llProfileStatus.isVisible = status != ProfileStatus.Hidden
         tvProfileStatus.text = when (status) {
+            ProfileStatus.Reporting -> getString(R.string.label_device_status_reporting)
+            is ProfileStatus.LastSeen -> shortAgo(
+                status.elapsed,
+                R.string.label_track_profile_seen,
+                R.string.label_track_profile_seen_now
+            )
+            ProfileStatus.LastSeenUnknown -> getString(R.string.label_track_profile_seen_unknown)
+            ProfileStatus.Hidden -> null
+        }
+        llProfileStatus.contentDescription = when (status) {
             ProfileStatus.Reporting -> getString(R.string.label_device_status_reporting)
             is ProfileStatus.LastSeen ->
                 getString(R.string.label_device_status_last_seen, elapsedText(status.elapsed))
             ProfileStatus.LastSeenUnknown -> getString(R.string.label_device_status_last_seen_unknown)
             ProfileStatus.Hidden -> null
         }
+        val reporting = status == ProfileStatus.Reporting
+        llProfileStatus.backgroundTintList = ColorStateList.valueOf(
+            context.getColor(if (reporting) R.color.green_tint else R.color.offline_tint)
+        )
+        viewProfileStatusDot.backgroundTintList = ColorStateList.valueOf(
+            context.getColor(if (reporting) R.color.brand_primary else R.color.offline)
+        )
         tvProfileStatus.setTextColor(
-            context.getColor(if (status == ProfileStatus.Reporting) R.color.success_green else R.color.text_secondary)
+            context.getColor(if (reporting) R.color.brand_primary_dark else R.color.text_secondary)
         )
 
-        // Check-in: only when the band has ever checked in.
-        val checkIn = state.profileCheckIn
-        tvProfileCheckIn.isVisible = checkIn != null
+        // Check-in: only when the band has ever checked in. "Check-in 3h ago"
+        // (2026-12-12): shorter than a clock time, and right for one days old.
+        val checkIn = state.lastCheckIn
+        llProfileCheckIn.isVisible = checkIn != null
         if (checkIn != null) {
-            val time = AlertFormatting.clockTime(checkIn.timestamp)
-            tvProfileCheckIn.text = getString(R.string.label_track_profile_checkin, time)
-            tvProfileCheckIn.contentDescription = getString(R.string.cd_track_profile_checkin, time)
+            val elapsed = checkIn.elapsed
+            tvProfileCheckIn.text = if (elapsed == null) {
+                getString(R.string.label_track_profile_checkin_unknown)
+            } else {
+                shortAgo(elapsed, R.string.label_track_profile_checkin, R.string.label_track_profile_checkin_now)
+            }
+            llProfileCheckIn.contentDescription = getString(
+                R.string.cd_track_profile_checkin,
+                elapsed?.let(::elapsedText) ?: AlertFormatting.formatTimestamp(checkIn.alert.timestamp)
+            )
+        }
+
+        // The panic's own card and button, in place of the chips and the two.
+        llProfileChips.isVisible = !panic && (status != ProfileStatus.Hidden || checkIn != null)
+        cardProfilePanic.isVisible = panic
+        viewProfileActionsDivider.isVisible = !panic
+        btnProfileViewAlerts.isVisible = !panic
+        btnProfileSeeMembers.isVisible = !panic
+        btnProfileTrackIncident.isVisible = panic
+        val bandPanic = state.bandPanic
+        if (panic && bandPanic != null) {
+            val time = AlertFormatting.clockTime(bandPanic.timestamp)
+            val onIt = state.signalOnIt
+            tvProfilePanicDetail.text = if (onIt == null) {
+                getString(R.string.label_track_profile_panic_detail, time)
+            } else {
+                getString(R.string.label_track_profile_panic_detail_on_it, time, OnItText.of(context, onIt))
+            }
         }
 
         btnProfileSeeMembers.setText(
@@ -1060,26 +1253,62 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     }
 
     /**
-     * The profile card's peek: from the sheet's top edge down to where its
-     * buttons start, so collapsed it shows the name, the address and the
-     * chips, and never a slice of View alerts or See members. Measured,
-     * because the chips come and go (a band that has sent nothing has none)
-     * and the text grows with the font size. Applied on the next frame,
-     * never inside the layout pass that measured it.
+     * The collapsed sheet ends where its first hidden part starts, measured
+     * because what the sheet holds comes and goes and grows with the font:
+     * - the profile card: at the hairline over its buttons, so collapsed it
+     *   shows the name, the address and the chips (Stitch
+     *   home_track_watcher_collapsed); during a panic, at its foot, so the
+     *   panic card and Track incident always show;
+     * - the own band with a Circle: at the recent alerts' header, so
+     *   collapsed it shows the members (home_track_wearer_collapsed);
+     * - with no Circle: the fixed peek, the handle and the alerts' header.
+     * Applied on the next frame, never inside the layout pass that measured it.
      */
-    private fun measureProfilePeek() {
-        if (!llSheetProfile.isVisible || llProfileActions.height == 0) return
+    private fun measureSheetPeek() {
+        val state = lastState ?: return
+        val px = when {
+            state.showProfileSheet && state.showProfilePanic ->
+                bottomInSheet(llProfileActions)?.let { it + sheetPanelBottomPadding() }
+            state.showProfileSheet -> topInSheet(viewProfileActionsDivider)
+            llCirclePanel.isVisible -> topInSheet(llRecentAlertsHeader)
+            else -> null
+        } ?: return
+        if (px <= 0 || px == sheetPeekPx) return
+        sheetPeekPx = px
+        sheetPanel.post { if (view != null) renderSheetPeek() }
+    }
+
+    /** Where [child] starts, in pixels from the sheet's top edge; null before it is laid out. */
+    private fun topInSheet(child: View): Int? {
+        if (!child.isVisible || child.height == 0) return null
         var top = 0
-        var child: View = llProfileActions
-        while (child !== sheetPanel) {
-            top += child.top
-            child = child.parent as? View ?: return
+        var at: View = child
+        while (at !== sheetPanel) {
+            top += at.top
+            at = at.parent as? View ?: return null
         }
-        if (top <= 0 || top == profilePeekPx) return
-        profilePeekPx = top
-        llSheetProfile.post {
-            if (view != null && llSheetProfile.isVisible) applySheetPeek(profilePeekPx)
+        return top
+    }
+
+    private fun bottomInSheet(child: View): Int? = topInSheet(child)?.let { it + child.height }
+
+    private fun sheetPanelBottomPadding(): Int =
+        (sheetPanel.getChildAt(0) as? View)?.paddingBottom ?: 0
+
+    /** The peek for what the sheet shows now: measured when it has been, else the fixed one. */
+    private fun renderSheetPeek() {
+        val state = lastState ?: return
+        val hasCircle = state.membersCircleId != null
+        val fixedDp = when {
+            state.showProfileSheet -> PROFILE_SHEET_PEEK_DP
+            hasCircle -> CIRCLE_SHEET_PEEK_DP
+            else -> PERSONAL_SHEET_PEEK_DP
         }
+        val measured = state.showProfileSheet || hasCircle
+        applySheetPeek(
+            if (measured && sheetPeekPx > 0) sheetPeekPx
+            else (fixedDp * resources.displayMetrics.density).toInt()
+        )
     }
 
     /**
@@ -1089,17 +1318,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      */
     private fun renderCircleBottomSheet(state: TrackUiState) {
         val hasCircle = state.membersCircleId != null
-        llCirclePanel.isVisible = hasCircle
-
-        val peekDp = when {
-            state.showProfileSheet -> PROFILE_SHEET_PEEK_DP
-            hasCircle -> CIRCLE_SHEET_PEEK_DP
-            else -> PERSONAL_SHEET_PEEK_DP
+        if (llCirclePanel.isVisible != hasCircle) {
+            // What is measured changes: measure afresh.
+            sheetPeekPx = 0
+            llCirclePanel.isVisible = hasCircle
         }
-        val peekPx =
-            if (state.showProfileSheet && profilePeekPx > 0) profilePeekPx
-            else (peekDp * resources.displayMetrics.density).toInt()
-        applySheetPeek(peekPx)
+        renderSheetPeek()
         if (!hasCircle) return
 
         val members = state.circleMembers.map { memberUi(it, state) }
@@ -1124,6 +1348,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             deviceId = member.deviceId,
             isCurrentUser = member.isCurrentUser,
             face = BandMarkerFace.ofMember(name = member.displayName, photoUrl = member.photoUrl),
+            isPrimary = member.isPrimary,
             hasReported = isWearer && state.hasReported,
             isOnline = isWearer && state.isOnline,
             latestAlert = if (isWearer && state.panicActive) state.bandPanic else null
@@ -1285,22 +1510,20 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 val type = signal.type
                 Triple(
                     when (type) {
-                        AlertType.CHECKIN -> getString(R.string.label_track_checkin_header)
-                        // Red, amber or green with the panic's answer (2026-12-11),
-                        // always with the panic icon, so the stub never hides that
-                        // the last thing the band sent was a panic.
-                        AlertType.PANIC -> getString(
-                            when (state.signalPanicAnswer) {
-                                PanicAnswer.ACKNOWLEDGED -> R.string.label_track_signal_panic_acknowledged
-                                PanicAnswer.RESOLVED -> R.string.label_track_signal_panic_resolved
-                                else -> R.string.label_track_signal_panic
-                            }
-                        )
-                        // "Low battery · 15%", or plain "Low battery" with no reading.
+                        AlertType.CHECKIN -> getString(R.string.label_track_signal_checkin)
+                        // The panic's answer in the words, its colour in the
+                        // pill (2026-12-11); always with the panic icon, so
+                        // the stub never hides that the band sent a panic.
+                        AlertType.PANIC -> when (state.signalPanicAnswer) {
+                            PanicAnswer.ACKNOWLEDGED -> acknowledgedText(onIt)
+                            PanicAnswer.RESOLVED -> getString(R.string.label_track_signal_resolved)
+                            else -> getString(R.string.label_track_signal_panic)
+                        }
+                        // "Battery 15%", or "Low battery" with no reading.
                         AlertType.LOW_BATTERY -> state.signalBatteryPercent
-                            ?.let { getString(R.string.label_track_signal_low_battery, it) }
+                            ?.let { getString(R.string.label_track_signal_battery, it) }
                             ?: getString(AlertFormatting.typeLabel(type))
-                        else -> getString(AlertFormatting.typeLabel(type))
+                        else -> getString(R.string.label_track_signal_alert)
                     },
                     when (state.signalPanicAnswer) {
                         // The Acknowledged and Resolved chips' colours (rows, Incident view).
@@ -1311,60 +1534,104 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     if (type == AlertType.CHECKIN) R.drawable.ic_check_circle else AlertFormatting.typeIcon(type)
                 )
             }
-            TrackSignal.NoBand -> Triple(getString(R.string.label_track_signal_no_band), R.color.text_secondary, R.drawable.ic_info)
-            TrackSignal.Loading -> Triple(getString(R.string.label_track_signal_header), R.color.text_hint, R.drawable.ic_history)
-            TrackSignal.None -> Triple(getString(R.string.label_track_signal_header), R.color.text_secondary, R.drawable.ic_info)
-            TrackSignal.Unavailable -> Triple(getString(R.string.label_track_signal_header), R.color.rule_unmet, R.drawable.ic_warning)
+            TrackSignal.NoBand -> Triple(getString(R.string.label_track_signal_join), R.color.text_secondary, R.drawable.ic_info)
+            TrackSignal.Loading -> Triple(getString(R.string.label_track_signal_loading), R.color.text_hint, R.drawable.ic_history)
+            TrackSignal.None -> Triple(getString(R.string.label_track_signal_none), R.color.text_secondary, R.drawable.ic_info)
+            TrackSignal.Unavailable -> Triple(getString(R.string.label_track_signal_unavailable), R.color.rule_unmet, R.drawable.ic_warning)
         }
+        // One line (2026-12-12): "Check-in · 5m". Only a message from the band
+        // has a time, and only when its timestamp could be read.
         tvCheckInLabel?.text = header
-        // "just now · Ana is on it" for a panic someone acknowledged (Batch C1).
-        tvCheckIn.text = signalText(signal).let { time ->
-            if (onIt == null) time else getString(R.string.label_track_signal_on_it, time, OnItText.of(context, onIt))
-        }
+        val elapsed = (signal as? TrackSignal.Latest)?.elapsed
+        tvCheckIn.isVisible = elapsed != null
+        if (elapsed != null) tvCheckIn.text = getString(R.string.label_track_signal_time, shortElapsedText(elapsed))
 
+        // Solid red, its words and symbol in the surface colour, during an
+        // unanswered panic; otherwise the symbol on a pale circle of its colour.
+        val chrome = state.panicChrome
         val color = context.getColor(colorRes)
+        val onPanic = context.getColor(R.color.on_panic)
         ivCheckInStatus?.let { iv ->
             iv.setImageResource(iconRes)
-            iv.imageTintList = ColorStateList.valueOf(color)
+            iv.imageTintList = ColorStateList.valueOf(if (chrome) onPanic else color)
         }
-        flCheckInIndicator?.backgroundTintList =
-            ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x29))
-
-        // The second line: the band has never sent coordinates (so the map is
-        // empty), the battery at 20% or below under a check-in or an unanswered
-        // panic (in orange), or the last check-in under another signal.
-        val lastCheckIn = state.lastCheckInLine
-        val batteryLow = state.signalBatteryLow.takeUnless { state.noLocationYet }
-        val extra = when {
-            state.noLocationYet -> getString(R.string.label_track_signal_no_location)
-            batteryLow != null -> getString(R.string.label_track_signal_battery_low, batteryLow.percent)
-            lastCheckIn != null -> getString(R.string.label_track_signal_last_checkin, signalText(lastCheckIn))
-            else -> null
-        }
-        llSignalExtra?.isVisible = extra != null
-        ivSignalNoLocation?.isVisible = state.noLocationYet
-        tvSignalExtra?.text = extra
-        tvSignalExtra?.setTextColor(
-            context.getColor(if (batteryLow != null) R.color.alert_low_battery else R.color.text_secondary)
+        flCheckInIndicator?.backgroundTintList = ColorStateList.valueOf(
+            if (chrome) android.graphics.Color.TRANSPARENT else ColorUtils.setAlphaComponent(color, 0x29)
         )
+        val textColor = context.getColor(if (chrome) R.color.on_panic else R.color.text_primary)
+        tvCheckInLabel?.setTextColor(textColor)
+        tvCheckIn.setTextColor(textColor)
+        cardCheckIn?.setCardBackgroundColor(
+            context.getColor(if (chrome) R.color.alert_panic else R.color.surface_elevated)
+        )
+        cardCheckIn?.strokeWidth = if (chrome) 0 else (resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
         val tappable = signal is TrackSignal.Latest || signal == TrackSignal.NoBand
         cardCheckIn?.isClickable = tappable
-        cardCheckIn?.contentDescription = if (extra == null) {
-            getString(R.string.cd_track_signal, header, tvCheckIn.text)
+        // TalkBack gets the time in words: "5m" would be read as five metres.
+        cardCheckIn?.contentDescription =
+            if (elapsed == null) header else getString(R.string.cd_track_signal, header, elapsedText(elapsed))
+    }
+
+    /**
+     * An acknowledged panic on the stub: "Acknowledged by Ana", "Acknowledged
+     * by Ana +2", or plain "Acknowledged" with no name to give.
+     */
+    private fun acknowledgedText(onIt: OnIt?): String {
+        val name = onIt?.firstName ?: return getString(R.string.label_track_signal_acknowledged)
+        return if (onIt.others == 0) {
+            getString(R.string.label_track_signal_acknowledged_by, name)
         } else {
-            getString(R.string.cd_track_signal_with_extra, header, tvCheckIn.text, extra)
+            getString(R.string.label_track_signal_acknowledged_by_more, name, onIt.others)
         }
     }
 
-    /** The stub's second line. [Elapsed] becomes text here, since a ViewModel cannot reach a `plurals`. */
-    private fun signalText(signal: TrackSignal): String = when (signal) {
-        TrackSignal.Loading -> getString(R.string.label_track_signal_loading)
-        TrackSignal.NoBand -> getString(R.string.action_join_circle)
-        TrackSignal.None -> getString(R.string.label_track_signal_none)
-        TrackSignal.Unavailable -> getString(R.string.label_track_signal_unavailable)
-        is TrackSignal.Latest -> signal.elapsed?.let(::elapsedText)
-            ?: getString(R.string.label_track_signal_time_unknown)
+    /**
+     * A chip's short age (2026-12-12): [agoRes] around "5m", "2h" or "3d"
+     * ("Seen 2h ago"), or [nowRes] under a minute ("Seen just now").
+     */
+    private fun shortAgo(elapsed: Elapsed, agoRes: Int, nowRes: Int): String =
+        if (elapsed is Elapsed.Seconds) getString(nowRes) else getString(agoRes, shortElapsedText(elapsed))
+
+    /** The stub's short time: "now", "5m", "2h", "3d" (2026-12-12). */
+    private fun shortElapsedText(elapsed: Elapsed): String = when (elapsed) {
+        is Elapsed.Seconds -> getString(R.string.label_track_time_now)
+        is Elapsed.Minutes -> getString(R.string.label_track_time_minutes, elapsed.value.toInt())
+        is Elapsed.Hours -> getString(R.string.label_track_time_hours, elapsed.value.toInt())
+        is Elapsed.Days -> getString(R.string.label_track_time_days, elapsed.value.toInt())
+    }
+
+    /**
+     * Shows the signal stub, or fades it away once its time is up
+     * ([SignalStubTimer]): a message from the band and "Nothing recent" for
+     * 12 s, since the sheet says the same; loading, a failed read and "Join
+     * Circle" for as long as they last. Hidden means invisible, not gone, so
+     * the re-centre button stacked on it never moves; an invisible view
+     * takes no taps.
+     */
+    private fun renderStubVisibility() {
+        val card = cardCheckIn ?: return
+        val state = lastState ?: return
+        val key = SignalStubTimer.keyOf(state.signal, state.selectedView?.bandId, state.signalPanicAnswer)
+        card.removeCallbacks(stubTimeUp)
+        when (val decision = stubTimer.decide(key, SystemClock.elapsedRealtime())) {
+            is SignalStubTimer.Decision.Show -> {
+                if (card.visibility != View.VISIBLE || card.alpha < 1f) {
+                    card.animate().cancel()
+                    card.visibility = View.VISIBLE
+                    card.animate().alpha(1f).setDuration(STUB_FADE_IN_MS).start()
+                }
+                decision.hideInMs?.let { card.postDelayed(stubTimeUp, it) }
+            }
+            SignalStubTimer.Decision.Hide -> {
+                if (card.visibility == View.VISIBLE) {
+                    card.animate().cancel()
+                    card.animate().alpha(0f).setDuration(STUB_FADE_OUT_MS)
+                        .withEndAction { card.visibility = View.INVISIBLE }
+                        .start()
+                }
+            }
+        }
     }
 
     /** "just now", "5 min ago", "2 hr ago", "3 days ago": the alert rows' wording. */
@@ -1391,6 +1658,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
+            // The band has never sent coordinates, so there is no face: said
+            // here since the signal stub lost its second line (2026-12-12).
+            state.noLocationYet -> getString(R.string.label_track_signal_no_location)
             // No panic, no tracking session, nothing tapped: the empty map
             // needs no label (its "No active alert" was removed 2026-12-11).
             !state.bandOnMap -> null
@@ -1423,95 +1693,161 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         state.wearerLabels[view.key].orEmpty().ifEmpty { getString(R.string.label_track_wearer_unknown) }
 
     /**
-     * Opens the switcher as a dropdown under the top pill: the own band, then
-     * each Circle guarded, then Join a Circle and, when the view has a
-     * Circle, Manage. A tap outside or Back closes it.
+     * The panic look (Stitch home_track_watcher_alert, 2026-12-12), applied
+     * only when it changes: the top fade, the pill's dot and ring, the bell
+     * (ringing, in red), the layers and re-centre buttons, and the sheet's
+     * edge and handle, all red while [TrackUiState.panicChrome]. The signal
+     * stub follows it in [renderSignal]; the face is red by its own ring.
      */
-    private fun showSwitcherDropdown(state: TrackUiState) {
-        val menuView = layoutInflater.inflate(R.layout.dialog_circle_switcher, null)
+    private fun renderPanicChrome(panic: Boolean) {
+        if (panic == appliedPanicChrome) return
+        appliedPanicChrome = panic
+        val context = requireContext()
         val density = resources.displayMetrics.density
-        val width = minOf(
-            (SWITCHER_MAX_WIDTH_DP * density).toInt(),
-            resources.displayMetrics.widthPixels - (2 * SWITCHER_SIDE_MARGIN_DP * density).toInt()
+        topScrim.setBackgroundResource(
+            if (panic) R.drawable.bg_track_top_scrim_panic else R.drawable.bg_track_top_scrim
         )
-        // Focusable, so Back and an outside tap close it.
-        val popup = PopupWindow(menuView, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
-        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        popup.elevation = SWITCHER_ELEVATION_DP * density
-        popup.setOnDismissListener { switcherPopup = null }
 
-        val container = menuView.findViewById<LinearLayout>(R.id.ll_circle_switcher_items)
-        val strokePx = (2f * density).toInt()
+        switcherDot.backgroundTintList =
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.alert_panic else R.color.brand_primary))
+        cardWearerSwitcher.setStrokeColor(
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.alert_panic else R.color.map_control_stroke))
+        )
+        cardWearerSwitcher.strokeWidth = ((if (panic) 2f else 1f) * density).toInt()
+
+        btnNotifications.setIconResource(if (panic) R.drawable.ic_notifications_active else R.drawable.ic_notifications)
+        btnNotifications.iconTint =
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.alert_panic else R.color.text_primary))
+        btnNotifications.strokeColor =
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.panic_stroke_soft else R.color.map_control_stroke))
+
+        for (control in listOf(btnLayers, btnNavigate)) {
+            control.strokeColor = ColorStateList.valueOf(
+                context.getColor(if (panic) R.color.panic_stroke_soft else R.color.map_control_stroke)
+            )
+            control.iconTint = if (panic) {
+                ContextCompat.getColorStateList(context, R.color.map_control_icon_panic)
+            } else {
+                ContextCompat.getColorStateList(context, R.color.map_control_icon)
+            }
+        }
+
+        sheetPanel.setStrokeColor(
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.alert_panic else R.color.outline))
+        )
+        sheetPanel.strokeWidth = ((if (panic) 2f else 1f) * density).toInt()
+        sheetHandle.imageTintList =
+            ColorStateList.valueOf(context.getColor(if (panic) R.color.panic_stroke_faint else R.color.outline))
+    }
+
+    /**
+     * Opens the switcher (Stitch home_track_circle_selector): a sheet from
+     * the top over a dim, one row per view (the own band, then each wearer
+     * guarded), then Join circle and, when the view has a Circle, Manage
+     * circle. A tap on a row shows that band and closes it.
+     */
+    private fun showSwitcher(state: TrackUiState) {
+        releaseSwitcherAvatars()
+        switcherItems.removeAllViews()
+        tvSwitcherName.text = tvWearerName.text
 
         for (view in state.views) {
-            val row = layoutInflater.inflate(R.layout.item_circle_switcher_row, container, false)
+            val row = layoutInflater.inflate(R.layout.item_circle_switcher_row, switcherItems, false)
             val card = row.findViewById<MaterialCardView>(R.id.card_circle_switcher_row)
-            val icon = row.findViewById<ImageView>(R.id.iv_switcher_row_icon)
             val tvTitle = row.findViewById<TextView>(R.id.tv_switcher_row_title)
             val tvSubtitle = row.findViewById<TextView>(R.id.tv_switcher_row_subtitle)
-            val ivCheck = row.findViewById<ImageView>(R.id.iv_switcher_row_check)
+            val ring = row.findViewById<View>(R.id.view_switcher_row_ring)
+            val radio = row.findViewById<View>(R.id.view_switcher_row_radio)
+            val avatar = AvatarImage(
+                row.findViewById(R.id.iv_switcher_row_avatar),
+                row.findViewById(R.id.tv_switcher_row_initials)
+            )
+            switcherAvatars += avatar
+
+            val isActive = state.selectedView?.key == view.key
+            val face = switcherFace(state, view, isActive)
+            avatar.show(face.photoUrl, face.initials)
 
             when (view) {
                 is TrackView.Own -> {
-                    icon.setImageResource(R.drawable.ic_watch)
                     tvTitle.setText(R.string.label_circle_personal_mode)
-                    tvSubtitle.setText(R.string.label_circle_personal_subtitle)
+                    val count = state.ownedCircles.firstOrNull()?.memberCount ?: 0
+                    tvSubtitle.text = if (count > 0) {
+                        resources.getQuantityString(R.plurals.label_switcher_wearer_members, count, count)
+                    } else {
+                        getString(R.string.label_switcher_wearer)
+                    }
                 }
                 is TrackView.Guarding -> {
-                    tvTitle.text = wearerLabel(state, view)
-                    tvSubtitle.text = resources.getQuantityString(
-                        R.plurals.label_circle_members_count,
-                        view.circle.memberCount,
-                        view.circle.memberCount
-                    )
+                    tvTitle.text = getString(R.string.title_circle_of, wearerLabel(state, view))
+                    val count = view.circle.memberCount
+                    tvSubtitle.text =
+                        resources.getQuantityString(R.plurals.label_switcher_guardian_members, count, count)
                 }
             }
-            val isActive = state.selectedView?.key == view.key
-            ivCheck.isVisible = isActive
-            card.strokeWidth = if (isActive) strokePx else 0
+            styleSwitcherRow(card, tvSubtitle, ring, radio, isActive)
+            card.contentDescription = getString(R.string.cd_track_switcher_row, tvTitle.text, tvSubtitle.text)
+            card.isSelected = isActive
             card.setOnClickListener {
-                popup.dismiss()
+                closeSwitcher()
                 viewModel.onViewSelected(view.key)
             }
-            container.addView(row)
+            switcherItems.addView(row)
         }
 
-        menuView.findViewById<View>(R.id.btn_switcher_join_circle).setOnClickListener {
-            popup.dismiss()
-            viewModel.onJoinCircleClicked()
-        }
-        // On the own band, one Manage per Circle it owns (they share the
-        // band); on a guarded band, that Circle's.
-        val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
-        val manageOwned = menuView.findViewById<LinearLayout>(R.id.ll_switcher_manage_owned)
-        if (state.selectedView is TrackView.Own) {
-            btnManage.isVisible = false
-            for (circle in state.ownedCircles) {
-                val button = layoutInflater.inflate(
-                    R.layout.item_switcher_manage_button, manageOwned, false
-                ) as Button
-                button.text = getString(R.string.action_manage_circle)
-                button.setOnClickListener {
-                    popup.dismiss()
-                    viewModel.onManageOwnedCircleClicked(circle.id)
-                }
-                manageOwned.addView(button)
-            }
-        } else {
-            btnManage.isVisible = state.membersCircleId != null
-            btnManage.setOnClickListener {
-                popup.dismiss()
-                viewModel.onManageCircleClicked()
-            }
+        // Manage: the own band's Circle, or the guarded band's.
+        btnSwitcherManage.isVisible = when (state.selectedView) {
+            is TrackView.Own -> state.ownedCircles.isNotEmpty() || state.membersCircleId != null
+            else -> state.membersCircleId != null
         }
 
-        switcherPopup = popup
-        // Centred under the pill.
-        popup.showAsDropDown(
-            cardWearerSwitcher,
-            (cardWearerSwitcher.width - width) / 2,
-            (SWITCHER_GAP_DP * density).toInt()
+        switcherOverlay.isVisible = true
+        switcherBack.isEnabled = true
+    }
+
+    /** The chosen row green in a brand ring with a filled radio; the others grey. */
+    private fun styleSwitcherRow(
+        card: MaterialCardView,
+        subtitle: TextView,
+        ring: View,
+        radio: View,
+        active: Boolean
+    ) {
+        val context = requireContext()
+        val density = resources.displayMetrics.density
+        card.setCardBackgroundColor(context.getColor(if (active) R.color.switcher_row_active else R.color.switcher_row))
+        card.strokeColor = context.getColor(if (active) R.color.map_control_stroke else R.color.outline)
+        subtitle.setTextColor(context.getColor(if (active) R.color.brand_primary_dark else R.color.text_secondary))
+        (ring.background.mutate() as? android.graphics.drawable.GradientDrawable)?.setStroke(
+            ((if (active) 2f else 1f) * density).toInt().coerceAtLeast(1),
+            context.getColor(if (active) R.color.brand_primary else R.color.outline)
         )
+        radio.setBackgroundResource(if (active) R.drawable.bg_switcher_radio_checked else R.drawable.bg_switcher_radio)
+    }
+
+    /**
+     * A row's face: the session's for the own band; the wearer's photo for
+     * the band on screen (its members are read), else the wearer's initials
+     * (a Circle stores only the owner's name).
+     */
+    private fun switcherFace(state: TrackUiState, view: TrackView, active: Boolean): BandMarkerFace = when {
+        active -> state.markerFace
+        view is TrackView.Own -> state.ownFace
+        view is TrackView.Guarding -> BandMarkerFace.ofMember(name = view.circle.ownerName, photoUrl = null)
+        else -> state.markerFace
+    }
+
+    private fun closeSwitcher() {
+        if (view == null) return
+        switcherBack.isEnabled = false
+        if (!switcherOverlay.isVisible) return
+        switcherOverlay.isVisible = false
+        releaseSwitcherAvatars()
+    }
+
+    private fun releaseSwitcherAvatars() {
+        switcherAvatars.forEach { it.dispose() }
+        switcherAvatars.clear()
     }
 
     // ── Events ────────────────────────────────────────────────────────────────
@@ -1551,12 +1887,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
     private companion object {
         const val TAG = "TrackFragment"
 
-        /** The switcher dropdown: its size, shadow and gap under the pill. */
-        const val SWITCHER_MAX_WIDTH_DP = 320f
-        const val SWITCHER_SIDE_MARGIN_DP = 16f
-        const val SWITCHER_ELEVATION_DP = 8f
-        const val SWITCHER_GAP_DP = 8f
-
         /** D5: Cebu City, the default view before the band has ever reported. */
         const val DEFAULT_LAT = 10.3157
         const val DEFAULT_LNG = 123.8854
@@ -1568,23 +1898,27 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
          */
         const val FIX_ZOOM = 16.0
 
-        /** How opaque a stale face is ([PinStyle.STALE]). DESIGN: Jul */
-        const val STALE_PIN_ALPHA = 0.6f
-
         /** The "Last seen" label's text size; above the 10 sp floor the credits keep. */
         const val STALE_LABEL_TEXT_SP = 12f
+
+        /** The signal stub's fades ([renderStubVisibility]). DESIGN: Jul */
+        const val STUB_FADE_IN_MS = 200L
+        const val STUB_FADE_OUT_MS = 400L
 
         /** How long the re-centre's pan and zoom take. */
         const val RECENTER_ANIMATION_MS = 600L
 
-        /** Bottom sheet peek height without and with the Circle's members. */
+        /**
+         * Bottom sheet peek height without and with the Circle's members;
+         * the second stands in until the sheet is measured ([measureSheetPeek]).
+         */
         const val PERSONAL_SHEET_PEEK_DP = 96f
         const val CIRCLE_SHEET_PEEK_DP = 172f
 
         /**
          * The profile card's peek (2026-12-11) before the card is first laid
          * out; after that it is measured to end above the buttons
-         * ([measureProfilePeek]). DESIGN: Jul
+         * ([measureSheetPeek]).
          */
         const val PROFILE_SHEET_PEEK_DP = 140f
 

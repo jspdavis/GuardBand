@@ -135,6 +135,13 @@ data class TrackUiState(
     val markerFace: BandMarkerFace = BandMarkerFace(photoUrl = null, initials = ""),
 
     /**
+     * The signed-in account's own face (photo or initials), for the
+     * switcher's "My band" row while another band is on screen. Set once,
+     * from the session, like [markerFace]'s first value.
+     */
+    val ownFace: BandMarkerFace = BandMarkerFace(photoUrl = null, initials = ""),
+
+    /**
      * Recent alerts as small pins where they happened, newest first, chosen
      * by [AlertPinSelector] from the same list as the recent-alerts sheet.
      * Drawn under the band's face marker.
@@ -243,6 +250,21 @@ data class TrackUiState(
     val showProfileSheet: Boolean get() = selectedView is TrackView.Guarding
 
     /**
+     * Track's panic look (Stitch home_track_watcher_alert, 2026-12-12): the
+     * red top fade, the red-ringed pill, bell and round controls, the solid
+     * red signal stub and the red edge on the sheet. Exactly while the face
+     * is red ([PinStyle.PANIC]: a panic nobody has answered), on any view.
+     */
+    val panicChrome: Boolean get() = pinStyle == PinStyle.PANIC
+
+    /**
+     * The profile card's panic form: a guarded wearer's band with a panic
+     * nobody has answered. The chips give way to "Panic triggered" and the
+     * buttons to Track incident, which opens [bandPanic]'s Incident view.
+     */
+    val showProfilePanic: Boolean get() = showProfileSheet && panicChrome && bandPanic != null
+
+    /**
      * The green plus over the map, which opens the invite (Safety → Circles):
      * only on the own band, once the views are read and the account's
      * Circle exists. Hidden on a guarded band, for a guardian with no band,
@@ -334,7 +356,7 @@ data class TrackUiState(
      * the stub follows the band rather than moving the face. **The face
      * itself no longer waits for it** (2026-12-11, notice 1.7): it stands at
      * the band's last known position ([located]) however long the band has
-     * been quiet, faded when stale ([pinStyle]).
+     * been quiet, grey when stale ([pinStyle]).
      */
     val mapActive: Boolean get() = panicActive || trackingActive
 

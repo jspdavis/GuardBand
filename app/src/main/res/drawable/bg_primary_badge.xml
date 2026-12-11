@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A primary guardian's badge: brand_primary_dark disc in a 2dp surface rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/brand_primary_dark" />
+    <stroke android:width="2dp" android:color="@color/surface_elevated" />
+</shape>

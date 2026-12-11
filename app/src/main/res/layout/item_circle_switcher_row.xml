@@ -1,41 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One view in Track's switcher (Stitch home_track_circle_selector,
+     2026-12-12): the face, the name, "Wearer · 3 members" or
+     "Guardian · 3 members", and a radio. The chosen row is green with a brand
+     ring and a filled radio; the others grey. Bound by
+     TrackFragment.showSwitcher. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/card_circle_switcher_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="4dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
+    app:cardBackgroundColor="@color/switcher_row"
+    app:cardCornerRadius="@dimen/radius_lg"
     app:cardElevation="0dp"
-    app:strokeColor="@color/brand_primary"
-    app:strokeWidth="0dp">
+    app:strokeColor="@color/outline"
+    app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
 
-        <ImageView
-            android:id="@+id/iv_switcher_row_icon"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_settings_icon_badge"
-            android:importantForAccessibility="no"
-            android:padding="8dp"
-            android:src="@drawable/ic_group"
-            app:tint="@color/white" />
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp">
+
+            <ImageView
+                android:id="@+id/iv_switcher_row_avatar"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_avatar_icon"
+                android:importantForAccessibility="no"
+                android:padding="8dp"
+                android:src="@drawable/ic_profile"
+                app:tint="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_switcher_row_initials"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_avatar_initials"
+                android:fontFamily="@font/inter_semibold"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:visibility="gone"
+                tools:text="JR"
+                tools:visibility="visible" />
+
+            <!-- Brand on the chosen row, the outline on the others. -->
+            <View
+                android:id="@+id/view_switcher_row_ring"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_member_avatar_ring"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="16dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -43,29 +79,26 @@
                 android:id="@+id/tv_switcher_row_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/inter_semibold"
-                android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                android:textColor="@color/text_primary"
-                tools:text="Family Circle" />
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                tools:text="Julian's Circle" />
 
             <TextView
                 android:id="@+id/tv_switcher_row_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary"
-                tools:text="4 members" />
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                tools:text="Guardian · 3 members" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/iv_switcher_row_check"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_check_circle"
-            android:visibility="gone"
-            app:tint="@color/brand_primary"
-            tools:visibility="visible" />
+        <View
+            android:id="@+id/view_switcher_row_radio"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/bg_switcher_radio"
+            android:importantForAccessibility="no" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

@@ -3,6 +3,7 @@ package com.example.guardband.ui.track
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -17,6 +18,10 @@ import com.example.guardband.ui.avatar.AvatarImage
  * Face and first name only: the status dot was removed on 2026-12-11, because
  * only the wearer has a band to report on and the signal stub already says
  * what it last sent.
+ *
+ * Styled from Stitch's home_track_wearer (2026-12-12): a brand ring for you
+ * and for each primary guardian, who also gets a shield; an outline ring
+ * and a grey name for everyone else.
  */
 internal class CircleAvatarStripAdapter(
     private val onMemberClick: (CircleMemberUi) -> Unit
@@ -54,6 +59,8 @@ internal class CircleAvatarStripAdapter(
         private val avatarView: ImageView = itemView.findViewById(R.id.iv_circle_chip_avatar)
         private val initialsView: TextView = itemView.findViewById(R.id.tv_circle_chip_initials)
         private val selectedRing: View = itemView.findViewById(R.id.view_circle_chip_selected_ring)
+        private val ring: View = itemView.findViewById(R.id.view_circle_chip_ring)
+        private val primaryBadge: View = itemView.findViewById(R.id.iv_circle_chip_primary_badge)
         private val tvName: TextView = itemView.findViewById(R.id.tv_circle_chip_name)
 
         private val avatarImage = AvatarImage(avatarView, initialsView)
@@ -87,6 +94,16 @@ internal class CircleAvatarStripAdapter(
             }
 
             selectedRing.isVisible = item.isSelected
+
+            // You and the primary guardians in brand green, the rest quieter.
+            val marked = member.isCurrentUser || member.isPrimary
+            val density = context.resources.displayMetrics.density
+            (ring.background.mutate() as? GradientDrawable)?.setStroke(
+                ((if (marked) MARKED_RING_DP else PLAIN_RING_DP) * density).toInt().coerceAtLeast(1),
+                context.getColor(if (marked) R.color.brand_primary else R.color.outline)
+            )
+            primaryBadge.isVisible = member.isPrimary
+            tvName.setTextColor(context.getColor(if (marked) R.color.text_primary else R.color.text_secondary))
         }
 
         fun recycle() {
@@ -97,6 +114,9 @@ internal class CircleAvatarStripAdapter(
     }
 
     private companion object {
+        const val MARKED_RING_DP = 2f
+        const val PLAIN_RING_DP = 1f
+
         val DIFF = object : DiffUtil.ItemCallback<Item>() {
             override fun areItemsTheSame(oldItem: Item, newItem: Item): Boolean =
                 oldItem.member.uid == newItem.member.uid

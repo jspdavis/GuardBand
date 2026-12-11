@@ -117,9 +117,10 @@ com/example/guardband/
 │   │                 deletion, consent, onboarding); a tapped alert notification's band
 │   ├── track/          Track tab (default): one band at a time: the signal stub (TrackSignal, 2026-12-07:
 │   │                 the band's latest check-in or alert; a tap shows it on the map), the switcher pill
-│   │                 (TrackViews: "My band", then each Circle guarded, plus Join, New Circle and Manage),
+│   │                 (TrackViews: "My band", then each Circle guarded, plus Join and Manage; a sheet
+│   │                 from the top over a dim since the Stitch mockups, 2026-12-12),
 │   │                 the emergency-contact prompt (ContactPromptPrefs), and the map, always shown but
-│   │                 with the band on it only during a panic or tracking (2026-12-07); gear + bell,
+│   │                 with the band on it only during a panic or tracking (2026-12-07); bell + gear (top right),
 │   │                 round re-centre (target) button, layers button
 │   │                 (MapLayer: Auto / Street / Satellite / Outdoor / Topo), and the recent-alerts
 │   │                 bottom sheet (RecentAlertsPanel, with the Circle's members; See all → Alert history)
@@ -188,7 +189,7 @@ Conventions (copy `ui/login/*` as the reference):
 ### Home host (Fragments)
 
 - **No Navigation Component.** `HomeActivity` drives a `BottomNavigationView` (`menu_home_bottom_nav.xml`) with a manual `FragmentManager`: each Fragment is added once by tag, then shown or hidden, so tab state survives switches. Don't add `replace()`, a back stack, or a nav graph. The tags, and how a saved one is read back, are `HomeDestinations`. **The one exception is the Incident view** (`HomeDestinations.INCIDENT`, 2026-10-27): `HomeActivity.showIncident` adds a new `IncidentFragment` (panic number in its arguments) each time one opens, and `show()` **removes** it whenever anything else is shown, so its live RTDB listener ends with it. Back from it returns to the screen that opened it (`incidentReturnTag`: Track or Alert history), not to the last tab. Don't make it added-once-and-hidden: its listener would then run until Log Out.
-- **Tabs (three, icon-only):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
+- **Tabs (three, labelled with an indicator since the Stitch Track mockups, 2026-12-12; icon-only before):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
 - **Auth gate (two checks):** `SplashViewModel` routes on `isLoggedIn()`, and `HomeViewModel` re-checks in `init` and emits `NavigateToLogin`. The second check used to be the load-bearing one, because the in-memory session died with the process; now that the session is `FirebaseAuth.currentUser` it rarely fires, and it is kept for a restore after the account was signed out or disabled elsewhere. Settings, Notifications and Alert history are inside the host, so they're covered too. Since 2026-10-14 the host also keeps the tabs covered until the account's record has been read (see "Consent gate").
 - **Fragments follow the Activity conventions,** with these differences:
   - Use `Fragment(R.layout.x)`, and bind views in `onViewCreated` with `view.findViewById`.
@@ -821,8 +822,8 @@ Incident view) with a 1 dp outline derived from it (`acknowledgedOutline`:
 `PanicAcknowledgement.answerOf` is three-way (`PanicAnswer`: unanswered,
 acknowledged, resolved; Resolved wins); a Resolved panic, or one past the
 cap, follows the normal rules; else `STALE` once `located` is
-`ACTIVE_WINDOW_MS` (30 min) old: grey face, dashed ring, faded marker and a
-"Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
+`ACTIVE_WINDOW_MS` (30 min) old: grey face in a solid grey ring (Stitch, 2026-12-12: no dashes, no
+fade) and a "Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
 ticker, with no upper limit; else `LIVE`. A band that never sent coordinates
 has no face, and the signal stub says "No location yet" (`noLocationYet`).
 The stub says "Panic acknowledged" in amber and "Panic resolved" in
@@ -903,6 +904,16 @@ on purpose. The card is `clickable` so a tap on it never reaches the
 `MapView`; drags are the behavior's. The CoordinatorLayout has an id
 (`track_root`), which is what saves the sheet's state across a restore.
 Don't remove either.
+
+**The Stitch Track mockups (2026-12-12, `fix/ui-fixes`)** restyle all of
+it: an unanswered panic (`TrackUiState.panicChrome`) turns the top fade,
+the pill's dot and ring, the bell, the round controls, the signal stub and
+the sheet's edge red; a guarded band's card then shows "Panic triggered"
+and Track incident (`showProfilePanic`); the face has soft halos in its
+ring's colour and taps only on the face (`FaceMarker`); the sheet's peek
+is measured (`measureSheetPeek`). The Incident view has one amber Mark as
+button (`IncidentUiState.primaryAction`) and the wearer's face at the
+path's end.
 
 **The sheet changes with the band (2026-12-11, `feature/track-sheet-views`,
 [docs/circles.md](docs/circles.md) §18).** One `BottomSheetBehavior`, two
@@ -1175,6 +1186,19 @@ check-in; only the band does (see "Firebase data contract").
   unanswered panic or an acknowledged one within 24 h; a low-battery alert
   never takes the stub off such a panic (see "Track and map").
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
+- **It fades after 12 s (2026-12-12, `SignalStubTimer`)**: a message from
+  the band, or "Nothing recent", since the sheet says the same; a newer
+  message, a panic's answer, another band or a return to Track shows it
+  again. Loading, Unavailable and NoBand ("Join Circle") never fade. It
+  goes invisible, never gone, so the re-centre button stacked on it stays put.
+- **One line, short words (2026-12-12; supersedes the wording quoted
+  above and in "Track and map"):** "Check-in · 5m", "Panic · now",
+  "Acknowledged by Ana · 5m" (+2, or plain "Acknowledged"), "Resolved · 2h",
+  "Battery 15% · 5m", "Alert · 5m", "Checking…", "Nothing recent",
+  "Unavailable", "Join a Circle". No second line: "No location yet" is the
+  map's empty label, and the battery and the last check-in are left to the
+  sheet (`lastCheckInLine` and `signalBatteryLow` are still computed and
+  tested, unused by the stub). TalkBack reads the time in words.
 
 ## Single Circle (`feature/single-circle`, 2026-12-10)
 

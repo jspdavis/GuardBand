@@ -108,25 +108,27 @@
 
     <!-- The signal stub (2026-12-07; the check-in pill before): the band's
          latest check-in or alert. DESIGN: Jul -->
-    <string name="label_track_checkin_header">Last check-in</string>
-    <string name="label_track_signal_header">Latest from the band</string>
-    <string name="label_track_signal_panic">Panic alert</string>
-    <string name="label_track_signal_no_band">No band to show yet</string>
+    <string name="label_track_signal_panic">Panic</string>
+    <string name="label_track_signal_acknowledged">Acknowledged</string>
+    <string name="label_track_signal_checkin">Check-in</string>
+    <string name="label_track_signal_acknowledged_by">Acknowledged by %1$s</string>
+    <string name="label_track_signal_acknowledged_by_more">Acknowledged by %1$s +%2$d</string>
+    <string name="label_track_signal_resolved">Resolved</string>
+    <string name="label_track_signal_battery">Battery %1$d%%</string>
+    <string name="label_track_signal_alert">Alert</string>
+    <string name="label_track_signal_join">Join a Circle</string>
+    <string name="label_track_time_now">now</string>
+    <string name="label_track_time_minutes">%1$dm</string>
+    <string name="label_track_time_hours">%1$dh</string>
+    <string name="label_track_time_days">%1$dd</string>
     <string name="label_track_signal_loading">Checking…</string>
     <string name="label_track_signal_none">Nothing recent</string>
     <string name="label_track_signal_unavailable">Unavailable</string>
-    <string name="label_track_signal_time_unknown">Time unknown</string>
     <string name="cd_track_signal">%1$s, %2$s</string>
     <!-- The face pin and the stub's second line (2026-12-11, feature/track-always-pin) -->
-    <string name="label_track_signal_panic_acknowledged">Panic acknowledged</string>
-    <string name="label_track_signal_panic_resolved">Panic resolved</string>
-    <string name="label_track_signal_last_checkin">Last check-in: %1$s</string>
     <string name="label_track_signal_no_location">No location yet</string>
     <!-- The stub's header for a low-battery signal with a reading (2026-12-11). -->
-    <string name="label_track_signal_low_battery">Low battery · %1$d%%</string>
     <!-- The stub's second line, in orange, under a check-in or an unanswered panic. -->
-    <string name="label_track_signal_battery_low">Battery low: %1$d%%</string>
-    <string name="cd_track_signal_with_extra">%1$s, %2$s. %3$s</string>
     <string name="label_track_last_seen">Last seen %1$s</string>
     <string name="label_track_last_seen_unknown">Last seen: time unknown</string>
     <!-- Under an acknowledged panic's amber face pin (2026-12-11). -->
@@ -450,7 +452,6 @@
     <!-- Batch C1: who acknowledged a panic. DESIGN: Jul -->
     <string name="label_on_it_one">%1$s is on it</string>
     <string name="label_on_it_someone">A guardian</string>
-    <string name="label_track_signal_on_it">%1$s · %2$s</string>
     <plurals name="label_on_it_more">
         <item quantity="one">%1$s and %2$d other are on it</item>
         <item quantity="other">%1$s and %2$d others are on it</item>
@@ -474,8 +475,37 @@
     <string name="label_track_profile_on_the_move">On the move</string>
     <string name="label_track_profile_place_updated">%1$s · Last updated %2$s</string>
     <string name="label_track_profile_place_updated_unknown">%1$s · Last updated: time unknown</string>
-    <string name="label_track_profile_checkin">Check-in · %1$s</string>
-    <string name="cd_track_profile_checkin">Last check-in at %1$s</string>
+    <string name="label_track_profile_checkin">Check-in %1$s ago</string>
+    <string name="label_track_profile_checkin_now">Check-in just now</string>
+    <string name="label_track_profile_checkin_unknown">Check-in</string>
+    <string name="label_track_profile_seen">Seen %1$s ago</string>
+    <string name="label_track_profile_seen_now">Seen just now</string>
+    <string name="label_track_profile_seen_unknown">Seen: unknown</string>
+    <string name="cd_track_profile_checkin">Last check-in %1$s</string>
+
+    <!-- Track, from the Stitch mockups (2026-12-12). The profile card during
+         an unanswered panic (home_track_watcher_alert); the stub's time after
+         its header ("Last check-in · 4 min ago"); the switcher sheet. -->
+    <string name="label_track_profile_panic_title">Panic triggered</string>
+    <string name="label_track_profile_panic_detail">Triggered at %1$s</string>
+    <string name="label_track_profile_panic_detail_on_it">Triggered at %1$s · %2$s</string>
+    <string name="btn_track_profile_track_incident">Track incident</string>
+    <string name="label_track_signal_time">· %1$s</string>
+    <string name="cd_track_switcher_close">Close the switcher</string>
+    <string name="cd_track_switcher_row">%1$s, %2$s</string>
+    <string name="cd_circle_member_primary">Primary guardian</string>
+    <string name="label_switcher_wearer">Wearer</string>
+    <plurals name="label_switcher_wearer_members">
+        <item quantity="one">Wearer · %1$d member</item>
+        <item quantity="other">Wearer · %1$d members</item>
+    </plurals>
+    <plurals name="label_switcher_guardian_members">
+        <item quantity="one">Guardian · %1$d member</item>
+        <item quantity="other">Guardian · %1$d members</item>
+    </plurals>
+    <!-- The Incident view's one action (Stitch track_incident_*). -->
+    <string name="action_mark_acknowledged">Mark as Acknowledged</string>
+    <string name="action_mark_resolved">Mark as Resolved</string>
 
     <!-- Wearer switcher strings -->
     <string name="label_track_my_band">My band</string>
@@ -488,12 +518,7 @@
     <!-- Life360-style Circles -->
     <string name="cd_circle_member_avatar">Member profile picture</string>
     <string name="cd_circle_remove_member">Remove member from Circle</string>
-    <plurals name="label_circle_members_count">
-        <item quantity="one">%1$d member</item>
-        <item quantity="other">%1$d members</item>
-    </plurals>
     <string name="label_circle_personal_mode">My band</string>
-    <string name="label_circle_personal_subtitle">Your own band</string>
     <string name="action_join_circle">Join Circle</string>
     <string name="action_manage_circle">Manage Circle</string>
     <!-- DESIGN: Jul (wording). A Circle has no name since 2026-12-10: it is called after its wearer. -->

@@ -187,4 +187,37 @@ class TrackSheetStateTest {
         // The flag means nothing on the own band, whose layout always lists them.
         assertFalse(loaded(own).copy(profileMembersShown = true).showProfileMembers)
     }
+
+    // ── The panic look (Stitch home_track_watcher_alert, 2026-12-12) ─────────
+
+    @Test
+    fun `an unanswered panic turns the chrome red and the profile card to its panic form`() {
+        val state = loaded(guarding, owned = emptyList()).copy(bandPanic = alert(AlertType.PANIC, seq = 9))
+        assertTrue(state.panicChrome)
+        assertTrue(state.showProfilePanic)
+    }
+
+    @Test
+    fun `an acknowledged panic is not red any more`() {
+        val state = loaded(guarding, owned = emptyList()).copy(
+            bandPanic = alert(AlertType.PANIC, seq = 9),
+            panicAcks = mapOf(9L to mapOf("uid-ana" to 1L))
+        )
+        assertFalse(state.panicChrome)
+        assertFalse(state.showProfilePanic)
+    }
+
+    @Test
+    fun `a panic on the own band is red but has no profile card`() {
+        val state = loaded(own).copy(bandPanic = alert(AlertType.PANIC, seq = 9))
+        assertTrue(state.panicChrome)
+        assertFalse(state.showProfilePanic)
+    }
+
+    @Test
+    fun `no panic, no red`() {
+        val state = loaded(guarding, owned = emptyList())
+        assertFalse(state.panicChrome)
+        assertFalse(state.showProfilePanic)
+    }
 }
