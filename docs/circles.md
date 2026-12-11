@@ -654,7 +654,11 @@ map at that alert's place (where the band is now, during a panic or
 tracking) and opens its bubble, which offers **View incident** for a panic
 (`focusedSignal`; cleared by a newer signal, a band switch or leaving
 Track). Alert places are already on the sheet's rows, so this shows nothing
-new. **A check-in is on the map without a tap** (last notes, 2026-12-07):
+new. **Superseded 2026-12-11** (`feature/track-always-pin`, notice 1.7): the
+face now always stands at the band's last known position, faded once stale
+and red while a panic is unacknowledged, and `checkInOnMap` is gone (CLAUDE.md,
+"Track and map"). What follows is the 2026-12-07 rule, kept as history.
+**A check-in is on the map without a tap** (last notes, 2026-12-07):
 while the latest signal is a check-in with a location under 30 minutes old
 (`ACTIVE_WINDOW_MS`), the face is drawn at its place (`checkInOnMap`; face
 only, no pins, bubble closed). It goes at 30 minutes on the ticker, when a

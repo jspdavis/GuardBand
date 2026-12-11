@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
@@ -76,8 +77,11 @@ import kotlinx.coroutines.launch
  * one points [BandSelectionStore] at that band, so this screen, the sheet and
  * Alert history all follow it. The members listed are that Circle's (the own
  * band's: the Circle the account owns). The screen leads with the wearer's
- * status ([TrackUiState.wearerStatus]). The map is always shown, but the
- * band's position and pins only during a panic or a tracking session
+ * status ([TrackUiState.wearerStatus]). The map is always shown, and since
+ * 2026-12-11 (notice 1.7) so is the band's face, at its newest message with
+ * coordinates ([TrackUiState.located], [observeLocated]): red while a panic is
+ * unanswered, faded with "Last seen" once stale ([TrackUiState.pinStyle]).
+ * The small alert pins still show only during a panic or a tracking session
  * ([TrackUiState.mapActive], 2026-12-07).
  *
  * Nothing here logs. The state holds the wearer's coordinates, and the face a
@@ -99,7 +103,15 @@ class TrackViewModel(
     private val circleRepository: CircleRepository? = null,
     private val circleSelectionStore: CircleSelectionStore? = null,
     private val bandRepository: BandRepository? = null,
-    private val contactPromptPrefs: ContactPromptPrefs? = null
+    private val contactPromptPrefs: ContactPromptPrefs? = null,
+    /** When the face pin turns stale ([TrackUiState.locatedStale]): [ACTIVE_WINDOW_MS]; a test may pass another. */
+    private val staleAfterMs: Long = ACTIVE_WINDOW_MS,
+    /**
+     * How long after its timestamp an acknowledged panic stays amber
+     * ([TrackUiState.panicWithinCap]): [ACKNOWLEDGED_CAP_MS]; a test may pass
+     * another.
+     */
+    private val acknowledgedCapMs: Long = ACKNOWLEDGED_CAP_MS
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -128,6 +140,9 @@ class TrackViewModel(
 
     /** The live subscription, cancelled and replaced on retry. */
     private var observeJob: Job? = null
+
+    /** The located read behind the face pin ([TrackUiState.located]), replaced with [observeJob]. */
+    private var locatedJob: Job? = null
 
     /** Whether the alert list behind [pinSource] has loaded, and whether it failed. Inputs to [TrackUiState.signal]. */
     private var alertsLoaded = false
@@ -160,19 +175,13 @@ class TrackViewModel(
     /** Whether Track picks its band from views (false only in older tests built without repositories). */
     private val usesViews = bandRepository != null || circleRepository != null
 
-    /**
-     * Check-ins already taken off the map by leaving Track or switching band
-     * ("band#sequenceId"), so they do not come back on their own; a tap on
-     * the stub still shows them. Memory only, and ids only.
-     */
-    private val dismissedCheckIns = mutableSetOf<String>()
-
     /** The members subscription and the Circle it is for. */
     private var membersJob: Job? = null
     private var membersCircleId: String? = null
 
     init {
         observeLatest()
+        observeLocated()
         viewModelScope.launch {
             staleTicks.collect { recomputeStaleness() }
         }
@@ -304,13 +313,12 @@ class TrackViewModel(
         val bandChanged = view?.bandId != previous?.bandId || (view == null) != (previous == null)
         if (view != previous) _uiState.update { it.copy(selectedView = view) }
         if (bandChanged) {
-            // Switching band takes a recent check-in off the map for good.
-            dismissCheckInOnMap()
             resetSingleBandTracking(faceFor(view, emptyList()))
             bandSelectionStore?.select(view?.bandId)
             // The alert repository follows the store; re-subscribing as well
             // covers two views on one band, where it would not re-emit.
             observeLatest()
+            observeLocated()
         }
         syncMembers()
         recomputeSignal()
@@ -358,6 +366,7 @@ class TrackViewModel(
     fun onRetryClicked() {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         observeLatest()
+        observeLocated()
     }
 
     /** Manage Circle (on the Safety tab): the guarded Circle, or the one the account owns. */
@@ -426,9 +435,11 @@ class TrackViewModel(
         alerts: List<Alert>,
         loaded: Boolean = true,
         failed: Boolean = false,
-        panicAcks: Map<Long, Map<String, Long>> = emptyMap()
+        panicAcks: Map<Long, Map<String, Long>> = emptyMap(),
+        panicStatuses: Map<Long, AlertStatus> = emptyMap()
     ) {
         if (panicAcks != _uiState.value.panicAcks) _uiState.update { it.copy(panicAcks = panicAcks) }
+        if (panicStatuses != _uiState.value.panicStatuses) _uiState.update { it.copy(panicStatuses = panicStatuses) }
         pinSource = forShownBand(alerts)
         alertsLoaded = loaded
         alertsFailed = failed
@@ -441,14 +452,17 @@ class TrackViewModel(
      * signal's place, or where the band is during a panic or tracking
      * session ([TrackUiState.mapLocation]), and asks the Fragment to centre
      * on it and open its bubble ([TrackEvent.ShowBandOnMap]); a panic's
-     * bubble offers "View incident". A signal with no place to show says so.
+     * bubble offers "View incident". A signal with no place of its own says
+     * so, outside a panic or tracking session, and the face stays where it
+     * is.
      */
     fun onSignalClicked() {
         val state = _uiState.value
         when (val signal = state.signal) {
             TrackSignal.NoBand -> _events.trySend(TrackEvent.OpenJoinCircle)
             is TrackSignal.Latest -> {
-                if (state.copy(focusedSignal = signal.alert).mapLocation == null) {
+                val focused = state.copy(focusedSignal = signal.alert)
+                if (focused.mapLocation == null || (!state.mapActive && signal.alert.location == null)) {
                     _events.trySend(TrackEvent.ShowMessage(MSG_SIGNAL_NO_LOCATION))
                     return
                 }
@@ -460,24 +474,13 @@ class TrackViewModel(
     }
 
     /**
-     * Track was left (a tab switch, a pushed screen): a tapped signal and a
-     * recent check-in come off the map, so the map is empty again on return
-     * unless a panic or a tracking session is on. That check-in does not come
-     * back by itself; the stub's tap still shows it.
+     * Track was left (a tab switch, a pushed screen): a tapped signal comes
+     * off the map, so the face is back at the band's last known position on
+     * return.
      */
     fun onTrackHidden() {
-        dismissCheckInOnMap()
         if (_uiState.value.focusedSignal != null) _uiState.update { it.copy(focusedSignal = null) }
     }
-
-    /** Takes [TrackUiState.checkInOnMap] off the map and keeps it off. */
-    private fun dismissCheckInOnMap() {
-        val shown = _uiState.value.checkInOnMap ?: return
-        dismissedCheckIns += checkInKey(shown)
-        _uiState.update { it.copy(checkInOnMap = null) }
-    }
-
-    private fun checkInKey(alert: Alert): String = "${alert.deviceId}#${alert.sequenceId}"
 
     /**
      * Only the shown band's alerts, and none with no band shown (2026-12-07).
@@ -569,14 +572,19 @@ class TrackViewModel(
                 elapsed = null,
                 errorMessage = null,
                 signal = TrackSignal.Loading,
+                lastCheckIn = null,
                 focusedSignal = null,
-                checkInOnMap = null,
+                located = null,
+                locatedLoaded = false,
+                locatedElapsed = null,
+                locatedStale = false,
                 markerFace = nextFace,
                 alertPins = emptyList(),
                 pinLabel = null,
                 bandPanic = null,
                 trackingActive = false,
-                panicActive = false
+                panicActive = false,
+                panicWithinCap = false
             )
         }
     }
@@ -589,6 +597,35 @@ class TrackViewModel(
                     .onSuccess { alert -> render(alert) }
                     .onFailure { error -> reportFailure(error) }
             }
+        }
+    }
+
+    /**
+     * The band's newest message with coordinates, for the face pin
+     * ([TrackUiState.located]). A lost read clears the band like `latest`'s
+     * does; any other failure keeps the face where it is, and `latest`'s
+     * read is the one that reports it.
+     */
+    private fun observeLocated() {
+        locatedJob?.cancel()
+        locatedJob = viewModelScope.launch {
+            alertRepository.observeLatestLocated().collect { result ->
+                result
+                    .onSuccess { alert -> renderLocated(alert) }
+                    .onFailure { error -> if (AlertError.endsAccess(error)) reportFailure(error) }
+            }
+        }
+    }
+
+    private fun renderLocated(alert: Alert?) {
+        val now = clock.nowMillis()
+        _uiState.update {
+            it.copy(
+                located = alert,
+                locatedLoaded = true,
+                locatedElapsed = alert?.let(::elapsedOf),
+                locatedStale = alert != null && !isWithin(alert, now, staleAfterMs)
+            )
         }
     }
 
@@ -651,7 +688,8 @@ class TrackViewModel(
                 alertPins = pins,
                 pinLabel = label,
                 bandPanic = panic,
-                panicActive = isRecent(panic, clock.nowMillis())
+                panicActive = isRecent(panic, clock.nowMillis()),
+                panicWithinCap = isWithin(panic, clock.nowMillis(), acknowledgedCapMs)
             )
         }
         recomputeSignal()
@@ -659,25 +697,37 @@ class TrackViewModel(
 
     /**
      * [TrackUiState.signal] from [pinSource]'s newest non-tracking alert,
-     * aged by the clock. A tapped signal stays on the map only while it is
-     * still the newest: a newer one takes it off.
+     * aged by the clock, and [TrackUiState.lastCheckIn] from its newest
+     * check-in. A tapped signal stays on the map only while it is still the
+     * newest: a newer one takes it off.
      *
-     * [TrackUiState.checkInOnMap] comes from the same newest alert: a
-     * check-in with a location under [ACTIVE_WINDOW_MS] old that was not
-     * taken off already ([dismissedCheckIns]). Being recomputed here, on
-     * every list and every tick, is what clears it at 30 minutes and when a
-     * newer alert arrives.
+     * An unanswered panic, and an acknowledged one within
+     * [acknowledgedCapMs], stays the signal through the low-battery alerts
+     * after it (2026-12-11, [latestPanic]): the battery goes on the stub's
+     * second line ([TrackUiState.signalBatteryLow]) instead of hiding the
+     * panic, so the stub and the face agree. A resolved panic, or one past
+     * the cap, gives way to the newest alert.
      */
     private fun recomputeSignal() {
-        val latest = pinSource
+        val newest = pinSource
             .filter { it.alertType() != AlertType.TRACKING_UPDATE }
             .maxByOrNull { it.sequenceId }
-        val now = clock.nowMillis()
-        val checkIn = latest?.takeIf {
-            it.alertType() == AlertType.CHECKIN && it.location != null &&
-                isRecent(it, now) && checkInKey(it) !in dismissedCheckIns
-        }
+        val panic = latestPanic()
+        val panicWithinCap = isWithin(panic, clock.nowMillis(), acknowledgedCapMs)
+        val lastCheckIn = pinSource
+            .filter { it.alertType() == AlertType.CHECKIN }
+            .maxByOrNull { it.sequenceId }
+            ?.let { TrackSignal.Latest(it, elapsedOf(it)) }
         _uiState.update { state ->
+            val latest = panic
+                ?.takeIf {
+                    when (PanicAcknowledgement.answerOf(it.sequenceId, state.panicAcks, state.panicStatuses)) {
+                        PanicAnswer.UNANSWERED -> true
+                        PanicAnswer.ACKNOWLEDGED -> panicWithinCap
+                        PanicAnswer.RESOLVED -> false
+                    }
+                }
+                ?: newest
             val signal = when {
                 state.viewsResolved && state.selectedView == null -> TrackSignal.NoBand
                 latest != null -> TrackSignal.Latest(latest, elapsedOf(latest))
@@ -688,14 +738,20 @@ class TrackViewModel(
             val focus = state.focusedSignal?.takeIf {
                 latest != null && it.sequenceId == latest.sequenceId && it.deviceId == latest.deviceId
             }
-            state.copy(signal = signal, focusedSignal = focus, checkInOnMap = checkIn)
+            state.copy(signal = signal, focusedSignal = focus, lastCheckIn = lastCheckIn)
         }
     }
 
-    /** [pinSource]'s newest non-tracking alert, if it is a panic (see [TrackUiState.bandPanic]). */
+    /**
+     * [pinSource]'s newest alert that is neither a tracking update nor a low
+     * battery, if it is a panic (see [TrackUiState.bandPanic]). A low-battery
+     * alert never ends a panic (2026-12-11): a band running flat mid-panic
+     * must not take the red ring, the stub or "View incident" off it. A
+     * check-in still does.
+     */
     private fun latestPanic(): Alert? =
         pinSource
-            .filter { it.alertType() != AlertType.TRACKING_UPDATE }
+            .filter { it.alertType() != AlertType.TRACKING_UPDATE && it.alertType() != AlertType.LOW_BATTERY }
             .maxByOrNull { it.sequenceId }
             ?.takeIf { it.alertType() == AlertType.PANIC }
 
@@ -726,7 +782,12 @@ class TrackViewModel(
                 // session is over.
                 trackingActive = latestAlert?.alertType() == AlertType.TRACKING_UPDATE &&
                     isRecent(latestAlert, now),
-                panicActive = isRecent(it.bandPanic, now)
+                panicActive = isRecent(it.bandPanic, now),
+                // An acknowledged panic's amber ends on the same tick.
+                panicWithinCap = isWithin(it.bandPanic, now, acknowledgedCapMs),
+                // The face pin's "Last seen" ages, and turns stale, on the same tick.
+                locatedElapsed = it.located?.let(::elapsedOf),
+                locatedStale = it.located != null && !isWithin(it.located, now, staleAfterMs)
             )
         }
         // The stub ages on the same tick.
@@ -738,9 +799,12 @@ class TrackViewModel(
      * phone's counts as recent (the band's clock can run ahead); an unreadable
      * one does not.
      */
-    private fun isRecent(alert: Alert?, now: Long): Boolean {
+    private fun isRecent(alert: Alert?, now: Long): Boolean = isWithin(alert, now, ACTIVE_WINDOW_MS)
+
+    /** Whether [alert] is under [windowMs] old, on [isRecent]'s rules. */
+    private fun isWithin(alert: Alert?, now: Long, windowMs: Long): Boolean {
         val at = alert?.let { BandStatus.parseIsoUtcMillis(it.timestamp) } ?: return false
-        return now - at < ACTIVE_WINDOW_MS
+        return now - at < windowMs
     }
 
     /**
@@ -771,8 +835,12 @@ class TrackViewModel(
                     bandPanic = null,
                     trackingActive = false,
                     panicActive = false,
+                    panicWithinCap = false,
                     focusedSignal = null,
-                    checkInOnMap = null
+                    located = null,
+                    locatedLoaded = false,
+                    locatedElapsed = null,
+                    locatedStale = false
                 )
             }
             recomputeSignal()
@@ -841,6 +909,13 @@ class TrackViewModel(
          * 30 minutes of post-alert tracking.
          */
         const val ACTIVE_WINDOW_MS = 30 * 60 * 1000L
+
+        /**
+         * How long an acknowledged panic stays amber, from the panic's own
+         * timestamp (2026-12-11): 24 hours, so a panic nobody resolved does
+         * not say "someone is on it" for ever. Then the normal rules apply.
+         */
+        const val ACKNOWLEDGED_CAP_MS = 24 * 60 * 60 * 1000L
 
         /** The real ticker. A plain loop, so nothing schedules work when unused. */
         private fun defaultStaleTicks(): Flow<Unit> = flow {

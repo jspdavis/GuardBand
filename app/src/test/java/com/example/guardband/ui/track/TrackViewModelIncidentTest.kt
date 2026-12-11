@@ -79,14 +79,15 @@ class TrackViewModelIncidentTest {
     }
 
     @Test
-    fun `a newer check-in or low-battery alert takes the offer away`() = runTest {
+    fun `a newer check-in takes the offer away, a low-battery alert does not`() = runTest {
         val opened = open()
         opened.vm.onAlertsChanged(listOf(alert(5, "PANIC")))
 
-        opened.vm.onAlertsChanged(listOf(alert(6, "CHECKIN"), alert(5, "PANIC")))
-        assertNull(opened.vm.uiState.value.bandPanic)
+        // 2026-12-11: a low-battery alert never ends a panic.
+        opened.vm.onAlertsChanged(listOf(alert(6, "LOW_BATTERY"), alert(5, "PANIC")))
+        assertEquals(5L, opened.vm.uiState.value.bandPanic?.sequenceId)
 
-        opened.vm.onAlertsChanged(listOf(alert(7, "LOW_BATTERY"), alert(5, "PANIC")))
+        opened.vm.onAlertsChanged(listOf(alert(7, "CHECKIN"), alert(6, "LOW_BATTERY"), alert(5, "PANIC")))
         assertNull(opened.vm.uiState.value.bandPanic)
     }
 

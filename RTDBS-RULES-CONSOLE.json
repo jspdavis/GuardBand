@@ -122,6 +122,7 @@
           }
         },
         "history": {
+          ".indexOn": "type",
           ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
           ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true",
           "$sequenceId": {

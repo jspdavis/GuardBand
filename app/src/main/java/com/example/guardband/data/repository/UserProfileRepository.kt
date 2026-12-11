@@ -206,10 +206,13 @@ interface UserProfileRepository {
          * (2026-12-10) for the Safety tab: the band holds a copy of up to
          * three contacts and the wearer's first name, contacts lose their
          * relationship and Emergency mark, and Pick from contacts copies one
-         * name and number. A record older than
+         * name and number. Bumped to 1.7 (2026-12-11) for Track's face pin:
+         * the band's last known position stays on the map after it goes
+         * quiet (the statement is unchanged; nobody is asked again). A record
+         * older than
          * [ConsentGate.MINIMUM_VERSION][com.example.guardband.ui.consent.ConsentGate.MINIMUM_VERSION]
          * is asked again, once, by the Home gate.
          */
-        const val CONSENT_VERSION = "1.6"
+        const val CONSENT_VERSION = "1.7"
     }
 }

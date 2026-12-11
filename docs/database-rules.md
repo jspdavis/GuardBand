@@ -1279,3 +1279,52 @@ a status as it was; the app hides Resolved from supporting guardians
 ### 15.4 What older builds lose
 
 Nothing: no earlier build reads or writes `incidentAcks`.
+
+## 16. The `type` index on history (`feature/track-always-pin`, 2026-12-11): published
+
+Published from the Console and confirmed on 2026-12-11 (not diffed by an
+agent), after the Phase 1 device test.
+
+The alert screens stopped counting tracking updates against their window
+(`AlertRepository.observeAlerts`, `AlertWindow`): one live
+`orderByChild("type").equalTo(T).limitToLast(100)` per shown type (PANIC,
+CHECKIN, LOW_BATTERY), merged on the phone. A band tracking every 5 s
+pushed a panic out of the old 100-entry raw window in about 8 minutes.
+
+### 16.1 What changed
+
+One line, in `devices/$deviceId/history`:
+
+```diff
+         "history": {
++          ".indexOn": "type",
+           ".read": "auth != null && (auth.uid === $deviceId || ...)",
+```
+
+An index grants and refuses nothing: who may read and write `history` is
+unchanged. **Until it is published the app still works**: the Android SDK
+answers an unindexed `orderByChild` by downloading the whole history and
+filtering on the phone, with a warning in Logcat. Correct, just heavier.
+The REST API is stricter and refuses the query (HTTP 400), which is what
+the emulator cases rely on to prove the index is there. Nothing but the app
+makes these reads; the band and the Mock Sender never query history by type.
+
+The located lookup (`observeLatestLocated`, `LatestLocatedFinder`) pages
+history backward with `orderByKey().endAt(...).limitToLast(25)`, which, like
+the Incident view's `startAt`, needs no index.
+
+### 16.2 New emulator cases (8)
+
+On `bandIX0001` (owner W, guardian G), 300 entries with panics at 9, 10 and
+100, a check-in at 152, a low-battery alert at 261 and tracking updates
+everywhere else: the owner and a guardian read by type, a stranger is
+refused; the three typed reads hold exactly the five alerts; the old raw
+window of 100 holds none of the panics (the bug); `limitToLast(2)` on the
+panics returns 10 and 100 (equal values ordered by key, numerically); a
+backward page `endAt("99").limitToLast(25)` holds 75 to 99, and a stranger
+is refused it. **434 of 434** on 2026-12-11. A control run with the index
+removed fails exactly the four typed-read cases (HTTP 400).
+
+### 16.3 What older builds lose
+
+Nothing: older builds never query history by type.

@@ -304,16 +304,17 @@ class TrackViewModelTest {
     fun `re-centre is enabled once there is a fix`() = runTest {
         val vm = viewModel(FakeAlertRepository(latest = reportAt(t0)))
 
-        assertTrue(vm.uiState.first { it.hasFix }.navigateEnabled)
+        assertTrue(vm.uiState.first { it.hasFix && it.locatedLoaded }.navigateEnabled)
     }
 
     @Test
-    fun `re-centre stays disabled for a quiet band's fix, which the map never shows`() = runTest {
+    fun `re-centre is enabled for a quiet band's fix too, which the map now shows`() = runTest {
+        // Since 2026-12-11 (notice 1.7) the face stands at the last known position.
         val vm = viewModel(FakeAlertRepository(latest = reportAt(t0, type = "CHECKIN")))
 
-        val state = vm.uiState.first { it.hasFix }
+        val state = vm.uiState.first { it.hasFix && it.locatedLoaded }
         assertFalse(state.mapActive)
-        assertFalse(state.navigateEnabled)
+        assertTrue(state.navigateEnabled)
     }
 
     // ── The signal stub (2026-12-07; the check-in pill before) ────────────────

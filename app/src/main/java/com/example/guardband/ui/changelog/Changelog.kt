@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-11",
-            title = "The new look from the Stitch designs, and a clearer Safety tab",
+            title = "The new look from the Stitch designs, a clearer Safety tab, and the band always on the map",
             changes = listOf(
                 "The app uses the Inter font and the Stitch colours throughout. Splash, Login, the consent screen and setup are rebuilt from the Stitch mockups, and setup ends on a \"You're all set\" screen.",
                 "A new Welcome screen shows once, the first time the app is opened after installing it.",
@@ -48,9 +48,13 @@ object Changelog {
                 "The bell's notifications can be filtered: All, Panic, Check-in or Low battery.",
                 "The Device tab offers Pair a band only when no band is paired, inside the band card where \"Coming soon\" used to be.",
                 "Track's empty map no longer says \"No active alert\", and the member strip no longer shows a status dot beside each person.",
-                "Single Circle (10 Dec) and this design work are merged into mvvm-main."
+                "Single Circle (10 Dec) and this design work are merged into mvvm-main.",
+                "Alerts are read by type, so a long tracking session no longer pushes a panic off Track and Alert history. This needs the new type index in the database rules, which is published.",
+                "Track always shows the band's face at its last known position, however old: red while a panic is unanswered, amber with a check badge once a guardian acknowledges it, grey with \"Last seen\" after 30 minutes of quiet. A band that never sent a location shows \"No location yet\".",
+                "The signal card says \"Panic acknowledged\" or \"Panic resolved\", shows the battery reading on a low-battery alert, and warns \"Battery low\" under a check-in or an open panic. A low-battery alert no longer ends a panic on Track.",
+                "Privacy Notice 1.7 says the last known position now stays on the map. Existing accounts are not asked to agree again."
             ),
-            commit = "19f91df"
+            commit = "f7b97ca"
         ),
         ChangelogEntry(
             date = "2026-12-10",

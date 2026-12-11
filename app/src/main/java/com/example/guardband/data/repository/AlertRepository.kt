@@ -62,6 +62,29 @@ interface AlertRepository {
     fun observeAlertHistory(limit: Int = DEFAULT_HISTORY_WINDOW): Flow<Result<AlertHistory>>
 
     /**
+     * The alert screens' read (2026-12-11): the newest [limit] **shown**
+     * alerts (`PANIC`, `CHECKIN`, `LOW_BATTERY`), newest first, with no
+     * tracking update counted against [limit]. Unlike [observeAlertHistory]'s
+     * raw window, a panic stays in it however much tracking follows it.
+     * [AlertWindow] says how; on Firebase it is one `type` query per shown
+     * type, which wants the `.indexOn: "type"` rule on `history`.
+     *
+     * Fails as [observeAlertHistory] does: one failed query fails the read,
+     * and the flow stays open.
+     */
+    fun observeAlerts(limit: Int = DEFAULT_HISTORY_WINDOW): Flow<Result<AlertHistory>>
+
+    /**
+     * The band's newest message **with coordinates**, of any type, tracking
+     * updates included, or null when it has never sent one (2026-12-11). Not
+     * bound to any window: `latest` when it has a location, otherwise history
+     * paged backward [LOCATED_PAGE_SIZE] entries at a time
+     * ([LatestLocatedFinder]). Re-emits when `latest` changes. What the Track
+     * pin is to stand on (Phase 2); nothing reads it yet.
+     */
+    fun observeLatestLocated(): Flow<Result<Alert?>>
+
+    /**
      * The wearer's latest check-in (FR-10): the newest `CHECKIN` in the
      * [DEFAULT_HISTORY_WINDOW] history window, or null when the window holds
      * none. Read-only, like everything here: check-ins come from the band.
@@ -135,8 +158,14 @@ interface AlertRepository {
         Result.failure(AlertError.PermissionDenied)
 
     companion object {
-        /** D3's raw read window. */
+        /**
+         * D3's window: raw entries for [observeAlertHistory], shown alerts
+         * for [observeAlerts].
+         */
         const val DEFAULT_HISTORY_WINDOW = 100
+
+        /** How many entries each backward page of [observeLatestLocated] reads. */
+        const val LOCATED_PAGE_SIZE = 25
 
         /** Unlimited history read window for viewing full logs. */
         const val UNLIMITED_HISTORY_WINDOW = Int.MAX_VALUE

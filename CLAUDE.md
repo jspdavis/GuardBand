@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1417 JVM unit tests on `feature/single-circle` (all passing on 2026-12-10), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-10. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 426 of 426 on this branch.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1525 JVM unit tests on `mvvm-main` (all passing on 2026-12-11, with `feature/track-always-pin` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -37,8 +37,9 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `mvvm-jedd`, `ishi` | Individual teammates' working branches |
 | `feature/firebase-auth` | Cut from `mvvm-main`. Firebase Auth + the `users/{uid}` profile. |
 | `feature/safety-tab` | Cut from `mvvm-main` after the Circles merge (2026-12-09). The Safety tab: three contacts, the picker, the band's copy (`devices/{band}/contacts`) and notice 1.6. Not merged, not pushed; it must stay mergeable on its own as the fallback for `feature/single-circle`. |
-| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. Batches A, B and C1 and the docs (to `132efd2`); device-tested by James and **pushed to `origin` on 2026-12-10** for team testing, not merged. Its rules (database-rules.md §13 to §15) **are published**, confirmed 2026-12-10, so builds older than this branch lose Circle creation and some pairing. C2 (escalation) and a real band cancel signal wait for a decision. See "Single Circle" below. **Merged into `mvvm-main` on 2026-12-11** with `feature/ui-design` (not pushed yet). |
-| `feature/ui-design` | Cut from the tip of `feature/single-circle` (2026-12-10). UI design fixes and screens built from Jul's Stitch mockups. Layout and styling work; data, rules and permissions are not its job. Committed as `19f91df` and **merged into `mvvm-main` on 2026-12-11**, bringing `feature/single-circle` with it (not pushed yet). |
+| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. Batches A, B and C1 and the docs (to `132efd2`); device-tested by James and **pushed to `origin` on 2026-12-10** for team testing, not merged. Its rules (database-rules.md §13 to §15) **are published**, confirmed 2026-12-10, so builds older than this branch lose Circle creation and some pairing. C2 (escalation) and a real band cancel signal wait for a decision. See "Single Circle" below. **Merged into `mvvm-main` on 2026-12-11** with `feature/ui-design`, and pushed that day. |
+| `feature/ui-design` | Cut from the tip of `feature/single-circle` (2026-12-10). UI design fixes and screens built from Jul's Stitch mockups. Layout and styling work; data, rules and permissions are not its job. Committed as `19f91df` and **merged into `mvvm-main` on 2026-12-11**, bringing `feature/single-circle` with it; pushed that day. |
+| `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -640,7 +641,7 @@ Track's recent-alerts panel and the Alert history screen read `devices/{deviceId
 **The locked decisions behind the alert screens:**
 - **D1** — `PANIC`, `CHECKIN` and `LOW_BATTERY` are shown and colour-coded. `TRACKING_UPDATE` is hidden from the Alert list. An **unrecognised** type is *not* hidden: it is shown as "Unknown alert", so a type a future firmware adds still appears.
 - **D2** — the latest-alert card is the newest **non-tracking** entry derived from history. It deliberately does **not** read `devices/{id}/latest`, because every payload overwrites that node, tracking updates included, so the card would read "Location update" while a panic sat one row below it. `observeLatestAlert` still exists, unsubscribed, for the Track tab.
-- **D3** — read a window of 100 raw entries, drop tracking updates, show at most 50. The window is over *raw* entries, so a chatty band yields fewer than 50 displayable alerts. `AlertHistory` therefore carries `rawCount` and `malformedCount`, which is what lets the empty state say *which* kind of empty it is instead of implying the band is silent. **Since 2026-11-05** Alert history no longer cuts at 50 (`MAX_HISTORY` is unused) and the inbox reads with `UNLIMITED_HISTORY_WINDOW`, i.e. the whole history with no `limitToLast`; that unbounded listener is an open item (docs/alert-data.md §13).
+- **D3** — read a window of 100 raw entries, drop tracking updates, show at most 50. The window is over *raw* entries, so a chatty band yields fewer than 50 displayable alerts. `AlertHistory` therefore carries `rawCount` and `malformedCount`, which is what lets the empty state say *which* kind of empty it is instead of implying the band is silent. **Since 2026-11-05** Alert history no longer cuts at 50 (`MAX_HISTORY` is unused) and the inbox reads with `UNLIMITED_HISTORY_WINDOW`, i.e. the whole history with no `limitToLast`; that unbounded listener is an open item (docs/alert-data.md §13). **Since 2026-12-11 (`feature/track-always-pin`) Track and Alert history read `AlertRepository.observeAlerts`**: one `orderByChild("type").equalTo(T).limitToLast(100)` query per shown type (PANIC, CHECKIN, LOW_BATTERY), merged by `AlertWindow`, so tracking updates no longer count against the 100 and a panic stays on screen however long the band tracks (the raw window lost it after about 8 min of 5 s tracking). It wants `".indexOn": "type"` on `history` (database-rules.md §16). `AlertUiState.newestReport` (the Device tab's status and battery) now comes from `latest`. The bell inbox and the notification watch still read `observeAlertHistory`. `observeLatestLocated` (`LatestLocatedFinder`: `latest` when located, else history paged back 25 at a time) is the band's newest message with coordinates: Track's face pin (`TrackUiState.located`).
 - **D4** — ViewModels never see a device id for reading. `RepositoryProvider.alertRepository` is a `WatchedBandAlertRepository`, which follows the account's bands (`BandRepository`) through `BandSelection.watchedBandOf` and never captures an id, so one instance serves every account a process signs in; no band is `AlertError.NoBand`. Track's `BandSelectionStore` choice overrides the rule. **`BandList` is the one rule** (2026-12-06): the band the account wears (`users/{uid}/band`, set by pairing) and the band of every Circle it is in; **no demo band** (`guardband-001` is retired). **Never list an account uid as a band id**: nothing writes `devices/<account uid>`, and doing so emptied every screen on 2026-11-10.
 - **D5** — `schemaVersion` is parsed as a String, so both `"1.0"` and a bare `1` work.
 
@@ -796,32 +797,58 @@ card is gone (2026-12-07)**: the signal stub over the map says what the
 band last sent (see "Signal stub"). `WearerStatus` and `alertAudience` are
 still computed (the empty map's label; the no-Circle prompt to come) but
 nothing shows last seen or battery on Track any more; the Device tab does.
-**The map is always shown
-(2026-12-07), but the band is on it only during a panic or a tracking
-session** (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes
-old, `ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`).
-Only then do the face, the pins and the re-centre button show
-(`mapLocation`, `mapPins`, `mapPinLabel`; draw from those, never from
-`location` or `alertPins`). **The two exceptions show the face alone:** a
-tapped signal (`focusedSignal`), at that alert's place (or where the band
-is, during a panic or tracking), until a newer signal, a band switch or
-leaving Track; and a **check-in under 30 minutes old with a location**
-(`checkInOnMap`, last notes 2026-12-07), shown without a tap and cleared at
-30 minutes, by a newer alert, a band switch or leaving Track, after which
-that check-in does not come back by itself (`bandOnMap` covers all three).
-Low battery is tap-only. Alert places are already on the sheet's rows, so
-neither shows anything new. The re-centre button goes to `mapLocation`. Otherwise the map is empty on the default Cebu
-view, with no label (its "No active alert" was removed 2026-12-11), and the camera returns there each time the map
-stops being active, so it never sits over a quiet wearer's last position.
-This is deliberate: it matches what the wearer agreed to and keeps Track
-from being a live-location view. (The `track_status_idle` cover that hid
-the map until then is gone.) A guardian still sees each
+**The face is always on the map (2026-12-11, `feature/track-always-pin`,
+notice 1.7), at the band's last known position:** `TrackUiState.located`,
+the newest message with coordinates of any type
+(`AlertRepository.observeLatestLocated`, `LatestLocatedFinder`), however old.
+This reverses 2026-12-07's "never a quiet wearer's last position"; notice 1.7
+says so (no re-consent: `MINIMUM_VERSION` stays 1.6). **`TrackUiState.pinStyle`
+(`PinStyle`) decides its look:** `PANIC` (the red ring, `RingStyle.PANIC`)
+while the latest alert that is neither tracking nor low battery is a panic
+**nobody has acknowledged** (**a low-battery alert never ends a panic**,
+2026-12-11; a check-in still does: `TrackViewModel.latestPanic`)
+(`PanicAcknowledgement`: any guardian ack, or status Acknowledged or
+Resolved), however old, never faded; else **`ACKNOWLEDGED`** (2026-12-11)
+while that panic is acknowledged, **not Resolved**, and under
+`ACKNOWLEDGED_CAP_MS` (24 h from the panic's timestamp, `panicWithinCap`,
+on the ticker): the full-colour face, never faded, in an amber ring
+(`alert_low_battery`, the Acknowledged chip's colour in the rows and the
+Incident view) with a 1 dp outline derived from it (`acknowledgedOutline`:
+55% of each channel, `#875900` light, `#8C6E30` dark), a check badge, and
+"Acknowledged · Last seen 2 hr ago" under it (`showAcknowledgedLabel`).
+`PanicAcknowledgement.answerOf` is three-way (`PanicAnswer`: unanswered,
+acknowledged, resolved; Resolved wins); a Resolved panic, or one past the
+cap, follows the normal rules; else `STALE` once `located` is
+`ACTIVE_WINDOW_MS` (30 min) old: grey face, dashed ring, faded marker and a
+"Last seen 2 hr ago" text marker under it (`showStaleLabel`), aged on the
+ticker, with no upper limit; else `LIVE`. A band that never sent coordinates
+has no face, and the signal stub says "No location yet" (`noLocationYet`).
+The stub says "Panic acknowledged" in amber and "Panic resolved" in
+`brand_primary` green (`signalPanicAnswer`), always with the panic icon,
+and "Last check-in: 3 hr ago" under another signal (`lastCheckInLine`).
+**Low battery on the stub (2026-12-11):** a low-battery signal's header is
+"Low battery · 15%" (`signalBatteryPercent`; plain "Low battery" with no
+reading); an unanswered panic, and an acknowledged one within the cap,
+stays the signal through the low-battery alerts after it (a resolved one,
+or one past the cap, gives way); and under a check-in or such a panic, a last known
+battery (`TrackUiState.battery`, from `latest`) at or below 20% puts
+"Battery low: 15%" in orange on the second line (`signalBatteryLow`), in
+place of the last check-in; "No location yet" keeps priority.
+**The small alert pins are unchanged:** only during a panic or a tracking
+session (a panic, or a `TRACKING_UPDATE` in `latest`, under 30 minutes old,
+`ACTIVE_WINDOW_MS`, recomputed on the ticker: `TrackUiState.mapActive`;
+`mapPins`, `mapPinLabel`; draw from those, never from `alertPins`). A tapped
+signal (`focusedSignal`) moves the face to that alert's place (where the
+band is, during a panic or tracking) until a newer signal, a band switch or
+leaving Track; one with no location of its own says so and the face stays.
+`checkInOnMap`, 2026-12-07's untapped recent check-in, is gone: the face
+covers it. The re-centre button goes to `mapLocation`. A guardian still sees each
 alert's place on its row, and a panic's path in the Incident view. The
 Device tab shows the account's own band's status (2026-10-27).
 **`ui/track/BandReport` is the one place these rules live** (retained
 position and battery, reporting at under 180 s, last seen, low battery at
-20%), used by Track (fed `latest`) and the Device tab (fed the history
-window's newest entry). Don't re-derive any of them in a ViewModel.
+20%), used by Track (fed `latest`) and the Device tab (fed `latest` too,
+through `AlertUiState.newestReport`, since 2026-12-11). Don't re-derive any of them in a ViewModel.
 
 **"Reporting", not "Online".** `BandStatus.ONLINE_THRESHOLD_MS` is **180 s**,
 three of FR-09's 60 s tracking intervals, so one dropped update does not flip
@@ -891,7 +918,8 @@ check-in or low-battery alert never takes a panic's pin; the dedupe runs
 before the cap. A panic pin opens its Incident view; other pins open a label
 ("Check-in, 5 min ago"). **The face's bubble is `BandBubbleWindow`**, not
 osmdroid's stock one, because it offers "View incident" while
-`TrackUiState.bandPanic` is set (the latest non-tracking alert is a panic):
+`TrackUiState.bandPanic` is set (the latest non-tracking alert, low
+battery skipped, is a panic):
 the way to a panic whose pin the face hides. Don't swap it back. **The
 overlay order is load-bearing:** the pins' `FolderOverlay` at index 0, the face
 above it, and a pass-through tap watcher last, which closes the label on every
@@ -1122,8 +1150,15 @@ check-in; only the band does (see "Firebase data contract").
   the Fragment centres on the face and opens its bubble, which offers
   **View incident** when the latest alert is a panic (`bandPanic`). A
   signal with no location says so in a toast instead.
-- **A recent check-in needs no tap** (`checkInOnMap`, 2026-12-07): see
-  "Track and map". Its 30 minutes are `ACTIVE_WINDOW_MS`, on the same ticker.
+- **The face needs no tap at all** (2026-12-11): it stands at the band's
+  last known position (see "Track and map"); `checkInOnMap` is gone. The
+  stub says "Panic acknowledged" in amber or "Panic resolved" in green for
+  an answered panic (2026-12-11), "Last check-in: 3 hr
+  ago" under another signal, and "No location yet" when the band has never
+  sent coordinates. **Low battery** (2026-12-11): "Low battery · 15%" as
+  the header; "Battery low: 15%" in orange under a check-in, an
+  unanswered panic or an acknowledged one within 24 h; a low-battery alert
+  never takes the stub off such a panic (see "Track and map").
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
 
 ## Single Circle (`feature/single-circle`, 2026-12-10)

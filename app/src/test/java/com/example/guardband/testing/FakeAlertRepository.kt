@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 /**
  * [AlertRepository] whose emissions a test drives by hand, so it can push new
@@ -66,10 +68,10 @@ class FakeAlertRepository(
         get() = historyFlow.subscriptionCount.value
 
     /**
-     * How many times a collector subscribed to the latest-alert flow.
-     *
-     * The alert screens' ViewModel must leave this at zero: D2 derives its card from history,
-     * so opening a second listener on `devices/{id}/latest` would be waste.
+     * How many times a collector subscribed to the latest-alert flow. The
+     * alert screens' ViewModel opens one since 2026-12-11, for
+     * [AlertUiState.newestReport][com.example.guardband.ui.alert.AlertUiState.newestReport]
+     * (D2's card still comes from the alerts).
      */
     var latestSubscriptions = 0
         private set
@@ -101,6 +103,42 @@ class FakeAlertRepository(
         requestedLimits += limit
         historySubscriptions++
         return historyFlow
+    }
+
+    /**
+     * The same flow as [observeAlertHistory], driven by [emitHistory], so a
+     * test pushes what the typed queries return. What they would return over
+     * a whole history is [AlertWindow][com.example.guardband.data.repository.AlertWindow]'s,
+     * tested there; [observeAlertsSubscriptions] tells the two reads apart.
+     */
+    override fun observeAlerts(limit: Int): Flow<Result<AlertHistory>> {
+        requestedLimits += limit
+        historySubscriptions++
+        observeAlertsSubscriptions++
+        return historyFlow
+    }
+
+    /** How many times a collector subscribed through [observeAlerts] rather than [observeAlertHistory]. */
+    var observeAlertsSubscriptions = 0
+        private set
+
+    private val latestLocatedFlow = replayingFlow<Result<Alert?>>()
+
+    /**
+     * `latest` when it has a location, as the real read answers without a
+     * page (and `latest`'s failures pass through, as there); a test that
+     * needs the paged answer pushes it with [emitLatestLocated], which holds
+     * until `latest` next changes. With no location in `latest` the derived
+     * answer is null: "never sent coordinates".
+     */
+    override fun observeLatestLocated(): Flow<Result<Alert?>> = merge(
+        latestFlow.map { result -> result.map { it?.takeIf { alert -> alert.location != null } } },
+        latestLocatedFlow
+    )
+
+    /** Pushes the newest located message (or none) at any live collector. */
+    fun emitLatestLocated(alert: Alert?) {
+        latestLocatedFlow.tryEmit(Result.success(alert))
     }
 
     private val incidentFlow = replayingFlow<Result<AlertHistory>>()

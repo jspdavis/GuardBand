@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!--
-  GuardBand Privacy Notice, version 1.6. See docs/privacy-and-consent.md.
+  GuardBand Privacy Notice, version 1.7. See docs/privacy-and-consent.md.
+
+  REVIEW 1.7 (Jul): NOT DEPLOYED. 1.7 (feature/track-always-pin) adds one
+  thing to 1.6: the Track tab keeps the band's last known position on the
+  map after the band goes quiet. Its passages carry a "REVIEW 1.7" comment.
+  Nobody is asked to agree again for it (MINIMUM_VERSION stays 1.6).
 
   REVIEW 1.6 (Jul): NOT DEPLOYED. Every passage new or changed in 1.6 carries
   a "REVIEW 1.6" comment just above it. 1.6 has not shipped to anyone, and the
@@ -133,8 +138,8 @@
 
   <p class="brand">GuardBand</p>
   <h1>Privacy Notice</h1>
-  <!-- REVIEW 1.6 (Jul): version and date -->
-  <p class="meta"><strong>Version 1.6</strong> &middot; 10 December 2026</p>
+  <!-- REVIEW 1.7 (Jul): version and date -->
+  <p class="meta"><strong>Version 1.7</strong> &middot; 11 December 2026</p>
 
   <p>
     GuardBand is a student project. It is a phone app that works with a
@@ -278,6 +283,21 @@
     sign-up consent is about.
   </p>
 
+  <!-- REVIEW 1.7 (Jul): new: the last known position stays on the map (feature/track-always-pin) -->
+  <p>
+    <strong>The last known position stays on the map.</strong> The band does
+    not report all the time. It sends something only when something happens:
+    a panic, a check-in, a low battery, and tracking updates for 30 minutes
+    after a panic. The Track tab shows the band at the newest of those reports
+    that had a location, <strong>however long ago it was</strong>, and keeps
+    showing it there after the band has gone quiet. After 30 minutes it is
+    drawn faded, with &ldquo;Last seen&rdquo; and how long ago. That is
+    <strong>where the wearer last signalled, not where they are now</strong>.
+    Everyone who can see the band (its wearer and the guardians in its
+    Circle) sees it. Nothing new is collected for this: it is a report the
+    band already sent.
+  </p>
+
   <p>
     When the band's wearer or a guardian in their Circle marks a panic as
     <strong>Acknowledged</strong> or <strong>Resolved</strong>, that status and
@@ -340,11 +360,13 @@
   </p>
 
   <!-- REVIEW 1.6 (Jul): who is primary is visible; the Circle ends with a new band, not a delete (single-circle) -->
+  <!-- REVIEW 1.7 (Jul): "last known location", shown even after the band goes quiet -->
   <p>
     <strong>What members see.</strong> Everyone in a Circle sees every
     member's name and profile picture, and who the primary guardians are.
     Guardians see the wearer's band:
-    its <strong>alerts, location, battery and the status of any panic</strong>,
+    its <strong>alerts, last known location (even long after the band has
+    gone quiet), battery and the status of any panic</strong>,
     and they can mark a panic Acknowledged or Resolved. A guardian loses all of
     that as soon as they leave the Circle or the wearer removes them, and
     everyone loses it when the wearer pairs a different band, which ends the
@@ -713,7 +735,7 @@
   </p>
 
   <footer>
-    GuardBand Privacy Notice, version 1.6 &middot;
+    GuardBand Privacy Notice, version 1.7 &middot;
     <a href="/delete-account">How to delete your account</a>
   </footer>
 

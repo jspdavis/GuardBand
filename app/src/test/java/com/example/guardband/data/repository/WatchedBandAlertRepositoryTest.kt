@@ -57,6 +57,17 @@ class WatchedBandAlertRepositoryTest {
     }
 
     @Test
+    fun `the typed read and the located read go to the watched band`() = runTest {
+        val alerts = repository.observeAlerts(AlertRepository.DEFAULT_HISTORY_WINDOW).first()
+        bandA.emitLatest(alert(3, "TRACKING_UPDATE", deviceId = "band-a"))
+        val located = repository.observeLatestLocated().first()
+
+        assertEquals("band-a", alerts.getOrThrow().alerts.single().deviceId)
+        assertEquals(1, bandA.observeAlertsSubscriptions)
+        assertEquals("band-a", located.getOrThrow()?.deviceId)
+    }
+
+    @Test
     fun `the own band is read before any watched one`() = runTest {
         bands.bands.value = listOf(watcher("band-a"), wearer("band-b"))
 
@@ -71,6 +82,8 @@ class WatchedBandAlertRepositoryTest {
 
         assertEquals(AlertError.NoBand, repository.observeAlertHistory(10).first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeLatestAlert().first().exceptionOrNull())
+        assertEquals(AlertError.NoBand, repository.observeAlerts(10).first().exceptionOrNull())
+        assertEquals(AlertError.NoBand, repository.observeLatestLocated().first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeLatestCheckIn().first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeIncident(5).first().exceptionOrNull())
         assertEquals(AlertError.NoBand, repository.observeStatuses().first().exceptionOrNull())
