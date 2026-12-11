@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Track sheet's profile card (2026-12-11, feature/track-sheet-views):
+     shown instead of the Circle and the recent alerts while Track shows a
+     guarded wearer's band (TrackUiState.showProfileSheet). Bound by
+     TrackFragment.renderProfileSheet. Included with the id
+     ll_track_sheet_profile, gone until a guarded band is shown.
+
+     Name and battery chip; the address with when it was last updated; the
+     status chip (the Device tab's "Reporting" or "Last seen", never
+     "Online") and the check-in chip; View alerts and See members.
+     The chips are bg_chip_tint pills as placeholders.
+     DESIGN: Jul (skeleton only: spacing, type, chip and button styles) -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="8dp"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <!-- Name, and the battery chip at the end. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_track_profile_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter_semibold"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            tools:text="Camille Reyes" />
+
+        <!-- Battery: the alert rows' symbol and colour; the text orange at
+             LOW_BATTERY_PERCENT or below. Gone with no reading. -->
+        <LinearLayout
+            android:id="@+id/ll_track_profile_battery"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_chip_tint"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp">
+
+            <ImageView
+                android:id="@+id/iv_track_profile_battery"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                tools:src="@drawable/ic_battery_full" />
+
+            <TextView
+                android:id="@+id/tv_track_profile_battery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_primary"
+                tools:text="84%" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- "Ayala Ave, Makati · Last updated 30 min ago". -->
+    <TextView
+        android:id="@+id/tv_track_profile_place"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+        android:textColor="@color/text_secondary"
+        tools:text="Ayala Ave, Makati · Last updated 30 min ago" />
+
+    <!-- Status and check-in chips. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_track_profile_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_chip_tint"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+            android:textColor="@color/text_secondary"
+            tools:text="Last seen 30 min ago" />
+
+        <TextView
+            android:id="@+id/tv_track_profile_checkin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_chip_tint"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+            android:textColor="@color/text_secondary"
+            tools:text="Check-in · 4:12 PM" />
+    </LinearLayout>
+
+    <!-- View alerts (Alert history for this band) and See members. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_track_profile_view_alerts"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:text="@string/btn_track_profile_view_alerts"
+            android:textColor="@color/white"
+            app:backgroundTint="@color/brand_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_track_profile_see_members"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="@string/btn_track_profile_see_members"
+            android:textColor="@color/brand_primary" />
+    </LinearLayout>
+</LinearLayout>
