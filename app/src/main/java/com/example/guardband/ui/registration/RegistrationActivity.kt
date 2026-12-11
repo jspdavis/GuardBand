@@ -1,7 +1,10 @@
 package com.example.guardband.ui.registration
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
+import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.view.ContextThemeWrapper
@@ -24,6 +27,17 @@ import com.example.guardband.R
  *   background with no night value, because the system draws the starting
  *   window (and Android 12's launch splash) from the phone's own setting,
  *   before any of this code runs.
+ *
+ * **The keyboard overlays these screens (2026-12-12).** Opening it neither
+ * resizes nor pans the window ([holdLayoutUnderKeyboard]): the layout stays
+ * where it is and the keyboard covers its lower part, footer buttons
+ * included, until it is closed. A field low enough on a short phone can sit
+ * under the keyboard while it is typed in; that is the accepted cost of a
+ * screen that never moves. The mode belongs to each Activity's own window,
+ * so nothing has to be restored when the flow ends: the Home host and every
+ * screen after sign-up keep their manifest's mode (onboarding opened from a
+ * tab, [com.example.guardband.ui.onboarding.OnboardingActivity], still
+ * resizes). Dialogs have windows of their own and are not changed.
  */
 abstract class RegistrationActivity : AppCompatActivity() {
 
@@ -32,7 +46,32 @@ abstract class RegistrationActivity : AppCompatActivity() {
         super.attachBaseContext(newBase)
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        holdLayoutUnderKeyboard(this)
+    }
+
     companion object {
+        /**
+         * Lets the keyboard cover [activity]'s window instead of resizing or
+         * panning it. Every sign-up screen calls it through [onCreate];
+         * [com.example.guardband.ui.onboarding.OnboardingGateActivity], which
+         * extends onboarding rather than this class, calls it itself.
+         */
+        fun holdLayoutUnderKeyboard(activity: Activity) {
+            val window = activity.window
+            window.setSoftInputMode(softInputModeHoldingLayout(window.attributes.softInputMode))
+        }
+
+        /**
+         * [current] with its adjustment replaced by
+         * [WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING] and its state
+         * (when the keyboard first shows) kept as the manifest set it.
+         */
+        fun softInputModeHoldingLayout(current: Int): Int =
+            (current and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE) or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+
         /** Call from `attachBaseContext`, before `super`. */
         fun forceLight(activity: AppCompatActivity) {
             activity.delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_NO
