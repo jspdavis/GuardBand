@@ -1,5 +1,6 @@
 package com.example.guardband.ui.onboarding
 
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -29,6 +30,7 @@ import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.contacts.ContactInput
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.invite.InviteShareText
+import com.example.guardband.ui.notifications.AlertNotificationPrefs
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import com.example.guardband.ui.track.ContactPromptPrefs
 import com.example.guardband.utils.PersonNames
@@ -75,6 +77,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * stored number, else the Firebase account's ([PhoneRepository.suggestedPhone]).
  * The number is unverified; the screen does not say so (the docs do).
  *
+ * **Alert notifications are offered twice** (2026-12-11, [AlertOffer]):
+ * after a join (every mode) and after a pairing in the gate mode, unless
+ * the alert watch is already on and allowed. Without it a guardian hears of
+ * nothing, and a primary guardian's phone never rings for a panic. The
+ * answer only sets the switch ([AlertNotificationPrefs.watchEnabled]) and
+ * starts the watch; the step that follows waits for it.
+ *
  * Nothing here logs a band id or an invite code.
  */
 class OnboardingViewModel(
@@ -88,6 +97,9 @@ class OnboardingViewModel(
     private val contactRepository: ContactRepository,
     private val contactPrompt: ContactPromptPrefs,
     private val phoneRepository: PhoneRepository,
+    private val alertPrefs: AlertNotificationPrefs,
+    /** Whether the phone lets the app post notifications right now (`NotificationManagerCompat`). */
+    private val notificationsAllowed: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -121,6 +133,9 @@ class OnboardingViewModel(
      * Back from the next step returns. Null when the gate resumed past it.
      */
     private var chosenRole: UserRole? = null
+
+    /** The step [OnboardingUiState.alertOffer] holds back; null while no offer is out. */
+    private var afterAlertOffer: (() -> Unit)? = null
 
     init {
         when (mode) {
@@ -434,7 +449,7 @@ class OnboardingViewModel(
      */
     private fun paired() {
         if (mode == OnboardingMode.GATE) {
-            showInvite(code = null, error = null)
+            offerAlertNotifications(AlertOffer.Wearer) { showInvite(code = null, error = null) }
         } else {
             _events.trySend(OnboardingEvent.ShowMessage(MSG_PAIRED))
             finish()
@@ -659,8 +674,9 @@ class OnboardingViewModel(
             circleRepository.joinCircleByCode(code)
                 .onSuccess { circle ->
                     pendingInvites.clear()
-                    _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, PersonNames.firstName(circle.ownerName).ifEmpty { MSG_JOINED_FALLBACK })))
-                    finishSetup()
+                    val wearer = PersonNames.firstName(circle.ownerName)
+                    _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, wearer.ifEmpty { MSG_JOINED_FALLBACK })))
+                    offerAlertNotifications(AlertOffer.Guardian(wearer)) { finishSetup() }
                 }
                 .onFailure { error ->
                     if (error == CircleError.AlreadyMember) {
@@ -699,6 +715,82 @@ class OnboardingViewModel(
     fun onAllSetContinueClicked() {
         if (_uiState.value.screen != OnboardingScreen.DONE) return
         finish()
+    }
+
+    // ── Alert notifications (2026-12-11) ─────────────────────────────────────
+
+    /**
+     * Shows [offer] and holds [then] for its answer, or runs [then] at once
+     * when the watch is already on and the phone allows it.
+     */
+    private fun offerAlertNotifications(offer: AlertOffer, then: () -> Unit) {
+        if (alertPrefs.watchEnabled && notificationsAllowed()) return then()
+        afterAlertOffer = then
+        _uiState.update { it.copy(alertOffer = offer, isBusy = false, errorMessage = null) }
+    }
+
+    /**
+     * The dialog's positive button. On an offer, "Turn on": the switch is set
+     * at once, so it holds even if the permission comes later from the
+     * phone's settings (Settings → Alert notifications then shows it
+     * blocked), then the watch starts, or the permission is asked
+     * ([canAskPermission]: API 33+, not granted), or, with no prompt left to
+     * show, [AlertOffer.Blocked] says where to go. On [AlertOffer.Blocked],
+     * "Open settings".
+     */
+    fun onAlertOfferAccepted(canAskPermission: Boolean) {
+        val offer = _uiState.value.alertOffer ?: return
+        if (offer == AlertOffer.Blocked) {
+            _events.trySend(OnboardingEvent.OpenNotificationSettings)
+            continueAfterAlertOffer()
+            return
+        }
+        alertPrefs.watchEnabled = true
+        when {
+            notificationsAllowed() -> {
+                _events.trySend(OnboardingEvent.StartAlertWatch)
+                continueAfterAlertOffer()
+            }
+            canAskPermission -> {
+                // The dialog goes; the step waits for the system prompt's answer.
+                _uiState.update { it.copy(alertOffer = null) }
+                _events.trySend(OnboardingEvent.RequestNotificationPermission)
+            }
+            else -> _uiState.update { it.copy(alertOffer = AlertOffer.Blocked) }
+        }
+    }
+
+    /**
+     * The system prompt's answer. A grant starts the watch even when nothing
+     * waits on it any more (the process was recreated meanwhile); a refusal
+     * then leaves the switch on, for the phone's settings to complete.
+     */
+    fun onNotificationPermissionResult(granted: Boolean) {
+        if (granted) _events.trySend(OnboardingEvent.StartAlertWatch)
+        if (afterAlertOffer == null) return
+        if (granted) {
+            continueAfterAlertOffer()
+        } else {
+            _uiState.update { it.copy(alertOffer = AlertOffer.Blocked) }
+        }
+    }
+
+    /**
+     * [offer]'s dialog went without its positive button: "Not now", Back, a
+     * tap outside. Ignored unless [offer] is still the one on screen, since
+     * a dialog the screen replaced (an offer that became [AlertOffer.Blocked])
+     * is dismissed too.
+     */
+    fun onAlertOfferDismissed(offer: AlertOffer) {
+        if (_uiState.value.alertOffer != offer) return
+        continueAfterAlertOffer()
+    }
+
+    private fun continueAfterAlertOffer() {
+        val next = afterAlertOffer
+        afterAlertOffer = null
+        _uiState.update { it.copy(alertOffer = null) }
+        next?.invoke()
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -780,7 +872,10 @@ class OnboardingViewModel(
                     mockBand = MockBandSources.create(app),
                     contactRepository = RepositoryProvider.contactRepository,
                     contactPrompt = ContactPromptPrefs.from(app),
-                    phoneRepository = RepositoryProvider.phoneRepository
+                    phoneRepository = RepositoryProvider.phoneRepository,
+                    alertPrefs = AlertNotificationPrefs.from(app),
+                    // The Application only, never an Activity: nothing to leak.
+                    notificationsAllowed = { NotificationManagerCompat.from(app).areNotificationsEnabled() }
                 )
             }
         }

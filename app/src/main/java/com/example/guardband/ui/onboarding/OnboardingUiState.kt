@@ -76,7 +76,13 @@ data class OnboardingUiState(
      */
     val isMockBandAvailable: Boolean = false,
     /** The contacts step's list, as stored; empty until the first read lands. */
-    val contacts: List<EmergencyContact> = emptyList()
+    val contacts: List<EmergencyContact> = emptyList(),
+    /**
+     * The alert-notifications offer on screen (2026-12-11), a dialog; null
+     * when none is. The step it follows has already landed; the next one
+     * waits for the answer.
+     */
+    val alertOffer: AlertOffer? = null
 ) {
     /**
      * The contacts step's one button: "Skip for now" with none, "Continue"
@@ -92,6 +98,25 @@ data class OnboardingUiState(
 
     /** The code as people read it aloud: `ABCD-2345`. */
     val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
+}
+
+/**
+ * Why the alert-notifications offer is asking (2026-12-11). Alerts, and a
+ * primary guardian's panic alarm, reach a phone only while its alert watch
+ * runs, which is opt-in (Settings → Alert notifications), and being made a
+ * primary guardian does not turn it on. So setup asks at the two moments a
+ * band becomes this account's to hear from.
+ */
+sealed interface AlertOffer {
+
+    /** A guardian just joined the Circle of [wearerName] (a first name; "" when the record holds none). */
+    data class Guardian(val wearerName: String) : AlertOffer
+
+    /** A wearer just paired a band, in the gate mode's setup. */
+    object Wearer : AlertOffer
+
+    /** "Turn on" was chosen, but the phone blocks the app's notifications: its settings are the way. */
+    object Blocked : AlertOffer
 }
 
 /** One-shot events from [OnboardingViewModel]. */
@@ -119,4 +144,13 @@ sealed interface OnboardingEvent {
 
     /** Open the system contact picker (`PhoneContactPicker`). */
     object LaunchContactPicker : OnboardingEvent
+
+    /** Ask for `POST_NOTIFICATIONS` (API 33+); the answer goes to `onNotificationPermissionResult`. */
+    object RequestNotificationPermission : OnboardingEvent
+
+    /** The switch is on and the phone allows it: start the alert watch now (`AlertWatch.start`). */
+    object StartAlertWatch : OnboardingEvent
+
+    /** Open this app's page in the phone's notification settings. */
+    object OpenNotificationSettings : OnboardingEvent
 }

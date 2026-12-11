@@ -1243,8 +1243,15 @@ pairing and roles.
   silent** (one short vibration, no heads-up), because the wearer may be next
   to the person they fear. Channels cannot be changed after creation; a
   change means a new channel id.
-- **Started only from foreground code** (`AlertWatch.start`): the switch, and
-  `HomeActivity` once its gate opens. **Stopped** by the switch and every
+- **Offered during setup (2026-12-11, docs/notifications.md §11):** after a
+  join (every mode) and after a wearer's pairing in the gate mode,
+  onboarding asks "Turn on alert notifications?" (`AlertOffer`) unless the
+  watch is on and allowed; the next step waits for the answer. Being made a
+  primary guardian does not turn the watch on, and does not ask: a guardian
+  with the switch off gets no alarm. The invite text and the invite cards
+  say so too.
+- **Started only from foreground code** (`AlertWatch.start`): the switch,
+  setup's offer, and `HomeActivity` once its gate opens. **Stopped** by the switch and every
   sign-out (`LoginNavigation`). No boot receiver: after a restart it resumes
   when the app is opened.
 - **A tap goes through the Home gate, and opens the band that alerted.**

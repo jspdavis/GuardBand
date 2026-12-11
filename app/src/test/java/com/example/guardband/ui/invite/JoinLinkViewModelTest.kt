@@ -73,6 +73,8 @@ class JoinLinkViewModelTest {
         assertTrue(text.contains("https://h/join?c=ABCD2345"))
         assertTrue(text.contains("ABCD-2345"))
         assertTrue(text.contains("24 hours"))
+        // The guardian's reminder (2026-12-11): the alarm needs the watch on.
+        assertTrue(text.contains("turn on alert notifications"))
     }
 
     @Test

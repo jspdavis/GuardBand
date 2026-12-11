@@ -1,9 +1,11 @@
 package com.example.guardband.ui.onboarding
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -12,6 +14,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
@@ -35,6 +38,7 @@ import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.contacts.PhoneContactPicker
 import com.example.guardband.ui.home.HomeActivity
+import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -67,6 +71,7 @@ import kotlinx.coroutines.launch
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender,
  * ll_onboarding_pair_actions, btn_onboarding_pair, ll_onboarding_invite,
  * tv_onboarding_invite_code, tv_onboarding_invite_help,
+ * tv_onboarding_invite_alerts (guardians need alert notifications, static),
  * ll_onboarding_invite_actions, btn_onboarding_share,
  * btn_onboarding_invite_create, btn_onboarding_invite_done,
  * ll_onboarding_contacts, tv_onboarding_contacts_count,
@@ -82,7 +87,8 @@ import kotlinx.coroutines.launch
  * btn_onboarding_done_continue.
  *
  * The replace-band dialog ([OnboardingUiState.confirmReplaceBand], 2026-12-10)
- * is a MaterialAlertDialog with no layout of its own.
+ * and the alert-notifications offer ([OnboardingUiState.alertOffer],
+ * 2026-12-11) are MaterialAlertDialogs with no layout of their own.
  *
  * Light or dark: the gate mode is sign-up, so it runs as
  * [OnboardingGateActivity], always light; every other mode is opened from
@@ -115,6 +121,7 @@ open class OnboardingActivity : AppCompatActivity() {
     private lateinit var inviteCreate: MaterialButton
     private lateinit var inviteDone: MaterialButton
     private lateinit var inviteHelp: View
+    private lateinit var inviteAlerts: View
     private lateinit var mockBandButton: MaterialButton
     private lateinit var mockTools: View
     private lateinit var contactsCount: TextView
@@ -154,6 +161,7 @@ open class OnboardingActivity : AppCompatActivity() {
         inviteCreate = findViewById(R.id.btn_onboarding_invite_create)
         inviteDone = findViewById(R.id.btn_onboarding_invite_done)
         inviteHelp = findViewById(R.id.tv_onboarding_invite_help)
+        inviteAlerts = findViewById(R.id.tv_onboarding_invite_alerts)
         mockBandButton = findViewById(R.id.btn_onboarding_mock_band)
         mockTools = findViewById(R.id.ll_onboarding_mock_tools)
         contactsCount = findViewById(R.id.tv_onboarding_contacts_count)
@@ -312,6 +320,7 @@ open class OnboardingActivity : AppCompatActivity() {
             if (state.errorMessage != null) R.string.btn_onboarding_retry else R.string.btn_onboarding_invite_create
         )
         inviteHelp.isVisible = hasCode
+        inviteAlerts.isVisible = hasCode
         inviteDone.setText(if (hasCode) R.string.btn_onboarding_done else R.string.btn_onboarding_contacts_skip)
 
         renderContacts(state)
@@ -330,6 +339,7 @@ open class OnboardingActivity : AppCompatActivity() {
         alreadyMember.text = state.alreadyMemberNotice.orEmpty()
 
         renderReplaceDialog(state.confirmReplaceBand)
+        renderAlertOffer(state.alertOffer)
     }
 
     /**
@@ -380,6 +390,10 @@ open class OnboardingActivity : AppCompatActivity() {
         replaceDialog?.setOnDismissListener(null)
         replaceDialog?.dismiss()
         replaceDialog = null
+        alertOfferDialog?.setOnDismissListener(null)
+        alertOfferDialog?.dismiss()
+        alertOfferDialog = null
+        shownAlertOffer = null
         super.onDestroy()
     }
 
@@ -410,6 +424,65 @@ open class OnboardingActivity : AppCompatActivity() {
             .show()
     }
 
+    /** The open alert-notifications dialog, and the offer it shows. */
+    private var alertOfferDialog: AlertDialog? = null
+    private var shownAlertOffer: AlertOffer? = null
+
+    /**
+     * The alert-notifications offer: Turn on or Not now, then, if the phone
+     * blocks the app's notifications, Open settings or Not now. A changed
+     * offer replaces the dialog; the old one's dismissal names its own offer,
+     * which the ViewModel then ignores.
+     */
+    private fun renderAlertOffer(offer: AlertOffer?) {
+        if (offer == shownAlertOffer) return
+        alertOfferDialog?.dismiss()
+        alertOfferDialog = null
+        shownAlertOffer = offer
+        if (offer == null) return
+        val (titleRes, message, positive) = when (offer) {
+            is AlertOffer.Guardian -> Triple(
+                R.string.dialog_alert_offer_title,
+                getString(
+                    R.string.dialog_alert_offer_guardian_message,
+                    offer.wearerName.ifEmpty { getString(R.string.label_alert_offer_wearer_fallback) }
+                ),
+                R.string.btn_alert_offer_turn_on
+            )
+            AlertOffer.Wearer -> Triple(
+                R.string.dialog_alert_offer_title,
+                getString(R.string.dialog_alert_offer_wearer_message),
+                R.string.btn_alert_offer_turn_on
+            )
+            AlertOffer.Blocked -> Triple(
+                R.string.dialog_alert_offer_blocked_title,
+                getString(R.string.label_settings_alert_notifications_blocked),
+                R.string.btn_alert_offer_open_settings
+            )
+        }
+        alertOfferDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(titleRes)
+            .setMessage(message)
+            .setNegativeButton(R.string.btn_onboarding_not_now, null)
+            .setPositiveButton(positive) { _, _ ->
+                viewModel.onAlertOfferAccepted(canAskPermission = AlertWatch.canAskPermission(this))
+            }
+            .setOnDismissListener {
+                if (shownAlertOffer == offer) {
+                    alertOfferDialog = null
+                    shownAlertOffer = null
+                }
+                viewModel.onAlertOfferDismissed(offer)
+            }
+            .show()
+    }
+
+    /** Registered before the Activity starts, as the Activity Result API requires. */
+    private val askNotificationPermission: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            viewModel.onNotificationPermissionResult(granted)
+        }
+
     private fun handleEvent(event: OnboardingEvent) {
         when (event) {
             OnboardingEvent.Finish -> leave()
@@ -426,6 +499,21 @@ open class OnboardingActivity : AppCompatActivity() {
                     onSave = viewModel::onContactSubmitted
                 )
             OnboardingEvent.LaunchContactPicker -> launchPicker()
+            // Sent only when AlertWatch.canAskPermission said yes, so API 33+.
+            OnboardingEvent.RequestNotificationPermission ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    askNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.onNotificationPermissionResult(granted = false)
+                }
+            // This screen is in the foreground, as starting the service needs.
+            OnboardingEvent.StartAlertWatch -> AlertWatch.start(this)
+            OnboardingEvent.OpenNotificationSettings ->
+                try {
+                    startActivity(AlertWatch.notificationSettingsIntent(this))
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.label_settings_alert_notifications_blocked, Toast.LENGTH_LONG).show()
+                }
             is OnboardingEvent.ShareInvite -> {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"

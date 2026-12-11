@@ -27,7 +27,7 @@
     btn_safety_join, ll_safety_texted,
     ll_safety_watchers,
     tv_safety_watchers_note, rv_safety_watchers, tv_safety_watchers_empty,
-    tv_safety_invite_code, tv_safety_invite_expiry,
+    tv_safety_invite_code, tv_safety_invite_expiry, tv_safety_invite_alerts,
     btn_safety_invite_create, btn_safety_invite_share,
     btn_safety_invite_copy, btn_safety_invite_regen,
     btn_safety_invite_revoke, tv_contacts_count,
@@ -271,6 +271,20 @@
                     android:textColor="@color/text_secondary"
                     android:visibility="gone"
                     tools:text="Expires in 23h"
+                    tools:visibility="visible" />
+
+                <!-- With a live code: guardians must turn alert notifications
+                     on (2026-12-11). DESIGN: Jul -->
+                <TextView
+                    android:id="@+id/tv_safety_invite_alerts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="@string/label_invite_alerts_note"
+                    android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                    android:textColor="@color/text_secondary"
+                    android:visibility="gone"
                     tools:visibility="visible" />
 
                 <com.google.android.material.button.MaterialButton

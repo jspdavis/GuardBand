@@ -161,7 +161,7 @@ The release manifest gained exactly three, all from the app's own manifest:
 
 | Permission | Kind | Why |
 |---|---|---|
-| `POST_NOTIFICATIONS` | runtime, API 33+ | Any notification on Android 13+. Asked for **when the user turns the switch on**, never at launch. A refusal leaves the switch off and offers "Open notification settings"; the app never asks in a loop. |
+| `POST_NOTIFICATIONS` | runtime, API 33+ | Any notification on Android 13+. Asked for **when the user turns the switch on**, never at launch: in Settings, or in setup's offer (§11). In Settings a refusal leaves the switch off and offers "Open notification settings"; in setup's offer it leaves the switch on and offers "Open settings" once. The app never asks in a loop. |
 | `FOREGROUND_SERVICE` | install-time | The watch. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | install-time | The watch's type on API 34+. |
 
@@ -346,7 +346,9 @@ dex). Without notification permission only the sound plays.
   There is no push (§1): the switch must be on, the phone must allow the
   notifications, and the watch must still be alive (§6). After a reboot
   nothing rings until GuardBand is opened. A guardian who never turned the
-  switch on gets no alarm at all.
+  switch on gets no alarm at all. Setup now offers it (§11), which cuts the
+  common case, but "Not now" still leaves a guardian silent, and being made
+  a primary guardian later does not ask again.
 - **A cancel on the band does not stop guardians' alarms.** The band's
   5-second cancel sends a check-in, and a check-in may be forced, so nothing
   treats it as the end of the panic. The alarm stops only as in §9. **A real
@@ -373,3 +375,50 @@ dex). Without notification permission only the sound plays.
 - **Lock-screen actions** are drawn by the phone: some skins may not show
   Acknowledge on a redacted lock-screen notification. Tapping it then opens
   the incident after unlocking, which also stops the alarm.
+
+## 11. Offered during setup (2026-12-11)
+
+**Why.** On a two-phone test the guardian, set primary, heard nothing: its
+switch had never been turned on, and the phone blocked GuardBand's
+notifications. Nothing told it that the alarm depends on a switch in
+Settings. So setup asks at the two moments a band becomes the account's to
+hear from (`ui/onboarding/`, `AlertOffer`):
+
+- **After a join**, in every mode (setup's join step, Track's or the Safety
+  tab's Join, a `/join` link): "Turn on alert notifications?", naming the
+  wearer, and saying that a primary guardian's phone also rings for a panic.
+- **After a wearer pairs a band in setup** (the gate mode only; the Device
+  tab's Pair a band asks nothing): the same, for the wearer's own band.
+
+It is not shown when the switch is already on and the phone allows the
+notifications. **Turn on** sets the switch at once, then starts the watch,
+or asks for `POST_NOTIFICATIONS` (API 33+), or, when the phone blocks the
+app and no prompt can show, a second dialog offers **Open settings** (the
+app's notification page). **Not now** changes nothing. The next step waits
+for the answer, so "You're all set", the invite step or the return to the
+tabs comes after it. A refused permission leaves the switch on, so Settings
+→ Alert notifications shows it blocked and the watch starts by itself once
+the phone allows it (the Home gate's `AlertWatch.startIfEnabled`).
+
+**The invite carries it too.** The shared invite text ends with "When
+GuardBand asks, turn on alert notifications, so your phone tells you if I
+need help." The invite code on setup's invite step and on the Safety tab
+carries a line saying guardians get alerts only with alert notifications
+on.
+
+**Tests:** `OnboardingViewModelTest` (the offer's twelve cases: when it
+shows, Turn on, the permission's answers, Blocked, a stale dismissal, the
+modes), and the share text in `JoinLinkViewModelTest`.
+
+**Device checks** (add to §7's table when run):
+
+21. A fresh guardian with notifications never allowed joins: the offer
+    names the wearer; Turn on shows the system prompt; Allow lands on
+    "You're all set" with the watch's ongoing notification showing.
+22. The same, Don't allow: "Notifications are off", Open settings opens
+    GuardBand's notification page; once allowed, opening the app starts the
+    watch.
+23. A wearer pairing in setup: the offer before the invite step. Pair a
+    band from the Device tab: no offer.
+24. The switch already on: a join shows no offer.
+

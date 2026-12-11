@@ -11,6 +11,7 @@ import com.example.guardband.data.repository.CircleError
 import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.OwnCircle
+import com.example.guardband.testing.FakeAlertNotificationPrefs
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeCircleRepository
@@ -57,6 +58,13 @@ class OnboardingViewModelTest {
     private val contacts = FakeContactRepository()
     private val prompt = FakeContactPromptPrefs()
     private val phones = FakePhoneRepository()
+
+    /**
+     * On and allowed by default, so the alert-notifications offer stays out
+     * of every test but its own, which turn it off.
+     */
+    private val alertPrefs = FakeAlertNotificationPrefs(watchEnabled = true)
+    private var notificationsAllowed = true
     private val bands = FakeBandRepository(emptyList()).apply {
         // What the real claim also stores, in the same write.
         onClaimed = { id ->
@@ -98,6 +106,8 @@ class OnboardingViewModelTest {
             contactRepository = contacts,
             contactPrompt = prompt,
             phoneRepository = phones,
+            alertPrefs = alertPrefs,
+            notificationsAllowed = { notificationsAllowed },
             clock = { now }
         )
         val seen = mutableListOf<OnboardingEvent>()
@@ -1300,5 +1310,185 @@ class OnboardingViewModelTest {
     @Test
     fun `the pair mode never shows the phone step`() = runTest {
         assertEquals(OnboardingScreen.PAIR_BAND, open(mode = OnboardingMode.PAIR).state.screen)
+    }
+
+    // ── The alert-notifications offer (2026-12-11) ──────────────────────────
+
+    /** A guardian, in the gate mode, who has just joined: the offer, or "You're all set". */
+    private fun TestScope.joinAsGuardian(mode: OnboardingMode = OnboardingMode.GATE): Opened {
+        circles.inviteCodes["ABCD2345"] = "c9" to false
+        val opened = open(mode = mode)
+        if (mode == OnboardingMode.GATE) {
+            opened.vm.onRoleChosen(UserRole.GUARDIAN)
+            advanceUntilIdle()
+            opened.vm.onPhoneSkipClicked()
+        }
+        opened.vm.onJoinCodeChanged("ABCD2345")
+        opened.vm.onJoinClicked()
+        advanceUntilIdle()
+        return opened
+    }
+
+    @Test
+    fun `a join with the watch off offers alert notifications, named after the wearer, before going on`() = runTest {
+        alertPrefs.watchEnabled = false
+        val opened = joinAsGuardian()
+
+        assertEquals(AlertOffer.Guardian("Joined"), opened.state.alertOffer)
+        assertEquals(OnboardingScreen.JOIN, opened.state.screen)
+        assertFalse(opened.state.isBusy)
+        // The join itself has landed, and says so.
+        assertTrue(opened.events.contains(OnboardingEvent.ShowMessage(String.format(OnboardingViewModel.MSG_JOINED, "Joined"))))
+    }
+
+    @Test
+    fun `a join with the watch on and allowed goes straight on, with no offer`() = runTest {
+        val opened = joinAsGuardian()
+
+        assertNull(opened.state.alertOffer)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+        assertTrue(opened.events.none { it == OnboardingEvent.StartAlertWatch })
+    }
+
+    @Test
+    fun `the switch on but notifications blocked still offers`() = runTest {
+        notificationsAllowed = false
+        val opened = joinAsGuardian()
+
+        assertEquals(AlertOffer.Guardian("Joined"), opened.state.alertOffer)
+    }
+
+    @Test
+    fun `Not now goes on and changes nothing`() = runTest {
+        alertPrefs.watchEnabled = false
+        val opened = joinAsGuardian()
+        opened.vm.onAlertOfferDismissed(AlertOffer.Guardian("Joined"))
+
+        assertNull(opened.state.alertOffer)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+        assertFalse(alertPrefs.watchEnabled)
+        assertTrue(opened.events.none { it == OnboardingEvent.StartAlertWatch })
+    }
+
+    @Test
+    fun `Turn on with notifications allowed sets the switch, starts the watch and goes on`() = runTest {
+        alertPrefs.watchEnabled = false
+        val opened = joinAsGuardian()
+        opened.vm.onAlertOfferAccepted(canAskPermission = false)
+
+        assertTrue(alertPrefs.watchEnabled)
+        assertTrue(opened.events.contains(OnboardingEvent.StartAlertWatch))
+        assertNull(opened.state.alertOffer)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+    }
+
+    @Test
+    fun `Turn on without the permission asks for it, and a grant starts the watch and goes on`() = runTest {
+        alertPrefs.watchEnabled = false
+        notificationsAllowed = false
+        val opened = joinAsGuardian()
+        opened.vm.onAlertOfferAccepted(canAskPermission = true)
+
+        assertTrue(opened.events.contains(OnboardingEvent.RequestNotificationPermission))
+        assertNull(opened.state.alertOffer)
+        // Waiting on the system prompt.
+        assertEquals(OnboardingScreen.JOIN, opened.state.screen)
+
+        notificationsAllowed = true
+        opened.vm.onNotificationPermissionResult(granted = true)
+        assertTrue(alertPrefs.watchEnabled)
+        assertTrue(opened.events.contains(OnboardingEvent.StartAlertWatch))
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+    }
+
+    @Test
+    fun `a refused permission leaves the switch on and points to the phone's settings`() = runTest {
+        alertPrefs.watchEnabled = false
+        notificationsAllowed = false
+        val opened = joinAsGuardian()
+        opened.vm.onAlertOfferAccepted(canAskPermission = true)
+        opened.vm.onNotificationPermissionResult(granted = false)
+
+        assertEquals(AlertOffer.Blocked, opened.state.alertOffer)
+        assertTrue(alertPrefs.watchEnabled)
+        assertTrue(opened.events.none { it == OnboardingEvent.StartAlertWatch })
+
+        opened.vm.onAlertOfferAccepted(canAskPermission = false)
+        assertTrue(opened.events.contains(OnboardingEvent.OpenNotificationSettings))
+        assertNull(opened.state.alertOffer)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+    }
+
+    @Test
+    fun `with no prompt left to show, Turn on goes straight to the blocked dialog, and Not now there goes on`() = runTest {
+        alertPrefs.watchEnabled = false
+        notificationsAllowed = false
+        val opened = joinAsGuardian()
+        opened.vm.onAlertOfferAccepted(canAskPermission = false)
+
+        assertEquals(AlertOffer.Blocked, opened.state.alertOffer)
+        assertTrue(opened.events.none { it == OnboardingEvent.RequestNotificationPermission })
+
+        // The first dialog's own dismissal, arriving after it was replaced, is ignored.
+        opened.vm.onAlertOfferDismissed(AlertOffer.Guardian("Joined"))
+        assertEquals(AlertOffer.Blocked, opened.state.alertOffer)
+
+        opened.vm.onAlertOfferDismissed(AlertOffer.Blocked)
+        assertNull(opened.state.alertOffer)
+        assertEquals(OnboardingScreen.DONE, opened.state.screen)
+        assertTrue(opened.events.none { it == OnboardingEvent.OpenNotificationSettings })
+    }
+
+    @Test
+    fun `a join opened over the tabs offers too, then leaves`() = runTest {
+        alertPrefs.watchEnabled = false
+        val opened = joinAsGuardian(mode = OnboardingMode.JOIN)
+
+        assertEquals(AlertOffer.Guardian("Joined"), opened.state.alertOffer)
+        assertFalse(opened.finished)
+        opened.vm.onAlertOfferDismissed(AlertOffer.Guardian("Joined"))
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `a wearer pairing in the gate mode is offered it before the invite`() = runTest {
+        alertPrefs.watchEnabled = false
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertEquals(AlertOffer.Wearer, opened.state.alertOffer)
+        assertEquals(OnboardingScreen.PAIR_BAND, opened.state.screen)
+        opened.vm.onAlertOfferAccepted(canAskPermission = false)
+        assertTrue(alertPrefs.watchEnabled)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+    }
+
+    @Test
+    fun `pairing from the Device tab offers nothing`() = runTest {
+        alertPrefs.watchEnabled = false
+        profiles.roles[uid] = UserRole.GUARDIAN
+        val opened = open(mode = OnboardingMode.PAIR)
+        opened.vm.onBandIdChanged("BandAbc123")
+        opened.vm.onPairClicked()
+        advanceUntilIdle()
+
+        assertNull(opened.state.alertOffer)
+        assertTrue(opened.finished)
+    }
+
+    @Test
+    fun `an answer with no offer out does nothing, but a late grant still starts the watch`() = runTest {
+        val opened = open()
+        opened.vm.onAlertOfferAccepted(canAskPermission = true)
+        opened.vm.onAlertOfferDismissed(AlertOffer.Wearer)
+        assertTrue(opened.events.none { it == OnboardingEvent.RequestNotificationPermission || it == OnboardingEvent.Finish })
+
+        // A grant arriving for a screen recreated since the request.
+        opened.vm.onNotificationPermissionResult(granted = true)
+        assertTrue(opened.events.contains(OnboardingEvent.StartAlertWatch))
+        assertNull(opened.state.alertOffer)
     }
 }

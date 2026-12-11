@@ -14,9 +14,14 @@ import com.example.guardband.utils.HostedPages
  */
 object InviteShareText {
 
+    /**
+     * The last line (2026-12-11) is the reminder that reaches the guardian
+     * first: without alert notifications on their phone they hear of nothing.
+     */
     const val TEMPLATE =
         "Join my GuardBand Circle to see where I am if I need help: %1\$s\n" +
-            "Or open GuardBand and enter the code %2\$s. It works for 24 hours."
+            "Or open GuardBand and enter the code %2\$s. It works for 24 hours.\n" +
+            "When GuardBand asks, turn on alert notifications, so your phone tells you if I need help."
 
     /** [TEMPLATE] for [code], with the link built by [HostedPages]. */
     fun forCode(code: String): String = forCode(HostedPages.joinLink(code), code)
