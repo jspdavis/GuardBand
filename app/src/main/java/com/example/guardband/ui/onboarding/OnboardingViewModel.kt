@@ -31,6 +31,9 @@ import com.example.guardband.ui.contacts.ContactInput
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.invite.InviteShareText
 import com.example.guardband.ui.notifications.AlertNotificationPrefs
+import com.example.guardband.ui.notifications.AlertOffer
+import com.example.guardband.ui.notifications.AlertOfferEffect
+import com.example.guardband.ui.notifications.AlertOfferFlow
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import com.example.guardband.ui.track.ContactPromptPrefs
 import com.example.guardband.utils.PersonNames
@@ -80,9 +83,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * **Alert notifications are offered twice** (2026-12-11, [AlertOffer]):
  * after a join (every mode) and after a pairing in the gate mode, unless
  * the alert watch is already on and allowed. Without it a guardian hears of
- * nothing, and a primary guardian's phone never rings for a panic. The
+ * nothing, and a primary guardian's phone never rings for a panic. The rules
+ * are [AlertOfferFlow]'s, shared with the Home host's promotion offer; the
  * answer only sets the switch ([AlertNotificationPrefs.watchEnabled]) and
- * starts the watch; the step that follows waits for it.
+ * starts the watch, and the step that follows waits for it.
  *
  * Nothing here logs a band id or an invite code.
  */
@@ -134,8 +138,26 @@ class OnboardingViewModel(
      */
     private var chosenRole: UserRole? = null
 
-    /** The step [OnboardingUiState.alertOffer] holds back; null while no offer is out. */
-    private var afterAlertOffer: (() -> Unit)? = null
+    /** The alert-notifications offer: [OnboardingUiState.alertOffer] and its answers. */
+    private val alertOffer = AlertOfferFlow(
+        prefs = alertPrefs,
+        notificationsAllowed = notificationsAllowed,
+        onOffer = { offer ->
+            _uiState.update {
+                if (offer == null) it.copy(alertOffer = null)
+                else it.copy(alertOffer = offer, isBusy = false, errorMessage = null)
+            }
+        },
+        effects = { effect ->
+            _events.trySend(
+                when (effect) {
+                    AlertOfferEffect.REQUEST_PERMISSION -> OnboardingEvent.RequestNotificationPermission
+                    AlertOfferEffect.START_WATCH -> OnboardingEvent.StartAlertWatch
+                    AlertOfferEffect.OPEN_SETTINGS -> OnboardingEvent.OpenNotificationSettings
+                }
+            )
+        }
+    )
 
     init {
         when (mode) {
@@ -719,79 +741,22 @@ class OnboardingViewModel(
 
     // ── Alert notifications (2026-12-11) ─────────────────────────────────────
 
-    /**
-     * Shows [offer] and holds [then] for its answer, or runs [then] at once
-     * when the watch is already on and the phone allows it.
-     */
-    private fun offerAlertNotifications(offer: AlertOffer, then: () -> Unit) {
-        if (alertPrefs.watchEnabled && notificationsAllowed()) return then()
-        afterAlertOffer = then
-        _uiState.update { it.copy(alertOffer = offer, isBusy = false, errorMessage = null) }
-    }
+    /** Shows [offer] and holds [then] for its answer, or runs [then] at once when the watch is on and allowed. */
+    private fun offerAlertNotifications(offer: AlertOffer, then: () -> Unit) = alertOffer.offer(offer, then)
 
     /**
-     * The dialog's positive button. On an offer, "Turn on": the switch is set
-     * at once, so it holds even if the permission comes later from the
-     * phone's settings (Settings → Alert notifications then shows it
-     * blocked), then the watch starts, or the permission is asked
-     * ([canAskPermission]: API 33+, not granted), or, with no prompt left to
-     * show, [AlertOffer.Blocked] says where to go. On [AlertOffer.Blocked],
-     * "Open settings".
+     * The dialog's positive button ([AlertOfferFlow.accept]): Turn on, or
+     * Open settings on [AlertOffer.Blocked] and on an offer drawn blocked
+     * ([shownBlocked]).
      */
-    fun onAlertOfferAccepted(canAskPermission: Boolean) {
-        val offer = _uiState.value.alertOffer ?: return
-        if (offer == AlertOffer.Blocked) {
-            _events.trySend(OnboardingEvent.OpenNotificationSettings)
-            continueAfterAlertOffer()
-            return
-        }
-        alertPrefs.watchEnabled = true
-        when {
-            notificationsAllowed() -> {
-                _events.trySend(OnboardingEvent.StartAlertWatch)
-                continueAfterAlertOffer()
-            }
-            canAskPermission -> {
-                // The dialog goes; the step waits for the system prompt's answer.
-                _uiState.update { it.copy(alertOffer = null) }
-                _events.trySend(OnboardingEvent.RequestNotificationPermission)
-            }
-            else -> _uiState.update { it.copy(alertOffer = AlertOffer.Blocked) }
-        }
-    }
+    fun onAlertOfferAccepted(canAskPermission: Boolean, shownBlocked: Boolean = false) =
+        alertOffer.accept(canAskPermission, shownBlocked)
 
-    /**
-     * The system prompt's answer. A grant starts the watch even when nothing
-     * waits on it any more (the process was recreated meanwhile); a refusal
-     * then leaves the switch on, for the phone's settings to complete.
-     */
-    fun onNotificationPermissionResult(granted: Boolean) {
-        if (granted) _events.trySend(OnboardingEvent.StartAlertWatch)
-        if (afterAlertOffer == null) return
-        if (granted) {
-            continueAfterAlertOffer()
-        } else {
-            _uiState.update { it.copy(alertOffer = AlertOffer.Blocked) }
-        }
-    }
+    /** The system prompt's answer ([AlertOfferFlow.onPermissionResult]). */
+    fun onNotificationPermissionResult(granted: Boolean) = alertOffer.onPermissionResult(granted)
 
-    /**
-     * [offer]'s dialog went without its positive button: "Not now", Back, a
-     * tap outside. Ignored unless [offer] is still the one on screen, since
-     * a dialog the screen replaced (an offer that became [AlertOffer.Blocked])
-     * is dismissed too.
-     */
-    fun onAlertOfferDismissed(offer: AlertOffer) {
-        if (_uiState.value.alertOffer != offer) return
-        continueAfterAlertOffer()
-    }
-
-    private fun continueAfterAlertOffer() {
-        val next = afterAlertOffer
-        afterAlertOffer = null
-        _uiState.update { it.copy(alertOffer = null) }
-        next?.invoke()
-    }
+    /** [offer]'s dialog went without its positive button ([AlertOfferFlow.dismissed]). */
+    fun onAlertOfferDismissed(offer: AlertOffer) = alertOffer.dismissed(offer)
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 

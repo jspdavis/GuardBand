@@ -2,9 +2,10 @@ package com.example.guardband.testing
 
 import com.example.guardband.ui.notifications.AlertNotificationPrefs
 
-/** In-memory [AlertNotificationPrefs]: the switch and the marks, nothing on disk. */
+/** In-memory [AlertNotificationPrefs]: the switch, the marks and the asked-before mark, nothing on disk. */
 class FakeAlertNotificationPrefs(
-    override var watchEnabled: Boolean = false
+    override var watchEnabled: Boolean = false,
+    override var permissionRequested: Boolean = false
 ) : AlertNotificationPrefs {
 
     val marks = mutableMapOf<String, Long>()

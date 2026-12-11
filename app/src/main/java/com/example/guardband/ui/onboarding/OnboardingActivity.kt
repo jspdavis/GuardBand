@@ -38,6 +38,8 @@ import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.contacts.PhoneContactPicker
 import com.example.guardband.ui.home.HomeActivity
+import com.example.guardband.ui.notifications.AlertNotificationPrefs
+import com.example.guardband.ui.notifications.AlertOfferDialog
 import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.utils.MockSenderLink
 import com.google.android.material.button.MaterialButton
@@ -135,6 +137,16 @@ open class OnboardingActivity : AppCompatActivity() {
     private lateinit var alreadyMember: TextView
     private lateinit var contactAdapter: ContactAdapter
     private lateinit var buttons: List<View>
+
+    /** The alert-notifications offer ([OnboardingUiState.alertOffer]), shared with the Home host. */
+    private val alertOfferDialog by lazy {
+        AlertOfferDialog(
+            activity = this,
+            askedBefore = { AlertNotificationPrefs.from(this).permissionRequested },
+            onAccepted = viewModel::onAlertOfferAccepted,
+            onDismissed = viewModel::onAlertOfferDismissed
+        )
+    }
 
     /** Whether the status bar is in the hero's green, for "You're all set". */
     private var statusBarHero = false
@@ -339,7 +351,7 @@ open class OnboardingActivity : AppCompatActivity() {
         alreadyMember.text = state.alreadyMemberNotice.orEmpty()
 
         renderReplaceDialog(state.confirmReplaceBand)
-        renderAlertOffer(state.alertOffer)
+        alertOfferDialog.render(state.alertOffer)
     }
 
     /**
@@ -390,10 +402,7 @@ open class OnboardingActivity : AppCompatActivity() {
         replaceDialog?.setOnDismissListener(null)
         replaceDialog?.dismiss()
         replaceDialog = null
-        alertOfferDialog?.setOnDismissListener(null)
-        alertOfferDialog?.dismiss()
-        alertOfferDialog = null
-        shownAlertOffer = null
+        alertOfferDialog.release()
         super.onDestroy()
     }
 
@@ -420,59 +429,6 @@ open class OnboardingActivity : AppCompatActivity() {
             .setOnDismissListener {
                 replaceDialog = null
                 viewModel.onReplaceBandDismissed()
-            }
-            .show()
-    }
-
-    /** The open alert-notifications dialog, and the offer it shows. */
-    private var alertOfferDialog: AlertDialog? = null
-    private var shownAlertOffer: AlertOffer? = null
-
-    /**
-     * The alert-notifications offer: Turn on or Not now, then, if the phone
-     * blocks the app's notifications, Open settings or Not now. A changed
-     * offer replaces the dialog; the old one's dismissal names its own offer,
-     * which the ViewModel then ignores.
-     */
-    private fun renderAlertOffer(offer: AlertOffer?) {
-        if (offer == shownAlertOffer) return
-        alertOfferDialog?.dismiss()
-        alertOfferDialog = null
-        shownAlertOffer = offer
-        if (offer == null) return
-        val (titleRes, message, positive) = when (offer) {
-            is AlertOffer.Guardian -> Triple(
-                R.string.dialog_alert_offer_title,
-                getString(
-                    R.string.dialog_alert_offer_guardian_message,
-                    offer.wearerName.ifEmpty { getString(R.string.label_alert_offer_wearer_fallback) }
-                ),
-                R.string.btn_alert_offer_turn_on
-            )
-            AlertOffer.Wearer -> Triple(
-                R.string.dialog_alert_offer_title,
-                getString(R.string.dialog_alert_offer_wearer_message),
-                R.string.btn_alert_offer_turn_on
-            )
-            AlertOffer.Blocked -> Triple(
-                R.string.dialog_alert_offer_blocked_title,
-                getString(R.string.label_settings_alert_notifications_blocked),
-                R.string.btn_alert_offer_open_settings
-            )
-        }
-        alertOfferDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(titleRes)
-            .setMessage(message)
-            .setNegativeButton(R.string.btn_onboarding_not_now, null)
-            .setPositiveButton(positive) { _, _ ->
-                viewModel.onAlertOfferAccepted(canAskPermission = AlertWatch.canAskPermission(this))
-            }
-            .setOnDismissListener {
-                if (shownAlertOffer == offer) {
-                    alertOfferDialog = null
-                    shownAlertOffer = null
-                }
-                viewModel.onAlertOfferDismissed(offer)
             }
             .show()
     }

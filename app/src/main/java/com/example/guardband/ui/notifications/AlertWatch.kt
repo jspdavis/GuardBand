@@ -1,12 +1,14 @@
 package com.example.guardband.ui.notifications
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.guardband.data.RepositoryProvider
@@ -47,6 +49,23 @@ object AlertWatch {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Where this phone stands, for the alert-notifications offer
+     * ([AlertPermission.of]): it reads the rationale flag, which only an
+     * Activity can, and the "asked before" mark ([AlertNotificationPrefs.permissionRequested]).
+     */
+    fun permissionState(activity: Activity, askedBefore: Boolean): AlertPermission =
+        AlertPermission.of(
+            allowed = notificationsAllowed(activity),
+            sdkInt = Build.VERSION.SDK_INT,
+            granted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED,
+            askedBefore = askedBefore,
+            rationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+        )
 
     /** This app's page in the notification settings; the app's details page before API 26. */
     fun notificationSettingsIntent(context: Context): Intent =

@@ -1,7 +1,9 @@
 package com.example.guardband.ui.home
 
 import androidx.lifecycle.ViewModel
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -18,8 +20,16 @@ import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
 import com.example.guardband.ui.contacts.SafetySection
+import com.example.guardband.ui.notifications.AlertNotificationPrefs
+import com.example.guardband.ui.notifications.AlertOffer
+import com.example.guardband.ui.notifications.AlertOfferEffect
+import com.example.guardband.ui.notifications.AlertOfferFlow
 import com.example.guardband.ui.notifications.PanicAlarmSignals
 import com.example.guardband.ui.notifications.PanicKey
+import com.example.guardband.ui.notifications.PrimaryPromotions
+import com.example.guardband.ui.notifications.PrimaryPromptStore
+import com.example.guardband.utils.PersonNames
+import kotlinx.coroutines.Job
 import com.example.guardband.ui.incident.IncidentEntry
 import com.example.guardband.ui.onboarding.OnboardingGate
 import com.example.guardband.ui.onboarding.OnboardingReader
@@ -117,7 +127,13 @@ class HomeViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     private val bandSelectionStore: BandSelectionStore? = null,
     private val circleSelectionStore: CircleSelectionStore? = null,
-    private val panicSignals: PanicAlarmSignals = PanicAlarmSignals.shared
+    private val panicSignals: PanicAlarmSignals = PanicAlarmSignals.shared,
+    /** The alert-notifications switch; null turns the promotion offer off (tests of other things). */
+    private val alertPrefs: AlertNotificationPrefs? = null,
+    /** Whether the phone lets the app post notifications right now. */
+    private val notificationsAllowed: () -> Boolean = { true },
+    /** Which promotions to primary guardian this phone has seen; null turns the offer off. */
+    private val primaryPrompts: PrimaryPromptStore? = null
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -138,6 +154,37 @@ class HomeViewModel(
      */
     private val _safetySection = MutableStateFlow<SafetySection?>(null)
     val safetySection: StateFlow<SafetySection?> = _safetySection.asStateFlow()
+
+    private val _alertOffer = MutableStateFlow<AlertOffer?>(null)
+
+    /**
+     * The alert-notifications offer on screen (Batch A, 2026-12-11): an
+     * [AlertOffer.Primary] when the account was made a primary guardian
+     * while alert notifications are off or blocked, then [AlertOffer.Blocked]
+     * if Turn on meets a blocked phone. Drawn by `AlertOfferDialog`.
+     */
+    val alertOffer: StateFlow<AlertOffer?> = _alertOffer.asStateFlow()
+
+    /** The offer's rules, shared with onboarding; null without [alertPrefs]. */
+    private val offerFlow: AlertOfferFlow? = alertPrefs?.let { prefs ->
+        AlertOfferFlow(
+            prefs = prefs,
+            notificationsAllowed = notificationsAllowed,
+            onOffer = { _alertOffer.value = it },
+            effects = { effect ->
+                _events.trySend(
+                    when (effect) {
+                        AlertOfferEffect.REQUEST_PERMISSION -> HomeEvent.RequestNotificationPermission
+                        AlertOfferEffect.START_WATCH -> HomeEvent.StartAlertWatch
+                        AlertOfferEffect.OPEN_SETTINGS -> HomeEvent.OpenNotificationSettings
+                    }
+                )
+            }
+        )
+    }
+
+    /** The promotion watch, started once the gate first opens. */
+    private var promotionsJob: Job? = null
 
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
@@ -189,6 +236,7 @@ class HomeViewModel(
                     syncPhotoIfNeeded(uid)
                     ensureOwnCircle()
                     refreshMemberships()
+                    watchPromotions(uid)
                     pendingTarget?.let { openTarget(it, pendingBand, pendingSequence) }
                     pendingTarget = null
                     pendingBand = null
@@ -245,6 +293,49 @@ class HomeViewModel(
      */
     private fun refreshMemberships() {
         viewModelScope.launch { circleRepository.refreshMyMemberships() }
+    }
+
+    /**
+     * **Promotions to primary guardian** (Batch A, 2026-12-11). The account's
+     * Circles are already read live by every tab; this listens too (the SDK
+     * shares the one listen), from the open gate on, so a promotion made
+     * while the app was closed shows on the next open, and one made while it
+     * is open shows at once. [PrimaryPromotions] says which are new and what
+     * this phone has seen, which is stored at once whether or not anything is
+     * shown: one ask per promotion. An offer is made only when alert
+     * notifications are off or blocked ([AlertOfferFlow.offer]), never over
+     * another offer, and names the first wearer of a batch. A failed read
+     * changes nothing.
+     */
+    private fun watchPromotions(uid: String) {
+        val flow = offerFlow ?: return
+        val store = primaryPrompts ?: return
+        if (promotionsJob != null) return
+        promotionsJob = viewModelScope.launch {
+            circleRepository.observeMyCircles().collect { result ->
+                val circles = result.getOrNull() ?: return@collect
+                val seen = store.seen(uid)
+                val step = PrimaryPromotions.step(uid, circles, seen)
+                if (step.seen != seen) store.setSeen(uid, step.seen)
+                val first = step.promoted.firstOrNull() ?: return@collect
+                if (flow.current == null) flow.offer(AlertOffer.Primary(PersonNames.firstName(first.ownerName)))
+            }
+        }
+    }
+
+    /** The offer's positive button ([AlertOfferFlow.accept]). */
+    fun onAlertOfferAccepted(canAskPermission: Boolean, shownBlocked: Boolean = false) {
+        offerFlow?.accept(canAskPermission, shownBlocked)
+    }
+
+    /** The system prompt's answer ([AlertOfferFlow.onPermissionResult]). */
+    fun onNotificationPermissionResult(granted: Boolean) {
+        offerFlow?.onPermissionResult(granted)
+    }
+
+    /** [offer]'s dialog went without its positive button ([AlertOfferFlow.dismissed]). */
+    fun onAlertOfferDismissed(offer: AlertOffer) {
+        offerFlow?.dismissed(offer)
     }
 
     /**
@@ -399,13 +490,18 @@ class HomeViewModel(
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
                 HomeViewModel(
                     RepositoryProvider.authRepository,
                     RepositoryProvider.userProfileRepository,
                     RepositoryProvider.circleRepository,
                     RepositoryProvider.pendingInviteStore,
                     bandSelectionStore = RepositoryProvider.bandSelectionStore,
-                    circleSelectionStore = RepositoryProvider.circleSelectionStore
+                    circleSelectionStore = RepositoryProvider.circleSelectionStore,
+                    alertPrefs = AlertNotificationPrefs.from(app),
+                    // The Application only, never an Activity: nothing to leak.
+                    notificationsAllowed = { NotificationManagerCompat.from(app).areNotificationsEnabled() },
+                    primaryPrompts = PrimaryPromptStore.from(app)
                 )
             }
         }

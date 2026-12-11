@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1525 JVM unit tests on `mvvm-main` (all passing on 2026-12-11, with `feature/track-always-pin` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1578 JVM unit tests on `feature/alert-offer` (all passing on 2026-12-11, with alert offer Batch A; 1525 on `mvvm-main`), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -1246,10 +1246,19 @@ pairing and roles.
 - **Offered during setup (2026-12-11, docs/notifications.md §11):** after a
   join (every mode) and after a wearer's pairing in the gate mode,
   onboarding asks "Turn on alert notifications?" (`AlertOffer`) unless the
-  watch is on and allowed; the next step waits for the answer. Being made a
-  primary guardian does not turn the watch on, and does not ask: a guardian
-  with the switch off gets no alarm. The invite text and the invite cards
-  say so too.
+  watch is on and allowed; the next step waits for the answer. The invite
+  text and the invite cards say so too.
+- **Asked again on a promotion to primary guardian (Batch A, 2026-12-11,
+  docs/notifications.md §12):** the Home host watches the account's Circles
+  from the open gate on and offers alert notifications once per promotion
+  (`PrimaryPromotions`, `PrimaryPromptStore`: local, per account), only while
+  they are off or blocked. Onboarding and the host share `AlertOfferFlow`,
+  `AlertOfferDialog` and `AlertOffer` (`ui/notifications/`): keep it one
+  implementation. A hard block (`AlertPermission`: asked before, not
+  granted, rationale false; or Android 12 and below) makes the button Open
+  settings from the start. Being made primary still does not turn the watch
+  on: a guardian who says Not now gets no alarm. The Track reminder (Batch B)
+  is not built yet; the wearer-side indicator (Batch C) is deferred.
 - **Started only from foreground code** (`AlertWatch.start`): the switch,
   setup's offer, and `HomeActivity` once its gate opens. **Stopped** by the switch and every
   sign-out (`LoginNavigation`). No boot receiver: after a restart it resumes

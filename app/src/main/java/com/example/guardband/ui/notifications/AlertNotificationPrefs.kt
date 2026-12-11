@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * The two things alert notifications remember on this phone: whether the
- * user turned them on, and the newest `sequenceId` already handled for a
- * device. Nothing else: no alert content, no account.
+ * What alert notifications remember on this phone: whether the user turned
+ * them on, the newest `sequenceId` already handled for a device, and whether
+ * this app has ever asked for the notification permission (2026-12-11, for
+ * [AlertPermission]'s hard-block check). Nothing else: no alert content, no
+ * account.
  *
  * Per phone, not per account, and the mark is keyed by device id. Until
  * pairing exists every account watches the same band, so another account
@@ -15,6 +17,9 @@ import android.content.SharedPreferences
  */
 interface AlertNotificationPrefs {
     var watchEnabled: Boolean
+
+    /** The app has launched the `POST_NOTIFICATIONS` request at least once. Never cleared. */
+    var permissionRequested: Boolean
     fun lastNotifiedSequenceId(deviceId: String): Long?
     fun setLastNotifiedSequenceId(deviceId: String, sequenceId: Long)
 
@@ -37,6 +42,10 @@ class SharedPreferencesAlertNotificationPrefs(
         get() = prefs.getBoolean(KEY_WATCH_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_WATCH_ENABLED, value).apply()
 
+    override var permissionRequested: Boolean
+        get() = prefs.getBoolean(KEY_PERMISSION_REQUESTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERMISSION_REQUESTED, value).apply()
+
     override fun lastNotifiedSequenceId(deviceId: String): Long? {
         val key = KEY_MARK_PREFIX + deviceId
         return if (prefs.contains(key)) prefs.getLong(key, 0L) else null
@@ -48,6 +57,7 @@ class SharedPreferencesAlertNotificationPrefs(
 
     private companion object {
         const val KEY_WATCH_ENABLED = "watch_enabled"
+        const val KEY_PERMISSION_REQUESTED = "permission_requested"
         const val KEY_MARK_PREFIX = "last_sequence_id_"
     }
 }

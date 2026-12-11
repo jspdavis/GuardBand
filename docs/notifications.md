@@ -346,9 +346,23 @@ dex). Without notification permission only the sound plays.
   There is no push (§1): the switch must be on, the phone must allow the
   notifications, and the watch must still be alive (§6). After a reboot
   nothing rings until GuardBand is opened. A guardian who never turned the
-  switch on gets no alarm at all. Setup now offers it (§11), which cuts the
-  common case, but "Not now" still leaves a guardian silent, and being made
-  a primary guardian later does not ask again.
+  switch on gets no alarm at all. Setup offers it (§11) and a promotion to
+  primary guardian asks once more (§12), but "Not now" still leaves a
+  guardian silent. **The quiet reminder for primary guardians (Batch B, a
+  banner on Track) is not built yet.**
+- **Deferred: the wearer cannot see whether a guardian will be alerted**
+  (Batch C, deferred 2026-12-11 by decision). The design held for later:
+  the guardian's app writes `circleAlertsReady/{band}/{guardianUid} = true |
+  false` only when it changes, readable by the Circle's owner and that
+  guardian only, writable by that guardian while a guardian member,
+  deletable by the owner, and deleted in the same write as a leave, a
+  removal, a re-pairing that ends the Circle and Delete account's band step
+  (the `circlePhones` pattern). It needs the rules published, emulator
+  cases, and a Privacy Notice change with `CONSENT_VERSION` 1.8, since it
+  tells one person something about another's phone. It can only ever mean
+  "off": it is as old as the guardian's last open, and it cannot see a phone
+  that stops the watch in the background. No timestamp, which would show
+  when the guardian last opened GuardBand.
 - **A cancel on the band does not stop guardians' alarms.** The band's
   5-second cancel sends a check-in, and a check-in may be forced, so nothing
   treats it as the end of the panic. The alarm stops only as in §9. **A real
@@ -422,3 +436,59 @@ modes), and the share text in `JoinLinkViewModelTest`.
     band from the Device tab: no offer.
 24. The switch already on: a join shows no offer.
 
+## 12. Offered on a promotion to primary guardian (Batch A, 2026-12-11)
+
+**Why.** Setup's offer comes once, at the join, when nobody is primary
+yet. The wearer makes a guardian primary later, from the Safety tab, and
+that is when the guardian's phone is meant to ring for a panic. So the
+guardian's app asks again then, once.
+
+**How it knows.** No new node and no push: the account's Circles, with
+`primaryGuardians`, are already read live while the app is open
+(`observeMyCircles`). The Home host (`HomeViewModel.watchPromotions`)
+listens too, from the moment its gate opens, so a promotion made while the
+app is open shows at once, and one made while it was closed shows on the
+next open. `PrimaryPromotions` (pure) says which Circles the account is newly
+primary in. `PrimaryPromptStore` (SharedPreferences `primary_prompts`, per
+account, Circle ids only, never Firebase) keeps the Circles this phone has
+seen it primary in. **It is stored whether or not anything shows**, and a
+Circle drops out of it when the account stops being primary there (steps
+down, is made supporting, leaves, is removed). So: one ask per promotion,
+none on every launch, none months later when alerts are turned off, and a
+new ask after a later promotion.
+
+**What shows.** Only while alert notifications are off or the phone blocks
+them: "You're a primary guardian. Ana made you a primary guardian. Your
+phone will ring if they press panic. Turn on alert notifications?", with
+Turn on and Not now. Several promotions at once name the first; none
+stacks over a dialog already up. A supporting guardian is never asked this
+(setup's softer wording is theirs).
+
+**One implementation.** `AlertOfferFlow` (the buttons, the waiting step,
+the asked-before mark), `AlertOfferDialog` (the dialog) and `AlertOffer`
+are shared by onboarding and the Home host; each Activity registers its own
+permission request, as Android requires.
+
+**Hard block (decision A1).** `AlertPermission.of` decides where the phone
+stands: allowed; askable; or **blocked**, where only the settings help:
+Android 12 and below (no runtime prompt), the permission granted but the
+app's notifications switched off, or a hard block, which is **asked before
+(`AlertNotificationPrefs.permissionRequested`, set when either screen
+launches the request), not granted, and Android's rationale flag false**.
+A blocked phone's offer says so and its button is Open settings from the
+start, with no dead "Turn on" tap. The switch is set on either way.
+
+**Tests:** `PrimaryPromotionsTest`, `AlertPermissionTest`,
+`AlertOfferFlowTest`, `HomeViewModelPrimaryPromptTest`, and the
+asked-before mark in `AlertNotificationsViewModelTest`.
+
+**Device checks** (add to §7's table when run):
+
+25. Guardian phone open on Track, alerts off: the wearer makes it primary;
+    the dialog names the wearer within seconds. Not now; reopen the app:
+    no dialog.
+26. Guardian phone closed: made primary, then opened: the dialog shows once.
+27. Made supporting, then primary again: asked again.
+28. Alerts on and allowed when promoted: no dialog.
+29. Notifications refused twice in Android's prompt, then promoted: the
+    dialog's button is Open settings and opens GuardBand's notification page.

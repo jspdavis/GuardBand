@@ -4,6 +4,7 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.ui.contacts.AddBlock
 import com.example.guardband.ui.contacts.ContactRow
 import com.example.guardband.data.repository.InviteCode
+import com.example.guardband.ui.notifications.AlertOffer
 
 /** Why the onboarding screen was opened; decides where it starts and where Done goes. */
 enum class OnboardingMode {
@@ -98,25 +99,6 @@ data class OnboardingUiState(
 
     /** The code as people read it aloud: `ABCD-2345`. */
     val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
-}
-
-/**
- * Why the alert-notifications offer is asking (2026-12-11). Alerts, and a
- * primary guardian's panic alarm, reach a phone only while its alert watch
- * runs, which is opt-in (Settings → Alert notifications), and being made a
- * primary guardian does not turn it on. So setup asks at the two moments a
- * band becomes this account's to hear from.
- */
-sealed interface AlertOffer {
-
-    /** A guardian just joined the Circle of [wearerName] (a first name; "" when the record holds none). */
-    data class Guardian(val wearerName: String) : AlertOffer
-
-    /** A wearer just paired a band, in the gate mode's setup. */
-    object Wearer : AlertOffer
-
-    /** "Turn on" was chosen, but the phone blocks the app's notifications: its settings are the way. */
-    object Blocked : AlertOffer
 }
 
 /** One-shot events from [OnboardingViewModel]. */

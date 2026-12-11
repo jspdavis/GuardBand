@@ -24,6 +24,7 @@ import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
 import com.example.guardband.ui.contacts.AddBlock
 import com.example.guardband.ui.contacts.ContactsViewModel
+import com.example.guardband.ui.notifications.AlertOffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
