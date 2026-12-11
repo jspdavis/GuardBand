@@ -42,13 +42,13 @@ data class AlertUiState(
     val recent: List<Alert> = emptyList(),
 
     /**
-     * The newest entry in the window of **any** type, tracking updates
-     * included: the band's newest report, as `devices/{id}/latest` would hold
-     * it (the band writes history first, then `latest`, with the same
-     * payload). Null when the window is empty. Not shown by the alert
-     * screens; the Device tab reads the band's status and battery from it,
-     * so it needs no listener of its own. Kept through a failed read, like
-     * the lists.
+     * The band's newest report of **any** type, tracking updates included:
+     * `devices/{id}/latest` (since 2026-12-11; it was the newest entry of the
+     * raw history window, which no longer holds tracking updates). Null when
+     * the band has sent nothing. Not shown by the alert screens; the Device
+     * tab reads the band's status and battery from it, so it needs no
+     * listener of its own. Kept through a failed read, like the lists, and
+     * cleared with them when the read is lost.
      */
     val newestReport: Alert? = null,
 

@@ -66,10 +66,10 @@ class FakeAlertRepository(
         get() = historyFlow.subscriptionCount.value
 
     /**
-     * How many times a collector subscribed to the latest-alert flow.
-     *
-     * The alert screens' ViewModel must leave this at zero: D2 derives its card from history,
-     * so opening a second listener on `devices/{id}/latest` would be waste.
+     * How many times a collector subscribed to the latest-alert flow. The
+     * alert screens' ViewModel opens one since 2026-12-11, for
+     * [AlertUiState.newestReport][com.example.guardband.ui.alert.AlertUiState.newestReport]
+     * (D2's card still comes from the alerts).
      */
     var latestSubscriptions = 0
         private set
@@ -101,6 +101,33 @@ class FakeAlertRepository(
         requestedLimits += limit
         historySubscriptions++
         return historyFlow
+    }
+
+    /**
+     * The same flow as [observeAlertHistory], driven by [emitHistory], so a
+     * test pushes what the typed queries return. What they would return over
+     * a whole history is [AlertWindow][com.example.guardband.data.repository.AlertWindow]'s,
+     * tested there; [observeAlertsSubscriptions] tells the two reads apart.
+     */
+    override fun observeAlerts(limit: Int): Flow<Result<AlertHistory>> {
+        requestedLimits += limit
+        historySubscriptions++
+        observeAlertsSubscriptions++
+        return historyFlow
+    }
+
+    /** How many times a collector subscribed through [observeAlerts] rather than [observeAlertHistory]. */
+    var observeAlertsSubscriptions = 0
+        private set
+
+    private val latestLocatedFlow = replayingFlow<Result<Alert?>>()
+
+    /** Empty until a test emits, like [observeIncident]. */
+    override fun observeLatestLocated(): Flow<Result<Alert?>> = latestLocatedFlow
+
+    /** Pushes the newest located message (or none) at any live collector. */
+    fun emitLatestLocated(alert: Alert?) {
+        latestLocatedFlow.tryEmit(Result.success(alert))
     }
 
     private val incidentFlow = replayingFlow<Result<AlertHistory>>()

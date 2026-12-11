@@ -72,6 +72,8 @@ class AlertViewModelTest {
         viewModel(repository).uiState.first { !it.isLoading }
 
         assertEquals(listOf(AlertRepository.DEFAULT_HISTORY_WINDOW), repository.requestedLimits)
+        // The typed read, which no tracking update counts against (2026-12-11).
+        assertEquals(1, repository.observeAlertsSubscriptions)
     }
 
     // ── D1: tracking updates are hidden ───────────────────────────────────────
@@ -102,9 +104,10 @@ class AlertViewModelTest {
     }
 
     @Test
-    fun `the newest report includes tracking updates, for the Device tab`() = runTest {
+    fun `the newest report is latest, tracking updates included, for the Device tab`() = runTest {
         val repository = FakeAlertRepository(
-            history(alert(1, "PANIC"), alert(2, "TRACKING_UPDATE"))
+            history(alert(1, "PANIC")),
+            latest = alert(2, "TRACKING_UPDATE")
         )
         val state = viewModel(repository).uiState.first { !it.isLoading }
 
@@ -114,10 +117,51 @@ class AlertViewModelTest {
     }
 
     @Test
-    fun `an empty window has no newest report`() = runTest {
+    fun `no latest means no newest report`() = runTest {
         val state = viewModel(FakeAlertRepository(history())).uiState.first { !it.isLoading }
 
         assertNull(state.newestReport)
+    }
+
+    @Test
+    fun `a newer latest moves the newest report on`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")), latest = alert(1, "PANIC"))
+        val vm = viewModel(repository)
+        advanceUntilIdle()
+
+        repository.emitLatest(alert(5, "TRACKING_UPDATE"))
+        advanceUntilIdle()
+
+        assertEquals(5L, vm.uiState.value.newestReport?.sequenceId)
+        assertEquals(listOf(1L), vm.uiState.value.history.map { it.sequenceId })
+    }
+
+    @Test
+    fun `losing the latest read clears everything, as losing the alerts does`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")), latest = alert(2, "TRACKING_UPDATE"))
+        val vm = viewModel(repository)
+        advanceUntilIdle()
+
+        repository.failLatest(AlertError.PermissionDenied)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertNull(state.newestReport)
+        assertTrue(state.history.isEmpty())
+        assertEquals(AlertViewModel.MSG_PERMISSION_DENIED, state.errorMessage)
+    }
+
+    @Test
+    fun `any other failed latest read keeps the last report`() = runTest {
+        val repository = FakeAlertRepository(history(alert(1, "PANIC")), latest = alert(2, "TRACKING_UPDATE"))
+        val vm = viewModel(repository)
+        advanceUntilIdle()
+
+        repository.failLatest(AlertError.Network)
+        advanceUntilIdle()
+
+        assertEquals(2L, vm.uiState.value.newestReport?.sequenceId)
+        assertEquals(listOf(1L), vm.uiState.value.history.map { it.sequenceId })
     }
 
     // ── D2: the latest card comes from history ────────────────────────────────
@@ -145,13 +189,17 @@ class AlertViewModelTest {
     }
 
     @Test
-    fun `the latest alert repository is never subscribed to`() = runTest {
-        val repository = FakeAlertRepository(history(alert(1, "PANIC")))
-        viewModel(repository).uiState.first { !it.isLoading }
+    fun `the latest card comes from the alerts, and latest only feeds the newest report`() = runTest {
+        val repository = FakeAlertRepository(
+            history(alert(1, "PANIC")),
+            latest = alert(2, "TRACKING_UPDATE")
+        )
+        val state = viewModel(repository).uiState.first { !it.isLoading }
 
-        // D2: the card is derived from history, so the extra listener on
-        // devices/{id}/latest is never opened.
-        assertEquals(0, repository.latestSubscriptions)
+        // D2: a tracking update in latest never becomes the card.
+        assertEquals(1L, state.latest?.sequenceId)
+        // One listener on devices/{id}/latest, for the Device tab (2026-12-11).
+        assertEquals(1, repository.latestSubscriptions)
     }
 
     // ── Unlimited history ──────────────────────────────────────────────────────
@@ -286,6 +334,16 @@ class AlertViewModelTest {
         assertEquals(AlertViewModel.MSG_EMPTY_NO_ALERTS, state.emptyMessage)
         assertTrue(state.history.isEmpty())
         assertNull(state.latest)
+    }
+
+    @Test
+    fun `no alerts but a latest says the band has only been tracking`() = runTest {
+        // The typed read holds no tracking update, so latest is what says the band is not silent.
+        val repository = FakeAlertRepository(history(), latest = alert(3, "TRACKING_UPDATE"))
+        val vm = viewModel(repository)
+        advanceUntilIdle()
+
+        assertEquals(AlertViewModel.MSG_EMPTY_ONLY_TRACKING, vm.uiState.value.emptyMessage)
     }
 
     @Test

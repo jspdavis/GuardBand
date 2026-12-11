@@ -817,5 +817,52 @@ await deny('a status with by that is not a string', 'PUT', 'incidentStatus/bandA
 await allow('a status with no by still saves (an older build)', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS }, U.G);
 await deny('a stranger writes a status in its own name', 'PUT', 'incidentStatus/bandA0001/1', { status: 'RESOLVED', updatedAt: TS, by: 'strangerS' }, U.S);
 
+console.log('\n# history: the alert screens\' typed reads (.indexOn "type", 2026-12-11)');
+// bandIX0001, owned by W, guarded by G: panics at 9, 10 and 100, a check-in at
+// 152 and a low-battery alert at 261, every other key 1..300 a tracking update.
+// The REST API refuses orderBy on a child with no .indexOn (400), so these
+// reads passing is also the proof that the index is in the ruleset.
+{
+  const typed = { 9: 'PANIC', 10: 'PANIC', 100: 'PANIC', 152: 'CHECKIN', 261: 'LOW_BATTERY' };
+  const history = {};
+  for (let seq = 1; seq <= 300; seq++) {
+    history[seq] = { ...alert(seq, 'bandIX0001'), type: typed[seq] ?? 'TRACKING_UPDATE' };
+  }
+  await ownerSet('devices/bandIX0001', { ownerUid: 'wearerW', history });
+  await ownerSet('deviceViewers/bandIX0001/guardG/bandIX0001', true);
+
+  const q = (params) => '&' + Object.entries(params)
+    .map(([k, v]) => `${k}=${encodeURIComponent(JSON.stringify(v))}`).join('&');
+  const keysOf = (res) => Object.keys(JSON.parse(res.text) ?? {}).map(Number).sort((a, b) => a - b);
+  const byType = (type, limit = 100) => q({ orderBy: 'type', equalTo: type, limitToLast: limit });
+
+  await allow('the owner reads the panics by type', 'GET', 'devices/bandIX0001/history', undefined, U.W, byType('PANIC'));
+  await allow('a guardian reads the panics by type', 'GET', 'devices/bandIX0001/history', undefined, U.G, byType('PANIC'));
+  await deny('a stranger reads the panics by type', 'GET', 'devices/bandIX0001/history', undefined, U.S, byType('PANIC'));
+
+  const merged = [];
+  for (const type of ['PANIC', 'CHECKIN', 'LOW_BATTERY']) {
+    merged.push(...keysOf(await call('GET', 'devices/bandIX0001/history', undefined, U.G, byType(type))));
+  }
+  check('the three typed reads hold every alert and no tracking update',
+    JSON.stringify(merged.sort((a, b) => a - b)) === JSON.stringify([9, 10, 100, 152, 261]), JSON.stringify(merged));
+
+  const raw = keysOf(await call('GET', 'devices/bandIX0001/history', undefined, U.G, q({ orderBy: '$key', limitToLast: 100 })));
+  check('the old raw window of 100 has lost the panics (the bug)', !raw.includes(9) && !raw.includes(100), JSON.stringify(raw.slice(0, 5)));
+
+  // Equal types are ordered by key, numerically: the newest two panics are
+  // 10 and 100 (string order would give 100 and 9).
+  const newest2 = keysOf(await call('GET', 'devices/bandIX0001/history', undefined, U.G, byType('PANIC', 2)));
+  check('limitToLast on a typed read keeps the newest by number', JSON.stringify(newest2) === '[10,100]', JSON.stringify(newest2));
+
+  // The located lookup's backward page: orderByKey().endAt(before - 1).limitToLast(25), no index needed.
+  const page = keysOf(await call('GET', 'devices/bandIX0001/history', undefined, U.G,
+    q({ orderBy: '$key', endAt: '99', limitToLast: 25 })));
+  check('a backward page ends below its start and holds 25',
+    page.length === 25 && page[0] === 75 && page[24] === 99, JSON.stringify([page[0], page.at(-1), page.length]));
+  await deny('a stranger reads a backward page', 'GET', 'devices/bandIX0001/history', undefined, U.S,
+    q({ orderBy: '$key', endAt: '99', limitToLast: 25 }));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

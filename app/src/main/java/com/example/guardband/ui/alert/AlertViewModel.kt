@@ -45,20 +45,26 @@ import kotlinx.coroutines.launch
  * cut from the same emission. The Device tab (2026-10-27) reads the same
  * instance for the band's status, battery and last alert
  * ([AlertUiState.newestReport], [AlertUiState.latest]), so it adds no
- * listener either. The subscription ends when the host's
- * ViewModelStore is cleared, which cancels the repository's `callbackFlow`
- * and its `awaitClose` removes the listener.
+ * listener either. The subscriptions end when the host's
+ * ViewModelStore is cleared, which cancels the repository's `callbackFlow`s
+ * and their `awaitClose` removes the listeners.
  *
- * **It reads history only.** The latest card is the newest non-tracking entry
- * in that same window (D2), not `devices/{id}/latest`, because `latest` is
- * overwritten by every payload including a TRACKING_UPDATE - so the card would
- * otherwise read "Location update" while a panic sat one row below it.
- * [AlertRepository.observeLatestAlert] still exists for the Track tab; not
- * subscribing to it here also means one fewer live listener.
+ * **The alerts come from [AlertRepository.observeAlerts]** (2026-12-11): the
+ * newest [AlertRepository.DEFAULT_HISTORY_WINDOW] panics, check-ins and
+ * low-battery alerts, with no tracking update counted against the window,
+ * so a panic stays on screen however long the band tracks after it. (D3's
+ * raw window lost it after about 8 minutes of 5 s tracking.) The latest card
+ * is the newest of them (D2), not `devices/{id}/latest`, because `latest` is
+ * overwritten by every payload including a TRACKING_UPDATE - so the card
+ * would otherwise read "Location update" while a panic sat one row below it.
  *
- * D1 hides tracking updates, D3 reads a window of
- * [AlertRepository.DEFAULT_HISTORY_WINDOW] raw entries and shows at most
- * [MAX_HISTORY] of them.
+ * **[AlertUiState.newestReport] comes from `latest`** (2026-12-11), the
+ * band's newest message of any type, because the alerts no longer hold
+ * tracking updates. The SDK serves it from the same subscription as Track's
+ * own `latest` listener, so it costs nothing on the wire.
+ *
+ * D1 still drops tracking updates here too, as a guard; nothing caps the
+ * list (MAX_HISTORY is unused since 2026-11-05).
  *
  * A failed read keeps the last good data on screen and reports it as an event;
  * only a failure with nothing to fall back to becomes the error state. **Except
@@ -102,7 +108,11 @@ class AlertViewModel(
 
     /** The live subscriptions, cancelled and replaced on retry. */
     private var observeJob: Job? = null
+    private var observeLatestJob: Job? = null
     private var observeStatusesJob: Job? = null
+
+    /** The last alerts read, for the empty state when `latest` arrives after them. */
+    private var lastHistory: AlertHistory? = null
 
     /** Place keys asked about, or being asked about; never asked twice. */
     private val placesRequested = mutableSetOf<String>()
@@ -186,12 +196,27 @@ class AlertViewModel(
     private fun observeHistory() {
         observeJob?.cancel()
         observeJob = viewModelScope.launch {
-            alertRepository.observeAlertHistory(AlertRepository.DEFAULT_HISTORY_WINDOW)
+            alertRepository.observeAlerts(AlertRepository.DEFAULT_HISTORY_WINDOW)
                 .collect { result ->
                     result
                         .onSuccess { history -> render(history) }
                         .onFailure { error -> reportFailure(error) }
                 }
+        }
+
+        observeLatestJob?.cancel()
+        observeLatestJob = viewModelScope.launch {
+            alertRepository.observeLatestAlert().collect { result ->
+                result
+                    .onSuccess { report -> renderNewestReport(report) }
+                    .onFailure { error ->
+                        // A lost read clears everything, as the alerts' does
+                        // (the two fail together, and clearing twice is
+                        // harmless). Any other failure keeps the last report,
+                        // and the alerts' read is the one that says so.
+                        if (AlertError.endsAccess(error)) reportFailure(error)
+                    }
+            }
         }
 
         observeStatusesJob?.cancel()
@@ -217,7 +242,9 @@ class AlertViewModel(
     }
 
     private fun render(history: AlertHistory) {
-        // D1: drop tracking updates; uncapped so full history logs are viewed.
+        lastHistory = history
+        // D1: drop tracking updates (a guard: the typed read holds none);
+        // uncapped so full history logs are viewed.
         val displayable = history.alerts
             .filter { it.alertType() != AlertType.TRACKING_UPDATE }
 
@@ -228,14 +255,33 @@ class AlertViewModel(
                 latest = displayable.firstOrNull(),
                 history = displayable,
                 recent = displayable.take(RECENT_ALERTS_LIMIT),
-                // Unfiltered: newest first, so this is the band's newest report.
-                newestReport = history.alerts.firstOrNull(),
                 errorMessage = null,
-                emptyMessage = emptyMessageFor(history, displayable),
+                emptyMessage = emptyMessageFor(history, displayable, it.newestReport),
                 nowMillis = clock.nowMillis()
             )
         }
         lookUpPlaces(displayable)
+        updateViewer()
+    }
+
+    /**
+     * `latest`: the band's newest message of any type, tracking included,
+     * for the Device tab. The empty state is worked out again, since a band
+     * that has sent only tracking updates reads as no alerts until this
+     * arrives.
+     */
+    private fun renderNewestReport(report: Alert?) {
+        _uiState.update { state ->
+            val history = lastHistory
+            state.copy(
+                newestReport = report,
+                emptyMessage = if (history == null || state.isLoading || state.errorMessage != null) {
+                    state.emptyMessage
+                } else {
+                    emptyMessageFor(history, state.history, report)
+                }
+            )
+        }
         updateViewer()
     }
 
@@ -278,8 +324,15 @@ class AlertViewModel(
      * things to someone wondering whether their band is working, which is why
      * [AlertHistory] carries its counts.
      */
-    private fun emptyMessageFor(history: AlertHistory, displayable: List<Alert>): String? = when {
+    private fun emptyMessageFor(
+        history: AlertHistory,
+        displayable: List<Alert>,
+        newestReport: Alert?
+    ): String? = when {
         displayable.isNotEmpty() -> null
+        // The typed read holds no tracking update, so a band that has sent
+        // only those reads as empty; `latest` says it has sent something.
+        history.rawCount == 0 && newestReport != null -> MSG_EMPTY_ONLY_TRACKING
         history.rawCount == 0 -> MSG_EMPTY_NO_ALERTS
         history.malformedCount == history.rawCount -> MSG_EMPTY_UNREADABLE
         else -> MSG_EMPTY_ONLY_TRACKING
@@ -300,6 +353,7 @@ class AlertViewModel(
             // the removal (2026-12-07).
             placesRequested.clear()
             placeRetryAt.clear()
+            lastHistory = null
             _uiState.update {
                 it.copy(
                     isLoading = false,

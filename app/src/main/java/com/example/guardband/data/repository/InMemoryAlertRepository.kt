@@ -23,9 +23,12 @@ import kotlinx.coroutines.flow.map
  * `FakeAlertRepository` instead.
  *
  * @param deviceId Only alerts from this device are returned.
+ * @param source   the alerts to serve; [InMemoryStore.alerts] by default. A
+ *   test passes its own to seed a history the store does not hold.
  */
 class InMemoryAlertRepository(
-    private val deviceId: String
+    private val deviceId: String,
+    private val source: Flow<List<Alert>> = InMemoryStore.alerts
 ) : AlertRepository {
 
     private val statusesFlow = MutableStateFlow<Map<Long, AlertStatus>>(emptyMap())
@@ -55,6 +58,16 @@ class InMemoryAlertRepository(
                     malformedCount = 0
                 )
             )
+        }
+
+    /** What [FirebaseAlertRepository]'s typed queries return, through the same [AlertWindow]. */
+    override fun observeAlerts(limit: Int): Flow<Result<AlertHistory>> =
+        observeDeviceAlerts().map { alerts -> Result.success(AlertWindow.of(alerts, limit)) }
+
+    /** The newest alert with coordinates: what [LatestLocatedFinder] finds on the server. */
+    override fun observeLatestLocated(): Flow<Result<Alert?>> =
+        observeDeviceAlerts().map { alerts ->
+            Result.success(alerts.filter { it.location != null }.maxByOrNull { it.sequenceId })
         }
 
     override fun observeIncident(panicSequenceId: Long, limit: Int): Flow<Result<AlertHistory>> =
@@ -90,6 +103,6 @@ class InMemoryAlertRepository(
 
     private fun observeDeviceAlerts(): Flow<List<Alert>> = flow {
         delay(InMemoryStore.SIMULATED_DELAY_MS)
-        emitAll(InMemoryStore.alerts.map { all -> all.filter { it.deviceId == deviceId } })
+        emitAll(source.map { all -> all.filter { it.deviceId == deviceId } })
     }
 }

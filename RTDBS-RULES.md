@@ -319,8 +319,15 @@
             "sender both read the list.",
             "",
             "Append-only for the band. The .write here is only the owner's",
-            "wipe, under the same deletion-marker condition as latest."
+            "wipe, under the same deletion-marker condition as latest.",
+            "",
+            "The index serves the alert screens' typed reads (2026-12-11,",
+            "AlertRepository.observeAlerts): orderByChild('type').equalTo(...),",
+            "one per shown type, so tracking updates never fill their window.",
+            "An index grants nothing; without it the SDK reads the whole",
+            "history and filters on the phone."
           ],
+          ".indexOn": "type",
           ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
           ".write": "auth != null && !newData.exists() && root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid && root.child('users').child(auth.uid).child('deletion_pending').val() === true",
           "$sequenceId": {

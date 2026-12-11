@@ -11,12 +11,16 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -85,6 +89,89 @@ class FirebaseAlertRepository(
             deviceRef.child(PATH_HISTORY).orderByKey().limitToLast(limit)
         }
         return query.asFlow { snapshot -> Result.success(snapshot.toHistory()) }
+    }
+
+    /**
+     * One live query per shown type, `orderByChild("type").equalTo(type)
+     * .limitToLast(limit)`, merged by [AlertWindow.merge]. Children with
+     * equal values are ordered by key, and integer-like keys numerically, so
+     * each query holds its type's newest [limit].
+     *
+     * **Wants `".indexOn": "type"` on `devices/$deviceId/history`**
+     * (RTDBS-RULES.md). Without the index deployed the SDK still answers,
+     * but by downloading the whole history and filtering on the phone, with
+     * a warning in Logcat: correct, just heavier.
+     *
+     * A failed query fails the read. A lost read ([AlertError.endsAccess])
+     * is reported ahead of any other failure, so the screens clear the band.
+     */
+    override fun observeAlerts(limit: Int): Flow<Result<AlertHistory>> {
+        val reads = AlertWindow.SHOWN_TYPES.map { type ->
+            val byType = deviceRef.child(PATH_HISTORY).orderByChild(KEY_TYPE).equalTo(type.name)
+            val query = if (limit <= 0 || limit == Int.MAX_VALUE) byType else byType.limitToLast(limit)
+            query.asFlow { snapshot -> Result.success(snapshot.toHistory()) }
+        }
+        return combine(reads) { results ->
+            val failures = results.mapNotNull { it.exceptionOrNull() }
+            val failure = failures.firstOrNull { AlertError.endsAccess(it) } ?: failures.firstOrNull()
+            if (failure != null) {
+                Result.failure(failure)
+            } else {
+                Result.success(AlertWindow.merge(results.map { it.getOrThrow() }, limit))
+            }
+        }.distinctUntilChanged()
+    }
+
+    /**
+     * `latest`, then [LatestLocatedFinder] for when it has no location. A
+     * finder per collection, so two collectors never share what one of them
+     * has searched; `mapLatest` drops a search a newer `latest` overtakes.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeLatestLocated(): Flow<Result<Alert?>> = flow {
+        val finder = LatestLocatedFinder { before, limit -> historyPageBefore(before, limit) }
+        emitAll(
+            observeLatestAlert().mapLatest { result ->
+                result.fold(onSuccess = { finder.next(it) }, onFailure = { Result.failure(it) })
+            }
+        )
+    }.distinctUntilChanged()
+
+    /**
+     * One page for [LatestLocatedFinder]: the newest [limit] entries keyed
+     * below [before], read once. `endAt` on the key needs no index, for the
+     * same reason [observeIncident]'s `startAt` does not. Through the
+     * listener so a refusal maps by code; an offline read waits rather than
+     * failing, so the timeout is what turns it into an answer.
+     */
+    private suspend fun historyPageBefore(before: Long, limit: Int): Result<HistoryPage> {
+        val query = deviceRef.child(PATH_HISTORY)
+            .orderByKey()
+            .endAt((before - 1).toString())
+            .limitToLast(limit)
+        return withTimeoutOrNull(PAGE_READ_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        if (!continuation.isActive) return
+                        val page = HistoryPage(
+                            alerts = snapshot.toHistory().alerts,
+                            rawCount = snapshot.childrenCount.toInt(),
+                            lowestKey = snapshot.children.mapNotNull { it.key?.toLongOrNull() }.minOrNull()
+                        )
+                        continuation.resume(Result.success(page))
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        if (continuation.isActive) {
+                            continuation.resume(Result.failure(FirebaseDatabaseErrorMapper.mapToAlertError(error)))
+                        }
+                    }
+                }
+                query.addListenerForSingleValueEvent(listener)
+                continuation.invokeOnCancellation { query.removeEventListener(listener) }
+            }
+        } ?: Result.failure(AlertError.Network)
     }
 
     /**
@@ -243,7 +330,9 @@ class FirebaseAlertRepository(
         const val PATH_HISTORY = "history"
         const val PATH_INCIDENT_STATUS = "incidentStatus"
         const val KEY_STATUS = "status"
+        const val KEY_TYPE = "type"
         const val KEY_UPDATED_AT = "updatedAt"
         const val STATUS_WRITE_TIMEOUT_MS = 10_000L
+        const val PAGE_READ_TIMEOUT_MS = 10_000L
     }
 }
