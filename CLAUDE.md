@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1578 JVM unit tests on `feature/alert-offer` (all passing on 2026-12-11, with alert offer Batch A; 1525 on `mvvm-main`), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1606 JVM unit tests on `feature/alert-offer` (all passing on 2026-12-11, with alert offer Batches A and B; 1525 on `mvvm-main`), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -1257,8 +1257,15 @@ pairing and roles.
   implementation. A hard block (`AlertPermission`: asked before, not
   granted, rationale false; or Android 12 and below) makes the button Open
   settings from the start. Being made primary still does not turn the watch
-  on: a guardian who says Not now gets no alarm. The Track reminder (Batch B)
-  is not built yet; the wearer-side indicator (Batch C) is deferred.
+  on: a guardian who says Not now gets no alarm, only the Track reminder.
+  The wearer-side indicator (Batch C) is deferred.
+- **Track's reminder (Batch B, 2026-12-11, docs/notifications.md §13):** a
+  card for a **primary guardian** whose alerts are off or blocked
+  (`AlertReminder`, `HomeViewModel.alertReminder`, from the same Circles
+  listener): no dismiss button, gone once they are on and allowed.
+  Re-checked on `HomeActivity.onResume` (`onNotificationsChecked`). A tap is
+  `AlertOfferFlow.fix`, never a second implementation. It takes the contact
+  prompt's slot. Supporting guardians get none (decision B1).
 - **Started only from foreground code** (`AlertWatch.start`): the switch,
   setup's offer, and `HomeActivity` once its gate opens. **Stopped** by the switch and every
   sign-out (`LoginNavigation`). No boot receiver: after a restart it resumes

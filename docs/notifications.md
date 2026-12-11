@@ -347,9 +347,12 @@ dex). Without notification permission only the sound plays.
   notifications, and the watch must still be alive (§6). After a reboot
   nothing rings until GuardBand is opened. A guardian who never turned the
   switch on gets no alarm at all. Setup offers it (§11) and a promotion to
-  primary guardian asks once more (§12), but "Not now" still leaves a
-  guardian silent. **The quiet reminder for primary guardians (Batch B, a
-  banner on Track) is not built yet.**
+  primary guardian asks once more (§12), and a primary guardian who says
+  "Not now" keeps a reminder on Track until it is fixed (§13), but nothing
+  makes the alerts mandatory: a guardian can still stay silent. A
+  supporting guardian gets no reminder (decision B1). The reminder sees only
+  the switch and the phone's permission: a phone that kills the watch in
+  the background (§6) still reads as fine.
 - **Deferred: the wearer cannot see whether a guardian will be alerted**
   (Batch C, deferred 2026-12-11 by decision). The design held for later:
   the guardian's app writes `circleAlertsReady/{band}/{guardianUid} = true |
@@ -445,7 +448,7 @@ guardian's app asks again then, once.
 
 **How it knows.** No new node and no push: the account's Circles, with
 `primaryGuardians`, are already read live while the app is open
-(`observeMyCircles`). The Home host (`HomeViewModel.watchPromotions`)
+(`observeMyCircles`). The Home host (`HomeViewModel.watchCircles`)
 listens too, from the moment its gate opens, so a promotion made while the
 app is open shows at once, and one made while it was closed shows on the
 next open. `PrimaryPromotions` (pure) says which Circles the account is newly
@@ -492,3 +495,63 @@ asked-before mark in `AlertNotificationsViewModelTest`.
 28. Alerts on and allowed when promoted: no dialog.
 29. Notifications refused twice in Android's prompt, then promoted: the
     dialog's button is Open settings and opens GuardBand's notification page.
+
+## 13. The reminder on Track (Batch B, 2026-12-11)
+
+**Why.** The dialog is asked once per promotion (§12), because a dialog
+repeated on every launch trains people to dismiss it. A primary guardian
+who said Not now still needs to know the phone will not ring, so the
+repeated surface is a quiet card, never a dialog.
+
+**Who and when (decision B1: primary guardians only).** `AlertReminder.of`
+(pure): the account is primary in at least one Circle it does not own,
+**and** the switch is off or the phone does not allow the notifications. A
+supporting guardian never sees it. It shows on every Track view, not only
+the guarded band's, since it is about this phone. It has **no dismiss
+button**: it goes only when alerts are on and allowed, or the account is no
+longer primary.
+
+**What it says.** "Alerts are off. You won't be notified if Ana needs
+help." Primary for several wearers: "...if someone you look out for needs
+help." Its button reads Turn on, or Open settings while the phone blocks
+the app (§12's hard block). Wording `DESIGN: Jul`.
+
+**Where its state lives.** `HomeViewModel.alertReminder`, kept by the same
+Circles listener as §12's promotions (no second listen), from the open
+gate on. **Re-checked on resume:** `HomeActivity.onResume`, and the answer
+to the system prompt, report `AlertWatch.permissionState` through
+`HomeViewModel.onNotificationsChecked`, because the phone's settings
+change while the app is away. Every answer to the offer re-checks it too.
+
+**One tap, the offer's flow.** `onAlertReminderClicked` calls
+`AlertOfferFlow.fix`, Turn on with no dialog: the switch on, then the
+watch (allowed), the system prompt (askable), or the phone's settings
+(blocked). It does nothing while the promotion dialog is up. A refused
+prompt leaves the card; no dialog follows it.
+
+**Its slot.** The card sits where Track's emergency-contact prompt does
+(`card_track_alert_reminder`, under the top bar). A wearer who is also a
+primary guardian and has no contacts sees the reminder first; the contact
+prompt returns once the reminder goes.
+
+**Tests:** `AlertReminderTest` (the rule) and
+`HomeViewModelAlertReminderTest` (who sees it, the re-check on resume,
+the tap's three outcomes, and Not now on the promotion followed by Track:
+the reminder, and no dialog then or on the next open).
+
+**Device checks** (add to §7's table when run):
+
+30. Promoted with alerts off, Not now: Track shows the card naming the
+    wearer; no dialog on reopening.
+31. Tap Turn on with notifications allowed: the card goes and the watch's
+    notification appears.
+32. Tap Turn on, refuse Android's prompt: the card stays; refuse again:
+    its button reads Open settings.
+33. Open settings, allow notifications, come back: the card is gone on
+    return, with no restart.
+34. With alerts on, block GuardBand's notifications in the phone's
+    settings and come back: the card returns, button Open settings.
+35. The wearer makes the guardian supporting: the card goes.
+36. A wearer with no contacts who is primary for someone else: the alert
+    card in the contact prompt's place; once alerts are on, the contact
+    prompt is back.

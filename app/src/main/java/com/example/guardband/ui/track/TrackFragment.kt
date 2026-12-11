@@ -39,6 +39,7 @@ import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.contacts.SafetySection
 import com.example.guardband.ui.home.HomeViewModel
+import com.example.guardband.ui.notifications.AlertReminder
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -67,7 +68,9 @@ import org.osmdroid.views.overlay.Overlay
  * `track_root`, `track_map_view`, the contact prompt
  * `card_track_contact_prompt` (`ll_track_contact_prompt`:
  * `tv_track_contact_prompt`, `btn_track_contact_prompt_add`,
- * `ib_track_contact_prompt_dismiss`), `track_wearer_switcher` (`tv_wearer_name`),
+ * `ib_track_contact_prompt_dismiss`), the alert reminder
+ * `card_track_alert_reminder` (`ll_track_alert_reminder`:
+ * `tv_track_alert_reminder`, `btn_track_alert_reminder`), `track_wearer_switcher` (`tv_wearer_name`),
  * `track_empty_view`, `track_navigate_button`,
  * `track_layers_button`, `track_checkin_pill` (a read-only status, not a
  * button), `track_map_attribution` and `track_map_attribution_info` (the map
@@ -143,6 +146,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // The emergency-contact prompt's card
     private lateinit var contactPrompt: View
+
+    // The alert-notifications reminder (Batch B), which takes the prompt's slot
+    private lateinit var alertReminder: View
+    private lateinit var tvAlertReminder: TextView
+    private lateinit var btnAlertReminder: TextView
     private lateinit var btnLayers: FloatingActionButton
 
     // The sheet's Circle panel: the members of the Circle behind the view
@@ -260,6 +268,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         view.findViewById<View>(R.id.ib_track_contact_prompt_dismiss)
             .setOnClickListener { viewModel.onContactPromptDismissed() }
 
+        // The alert reminder (Batch B, 2026-12-11): the Home host's state,
+        // shown on every view; a tap anywhere on it is the fix.
+        alertReminder = view.findViewById(R.id.card_track_alert_reminder)
+        tvAlertReminder = view.findViewById(R.id.tv_track_alert_reminder)
+        btnAlertReminder = view.findViewById(R.id.btn_track_alert_reminder)
+        alertReminder.setOnClickListener { homeViewModel.onAlertReminderClicked() }
+        btnAlertReminder.setOnClickListener { homeViewModel.onAlertReminderClicked() }
+
         cardCheckIn        = view.findViewById(R.id.card_track_checkin)
         cardCheckIn?.setOnClickListener { viewModel.onSignalClicked() }
         tvCheckIn          = view.findViewById(R.id.track_checkin_pill)
@@ -327,6 +343,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect(::handleEvent)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                homeViewModel.alertReminder.collect(::renderAlertReminder)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -744,10 +765,36 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // ── Rendering ─────────────────────────────────────────────────────────────
 
+    /**
+     * The alert reminder ([HomeViewModel.alertReminder]): the one wearer's
+     * name, or "someone you look out for"; Open settings when the phone
+     * blocks the app.
+     */
+    private fun renderAlertReminder(reminder: AlertReminder?) {
+        alertReminder.isVisible = reminder != null
+        if (reminder != null) {
+            tvAlertReminder.text = if (reminder.wearerName.isEmpty()) {
+                getString(R.string.label_track_alert_reminder_fallback)
+            } else {
+                getString(R.string.label_track_alert_reminder, reminder.wearerName)
+            }
+            btnAlertReminder.setText(
+                if (reminder.blocked) R.string.btn_alert_offer_open_settings else R.string.btn_alert_offer_turn_on
+            )
+        }
+        renderContactPrompt()
+    }
+
+    /** The contact prompt gives its slot to the alert reminder, and returns once it goes. */
+    private fun renderContactPrompt() {
+        contactPrompt.isVisible =
+            lastState?.showContactPrompt == true && homeViewModel.alertReminder.value == null
+    }
+
     private fun render(state: TrackUiState) {
         lastState = state
         renderWearerSwitcher(state)
-        contactPrompt.isVisible = state.showContactPrompt
+        renderContactPrompt()
         renderMapActive(state.bandOnMap)
         // D7: a layer change swaps the tile source. Done before markers so they
         // redraw on the new base map; applied only on change so a position-only

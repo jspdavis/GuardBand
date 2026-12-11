@@ -121,6 +121,7 @@ class HomeActivity : AppCompatActivity() {
     private val askNotificationPermission: ActivityResultLauncher<String> =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             viewModel.onNotificationPermissionResult(granted)
+            checkNotifications()
         }
 
     /** Tag of the Fragment on screen: a tab or a pushed screen. */
@@ -324,6 +325,22 @@ class HomeActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.label_settings_alert_notifications_blocked, Toast.LENGTH_LONG).show()
                 }
         }
+    }
+
+    /**
+     * Track's alert reminder (Batch B) is checked again every time the app
+     * comes back: the phone's notification settings change outside it.
+     */
+    override fun onResume() {
+        super.onResume()
+        checkNotifications()
+    }
+
+    /** What the phone says now about notifications, for [HomeViewModel.onNotificationsChecked]. */
+    private fun checkNotifications() {
+        viewModel.onNotificationsChecked(
+            AlertWatch.permissionState(this, AlertNotificationPrefs.from(this).permissionRequested)
+        )
     }
 
     /** The offer's dialog goes with the Activity without counting as Not now. */

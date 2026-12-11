@@ -576,6 +576,11 @@
     <string name="dialog_alert_offer_primary_title">You\'re a primary guardian</string>
     <string name="dialog_alert_offer_primary_message">%1$s made you a primary guardian. Your phone will ring if they press panic. Turn on alert notifications?</string>
     <string name="label_alert_offer_primary_fallback">Someone you look out for</string>
+    <!-- Track's alert reminder (Batch B, 2026-12-11): a primary guardian
+         whose alert notifications are off or blocked. Its button reuses
+         btn_alert_offer_turn_on / btn_alert_offer_open_settings. DESIGN: Jul (wording) -->
+    <string name="label_track_alert_reminder">Alerts are off. You won\'t be notified if %1$s needs help.</string>
+    <string name="label_track_alert_reminder_fallback">Alerts are off. You won\'t be notified if someone you look out for needs help.</string>
     <!-- Under an invite code, on onboarding and the Safety tab (2026-12-11). DESIGN: Jul (wording) -->
     <string name="label_invite_alerts_note">Guardians get your alerts only with alert notifications on. GuardBand asks them when they join.</string>
     <string name="title_onboarding_checking">Getting ready</string>

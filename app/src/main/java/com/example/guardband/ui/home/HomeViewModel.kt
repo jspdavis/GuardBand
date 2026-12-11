@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.ProfileState
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandSelectionStore
@@ -24,6 +25,8 @@ import com.example.guardband.ui.notifications.AlertNotificationPrefs
 import com.example.guardband.ui.notifications.AlertOffer
 import com.example.guardband.ui.notifications.AlertOfferEffect
 import com.example.guardband.ui.notifications.AlertOfferFlow
+import com.example.guardband.ui.notifications.AlertPermission
+import com.example.guardband.ui.notifications.AlertReminder
 import com.example.guardband.ui.notifications.PanicAlarmSignals
 import com.example.guardband.ui.notifications.PanicKey
 import com.example.guardband.ui.notifications.PrimaryPromotions
@@ -128,7 +131,7 @@ class HomeViewModel(
     private val bandSelectionStore: BandSelectionStore? = null,
     private val circleSelectionStore: CircleSelectionStore? = null,
     private val panicSignals: PanicAlarmSignals = PanicAlarmSignals.shared,
-    /** The alert-notifications switch; null turns the promotion offer off (tests of other things). */
+    /** The alert-notifications switch; null turns the promotion offer and the reminder off (tests of other things). */
     private val alertPrefs: AlertNotificationPrefs? = null,
     /** Whether the phone lets the app post notifications right now. */
     private val notificationsAllowed: () -> Boolean = { true },
@@ -183,8 +186,28 @@ class HomeViewModel(
         )
     }
 
-    /** The promotion watch, started once the gate first opens. */
-    private var promotionsJob: Job? = null
+    private val _alertReminder = MutableStateFlow<AlertReminder?>(null)
+
+    /**
+     * Track's alert-notifications reminder (Batch B, 2026-12-11): set while
+     * the account is a primary guardian and alert notifications are off or
+     * blocked, from the open gate on. Re-checked on every Circles change,
+     * every answer to the offer, and [onNotificationsChecked] (the host's
+     * `onResume`), because the phone's settings change outside the app.
+     */
+    val alertReminder: StateFlow<AlertReminder?> = _alertReminder.asStateFlow()
+
+    /** The Circles watch (promotions and the reminder), started once the gate first opens. */
+    private var circlesJob: Job? = null
+
+    /** The account the Circles watch runs for; null until the gate opens. */
+    private var watchedUid: String? = null
+
+    /** The account's Circles as last read, for the reminder. */
+    private var myCircles: List<Circle> = emptyList()
+
+    /** The phone's last reported answer ([onNotificationsChecked]); null until the first. */
+    private var notificationPermission: AlertPermission? = null
 
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
@@ -236,7 +259,7 @@ class HomeViewModel(
                     syncPhotoIfNeeded(uid)
                     ensureOwnCircle()
                     refreshMemberships()
-                    watchPromotions(uid)
+                    watchCircles(uid)
                     pendingTarget?.let { openTarget(it, pendingBand, pendingSequence) }
                     pendingTarget = null
                     pendingBand = null
@@ -304,38 +327,88 @@ class HomeViewModel(
      * this phone has seen, which is stored at once whether or not anything is
      * shown: one ask per promotion. An offer is made only when alert
      * notifications are off or blocked ([AlertOfferFlow.offer]), never over
-     * another offer, and names the first wearer of a batch. A failed read
+     * another offer, and names the first wearer of a batch. The same
+     * listener keeps [alertReminder] current (Batch B). A failed read
      * changes nothing.
      */
-    private fun watchPromotions(uid: String) {
+    private fun watchCircles(uid: String) {
         val flow = offerFlow ?: return
-        val store = primaryPrompts ?: return
-        if (promotionsJob != null) return
-        promotionsJob = viewModelScope.launch {
+        if (circlesJob != null) return
+        watchedUid = uid
+        circlesJob = viewModelScope.launch {
             circleRepository.observeMyCircles().collect { result ->
                 val circles = result.getOrNull() ?: return@collect
-                val seen = store.seen(uid)
-                val step = PrimaryPromotions.step(uid, circles, seen)
-                if (step.seen != seen) store.setSeen(uid, step.seen)
-                val first = step.promoted.firstOrNull() ?: return@collect
-                if (flow.current == null) flow.offer(AlertOffer.Primary(PersonNames.firstName(first.ownerName)))
+                myCircles = circles
+                primaryPrompts?.let { store ->
+                    val seen = store.seen(uid)
+                    val step = PrimaryPromotions.step(uid, circles, seen)
+                    if (step.seen != seen) store.setSeen(uid, step.seen)
+                    val first = step.promoted.firstOrNull()
+                    if (first != null && flow.current == null) {
+                        flow.offer(AlertOffer.Primary(PersonNames.firstName(first.ownerName)))
+                    }
+                }
+                refreshReminder()
             }
         }
+    }
+
+    /** [alertReminder] from the last Circles, the switch and the phone's answer. */
+    private fun refreshReminder() {
+        val prefs = alertPrefs ?: return
+        _alertReminder.value = AlertReminder.of(
+            myUid = watchedUid,
+            circles = myCircles,
+            switchOn = prefs.watchEnabled,
+            allowed = notificationsAllowed(),
+            permission = notificationPermission
+        )
+    }
+
+    /**
+     * The host's `onResume`, and after the system prompt: what the phone
+     * says now ([AlertPermission]). Notifications can be turned on or off in
+     * the phone's settings while the app is away, so the reminder is checked
+     * again every time it comes back.
+     */
+    fun onNotificationsChecked(permission: AlertPermission) {
+        notificationPermission = permission
+        refreshReminder()
+    }
+
+    /**
+     * A tap on Track's reminder: the offer's Turn on with no dialog
+     * ([AlertOfferFlow.fix]): the switch, then the watch, the system
+     * prompt, or the phone's settings when it is blocked.
+     */
+    fun onAlertReminderClicked() {
+        val flow = offerFlow ?: return
+        if (_alertReminder.value == null) return
+        val permission = when {
+            notificationsAllowed() -> AlertPermission.ALLOWED
+            notificationPermission == AlertPermission.BLOCKED -> AlertPermission.BLOCKED
+            else -> AlertPermission.ASKABLE
+        }
+        flow.fix(permission)
+        refreshReminder()
     }
 
     /** The offer's positive button ([AlertOfferFlow.accept]). */
     fun onAlertOfferAccepted(canAskPermission: Boolean, shownBlocked: Boolean = false) {
         offerFlow?.accept(canAskPermission, shownBlocked)
+        refreshReminder()
     }
 
     /** The system prompt's answer ([AlertOfferFlow.onPermissionResult]). */
     fun onNotificationPermissionResult(granted: Boolean) {
         offerFlow?.onPermissionResult(granted)
+        refreshReminder()
     }
 
     /** [offer]'s dialog went without its positive button ([AlertOfferFlow.dismissed]). */
     fun onAlertOfferDismissed(offer: AlertOffer) {
         offerFlow?.dismissed(offer)
+        refreshReminder()
     }
 
     /**
