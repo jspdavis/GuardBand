@@ -124,7 +124,7 @@ internal class BandMarkerIcon(
         private val brandGreen = ContextCompat.getColor(context, R.color.brand_green)
         private val panicRed = ContextCompat.getColor(context, R.color.alert_panic)
         private val selectedRing = ContextCompat.getColor(context, R.color.brand_primary)
-        private val typeface = ResourcesCompat.getFont(context, R.font.poppins_semibold)
+        private val typeface = ResourcesCompat.getFont(context, R.font.inter_semibold)
         private val glyph = ContextCompat.getDrawable(context, R.drawable.ic_profile)?.mutate()
         private val dpi = context.resources.displayMetrics.densityDpi
 

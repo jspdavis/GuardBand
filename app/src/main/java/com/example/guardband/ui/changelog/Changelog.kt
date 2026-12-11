@@ -37,6 +37,49 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-11",
+            title = "The new look from the Stitch designs, and a clearer Safety tab",
+            changes = listOf(
+                "The app uses the Inter font and the Stitch colours throughout. Splash, Login, the consent screen and setup are rebuilt from the Stitch mockups, and setup ends on a \"You're all set\" screen.",
+                "A new Welcome screen shows once, the first time the app is opened after installing it.",
+                "Signing up is always light, whatever the phone's dark mode or the Display setting: Splash, Welcome, Login, consent and setup. Everything after it follows the theme.",
+                "The contact editor has First and Last name fields, still saved as one name, and contact rows show initials, a spaced-out number and a menu with Edit and Delete.",
+                "The Safety tab shows one section at a time, picked from three pills: Circles (who watches over you and the invite), Contacts (who the band texts) and Watching (the Circles you guard).",
+                "The bell's notifications can be filtered: All, Panic, Check-in or Low battery.",
+                "The Device tab offers Pair a band only when no band is paired, inside the band card where \"Coming soon\" used to be.",
+                "Track's empty map no longer says \"No active alert\", and the member strip no longer shows a status dot beside each person.",
+                "Single Circle (10 Dec) and this design work are merged into mvvm-main."
+            ),
+            commit = "19f91df"
+        ),
+        ChangelogEntry(
+            date = "2026-12-10",
+            title = "Privacy Notice 1.6 and the panic SMS left to the band",
+            changes = listOf(
+                "Privacy Notice 1.6 (written, not yet published): the band keeps a copy of up to three emergency contacts and the wearer's first name, contacts are a name and a number, and Pick from contacts copies only the one you tap. Everyone is asked to agree again once.",
+                "The consent screen says GuardBand does not read your phone's contact list.",
+                "The unused phone-side panic SMS code is gone: the band sends the text, never the phone.",
+                "The database rules for the band's copy of the contacts are published.",
+                "One Circle per band: pairing makes it, named after the wearer, and the Safety tab manages it (guardians, invites made only on a tap, Leave). New Circle, rename, Manage Circle and Delete Circle are gone.",
+                "A wearer can choose up to three primary guardians. Both roles can add a phone number, which a guardian shares with the wearer only.",
+                "A primary guardian's phone rings for a panic on a band they guard, on the alarm sound, until someone acknowledges it, the incident is opened or resolved, or 30 minutes pass. Acknowledge works from the notification without unlocking the phone, and the screens say who is on it.",
+                "The single-Circle database rules are published. This work was on feature/single-circle and was merged into mvvm-main on 2026-12-11."
+            ),
+            commit = "95be1ed"
+        ),
+        ChangelogEntry(
+            date = "2026-12-09",
+            title = "Safety tab: three contacts, the band's copy, the simulated SMS",
+            changes = listOf(
+                "The Safety tab holds up to three emergency contacts. Add one with Pick from contacts (the phone's own picker; GuardBand never reads the contact list) or by typing the number.",
+                "Search, the relationship field, the Emergency star and the Assigned guardian card are gone.",
+                "Every change also updates the band's own copy of the contacts, which it texts on a panic. A contact the band will not text, such as a number from abroad, says why.",
+                "Pairing a band copies the contacts onto it; pairing another clears the old band's copy, and Delete account wipes it.",
+                "Debug only: the Mock Sender reads its band's copy and shows the panic text it would send each contact. Nothing is sent."
+            ),
+            commit = "d314895"
+        ),
+        ChangelogEntry(
             date = "2026-12-07",
             title = "Fixes from the two-phone test: Circles, invites and the map",
             changes = listOf(

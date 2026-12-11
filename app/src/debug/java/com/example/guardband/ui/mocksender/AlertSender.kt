@@ -134,8 +134,9 @@ class AlertSender(context: Context) {
         batteryPercent: Int? = null,
         isCharging: Boolean? = null
     ): Result<Sent> {
-        val resolvedLat = lat ?: (CEBU_LAT + Random.nextDouble(-0.01, 0.01))
-        val resolvedLng = lng ?: (CEBU_LNG + Random.nextDouble(-0.01, 0.01))
+        val fallback = if (lat == null || lng == null) fallbackPoint() else null
+        val resolvedLat = lat ?: fallback!!.first
+        val resolvedLng = lng ?: fallback!!.second
         val resolvedAccuracy = accuracy ?: Random.nextDouble(5.0, 15.0)
         val resolvedBattery = batteryPercent ?: Random.nextInt(20, 101)
         val resolvedCharging = isCharging ?: Random.nextBoolean()
@@ -245,6 +246,33 @@ class AlertSender(context: Context) {
             Result.success(Sent(sequenceId, deviceId))
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /** What [readContactsCopy] got: the band it read for, and the REST body (null: absent). */
+    data class ContactsRead(val deviceId: String, val body: String?)
+
+    /**
+     * Reads the band's copy of its contacts, `devices/{id}/contacts`, as the
+     * band itself: the rules let the band and its owner read it, nobody else.
+     * The body is handed back untouched for [BandContactsCache], which checks
+     * it. A missing node is the body `null`, not an error.
+     */
+    suspend fun readContactsCopy(): Result<ContactsRead> = sendLock.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val token = identity.idToken()
+                val deviceId = identity.bandId ?: throw IOException("No band id yet")
+                val url = urlFor("devices/$deviceId/contacts.json", token)
+                client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        noteRefusal(response.code, token)
+                        throw IOException("HTTP ${response.code} reading the contacts copy")
+                    }
+                    val body = response.body?.string()?.trim()
+                    ContactsRead(deviceId, body?.takeUnless { it.isEmpty() || it == "null" })
+                }
+            }
         }
     }
 
@@ -368,6 +396,14 @@ class AlertSender(context: Context) {
          */
         const val LOOP_ORIGIN_LAT = CEBU_LAT
         const val LOOP_ORIGIN_LNG = CEBU_LNG
+
+        /**
+         * A random point within ±0.01° of Cebu City, for an alert with no
+         * GPS fix: the Mock Sender always sends a location. A panic picks it
+         * once, so its text and its payload name the same place.
+         */
+        fun fallbackPoint(): Pair<Double, Double> =
+            (CEBU_LAT + Random.nextDouble(-0.01, 0.01)) to (CEBU_LNG + Random.nextDouble(-0.01, 0.01))
 
         /**
          * The synthetic loop, used when there is no GPS fix: [LOOP_STEPS] positions around a circle of

@@ -20,33 +20,47 @@ sealed class ContactError : Exception() {
     object NotFound : ContactError()
 
     /**
-     * The name, phone or relationship failed [com.example.guardband.utils.InputValidator].
+     * The name or phone failed [SafetyContactRules] (the old sign-up path:
+     * [com.example.guardband.utils.InputValidator]).
      *
      * The repository checks even though the dialog does: the repository is the
-     * only layer every caller goes through, and an E.164 phone is a storage
-     * guarantee rather than a presentation one.
+     * only layer every caller goes through, and the stored form of a number is
+     * a storage guarantee rather than a presentation one.
      */
     object Validation : ContactError()
 
     /**
      * The contact's phone matches the signed-in user's own phone.
      *
-     * A guardian cannot be the same person as the dependent: storing the same
-     * number would mean the band sends an emergency SMS to its own wearer's
-     * phone, which helps nobody. The check runs in [ContactFields.validated]
-     * after E.164 normalization so both sides are in the same canonical form.
+     * Storing it would mean the band sends an emergency SMS to its own
+     * wearer's phone, which helps nobody. The Safety tab's check
+     * ([SafetyContactRules.Problem.OWN_NUMBER], 2026-12-10) compares stored
+     * forms against `users/{uid}/phone`; the old sign-up path's
+     * [ContactFields.validated] compares E.164 forms.
      */
     object SelfPhone : ContactError()
 
     /**
-     * Already at [MAX_CONTACTS][com.example.guardband.utils.InputValidator.MAX_CONTACTS].
+     * An add when [SafetyContactRules.MAX_CONTACTS] or more are stored. Never
+     * an edit or a delete: an account over the cap from before it can still
+     * fix or remove what it has.
      */
     object MaximumContacts : ContactError()
+
+    /** Another stored contact already has this number ([SafetyContactRules.isDuplicate]). */
+    object Duplicate : ContactError()
 
     /** Rejected by the Security Rules. Distinct from [NotSignedIn]: the session is fine. */
     object PermissionDenied : ContactError()
 
     object Network : ContactError()
+
+    /**
+     * The write was sent but not confirmed in time (2026-12-09). It is
+     * queued, and may still land when the phone reconnects; it may not. Not
+     * a failure for certain, so it is worded as such, and nothing retries it.
+     */
+    object Unconfirmed : ContactError()
 
     /**
      * Anything unmapped. [code] is the Realtime Database's numeric error code

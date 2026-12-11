@@ -7,7 +7,9 @@ that pretends to be the wrist band and writes alerts, alongside the real app
 that reads them. This document covers both ends and the path between them.
 
 As of 2026-11-28: the sender is one band button and a battery slider (§4),
-reached from Settings (§1). For the design reasoning behind any of
+reached from Settings (§1). Since 2026-12-09 it also reads the band's copy
+of its contacts and shows the texts a panic would send (§10, which is the
+firmware's spec for that part). For the design reasoning behind any of
 it, see [`../CLAUDE.md`](../CLAUDE.md) ("Mock sender", "Track and map", "Alert
 data"); this file is the operating manual.
 
@@ -500,9 +502,149 @@ payloads, missing fields and unknown types — see §9.
 | | |
 |---|---|
 | **Real hardware** | No firmware. Everything above is the stand-in. |
-| **SMS to contacts (FR-05)** | The band sends it, not the app. Nothing here exercises it. |
+| **SMS to contacts (FR-05)** | The band sends it, not the app. The Mock Sender **simulates** it since 2026-12-09: it reads the band's copy of the contacts and shows the texts a panic would send, but sends nothing (no `SEND_SMS`). §10. |
 | **A real check-in (FR-10)** | A band double-press. The Mock Sender's double-press sends the same `CHECKIN` payload, which is what the receiver would see (walkthrough H). |
 | **A low-battery alert** | Drag the battery slider to 20% or below. |
 | **Pairing, fully** | A band can be **claimed** by its id since 2026-11-24 (Device → Pair a band → **My band**; the sender's **own id** switch then shows up on the receiver), but that is stage 1 with **no proof** - anyone can claim any id while `devices/` reads stay open. Stage 2, a one-time code from the band, is not built ([`device-pairing.md`](device-pairing.md) §8). |
 | **Malformed payloads, unknown types, missing fields** | Console only. The harness always writes a valid payload. |
 | **A public demo** | The live rules leave the wearer's coordinates **world-readable**, and `devices/` **world-writable**. Close that first ([`database-rules.md`](database-rules.md) §9). The map runs on MapTiler's Free plan, which is non-commercial and pauses at its monthly limit. |
+
+---
+
+## 10. The band's contacts and the panic SMS (firmware spec)
+
+> Added 2026-12-09 with the Safety tab. **This section is the spec the
+> firmware follows** for reading its contacts and texting them; the Mock
+> Sender implements it in `app/src/debug/.../ui/mocksender/`
+> (`BandContactsWire`, `BandContactsCache`, `PanicSmsText`,
+> `PanicSmsSimulation`) and its tests are the worked examples.
+
+### 10.1 What the band reads
+
+The app keeps a band-readable copy of the wearer's contacts at
+`devices/{bandId}/contacts`, written in the same update as the private list
+(`users/{uid}/emergency_contacts`, which the band can never read). The band
+reads it signed in as itself, like every other call:
+
+```
+GET {databaseURL}/devices/{bandId}/contacts.json?auth={idToken}
+```
+
+The rules let the band and its owner read it, nobody else
+([`database-rules.md`](database-rules.md) §12.1). The body is one of:
+
+| Body | Meaning |
+|---|---|
+| `null` | **No copy.** The band is not paired, the owner's account was deleted, or the band was re-paired to another account (which nulls the old band's copy). |
+| `{"updatedAt": 1765260000000, "wearerName": "Ana"}` | A copy with **nobody in it**: the owner removed every contact. `wearerName` may be missing. |
+| `{"updatedAt": …, "wearerName": "Ana", "list": [ {"name": "Ben", "phone": "+639171234562"}, … ]}` | Up to **three** people, in the order the band texts them (the first three valid contacts in the order they were added). |
+
+**`list` arrives as a JSON array**, even though the app writes an object
+with keys `"0"`, `"1"`, `"2"`: the REST API turns sequential integer keys
+into an array. Read both forms, and skip `null` holes.
+
+**Check every entry again**, even though the rules check it on write: the
+copy comes from a database. Skip, never use, and never crash on:
+
+- an entry at position 3 or later (at most three);
+- a `phone` that is not exactly `+639` followed by nine digits;
+- a `name` that is missing, empty, or longer than 100 characters;
+- a `phone` already taken by an earlier entry;
+- a `wearerName` that is not text, empty, or longer than 40 characters
+  (use the fallback name, below).
+
+A note about a skipped entry names its position and the reason only, never
+the name or the number (the Mock Sender logs it under `MockBandSms`).
+
+### 10.2 When the band reads it, and the cache
+
+The band keeps the **last copy it read** (the Mock Sender in
+SharedPreferences `mock_sender_band_contacts`, the firmware in flash), with
+the copy's `updatedAt` and the local time it read it, **per band id**: a new
+band identity starts with no copy.
+
+- **Read it** at start-up, then regularly while it is on (the Mock Sender:
+  on opening, every 60 s while on screen, and on **Sync contacts**). The
+  firmware may also stream the node (`Accept: text/event-stream`) instead of
+  polling; it is a choice of the firmware's.
+- **A failed read changes nothing.** Offline, refused or unreadable, the
+  last copy stays in use.
+- **`null` clears the copy.** The band then has nobody to text.
+- **A panic never waits for the network.** It texts from the cache at once,
+  whether or not the alert write reaches the database. Offline is exactly
+  when it matters.
+
+The Mock Sender shows the cache's state in one line:
+
+| State | Line |
+|---|---|
+| No copy (never read, or the database had none) | `Never synced: no contacts on the band. A panic texts nobody.` |
+| A copy with nobody in it | `Synced 5 min ago: no contacts (the owner removed everyone). A panic texts nobody.` |
+| A copy with people | `Synced 5 min ago: 2 contacts on the band.` |
+
+"Never synced" and "the owner removed everyone" are different on purpose: the
+first is a band that has nothing to go on, the second an owner's choice. A
+failed read adds `Last check failed (…): using the copy above.`
+
+### 10.3 The message
+
+One text, the same for every recipient (approved 2026-12-09):
+
+```
+GuardBand alert: <name> pressed their panic button. Location: https://maps.google.com/?q=<lat>,<lng>
+```
+
+Without a GPS fix, no broken link:
+
+```
+GuardBand alert: <name> pressed their panic button. Location unavailable (no GPS fix).
+```
+
+- **`<name>`** is the copy's `wearerName` (a first name, at most 40
+  characters). Without one: `the wearer of this GuardBand`.
+- **`<lat>,<lng>`** have exactly **5 decimals** (about 1 m), a dot as the
+  decimal separator whatever the locale, and a minus sign when negative:
+  `10.31570,123.88540`.
+- A fix outside -90..90 / -180..180, or not a number, counts as no fix.
+
+Examples (from `PanicSmsTextTest`):
+
+```
+GuardBand alert: Ana pressed their panic button. Location: https://maps.google.com/?q=10.31570,123.88540
+GuardBand alert: the wearer of this GuardBand pressed their panic button. Location unavailable (no GPS fix).
+```
+
+### 10.4 Size, and concatenated parts
+
+- With a GSM-7 name, the message is at most **143 characters** (a
+  40-character name and a link with two minus signs), inside one 160-character
+  SMS. The example with "Ana" is 104.
+- **A name with any character outside the GSM 03.38 alphabet** (an emoji,
+  most non-Latin scripts) switches the whole message to **UCS-2**, and the
+  limit drops to **70** characters. The approved text is then two or three
+  parts.
+- **The firmware must send such a text as a concatenated SMS** (the
+  multipart user-data header: 153 GSM-7 characters or 67 UCS-2 characters
+  per part), never truncate it and never send the parts as separate
+  messages. `PanicSmsText.measure` gives the encoding and the part count;
+  an extension character (`€ [ ] { } ^ ~ | \`) takes two GSM-7 positions.
+
+### 10.5 What the Mock Sender shows, and logs
+
+On a panic it shows, under **Texts on a panic (simulated)**, the cache line
+and then one block per recipient: name, number, part count and the full
+text. **No SMS is sent**: the app has no `SEND_SMS` permission, by decision.
+
+Logcat (tag `MockBandSms`) gets one line per recipient with the number
+masked and the personal parts replaced:
+
+```
+would send to +63917•••4567, 1 part, GSM-7, 104 units: GuardBand alert: <wearer> pressed their panic button. Location: <location link>
+```
+
+No name, no full number, no coordinate ever reaches Logcat:
+`PanicSmsSimulationTest` checks it. The firmware's own logs follow the same
+rule.
+
+The recipients come only from the band's copy, never from the account's
+private contacts: that is all a band can read.

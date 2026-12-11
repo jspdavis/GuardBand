@@ -3,7 +3,10 @@ package com.example.guardband.data.repository
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.PanicRecords
+import com.example.guardband.data.model.StatusRecord
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * One read of the band's history window.
@@ -100,8 +103,36 @@ interface AlertRepository {
     /** Marks the panic numbered [sequenceId] as [AlertStatus.RESOLVED]. */
     suspend fun resolve(sequenceId: Long): Result<Unit>
 
-    /** Updates the resolution status of the panic numbered [sequenceId]. */
+    /**
+     * Updates the resolution status of the panic numbered [sequenceId]. Since
+     * Batch C1 the record also carries `by`, the session's uid, so a phone can
+     * tell whose Resolved it is.
+     */
     suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit>
+
+    /**
+     * Each panic's status with its writer, and the guardians'
+     * acknowledgements (Batch C1). A failed acknowledgements read is not a
+     * failure here: it reads as none, so the statuses still arrive (and so an
+     * older ruleset without `incidentAcks` costs only the "on it" line).
+     *
+     * The default serves implementations with no acknowledgements: the
+     * statuses, with no writer.
+     */
+    fun observePanicRecords(): Flow<Result<PanicRecords>> =
+        observeStatuses().map { result ->
+            result.map { statuses ->
+                PanicRecords(statuses = statuses.mapValues { (_, status) -> StatusRecord(status) })
+            }
+        }
+
+    /**
+     * Writes the session's acknowledgement of the panic numbered
+     * [sequenceId]: `incidentAcks/{band}/{seq}/{uid} = { at }`. Only a
+     * guardian of the band may (the wearer is refused by the rules).
+     */
+    suspend fun acknowledgePanic(sequenceId: Long): Result<Unit> =
+        Result.failure(AlertError.PermissionDenied)
 
     companion object {
         /** D3's raw read window. */

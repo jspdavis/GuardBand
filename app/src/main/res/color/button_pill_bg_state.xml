@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The filled pill (Stitch primary button), faded while disabled. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.38" android:color="@color/button_pill_bg" android:state_enabled="false" />
+    <item android:color="@color/button_pill_bg" />
+</selector>

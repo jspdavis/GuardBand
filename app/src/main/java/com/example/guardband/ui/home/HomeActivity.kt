@@ -3,11 +3,15 @@ package com.example.guardband.ui.home
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -25,7 +29,9 @@ import com.example.guardband.ui.notifications.AlertNotificationsActivity
 import com.example.guardband.ui.notifications.AlertWatch
 import com.example.guardband.ui.notifications.NotificationsFragment
 import com.example.guardband.ui.onboarding.OnboardingActivity
+import com.example.guardband.ui.onboarding.OnboardingGateActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
+import com.example.guardband.ui.registration.RegistrationActivity
 import com.example.guardband.ui.settings.SettingsFragment
 import com.example.guardband.ui.track.TrackFragment
 import com.example.guardband.ui.verify.VerifyRequiredActivity
@@ -60,6 +66,11 @@ import kotlinx.coroutines.launch
  * the FragmentManager re-adds the old ones by itself; the cover hides them
  * until the gate opens again.
  *
+ * **The cover is always light** (2026-12-11), because it sits between
+ * sign-up's screens, which are ([RegistrationActivity]): its content,
+ * view_home_gate.xml, is inflated from [RegistrationActivity.lightContext],
+ * and the status bar is white while it shows. The tabs follow the theme.
+ *
  * **Notifications land here** ([launchIntent]): an alert opens Alert history
  * on the band that alerted, the watch's ongoing notification opens Alert
  * notifications over Settings, both through the gate
@@ -67,7 +78,7 @@ import kotlinx.coroutines.launch
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
  *
  * View ids: fragment_container_home, view_home_nav_divider, bottom_nav_home,
- * fl_home_gate, progress_home_gate, ll_home_gate_failed, tv_home_gate_failed,
+ * fl_home_gate; in view_home_gate.xml, progress_home_gate, ll_home_gate_failed, tv_home_gate_failed,
  * btn_home_gate_retry.
  *
  * Flow: Splash / Loading → HomeActivity → (Log Out in Settings, or no session) → LoginActivity
@@ -110,10 +121,13 @@ class HomeActivity : AppCompatActivity() {
         bottomNav = findViewById(R.id.bottom_nav_home)
         navDivider = findViewById(R.id.view_home_nav_divider)
         gateCover = findViewById(R.id.fl_home_gate)
-        gateProgress = findViewById(R.id.progress_home_gate)
-        gateFailed = findViewById(R.id.ll_home_gate_failed)
+        val gateContent = LayoutInflater.from(RegistrationActivity.lightContext(this))
+            .inflate(R.layout.view_home_gate, gateCover as ViewGroup, false)
+        (gateCover as ViewGroup).addView(gateContent)
+        gateProgress = gateContent.findViewById(R.id.progress_home_gate)
+        gateFailed = gateContent.findViewById(R.id.ll_home_gate_failed)
 
-        findViewById<View>(R.id.btn_home_gate_retry).setOnClickListener {
+        gateContent.findViewById<View>(R.id.btn_home_gate_retry).setOnClickListener {
             viewModel.onRetryClicked()
         }
 
@@ -163,10 +177,12 @@ class HomeActivity : AppCompatActivity() {
     private fun handleLaunchTarget(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_LAUNCH_TARGET) ?: return
         val band = intent.getStringExtra(EXTRA_LAUNCH_BAND)
+        val sequenceId = intent.getLongExtra(EXTRA_LAUNCH_SEQUENCE, -1L).takeIf { it >= 0 }
         intent.removeExtra(EXTRA_LAUNCH_TARGET)
         intent.removeExtra(EXTRA_LAUNCH_BAND)
+        intent.removeExtra(EXTRA_LAUNCH_SEQUENCE)
         val target = HomeLaunchTarget.entries.find { it.name == name } ?: return
-        viewModel.onLaunchTargetRequested(target, band)
+        viewModel.onLaunchTargetRequested(target, band, sequenceId)
     }
 
     /**
@@ -181,6 +197,7 @@ class HomeActivity : AppCompatActivity() {
         gateCover.isVisible = !open
         gateProgress.isVisible = state == HomeGateState.CHECKING
         gateFailed.isVisible = state == HomeGateState.FAILED
+        renderStatusBar(covered = !open)
 
         if (open && !tabsShown) {
             tabsShown = true
@@ -190,6 +207,16 @@ class HomeActivity : AppCompatActivity() {
             bottomNav.isVisible = false
             navDivider.isVisible = false
         }
+    }
+
+    /** White with dark icons over the light cover; the theme's once it lifts. */
+    private fun renderStatusBar(covered: Boolean) {
+        window.statusBarColor = ContextCompat.getColor(
+            this,
+            if (covered) R.color.registration_window_bg else R.color.surface_bg
+        )
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+            covered || resources.getBoolean(R.bool.theme_light_status_bar)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -238,7 +265,7 @@ class HomeActivity : AppCompatActivity() {
 
             // Cleared too: onboarding comes back here when it is done, and
             // Back from it must not reach tabs for an account not set up yet.
-            HomeEvent.RequireOnboarding -> leaveFor(OnboardingActivity::class.java)
+            HomeEvent.RequireOnboarding -> leaveFor(OnboardingGateActivity::class.java)
 
             // Over the tabs, not instead of them: Back returns here.
             HomeEvent.ShowJoinCircle ->
@@ -372,6 +399,9 @@ class HomeActivity : AppCompatActivity() {
         /** Internal for AlertNotifierTest, which checks which band a tap opens. */
         internal const val EXTRA_LAUNCH_BAND = "com.example.guardband.extra.LAUNCH_BAND"
 
+        /** The panic an alarm's tap opens ([HomeLaunchTarget.INCIDENT]). */
+        internal const val EXTRA_LAUNCH_SEQUENCE = "com.example.guardband.extra.LAUNCH_SEQUENCE"
+
         /**
          * Opens the host at [target], for a notification's tap. Brings an
          * existing host forward (clearing anything above it) rather than
@@ -380,12 +410,19 @@ class HomeActivity : AppCompatActivity() {
          * [bandId] is the band whose alert was tapped, for Alert history. The
          * host is not exported, so only this app's own PendingIntents (all
          * immutable) can deliver it; it is still only a request, honoured
-         * only for a band the account already sees.
+         * only for a band the account already sees. [sequenceId] is the panic
+         * an alarm's tap opens.
          */
-        fun launchIntent(context: Context, target: HomeLaunchTarget, bandId: String? = null): Intent =
+        fun launchIntent(
+            context: Context,
+            target: HomeLaunchTarget,
+            bandId: String? = null,
+            sequenceId: Long? = null
+        ): Intent =
             Intent(context, HomeActivity::class.java)
                 .putExtra(EXTRA_LAUNCH_TARGET, target.name)
                 .apply { if (bandId != null) putExtra(EXTRA_LAUNCH_BAND, bandId) }
+                .apply { if (sequenceId != null) putExtra(EXTRA_LAUNCH_SEQUENCE, sequenceId) }
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

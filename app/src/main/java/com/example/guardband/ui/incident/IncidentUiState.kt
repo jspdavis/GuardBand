@@ -2,6 +2,11 @@ package com.example.guardband.ui.incident
 
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.data.model.CircleMember
+import com.example.guardband.ui.alert.OnIt
+import com.example.guardband.ui.alert.PanicChoices
+import com.example.guardband.ui.alert.PanicViewer
+import com.example.guardband.ui.alert.StatusChoice
 import com.example.guardband.ui.track.BandStatus
 import com.example.guardband.ui.track.Elapsed
 import com.example.guardband.ui.track.MapLayer
@@ -37,8 +42,39 @@ data class IncidentUiState(
     val layer: MapLayer = MapLayer.AUTO,
 
     /** The clock at the last read or tick: what "5 min ago" is measured from. */
-    val nowMillis: Long = 0L
+    val nowMillis: Long = 0L,
+
+    /** This panic's acknowledgements, uid to time (Batch C1). */
+    val acks: Map<String, Long> = emptyMap(),
+
+    /** The band's Circle members, for the names in "<name> is on it". */
+    val members: List<CircleMember> = emptyList(),
+
+    /** Who is looking: the wearer, a primary or a supporting guardian. */
+    val viewer: PanicViewer = PanicViewer.SUPPORTING,
+
+    /** The signed-in account, to tell its own acknowledgement. */
+    val myUid: String? = null,
+
+    /** An Acknowledge is being written: the button waits. */
+    val isAcknowledging: Boolean = false
 ) {
+    /** The chip: Acknowledged once anyone acknowledged an Active panic. */
+    val shownStatus: AlertStatus get() = PanicChoices.shownStatus(status, acks.isNotEmpty())
+
+    /** "<name> is on it", or null while nobody is. */
+    val onIt: OnIt? get() = OnIt.of(acks, members)
+
+    /** This account has acknowledged it. */
+    val acknowledgedByMe: Boolean get() = myUid != null && myUid in acks
+
+    /** The Acknowledge button: a guardian of the band who has not acknowledged it yet. */
+    val showsAcknowledge: Boolean
+        get() = incident != null && PanicChoices.canAcknowledge(viewer) && !acknowledgedByMe
+
+    /** The status menu's entries for this viewer. */
+    val statusChoices: List<StatusChoice> get() = PanicChoices.choicesFor(viewer)
+
     /** How long ago the panic was; null before it is read or when its time is unreadable. */
     val panicElapsed: Elapsed? get() = incident?.panic?.let(::elapsedOf)
 

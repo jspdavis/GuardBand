@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Stitch list card: the surface with a 1dp outline and 16dp corners
+     (the contact rows). An empty list is 0dp tall, so it draws nothing. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface_bg" />
+    <stroke android:width="1dp" android:color="@color/outline" />
+    <corners android:radius="@dimen/radius_lg" />
+</shape>

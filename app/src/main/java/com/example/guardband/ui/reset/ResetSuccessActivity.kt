@@ -4,9 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
 import com.example.guardband.R
 import com.example.guardband.ui.login.LoginActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 
 /**
  * Password reset — the confirmation, shown once `confirmPasswordReset` has
@@ -28,7 +28,7 @@ import com.example.guardband.ui.login.LoginActivity
  * (back stack cleared). Back does the same as the button: there is nothing
  * behind this screen worth returning to.
  */
-class ResetSuccessActivity : AppCompatActivity() {
+class ResetSuccessActivity : RegistrationActivity() {
 
     private lateinit var btnLogin: Button
 

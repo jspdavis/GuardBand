@@ -35,8 +35,10 @@ import com.example.guardband.ui.alert.AlertEvent
 import com.example.guardband.ui.alert.AlertFormatting
 import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
-import com.example.guardband.ui.circle.CircleManagementActivity
+import com.example.guardband.ui.alert.OnIt
+import com.example.guardband.ui.alert.OnItText
 import com.example.guardband.ui.contacts.ContactsViewModel
+import com.example.guardband.ui.contacts.SafetySection
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
@@ -58,7 +60,7 @@ import org.osmdroid.views.overlay.Overlay
  * always shown (2026-12-07), but the band's face, its pins and the re-centre
  * button only while there is something to follow, a panic or a tracking
  * session ([TrackUiState.mapActive]); otherwise it is empty, on the default
- * Cebu view, with "No active alert" in `track_empty_view`. Track always shows **one band**: the
+ * Cebu view, with no label. Track always shows **one band**: the
  * account's own, or the wearer's in a Circle it guards ([TrackView]), picked
  * from the top pill's dropdown.
  *
@@ -261,8 +263,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         tvCircleMembersTitle = sheetPanel.findViewById(R.id.tv_track_circle_members_title)
         tvCircleMembersError = sheetPanel.findViewById(R.id.tv_track_circle_members_error)
 
-        // A tap on a member opens the Circle's own screen: Track shows one
-        // band, so there is no member to focus on.
+        // A tap on a member opens the Safety tab, where the Circle is
+        // managed: Track shows one band, so there is no member to focus on.
         circleAvatarAdapter = CircleAvatarStripAdapter { viewModel.onManageCircleClicked() }
         sheetPanel.findViewById<RecyclerView>(R.id.rv_track_circle_avatars).adapter = circleAvatarAdapter
         sheetPanel.findViewById<Button>(R.id.btn_track_circle_manage)
@@ -321,7 +323,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     viewModel.onAlertsChanged(
                         state.history,
                         loaded = !state.isLoading,
-                        failed = state.errorMessage != null
+                        failed = state.errorMessage != null,
+                        panicAcks = state.acks
                     )
                 }
             }
@@ -572,12 +575,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 card.strokeWidth = strokeWidth
                 card.setStrokeColor(android.content.res.ColorStateList.valueOf(brandGreen))
                 text.setTextColor(brandGreen)
-                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.poppins_semibold)
+                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.inter_semibold)
             } else {
                 card.strokeWidth = 0
                 card.setStrokeColor(android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT))
                 text.setTextColor(textPrimary)
-                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.poppins)
+                text.typeface = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.inter)
             }
         }
     }
@@ -667,7 +670,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // update never reloads the tiles.
         if (state.selectedLayer != appliedLayer) applyLayer(state.selectedLayer)
         renderEmptyView(state)
-        renderSignal(state.signal)
+        renderSignal(state.signal, state.signalOnIt)
         btnNavigate.isEnabled = state.navigateEnabled
 
         // Before showFix, so a marker created now gets the face. Draws nothing
@@ -917,7 +920,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
      * and symbol, with how long ago it was. A tap puts it on the map
      * ([TrackViewModel.onSignalClicked]); with no band, it opens the join step.
      */
-    private fun renderSignal(signal: TrackSignal) {
+    private fun renderSignal(signal: TrackSignal, onIt: OnIt?) {
         val context = context ?: return
         val (header, colorRes, iconRes) = when (signal) {
             is TrackSignal.Latest -> {
@@ -938,7 +941,10 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             TrackSignal.Unavailable -> Triple(getString(R.string.label_track_signal_header), R.color.rule_unmet, R.drawable.ic_warning)
         }
         tvCheckInLabel?.text = header
-        tvCheckIn.text = signalText(signal)
+        // "just now · Ana is on it" for a panic someone acknowledged (Batch C1).
+        tvCheckIn.text = signalText(signal).let { time ->
+            if (onIt == null) time else getString(R.string.label_track_signal_on_it, time, OnItText.of(context, onIt))
+        }
 
         val color = context.getColor(colorRes)
         ivCheckInStatus?.let { iv ->
@@ -984,8 +990,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             state.wearerStatus == WearerStatus.NO_BAND -> null
             state.isLoading -> null
             state.errorMessage != null -> state.errorMessage
-            // The empty map's label: no panic, no tracking session, nothing tapped.
-            !state.bandOnMap -> getString(R.string.label_track_no_active_alert)
+            // No panic, no tracking session, nothing tapped: the empty map
+            // needs no label (its "No active alert" was removed 2026-12-11).
+            !state.bandOnMap -> null
             // The face is on the map (a tapped signal, a recent check-in).
             state.mapLocation != null -> null
             !state.hasReported -> getString(R.string.label_track_never_reported)
@@ -999,13 +1006,20 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // ── Circle & Wearer switcher (Life360 style) ──────────────────────────────
 
-    /** The top-bar pill: "My band", or the name of the Circle being viewed. */
+    /** The top-bar pill: "My band", or the first name of the wearer being viewed. */
     private fun renderWearerSwitcher(state: TrackUiState) {
         tvWearerName.text = when (val view = state.selectedView) {
-            is TrackView.Guarding -> view.circle.name
+            is TrackView.Guarding -> wearerLabel(state, view)
             else -> getString(R.string.label_track_my_band)
         }
     }
+
+    /**
+     * A guarded wearer's first name, with a last initial when two share it
+     * (a Circle has no name since 2026-12-10); "Wearer" without a stored name.
+     */
+    private fun wearerLabel(state: TrackUiState, view: TrackView.Guarding): String =
+        state.wearerLabels[view.key].orEmpty().ifEmpty { getString(R.string.label_track_wearer_unknown) }
 
     /**
      * Opens the switcher as a dropdown under the top pill: the own band, then
@@ -1043,7 +1057,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                     tvSubtitle.setText(R.string.label_circle_personal_subtitle)
                 }
                 is TrackView.Guarding -> {
-                    tvTitle.text = view.circle.name
+                    tvTitle.text = wearerLabel(state, view)
                     tvSubtitle.text = resources.getQuantityString(
                         R.plurals.label_circle_members_count,
                         view.circle.memberCount,
@@ -1065,12 +1079,6 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             popup.dismiss()
             viewModel.onJoinCircleClicked()
         }
-        val btnNew = menuView.findViewById<Button>(R.id.btn_switcher_new_circle)
-        btnNew.isVisible = state.canCreateCircle
-        btnNew.setOnClickListener {
-            popup.dismiss()
-            viewModel.onNewCircleClicked()
-        }
         // On the own band, one Manage per Circle it owns (they share the
         // band); on a guarded band, that Circle's.
         val btnManage = menuView.findViewById<Button>(R.id.btn_switcher_manage_circle)
@@ -1081,7 +1089,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 val button = layoutInflater.inflate(
                     R.layout.item_switcher_manage_button, manageOwned, false
                 ) as Button
-                button.text = getString(R.string.action_manage_named_circle, circle.name)
+                button.text = getString(R.string.action_manage_circle)
                 button.setOnClickListener {
                     popup.dismiss()
                     viewModel.onManageOwnedCircleClicked(circle.id)
@@ -1119,11 +1127,14 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
             }
             is TrackEvent.OpenJoinCircle ->
                 startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.JOIN))
-            is TrackEvent.OpenCreateCircle ->
-                startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.CREATE))
-            is TrackEvent.OpenCircleManagement -> {
-                startActivity(CircleManagementActivity.intent(requireContext(), event.circleId))
-            }
+            // Manage Circle is the Safety tab since 2026-12-10: Circles for
+            // the account's own, Watching for one it guards (2026-12-11).
+            is TrackEvent.OpenCircleOnSafety -> homeViewModel.onSafetySectionRequested(
+                SafetySection.forCircle(
+                    event.circleId,
+                    lastState?.ownedCircles.orEmpty().map { it.id }
+                )
+            )
         }
     }
 

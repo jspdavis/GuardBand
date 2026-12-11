@@ -46,6 +46,65 @@
 
     </LinearLayout>
 
+    <!-- ── Filter chips (2026-12-11): All, Panic, Check-in, Low battery.
+         Shown only while there are alerts to filter; scrolls sideways when
+         a large font makes them wider than the screen. ── -->
+
+    <HorizontalScrollView
+        android:id="@+id/hsv_notifications_filter"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:scrollbars="none"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/ll_notifications_top_bar"
+        tools:visibility="visible">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/cg_notifications_filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/cd_notifications_filter"
+            app:checkedChip="@id/chip_notifications_filter_all"
+            app:chipSpacingHorizontal="8dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_notifications_filter_all"
+                style="@style/Widget.GuardBand.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_filter_all" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_notifications_filter_panic"
+                style="@style/Widget.GuardBand.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_filter_panic" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_notifications_filter_checkin"
+                style="@style/Widget.GuardBand.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_filter_checkin" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_notifications_filter_low_battery"
+                style="@style/Widget.GuardBand.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_filter_low_battery" />
+        </com.google.android.material.chip.ChipGroup>
+    </HorizontalScrollView>
+
     <!-- ── Loading spinner ─────────────────────────────────────────────────── -->
 
     <ProgressBar
@@ -90,7 +149,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:background="@drawable/bg_retry_gradient"
-            android:fontFamily="@font/poppins_extralight"
+            android:fontFamily="@font/inter_regular"
             android:paddingStart="24dp"
             android:paddingEnd="24dp"
             android:text="@string/btn_retry"
@@ -116,7 +175,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/ll_notifications_top_bar"
+        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter"
         tools:listitem="@layout/item_alert"
         tools:visibility="visible" />
 
@@ -139,6 +198,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/ll_notifications_top_bar" />
+        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

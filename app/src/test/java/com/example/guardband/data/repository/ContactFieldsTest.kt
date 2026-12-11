@@ -14,8 +14,7 @@ class ContactFieldsTest {
         id = "",
         name = "Maria Santos",
         phone = phone,
-        relationship = "Guardian",
-        isEmergency = true
+        relationship = "Guardian"
     )
 
     // ── Self-phone check ──────────────────────────────────────────────────────

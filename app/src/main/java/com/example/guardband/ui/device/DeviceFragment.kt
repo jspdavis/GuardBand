@@ -8,8 +8,10 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -22,18 +24,22 @@ import com.example.guardband.ui.alert.AlertRow
 import com.example.guardband.ui.alert.AlertViewModel
 import com.example.guardband.ui.avatar.AvatarImage
 import com.example.guardband.ui.bandviewer.BandViewer
+import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.contacts.ContactsViewModel
 import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.example.guardband.ui.track.Elapsed
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * Device tab (the Profile tab until 2026-10-27): the account header, the
- * band card, the connected account, the pairing placeholder and how the band
+ * band card (with Pair a band when no band is worn), the connected account and how the band
  * works. See [DeviceViewModel] for where each value comes from.
  *
  * **It adds no listener.** It hands [DeviceViewModel] the state of the two
@@ -50,12 +56,16 @@ import kotlinx.coroutines.launch
  * iv_device_avatar, tv_device_avatar_initials, tv_device_name,
  * tv_device_email, fl_device_band_viewer, card_device_band, tv_device_band_name, tv_device_band_id,
  * tv_device_band_status, progress_device_band, tv_device_band_message,
+ * btn_device_pair (only while Unpaired),
  * ll_device_band_details, ll_device_battery, iv_device_battery_icon,
  * tv_device_battery, tv_device_no_alerts, ll_device_last_alert,
  * iv_device_last_alert_icon, tv_device_last_alert_type,
  * tv_device_last_alert_time, tv_device_last_alert_place, tv_device_position,
  * card_device_account, tv_device_sign_in_method, tv_device_verification,
- * row_device_contacts, row_device_pair, card_device_how.
+ * row_device_contacts, row_device_phone, card_device_how.
+ *
+ * The phone editor (2026-12-10) is a MaterialAlertDialog on
+ * `dialog_own_phone.xml`: til_own_phone, et_own_phone, tv_own_phone_note.
  */
 class DeviceFragment : Fragment(R.layout.fragment_device) {
 
@@ -66,6 +76,7 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
     private lateinit var tvBandStatus: TextView
     private lateinit var progressBand: ProgressBar
     private lateinit var tvBandMessage: TextView
+    private lateinit var btnPair: View
     private lateinit var llBandDetails: View
     private lateinit var ivBatteryIcon: ImageView
     private lateinit var tvBattery: TextView
@@ -79,6 +90,7 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
     private lateinit var tvSignInMethod: TextView
     private lateinit var tvVerification: TextView
     private lateinit var rowContacts: TextView
+    private lateinit var rowPhone: TextView
 
     /**
      * The band viewer at the top. The tab knows only the interface, not
@@ -125,10 +137,13 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         rowContacts = view.findViewById(R.id.row_device_contacts)
 
         rowContacts.setOnClickListener { homeViewModel.onContactsSummaryClicked() }
+        rowPhone = view.findViewById(R.id.row_device_phone)
+        rowPhone.setOnClickListener { viewModel.onPhoneRowClicked() }
 
         // The upgrade path too: a guardian pairs a band here and becomes a
         // wearer; onboarding then asks for a Circle only if they have none.
-        view.findViewById<View>(R.id.row_device_pair).setOnClickListener {
+        btnPair = view.findViewById(R.id.btn_device_pair)
+        btnPair.setOnClickListener {
             startActivity(OnboardingActivity.intent(requireContext(), OnboardingMode.PAIR))
         }
 
@@ -158,6 +173,11 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 alertViewModel.uiState.collect(viewModel::onAlertsChanged)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect(::handleEvent)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -198,7 +218,6 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
         when (val pairing = state.pairing) {
             DevicePairing.Loading -> renderBandsLoading()
-            // Unreachable until pairing exists; the card still says something.
             DevicePairing.Unpaired -> renderUnpaired()
             is DevicePairing.Paired -> renderBand(pairing)
         }
@@ -220,8 +239,41 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
             ContactsSummary.Loading -> getString(R.string.label_device_contacts_loading)
             ContactsSummary.Unavailable -> getString(R.string.label_device_contacts_unavailable)
             is ContactsSummary.Counted ->
-                getString(R.string.label_device_contacts, contacts.total, contacts.starred)
+                getString(R.string.label_device_contacts, contacts.total)
         }
+        rowPhone.text = state.ownPhone?.let { getString(R.string.label_device_phone, it) }
+            ?: getString(R.string.label_device_phone_none)
+        rowPhone.isEnabled = !state.isSavingPhone
+    }
+
+    private fun handleEvent(event: DeviceEvent) {
+        when (event) {
+            is DeviceEvent.ShowMessage -> Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
+            is DeviceEvent.ShowPhoneEditor -> showPhoneEditor(event.phone)
+        }
+    }
+
+    /** Save hands the field over as typed; Remove is offered only when a number is stored. */
+    private fun showPhoneEditor(phone: String?) {
+        val content = layoutInflater.inflate(R.layout.dialog_own_phone, null)
+        val field = content.findViewById<TextInputEditText>(R.id.et_own_phone)
+        val layout = content.findViewById<TextInputLayout>(R.id.til_own_phone)
+        field.setText(phone.orEmpty())
+        layout.helperText = ContactDialogs.phoneHelper(requireContext(), phone.orEmpty())
+        field.doAfterTextChanged {
+            layout.helperText = ContactDialogs.phoneHelper(requireContext(), it?.toString().orEmpty())
+        }
+        val builder = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.title_own_phone)
+            .setView(content)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_own_phone_save) { _, _ ->
+                viewModel.onPhoneSubmitted(field.text?.toString().orEmpty())
+            }
+        if (phone != null) {
+            builder.setNeutralButton(R.string.btn_own_phone_remove) { _, _ -> viewModel.onPhoneRemoveClicked() }
+        }
+        builder.show()
     }
 
     /** Which band the account wears is not known yet: the card's own spinner. */
@@ -231,20 +283,23 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         progressBand.isVisible = true
         llBandDetails.isVisible = false
         tvBandMessage.isVisible = false
+        btnPair.isVisible = false
     }
 
+    /** No band worn: the card offers Pair a band, and nothing else. */
     private fun renderUnpaired() {
         tvBandId.text = ""
         tvBandStatus.isVisible = false
         progressBand.isVisible = false
         llBandDetails.isVisible = false
-        tvBandMessage.isVisible = true
-        tvBandMessage.setText(R.string.label_device_coming_soon)
+        tvBandMessage.isVisible = false
+        btnPair.isVisible = true
     }
 
     private fun renderBand(pairing: DevicePairing.Paired) {
         val band = pairing.band
         tvBandId.text = getString(R.string.label_device_band_id, pairing.bandId)
+        btnPair.isVisible = false
 
         progressBand.isVisible = band.isLoading
         val message = when {

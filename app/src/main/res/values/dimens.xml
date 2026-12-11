@@ -17,4 +17,49 @@
     <!-- The outline round a panic's card (alert_panic_outline); other cards
          have none. DESIGN: Jul -->
     <dimen name="alert_card_panic_stroke">1dp</dimen>
+
+    <!-- Splash: the logo's width in the Stitch mockup (w-56). -->
+    <dimen name="splash_logo_width">224dp</dimen>
+
+    <!-- The pill button (Widget.GuardBand.Button.Pill), from the mockups. -->
+    <dimen name="button_pill_height">56dp</dimen>
+
+    <!-- Welcome (Stitch mockup) -->
+    <dimen name="welcome_margin_horizontal">24dp</dimen>
+    <dimen name="welcome_illustration_gap">24dp</dimen>
+    <dimen name="welcome_credit_to_title">6dp</dimen>
+    <dimen name="welcome_subtitle_to_button">24dp</dimen>
+    <dimen name="welcome_button_bottom">48dp</dimen>
+
+    <!-- The Stitch design system's spacing (gutter) and corner radii. -->
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">16dp</dimen>
+    <dimen name="spacing_lg">24dp</dimen>
+    <dimen name="spacing_xl">32dp</dimen>
+    <dimen name="page_margin">24dp</dimen>
+    <dimen name="radius_md">12dp</dimen>
+    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_xl">28dp</dimen>
+    <!-- An input field's height, and the round icon button's size. -->
+    <dimen name="input_height">48dp</dimen>
+    <dimen name="icon_button_size">48dp</dimen>
+
+    <!-- Login (Stitch mockup) -->
+    <dimen name="login_art_to_footer">40dp</dimen>
+    <dimen name="login_footer_bottom">96dp</dimen>
+
+    <!-- Consent (Stitch mockup) -->
+    <dimen name="consent_padding_vertical">64dp</dimen>
+    <!-- The notice link's text lines up 32dp in, under the statement. -->
+    <dimen name="consent_link_indent">24dp</dimen>
+    <!-- A filled icon circle (consent's disclosures, a contact's initials). -->
+    <dimen name="icon_circle_size">40dp</dimen>
+
+    <!-- Onboarding (Stitch mockups) -->
+    <dimen name="onboarding_top_bar_top">48dp</dimen>
+    <dimen name="onboarding_footer_bottom">48dp</dimen>
+    <dimen name="onboarding_band_size">256dp</dimen>
+    <dimen name="onboarding_empty_top">48dp</dimen>
+    <dimen name="onboarding_empty_text_width">240dp</dimen>
 </resources>

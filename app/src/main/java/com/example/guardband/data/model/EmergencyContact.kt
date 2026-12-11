@@ -21,22 +21,22 @@ import kotlinx.parcelize.Parcelize
  * @param id           The record's key. Assigned by the repository on add, and
  *                     empty on a contact that has not been saved yet.
  * @param name         Contact's display name.
- * @param phone        Phone number in E.164, as
- *                     [normalizePhoneToE164][com.example.guardband.utils.InputValidator.normalizePhoneToE164]
- *                     produced it. Never logged: it is a third party's personal
- *                     data.
- * @param relationship Optional relationship label (e.g. "Friend", "Family").
- * @param isEmergency  Whether this contact is designated as the primary emergency
- *                     contact (shown with an "Emergency" badge on their row). Sorted
- *                     to the top of the list. Stored as the `emergency` boolean field
- *                     in the RTDB record; defaults to false so existing records without
- *                     the field deserialize correctly.
+ * @param phone        Phone number, `+639XXXXXXXXX` for everything stored since
+ *                     2026-12-09 ([SafetyContactRules][com.example.guardband.data.repository.SafetyContactRules]);
+ *                     an older record may hold another E.164 number. Never
+ *                     logged: it is a third party's personal data.
+ * @param relationship Read from older records only, and never shown. Nothing
+ *                     writes it since 2026-12-09 (the Safety tab's filter chips,
+ *                     its only use, are gone), and the next rewrite of the list
+ *                     drops it. The old sign-up's write still takes it.
+ *
+ * The Emergency star (`isEmergency`, stored as `emergency`) was removed on
+ * 2026-12-09: every contact is texted alike, so a star would mislead.
  */
 @Parcelize
 data class EmergencyContact(
     val id: String = "",
     val name: String = "",
     val phone: String = "",
-    val relationship: String = "",
-    val isEmergency: Boolean = false
+    val relationship: String = ""
 ) : Parcelable

@@ -5,6 +5,13 @@
 > ruleset of `7d779f7`) and the rollout below is finished. Batches 1 to 4 are in (§10 to §14 are batch 3; batch 4
 > removed the watcher code, the Connect dialog and the old sign-up screens). Rules and
 > their emulator cases are in [database-rules.md](database-rules.md) §12.
+>
+> **On `feature/single-circle` (2026-12-10, not merged, its rules not
+> published) the model is one Circle per band**, made at pairing, with up to
+> three primary guardians, phone numbers and the panic alarm. **§17 describes
+> it and wins wherever an earlier section disagrees**; the earlier sections
+> describe the merged `feature/circles-roles` model, with a short note where
+> the branch changed them.
 
 ## 1. Circles and contacts are different things
 
@@ -56,6 +63,10 @@ Login (Google) → Loading → Home gate
                              → emergency contacts (optional) → tabs
    otherwise               → tabs (a waiting /join link → Onboarding: join)
 ```
+
+*On `feature/single-circle` the create step, its name, New Circle and
+Manage Circle are gone: pairing makes the band's Circle, then an optional
+invite follows (§17).*
 
 **A Circle is never made automatically, and never a gate step
 (2026-12-07).** The gate asks only for consent, a role and a wearer's band.
@@ -142,7 +153,9 @@ one.
   `hosting/public/join/`, a static page with no script.
 - **What a non-member can read.** Of a circle, only `memberCount` (so a
   joiner can write +1). Circle ids are `push()` ids, hard to guess but not a
-  cryptographic secret, and `circles/` cannot be listed. **Anyone signed in
+  cryptographic secret, and `circles/` cannot be listed. (On
+  `feature/single-circle` a Circle's id **is its band id** (§17), so the
+  code, not the id, is all that stands between a stranger and a join.) **Anyone signed in
   who holds a live code** can also read `invites/{code}`: the circle id, the
   band id, the creator's uid, `createdAt` and `expiresAt`. The join needs
   them to be one atomic write. That is accepted because **the code is the
@@ -375,12 +388,13 @@ Realtime Database data view.
    gone; the stub over the map, just above the sheet, took its place).
    The map is always shown. With no panic, no tracking session and nothing
    tapped it is **empty**: the default Cebu view, no face, no pins, no
-   re-centre button, and "No active alert" over it. It never shows a quiet
+   re-centre button and no label (its "No active alert" was removed on
+   2026-12-11). It never shows a quiet
    wearer's last position by itself.
    1. *No band:* a third Google account. Sign in, Agree, choose **I look out
       for someone**, then **Not now** on the join step. The stub says "No
       band to show yet / Join Circle"; tapping it opens the join step. The
-      map is empty, without the "No active alert" label.
+      map is empty.
    2. *Nothing yet:* A, right after pairing and before the mock band sends
       anything. The stub says "Latest from the band / Nothing recent".
    3. *Check-in:* A sends a check-in (Mock Sender, double-press). On A and on
@@ -399,7 +413,7 @@ Realtime Database data view.
       map centres on the face where the band is now and its bubble offers
       **View incident**, which opens the Incident view. Hold 5 s to cancel:
       the band sends a check-in, the stub turns back to "Last check-in",
-      and the map goes back to empty Cebu with "No active alert". Without a
+      and the map goes back to empty Cebu. Without a
       cancel, the band stays on the map until the last tracking update is
       30 minutes old.
    6. *Low battery:* drop the Mock Sender's slider to 20%. The stub turns
@@ -541,7 +555,7 @@ app's side.
       before).
    2. *Without a tap:* A sends a check-in. On A and on B (viewing A's
       Circle) the face appears at the check-in's place with no tap, no
-      pins, and no "No active alert" label; its bubble is not opened.
+      pins; its bubble is not opened.
    3. *Clears:* each of these takes it off and leaves the map empty on the
       default view: waiting 30 minutes from the check-in's time (the stub
       still says "Last check-in · 30 min ago", and a tap still shows it);
@@ -667,7 +681,8 @@ during a panic or a tracking session**: a panic, or a `TRACKING_UPDATE` in
 (`TrackUiState.mapActive`). Only then (or at a tapped signal or a recent
 check-in, the face alone) do the face, the pins, a pin's label and the re-centre button show (`mapLocation`, `mapPins`, `mapPinLabel`), and
 the camera centres on the band. Otherwise the map is empty on the default
-Cebu view with "No active alert" (`track_empty_view`); with no band at all,
+Cebu view, unlabelled (`track_empty_view` said "No active alert" until
+2026-12-11); with no band at all,
 just the empty map and the stub's Join Circle. The camera goes back to Cebu
 each time the map stops being active, so an empty map never sits over the
 wearer's last position. No location permission; the map is paused while the
@@ -687,7 +702,9 @@ The opt-in watch (`AlertWatchService`) follows **every band Track offers**
 (`AlertWatchTargets`): the own band and each guarded Circle's, one history
 listener each with its own high-water mark, whatever the switcher shows. A
 guarded band's notification names **the Circle** in its private text ("Panic
-alert from Ana's Circle at 14:05"); the public, lock-screen version says only
+alert from Ana's Circle at 14:05"; on `feature/single-circle`, the wearer's
+first name, "Panic alert from Ana at 14:05", and a primary guardian's panic
+is an alarm, §17); the public, lock-screen version says only
 "New band alert". Never a person's name, a place or the band id: each band's
 notifications have their own tag, a hash of the id. A tap opens Alert
 history **on the band that alerted**: the band id rides in the tap's immutable
@@ -705,7 +722,10 @@ also, while still signed in:
    members' `userCircles` and `deviceViewers` grants) and leaves every Circle
    it is a member of (`CircleRepository.removeAccountFromCircles`).
 2. **Its band's shared records:** every `incidentStatus/<band>/*` and every
-   `deviceViewers/<band>/*` grant (`BandRepository.removeOwnBandRecords`).
+   `deviceViewers/<band>/*` grant (`BandRepository.removeOwnBandRecords`),
+   and on `feature/single-circle` every `incidentAcks/<band>/*/*` entry
+   (added only when they could be read, so an older ruleset cannot stop it).
+   A guardian's own acknowledgements go best effort with its leave (§17).
 3. **The marker:** `users/{uid}` is replaced by `{ deletion_pending: true,
    band: <band> }`. Profile (with the photo link and role), contacts and
    consent go; the `band` link is kept for step 4 only
@@ -794,6 +814,9 @@ So the owner's only way out is **Delete Circle**, which ends it for
 everyone; Manage Circle says so under the button, and the first delete
 dialog repeats it (§3). A wearer who wants different people looking out
 for them makes another Circle (New Circle on Track) for the same band.
+(On `feature/single-circle` there is neither Delete Circle nor a second
+Circle: the band's one Circle ends with a re-pair or Delete account, and
+the wearer removes guardians instead, §17.)
 
 **What supporting it would take** (a data model change, not a screen):
 
@@ -818,3 +841,120 @@ for them makes another Circle (New Circle on Track) for the same band.
 
 Possible future work, in the handoff's open items: ownership transfer, a
 co-admin, and Circles with more than one wearer.
+
+## 17. One Circle per band (`feature/single-circle`, 2026-12-10)
+
+**Pushed to `origin` on 2026-12-10 for team testing, not merged;
+device-tested by James that day.** Its rules are
+[database-rules.md](database-rules.md) §13 to §15 (emulator 426 of 426),
+**published by James, confirmed 2026-12-10**.
+The product is for **parents and their children**: one child's band, the
+few people who look out for that child. `feature/safety-tab` stays
+mergeable on its own as the fallback.
+
+### 17.1 The Circle
+
+- **One per band, its id the band's id, no name** (Batch A). The claim that
+  pairs a band creates its Circle **in the same write**
+  (`CircleWritePlan.creation`); the rules allow a Circle only with
+  `$circleId === bandId`, made by the band's owner while absent, so a
+  second Circle for a band cannot exist. A wearer whose band has none (paired
+  before this branch, or a create that failed) gets one from the Home gate
+  in the background, best effort (`ensureOwnCircle`), never a gate step.
+- **It is called after its wearer**: the wearer's first name
+  (`PersonNames`), with a last initial when two wearers on one Track share a
+  first name. No rename: there is nothing to rename.
+- **Re-pairing to another band ends the old band's Circle**: the claim
+  deletes it with its members' lists, grants and invite, and creates the new
+  band's empty. Guardians must join again. The Device tab's Pair a band asks
+  first when a band is already worn.
+- **Gone:** the create step and its name, `OnboardingMode.CREATE`, Track's
+  New Circle, Manage Circle (`CircleManagementActivity`), Rename and Delete
+  Circle. Delete account still deletes the owned Circle (§12).
+
+### 17.2 Where it is managed: the Safety tab
+
+The Safety tab has three pills since 2026-12-11 (`SafetySection`): **Circles**,
+**Contacts** and **Watching**, one section at a time; the Device tab's
+contacts row opens Contacts, Track's Manage opens Circles (the account's
+own) or Watching (a guarded one).
+
+The wearer's **Circles** pill holds who watches over them: the Circle's
+guardians, each with a **Primary** switch and **Remove**, and the invite
+controls (Create invite on a tap, Share, Copy, New code, Cancel code). The
+invite step after pairing opens with **no code**: one is made only when the
+wearer taps Create invite, because a live 24-hour code nobody asked for is
+a credential the wearer does not know exists. Track's Manage and member
+strip open the Safety tab.
+
+An account with no band sees "Not on a band yet" with Pair a band under
+Circles and Contacts, and **Watching** lists each Circle it guards, with
+**Leave** and, for a primary guardian, **Stop being primary** (with none,
+a line and Join Circle).
+
+### 17.3 Primary and supporting guardians
+
+- **Up to three primary guardians** per Circle, in the slots
+  `circles/{band}/primaryGuardians/0..2` (the cap is the structure). Only
+  the wearer sets them; a guardian can step down but never step up. A slot
+  must name a guardian member, no two alike. The rest are **supporting**.
+- **What the tier changes:** a primary guardian's phone gets the **panic
+  alarm** (sound, vibration, Acknowledge); a supporting guardian's gets the
+  ordinary silent panic notification. Everyone in the Circle still sees the
+  band, its alerts and the incident. Each phone learns its tier from the
+  Circle record it already reads.
+- **Leaving or removal clears the slot** in the same write (the rules
+  refuse a removal that leaves it).
+
+### 17.4 Phone numbers
+
+- **Optional, for both roles**: a phone step after the role in onboarding
+  (Skip for now writes nothing), and **Device → Your phone number** to edit
+  or remove it. Stored at `users/{uid}/phone` as `+639XXXXXXXXX`,
+  unverified.
+- **A guardian's number is shared with the wearer only**, at
+  `circlePhones/{band}/{uid}`, outside the Circle node so other guardians
+  cannot read it. A join carries it (the join step says so in one line);
+  every change of the number rewrites every copy in one write; leaving,
+  removal and the Circle's deletion clear it.
+- **The wearer may text it**: the texted list's **Add from your Circle**
+  offers the guardians who shared a number; the pick is an editable copy in
+  the ordinary emergency contacts (§1 still holds: a Circle member is
+  texted only if added there). A contact may not be the account's own
+  number.
+- Notice 1.6 covers the number and who sees it (in the files, marked for
+  review; Hosting not deployed).
+
+### 17.5 The panic alarm and Acknowledge (Batch C1)
+
+[notifications.md](notifications.md) §9 and §10 have the whole of it; in
+short:
+
+- **Acknowledge** ("I'm on it") is a guardian's, for a panic only:
+  `incidentAcks/{band}/{seq}/{uid}`. It is offered on the alarm
+  notification (works on the lock screen without unlocking), the Incident
+  view and the status menu. Everyone in the Circle, wearer included, sees
+  **"<first name> is on it"** (and "and N more"); a name that cannot be found
+  reads "A guardian is on it".
+- **A primary's Acknowledge stops the alarm on every primary's phone.** A
+  supporting guardian's shows "<name> is on it" and does not stop a primary's
+  alarm.
+- **Resolved** is offered to the wearer and primary guardians only (UI
+  only; the rules let any viewer write a status). Every status now records
+  its writer (`by`), and a Resolved ends the alarm only when `by` is the
+  wearer or a guardian who is primary when the alarm is decided. A status
+  with no `by` never ends it.
+- **Clean-up:** a guardian's acknowledgements go **best effort, after** its
+  leave or removal (and so after its Delete account): a slow or refused read
+  gives no deletes and never blocks the leave. The wearer's Delete account
+  deletes every acknowledgement of the band.
+- **Escalation** (a supporting guardian alerted after 120 s with no
+  Acknowledge) is Batch C2, not built: it waits for a decision.
+
+### 17.6 Rollout (by hand, the user publishes)
+
+database-rules.md §13.3: publish the rules, then delete `deviceViewers`,
+`invites`, `circles` and `userCircles` in the Console, in that order, then
+install the new build everywhere. Each wearer's Home gate makes the band's
+Circle; guardians join again with a new code; wearers set primaries again.
+§14.3 and §15.4 there say what older builds lose.

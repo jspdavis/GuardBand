@@ -3,6 +3,7 @@ package com.example.guardband.data.repository
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.PanicRecords
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -13,8 +14,10 @@ import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -59,6 +62,9 @@ class FirebaseAlertRepository(
      * owner and the band's guardians read and write them.
      */
     private val statusRef = database.getReference(PATH_INCIDENT_STATUS).child(deviceId)
+
+    /** The guardians' acknowledgements (Batch C1), beside the statuses. */
+    private val acksRef = database.getReference(IncidentAckPlan.NODE_INCIDENT_ACKS).child(deviceId)
 
     override fun observeLatestAlert(): Flow<Result<Alert?>> =
         deviceRef.child(PATH_LATEST).asFlow { snapshot ->
@@ -131,14 +137,50 @@ class FirebaseAlertRepository(
     override suspend fun resolve(sequenceId: Long): Result<Unit> =
         updateStatus(sequenceId, AlertStatus.RESOLVED)
 
-    override suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit> =
+    /**
+     * Writes `by`, the session's uid, with every status (Batch C1): the rules
+     * accept it only as the writer's own. Without a session (never in the
+     * app) the status is written without it, as before.
+     */
+    override suspend fun updateStatus(sequenceId: Long, status: AlertStatus): Result<Unit> {
+        val payload = buildMap<String, Any> {
+            put(KEY_STATUS, status.name)
+            put(KEY_UPDATED_AT, ServerValue.TIMESTAMP)
+            auth?.currentUser?.uid?.let { put(PanicRecordParser.KEY_BY, it) }
+        }
+        return statusRef.child(sequenceId.toString()).writeValue(payload)
+    }
+
+    /**
+     * Two listeners, one per node. A failed acknowledgements read (an older
+     * ruleset, or a lost grant) reads as none rather than failing the
+     * statuses, and they start as none, so the statuses never wait on them.
+     */
+    override fun observePanicRecords(): Flow<Result<PanicRecords>> {
+        val statuses = statusRef.asFlow { snapshot -> Result.success(PanicRecordParser.statuses(snapshot.value)) }
+        val acks = acksRef.asFlow { snapshot -> Result.success(PanicRecordParser.acks(snapshot.value)) }
+            .map { it.getOrNull().orEmpty() }
+            .onStart { emit(emptyMap()) }
+        return combine(statuses, acks) { statusResult, ackMap ->
+            statusResult.map { PanicRecords(statuses = it, acks = ackMap) }
+        }.distinctUntilChanged()
+    }
+
+    override suspend fun acknowledgePanic(sequenceId: Long): Result<Unit> {
+        val uid = auth?.currentUser?.uid ?: return Result.failure(AlertError.NotSignedIn)
+        return acksRef.child(sequenceId.toString()).child(uid)
+            .writeValue(mapOf(PanicRecordParser.KEY_AT to ServerValue.TIMESTAMP))
+    }
+
+    /**
+     * One `setValue` through the completion listener, so a refusal maps by
+     * code; an offline write queues rather than failing, so the timeout is
+     * what turns it into an answer.
+     */
+    private suspend fun com.google.firebase.database.DatabaseReference.writeValue(value: Any): Result<Unit> =
         withTimeoutOrNull(STATUS_WRITE_TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
-                val payload = mapOf(
-                    KEY_STATUS to status.name,
-                    KEY_UPDATED_AT to ServerValue.TIMESTAMP
-                )
-                statusRef.child(sequenceId.toString()).setValue(payload) { error, _ ->
+                setValue(value) { error, _ ->
                     if (continuation.isActive) {
                         if (error != null) {
                             continuation.resume(Result.failure(FirebaseDatabaseErrorMapper.mapToAlertError(error)))

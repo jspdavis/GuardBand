@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bubble behind the "You're all set" picture (Stitch welcome_split_sheet):
+     the login bubble at 110%. Its viewport is onboarding_done_people.png's
+     frame, 396 x 374. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="198dp"
+    android:height="187dp"
+    android:viewportWidth="396"
+    android:viewportHeight="374">
+    <group
+        android:scaleX="1.1"
+        android:scaleY="1.1">
+        <path
+            android:fillColor="@color/hero_bubble"
+            android:pathData="M172,20 C208,12 252,22 276,58 C294,86 286,120 272,148 C264,166 286,192 280,224 C272,262 246,296 202,312 C164,326 122,316 98,282 C78,254 88,224 76,192 C64,160 72,126 84,96 C94,72 80,44 106,26 C128,12 150,24 172,20 Z" />
+    </group>
+</vector>

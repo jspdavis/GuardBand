@@ -1,9 +1,9 @@
 package com.example.guardband.testing
 
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.data.repository.ContactError
 import com.example.guardband.data.repository.ContactRepository
-import com.example.guardband.utils.InputValidator
+import com.example.guardband.data.repository.ContactWritePlan
+import com.example.guardband.data.repository.SafetyContactRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -12,9 +12,10 @@ import kotlinx.coroutines.flow.map
  * [ContactRepository] holding contacts in a flow, so a test can assert what was
  * stored and can push a change at a collector mid-test.
  *
- * Enforces the same D2 bounds as the real implementations, because a ViewModel
- * test needs the repository to be the thing that says no. Each `*Result`
- * property lets a test pin a failure instead.
+ * Applies the same rules as the real implementations ([ContactWritePlan.apply]:
+ * at most 3, Philippine mobiles stored as `+639…`, no duplicates), because a
+ * ViewModel test needs the repository to be the thing that says no. Each
+ * `*Result` property lets a test pin a failure instead.
  */
 class FakeContactRepository(
     initial: List<EmergencyContact> = emptyList(),
@@ -47,42 +48,31 @@ class FakeContactRepository(
         added += contact
         addResult?.let { return it }
 
-        val saved = contact.copy(id = "fake-${contacts.value.size + 1}")
-        contacts.value = contacts.value + saved
-        return Result.success(saved)
+        // Ids sort after any seeded id, in the order added, as push ids do.
+        val id = "z-fake-%04d".format(++nextId)
+        return commit(ContactWritePlan.Change.Add(contact, id)).map { list -> list.single { it.id == id } }
     }
 
     override suspend fun updateContact(contact: EmergencyContact): Result<Unit> {
         updated += contact
         updateResult?.let { return it }
-
-        if (contacts.value.none { it.id == contact.id }) {
-            return Result.failure(ContactError.NotFound)
-        }
-        contacts.value = contacts.value.map { if (it.id == contact.id) contact else it }
-        return Result.success(Unit)
+        return commit(ContactWritePlan.Change.Update(contact)).map { }
     }
 
     override suspend fun deleteContact(contactId: String): Result<Unit> {
         deleted += contactId
         deleteResult?.let { return it }
-
-        if (contacts.value.none { it.id == contactId }) {
-            return Result.failure(ContactError.NotFound)
-        }
-        contacts.value = contacts.value.filterNot { it.id == contactId }
-        return Result.success(Unit)
+        return commit(ContactWritePlan.Change.Delete(contactId)).map { }
     }
 
-    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> {
-        if (contacts.value.none { it.id == contactId }) {
-            return Result.failure(ContactError.NotFound)
-        }
-        contacts.value = contacts.value.map {
-            if (it.id == contactId) it.copy(isEmergency = emergency) else it
-        }
-        return Result.success(Unit)
-    }
+    /** The real rules ([ContactWritePlan.apply]): the cap, the number, duplicates, a missing id. */
+    private fun commit(change: ContactWritePlan.Change): Result<List<EmergencyContact>> =
+        ContactWritePlan.apply(contacts.value, change, ownPhone).onSuccess { contacts.value = it }
+
+    /** The account's own number, as the real repository reads it with the list. */
+    var ownPhone: String? = null
+
+    private var nextId = 0
 
     companion object {
         /** One stored contact, `seed-0`. */
@@ -95,14 +85,8 @@ class FakeContactRepository(
             )
         }
 
-        /**
-         * A large list of contacts for tests that need more than [oneContact].
-         *
-         * There is no hard upper cap ([InputValidator.MAX_CONTACTS] is [Int.MAX_VALUE]),
-         * so this just returns a fixed set of 10 contacts — enough to exercise
-         * "many contacts" behaviour without allocating billions of objects.
-         */
-        fun atCap(): List<EmergencyContact> = List(10) { index ->
+        /** Exactly [SafetyContactRules.MAX_CONTACTS] stored contacts, all texted: `seed-0`..`seed-2`. */
+        fun atCap(): List<EmergencyContact> = List(SafetyContactRules.MAX_CONTACTS) { index ->
             EmergencyContact(
                 id = "seed-$index",
                 name = "Contact $index",

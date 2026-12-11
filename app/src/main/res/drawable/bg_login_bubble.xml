@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The organic bubble behind the login picture (Stitch login_google_only).
+     Its viewport is the picture's frame, login_person.png's 370 x 340, and
+     the bubble's own 360 x 340 box sits 5 units in, as in the mockup. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="185dp"
+    android:height="170dp"
+    android:viewportWidth="370"
+    android:viewportHeight="340">
+    <group android:translateX="5">
+        <path
+            android:fillColor="@color/hero_bubble"
+            android:pathData="M172,20 C208,12 252,22 276,58 C294,86 286,120 272,148 C264,166 286,192 280,224 C272,262 246,296 202,312 C164,326 122,316 98,282 C78,254 88,224 76,192 C64,160 72,126 84,96 C94,72 80,44 106,26 C128,12 150,24 172,20 Z" />
+    </group>
+</vector>

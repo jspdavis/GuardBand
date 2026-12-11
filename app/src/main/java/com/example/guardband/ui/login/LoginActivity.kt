@@ -6,7 +6,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -14,13 +13,16 @@ import com.example.guardband.R
 import com.example.guardband.ui.auth.GoogleIdTokenProvider
 import com.example.guardband.ui.auth.GoogleIdTokenResult
 import com.example.guardband.ui.loading.LoadingActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 import kotlinx.coroutines.launch
 
 /**
- * Login screen: Google is the only way in.
+ * Login screen: Google is the only way in. The layout is the Stitch mockup
+ * login_google_only: a picture on the green hero and one square Google
+ * button, named by its content description since it shows no text.
  *
- * View ids: iv_login_illustration, tv_login_title, tv_login_subtitle,
- * login_google_button.
+ * View ids: fl_login_art, iv_login_illustration, ll_login_continue_with,
+ * tv_login_continue_with, login_google_button.
  *
  * Google sign-in: the chooser needs an Activity, so [GoogleIdTokenProvider]
  * runs here and the ViewModel only ever receives the token string or a
@@ -29,7 +31,7 @@ import kotlinx.coroutines.launch
  * Flow: Login → (Google) → LoadingActivity → HomeActivity, whose gates ask a
  * new account for consent and then onboarding (2026-12-06).
  */
-class LoginActivity : AppCompatActivity() {
+class LoginActivity : RegistrationActivity() {
 
     private lateinit var btnGoogle: Button
 

@@ -19,6 +19,7 @@ import com.example.guardband.ui.auth.GoogleIdTokenProvider
 import com.example.guardband.ui.auth.LoginNavigation
 import com.example.guardband.ui.home.HomeActivity
 import com.example.guardband.ui.login.LoginActivity
+import com.example.guardband.ui.registration.RegistrationActivity
 import com.google.android.material.checkbox.MaterialCheckBox
 import kotlinx.coroutines.launch
 
@@ -41,19 +42,20 @@ import kotlinx.coroutines.launch
  * nothing else; the next launch comes back through the gate to this screen.
  * Recents and process death reopen this screen, not the tabs.
  *
+ * The layout is the Stitch mockup consent_privacy (2026-12-11).
+ *
  * View ids (sign-up's): tv_signup_consent_title, cb_signup_consent,
  * btn_signup_consent_privacy, btn_signup_back (Decline),
  * btn_signup_consent_create (Agree), btn_signup_consent_retry,
- * progress_signup_consent.
+ * progress_signup_consent. Not bound: tv_signup_consent_subtitle, the
+ * disclosure rows' texts, ll_signup_consent_content,
+ * ll_signup_consent_buttons and fl_signup_consent_create (Agree's and
+ * Retry's shared slot).
  *
  * Flow: Home gate → ConsentRequiredActivity → (Agree) HomeActivity
  *       ConsentRequiredActivity → (Decline) LoginActivity
  */
-class ConsentRequiredActivity : AppCompatActivity() {
-
-    private companion object {
-        const val DISABLED_ALPHA = 0.5f
-    }
+class ConsentRequiredActivity : RegistrationActivity() {
 
     private val viewModel: ConsentRequiredViewModel by viewModels {
         ConsentRequiredViewModel.Factory
@@ -110,10 +112,7 @@ class ConsentRequiredActivity : AppCompatActivity() {
         btnAgree.isEnabled = state.consentGiven && !state.isSaving
         btnRetry.isEnabled = !state.isSaving
         btnDecline.isEnabled = !state.isSaving
-        // The gradient backgrounds have no disabled state of their own.
-        btnAgree.alpha = if (btnAgree.isEnabled) 1f else DISABLED_ALPHA
-        btnRetry.alpha = if (btnRetry.isEnabled) 1f else DISABLED_ALPHA
-        btnDecline.alpha = if (btnDecline.isEnabled) 1f else DISABLED_ALPHA
+        // The pill styles fade a disabled button themselves.
 
         btnRetry.visibility = if (state.saveFailed) View.VISIBLE else View.GONE
         btnAgree.visibility = if (state.saveFailed) View.GONE else View.VISIBLE

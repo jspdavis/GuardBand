@@ -6,8 +6,8 @@ import com.example.guardband.utils.HostedPages
 /**
  * What the share sheet sends for a Circle invite: the `/join` link, which
  * opens the app where it is installed, and the code for typing in where it is
- * not. One wording for every screen that shares a code (onboarding, Circle
- * management). Kept in Kotlin, like every other `MSG_*`, so a ViewModel can
+ * not. One wording for every screen that shares a code (onboarding, the
+ * Safety tab). Kept in Kotlin, like every other `MSG_*`, so a ViewModel can
  * build it without a Context.
  *
  * The text holds a live credential: it goes to the share sheet only, never a log.

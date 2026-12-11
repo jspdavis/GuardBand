@@ -1,6 +1,8 @@
 package com.example.guardband.ui.onboarding
 
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.ui.contacts.AddBlock
+import com.example.guardband.ui.contacts.ContactRow
 import com.example.guardband.data.repository.InviteCode
 
 /** Why the onboarding screen was opened; decides where it starts and where Done goes. */
@@ -10,36 +12,54 @@ enum class OnboardingMode {
 
     /**
      * From the Device tab's Pair a band: the pair step only, then back to the
-     * tab. It never makes a Circle (2026-12-07).
+     * tab. The claim makes the band's Circle (2026-12-10); no invite is offered.
      */
     PAIR,
 
     /** From a waiting `/join` link once the tabs are open: the join step, then back. */
-    JOIN,
-
-    /**
-     * From Track's "New circle" or "Create a circle" (2026-12-07): the create
-     * step, its invite, then back to the tabs. A wearer may own several
-     * Circles for one band.
-     */
-    CREATE
+    JOIN
 }
 
 /**
  * Which panel of the onboarding screen is showing. [CONTACTS] is the wearer's
  * optional last step, reached only from [INVITE] in [OnboardingMode.GATE]:
  * never an [OnboardingGate] step, so nothing stored can send anyone to it.
+ * [PHONE] (2026-12-10) is the same: reached only from [ROLE], never a gate step.
+ * [DONE] (2026-12-11, "You're all set") ends the gate mode's setup, after
+ * the contacts step or the join step; it stores nothing, and Continue (or
+ * Back) leaves as Finish always did.
  */
-enum class OnboardingScreen { CHECKING, FAILED, ROLE, PAIR_BAND, CREATE_CIRCLE, INVITE, CONTACTS, JOIN }
+enum class OnboardingScreen { CHECKING, FAILED, ROLE, PHONE, PAIR_BAND, INVITE, CONTACTS, JOIN, DONE }
+
+/**
+ * Whether the setup screens' round back arrow shows: only where Back steps
+ * within the flow or closes a screen opened over the tabs, never where it
+ * would leave the app from the gate's first step.
+ */
+object OnboardingBackArrow {
+    fun shown(mode: OnboardingMode, screen: OnboardingScreen): Boolean = when (screen) {
+        OnboardingScreen.CHECKING, OnboardingScreen.FAILED, OnboardingScreen.DONE -> false
+        else -> mode != OnboardingMode.GATE ||
+            screen == OnboardingScreen.PHONE ||
+            screen == OnboardingScreen.PAIR_BAND ||
+            screen == OnboardingScreen.JOIN
+    }
+}
 
 data class OnboardingUiState(
     val screen: OnboardingScreen = OnboardingScreen.CHECKING,
     /** A write or read is in flight: every button is disabled. */
     val isBusy: Boolean = false,
     val bandIdText: String = "",
-    /** Empty to start, so no Circle is made by one tap on Create (2026-12-07). */
-    val circleName: String = "",
-    /** The new Circle's code, once made; null before, or when making it failed. */
+    /** The phone step's field: the stored or suggested number, then what is typed. */
+    val phoneText: String = "",
+    /**
+     * The pairing would replace the band the account wears, which ends that
+     * band's Circle (2026-12-10): a dialog asks first, and nothing is paired
+     * until it is accepted.
+     */
+    val confirmReplaceBand: Boolean = false,
+    /** The band's Circle's code, once made; null before, or when making it failed. */
     val inviteCode: String? = null,
     val joinCode: String = "",
     /**
@@ -64,6 +84,12 @@ data class OnboardingUiState(
      */
     val contactsButtonSkips: Boolean get() = contacts.isEmpty()
 
+    /** The contacts step's rows, each with its reason when the band does not text it. */
+    val contactRows: List<ContactRow> get() = ContactRow.rowsOf(contacts)
+
+    /** Null while the contacts step may add one (up to 3); otherwise why not. */
+    val contactsAddBlock: AddBlock? get() = AddBlock.of(contacts)
+
     /** The code as people read it aloud: `ABCD-2345`. */
     val inviteCodeDisplay: String? get() = inviteCode?.let(InviteCode::display)
 }
@@ -85,6 +111,12 @@ sealed interface OnboardingEvent {
     /** Debug builds only: open the Mock Sender harness. */
     object OpenMockSender : OnboardingEvent
 
-    /** Open the shared contact editor (`ContactDialogs.showEditor`) for a new contact. */
-    object ShowContactEditor : OnboardingEvent
+    /**
+     * Open the shared contact editor (`ContactDialogs.showEditor`) for a new
+     * contact: blank, or prefilled from the picker ([contact] with no id).
+     */
+    data class ShowContactEditor(val contact: EmergencyContact?) : OnboardingEvent
+
+    /** Open the system contact picker (`PhoneContactPicker`). */
+    object LaunchContactPicker : OnboardingEvent
 }

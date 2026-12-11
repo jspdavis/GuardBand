@@ -14,7 +14,7 @@ import org.junit.Test
 class OnboardingReaderTest {
 
     private val uid = "u1"
-    private val consent = ConsentRecord(version = "1.5")
+    private val consent = ConsentRecord(version = "1.6")
     private val profiles = FakeUserProfileRepository()
     private val reader = OnboardingReader(profiles)
 

@@ -8,10 +8,11 @@ import com.google.firebase.database.DataSnapshot
  * The on-disk shape of one `users/{uid}/emergency_contacts/{id}` record, in one
  * place.
  *
- * Shared by [FirebaseContactRepository], which writes contacts one at a time,
- * and [FirebaseUserProfileRepository.finalizeSignUp], which writes them in the
- * same batch as the profile. Both must agree on the field names and on what a
- * valid contact is, so neither owns them.
+ * The field names, and the read. Every write since 2026-12-09 goes through
+ * [ContactWritePlan], which stores only `name` and `phone` and checks them
+ * with [SafetyContactRules]; [validated] and [toFieldMap] remain for
+ * [FirebaseUserProfileRepository.finalizeSignUp], the old sign-up's write,
+ * which has no caller and goes with the password code.
  *
  * Nothing here logs. A contact's phone number is a third party's personal data.
  */
@@ -22,8 +23,6 @@ internal object ContactFields {
     const val FIELD_NAME = "name"
     const val FIELD_PHONE = "phone"
     const val FIELD_RELATIONSHIP = "relationship"
-    /** The emergency-designation flag. Stored as a boolean; absent == false. */
-    const val FIELD_EMERGENCY = "emergency"
 
     /**
      * [contact] trimmed and with its phone in E.164, ready to store.
@@ -53,7 +52,6 @@ internal object ContactFields {
             name = contact.name.trim(),
             phone = phone,
             relationship = contact.relationship.trim()
-            // isEmergency is passed through unchanged — it is managed by toggleEmergency.
         )
     }
 
@@ -61,15 +59,15 @@ internal object ContactFields {
     fun toFieldMap(contact: EmergencyContact): Map<String, Any> = mapOf(
         FIELD_NAME to contact.name,
         FIELD_PHONE to contact.phone,
-        FIELD_RELATIONSHIP to contact.relationship,
-        FIELD_EMERGENCY to contact.isEmergency
+        FIELD_RELATIONSHIP to contact.relationship
     )
 
     /**
-     * Every contact under an `emergency_contacts` snapshot.
-     *
-     * Sort order: emergency contacts first, then alphabetically by name, then
-     * by id as a tiebreaker so the order is stable.
+     * Every contact under an `emergency_contacts` snapshot, in the order they
+     * were added (push-id order, 2026-12-09): the order
+     * [BandContactsCopy.select] picks the band's three from, so the rows that
+     * are texted come first and the rows over the limit last. There is no
+     * other ordering: every contact on the band is texted alike.
      */
     fun fromSnapshot(snapshot: DataSnapshot): List<EmergencyContact> =
         snapshot.children
@@ -79,10 +77,8 @@ internal object ContactFields {
                     id = id,
                     name = child.child(FIELD_NAME).value?.toString().orEmpty(),
                     phone = child.child(FIELD_PHONE).value?.toString().orEmpty(),
-                    relationship = child.child(FIELD_RELATIONSHIP).value?.toString().orEmpty(),
-                    isEmergency = child.child(FIELD_EMERGENCY).getValue(Boolean::class.java) ?: child.child("favorite").getValue(Boolean::class.java) ?: false
+                    relationship = child.child(FIELD_RELATIONSHIP).value?.toString().orEmpty()
                 )
             }
-            // Emergency contacts bubble to the top.
-            .sortedWith(compareBy({ !it.isEmergency }, { it.name.lowercase() }, { it.id }))
+            .sortedBy { it.id }
 }

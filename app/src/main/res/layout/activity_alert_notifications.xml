@@ -91,7 +91,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/poppins_extralight"
+                    android:fontFamily="@font/inter_regular"
                     android:minHeight="56dp"
                     android:paddingStart="16dp"
                     android:text="@string/label_alert_notifications_switch"
@@ -140,7 +140,7 @@
                     android:id="@+id/tv_alert_notifications_battery"
                     style="@style/Widget.GuardBand.SettingsRow.Action"
                     android:layout_marginStart="48dp"
-                    android:fontFamily="@font/poppins_extralight"
+                    android:fontFamily="@font/inter_regular"
                     android:text="@string/label_settings_alert_battery" />
             </LinearLayout>
         </LinearLayout>

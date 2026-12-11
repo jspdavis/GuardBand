@@ -8,6 +8,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -67,10 +68,16 @@ class FirebaseBandRepository(
 
     /**
      * One multi-path write, so a pairing cannot half-land: the claim, the
-     * account's band and role, and every owned Circle moved to the new band
-     * with its guardians' read access. RTDBS-RULES.md accepts `users/{uid}/band`
-     * only for a band the account owns in the same write, and `ownerUid` only
-     * once, which is why an already-owned band skips that path.
+     * account's band and role, the account's contacts copied onto the band
+     * ([ContactWritePlan.pairingPaths]; off the old band, if any), **the new
+     * band's Circle** and, when another band is replaced, **the old band's
+     * Circle deleted** with every entry it gave ([CircleWritePlan],
+     * 2026-12-10: one Circle per band, so its guardians must be invited
+     * again; the pair step asks first). RTDBS-RULES.md accepts
+     * `users/{uid}/band` only for a band the account owns in the same write,
+     * `ownerUid` only once (which is why an already-owned band skips that
+     * path), and a Circle only while absent (which is why re-pairing the same
+     * band leaves its Circle alone).
      */
     override suspend fun claimBand(deviceId: String): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(BandError.NotSignedIn)
@@ -88,6 +95,14 @@ class FirebaseBandRepository(
                 }
                 if (currentOwner != null && currentOwner != uid) throw BandError.AlreadyClaimed
 
+                // The account's contacts go onto the band in the same write,
+                // picked as every contact write picks them, and leave the band
+                // it wore before (2026-12-09).
+                val user = root.child(NODE_USERS).child(uid).readOnce()
+                val contacts = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
+                val oldBand = user.child(FIELD_BAND).value as? String
+                val profileName = user.child(FIELD_NAME).value as? String
+
                 val updates = mutableMapOf<String, Any?>(
                     "$NODE_USERS/$uid/$FIELD_BAND" to deviceId,
                     "$NODE_USERS/$uid/$FIELD_ROLE" to UserRole.WEARER.wire,
@@ -95,7 +110,13 @@ class FirebaseBandRepository(
                     "$NODE_USERS/$uid/$FIELD_LEGACY_BANDS" to null
                 )
                 if (currentOwner == null) updates["$NODE_DEVICES/$deviceId/$FIELD_OWNER_UID"] = uid
-                moveOwnedCirclesInto(updates, uid, deviceId)
+                updates += ContactWritePlan.pairingPaths(deviceId, oldBand, contacts, profileName, ServerValue.TIMESTAMP)
+                if (oldBand != null && oldBand != deviceId) oldCircleDeletionInto(updates, uid, oldBand)
+                if (needsCircle(uid, deviceId, currentOwner)) {
+                    updates += CircleWritePlan.creation(
+                        deviceId, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP
+                    )
+                }
                 root.updatePaths(updates)
                 Result.success(Unit)
             } ?: Result.failure(BandError.Network)
@@ -122,6 +143,10 @@ class FirebaseBandRepository(
                     val seq = status.key ?: continue
                     updates["$NODE_INCIDENT_STATUS/$band/$seq"] = null
                 }
+                // The guardians' acknowledgements (Batch C1), entry by entry
+                // too. Best effort: a refused read (a ruleset without
+                // incidentAcks) adds nothing, so it cannot stop Delete account.
+                updates += ackDeletionsOf(band)
                 for (viewer in root.child(NODE_DEVICE_VIEWERS).child(band).readOnce().children) {
                     val viewerUid = viewer.key ?: continue
                     for (grant in viewer.children) {
@@ -151,6 +176,7 @@ class FirebaseBandRepository(
                     mapOf(
                         "$NODE_DEVICES/$band/$FIELD_LATEST" to null,
                         "$NODE_DEVICES/$band/$FIELD_HISTORY" to null,
+                        ContactWritePlan.bandPath(band) to null,
                         "$NODE_USERS/$uid/$FIELD_BAND" to null
                     )
                 )
@@ -166,37 +192,54 @@ class FirebaseBandRepository(
     }
 
     /**
-     * Each Circle the account owns follows it to [newBand]: the Circle's
-     * `bandId`, a `deviceViewers` entry on the new band for every guardian
-     * (and none left on the old one), and the invite revoked, since an invite
-     * names the band it was made for.
+     * The replaced band's Circle, if this account owns one there: deleted
+     * with its members' list entries, their read access and its invite. The
+     * band's owner may read it, absent or not.
      */
-    private suspend fun moveOwnedCirclesInto(
-        updates: MutableMap<String, Any?>,
-        uid: String,
-        newBand: String
-    ) {
-        val circleIds = root.child(NODE_USER_CIRCLES).child(uid).readOnce().children.mapNotNull { it.key }
-        for (circleId in circleIds) {
-            val circle = root.child(NODE_CIRCLES).child(circleId).readOnce()
-            if (circle.child(FIELD_OWNER_UID).value != uid) continue
-            val oldBand = circle.child(FIELD_BAND_ID).value as? String
-            if (oldBand == newBand) continue
-
-            updates["$NODE_CIRCLES/$circleId/$FIELD_BAND_ID"] = newBand
-            for (member in circle.child(NODE_MEMBERS).children) {
-                val memberUid = member.key ?: continue
-                if (memberUid == uid) continue
-                updates["$NODE_DEVICE_VIEWERS/$newBand/$memberUid/$circleId"] = true
-                if (oldBand != null) updates["$NODE_DEVICE_VIEWERS/$oldBand/$memberUid/$circleId"] = null
-            }
-            (circle.child(FIELD_ACTIVE_INVITE).value as? String)?.let { code ->
-                updates["$NODE_INVITES/$code"] = null
-                updates["$NODE_CIRCLES/$circleId/$FIELD_ACTIVE_INVITE"] = null
-                updates["$NODE_CIRCLES/$circleId/$FIELD_ACTIVE_INVITE_EXPIRES_AT"] = null
-            }
-        }
+    private suspend fun oldCircleDeletionInto(updates: MutableMap<String, Any?>, uid: String, oldBand: String) {
+        val circle = root.child(CircleWritePlan.NODE_CIRCLES).child(oldBand).readOnce()
+        if (!circle.exists() || circle.child(CircleWritePlan.FIELD_OWNER_UID).value != uid) return
+        updates += CircleWritePlan.deletion(
+            CircleWritePlan.Existing(
+                circleId = oldBand,
+                ownerUid = uid,
+                bandId = circle.child(CircleWritePlan.FIELD_BAND_ID).value as? String,
+                memberUids = circle.child(CircleWritePlan.NODE_MEMBERS).children.mapNotNull { it.key },
+                activeInvite = circle.child(CircleWritePlan.FIELD_ACTIVE_INVITE).value as? String
+            )
+        )
     }
+
+    /**
+     * Whether the claim should make [deviceId]'s Circle: always for a band
+     * claimed now; for one the account already owns, only when it is absent.
+     * A read that fails makes none, so the claim still lands; the Home gate
+     * makes it on the next open ([CircleRepository.ensureOwnCircle]).
+     */
+    private suspend fun needsCircle(uid: String, deviceId: String, currentOwner: String?): Boolean {
+        if (currentOwner == null) return true
+        if (currentOwner != uid) return false
+        val existing = try {
+            root.child(CircleWritePlan.NODE_CIRCLES).child(deviceId).readOnce()
+        } catch (e: BandError) {
+            return false
+        }
+        return !existing.exists()
+    }
+
+    private fun myName(): String? = auth.currentUser?.displayName
+
+    private fun myPhotoUrl(): String? = auth.currentUser?.photoUrl?.toString()
+
+    private suspend fun ackDeletionsOf(band: String): Map<String, Any?> =
+        try {
+            val acks = root.child(IncidentAckPlan.NODE_INCIDENT_ACKS).child(band).readOnce()
+            IncidentAckPlan.allDeletions(band, PanicRecordParser.acks(acks.value))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
 
     private suspend fun DatabaseReference.readOnce(): DataSnapshot =
         suspendCancellableCoroutine { cont ->
@@ -228,21 +271,15 @@ class FirebaseBandRepository(
     private companion object {
         const val NODE_USERS = "users"
         const val NODE_DEVICES = "devices"
-        const val NODE_CIRCLES = "circles"
-        const val NODE_USER_CIRCLES = "userCircles"
-        const val NODE_INVITES = "invites"
         const val NODE_DEVICE_VIEWERS = "deviceViewers"
         const val NODE_INCIDENT_STATUS = "incidentStatus"
-        const val NODE_MEMBERS = "members"
         const val FIELD_BAND = "band"
+        const val FIELD_NAME = "name"
         const val FIELD_LEGACY_BANDS = "bands"
         const val FIELD_ROLE = "role"
         const val FIELD_OWNER_UID = "ownerUid"
         const val FIELD_LATEST = "latest"
         const val FIELD_HISTORY = "history"
-        const val FIELD_BAND_ID = "bandId"
-        const val FIELD_ACTIVE_INVITE = "activeInvite"
-        const val FIELD_ACTIVE_INVITE_EXPIRES_AT = "activeInviteExpiresAt"
         const val WRITE_TIMEOUT_MS = 10_000L
     }
 }

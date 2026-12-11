@@ -22,9 +22,26 @@ data class DeviceUiState(
     /** How the account signs in, and whether its email is verified. */
     val account: ConnectedAccount,
 
-    /** "Emergency contacts: N, M starred". */
-    val contacts: ContactsSummary = ContactsSummary.Loading
+    /** "Emergency contacts: N", the stored count. */
+    val contacts: ContactsSummary = ContactsSummary.Loading,
+
+    /**
+     * The account's own number (2026-12-10), stored form, or null when it has
+     * none. From the Safety tab's ViewModel, which already listens to it.
+     */
+    val ownPhone: String? = null,
+
+    /** A change to [ownPhone] is in flight: the row is off. */
+    val isSavingPhone: Boolean = false
 )
+
+/** One-shot events from [DeviceViewModel] (2026-12-10: the phone row's). */
+sealed interface DeviceEvent {
+    /** Open the number's editor on [phone] (null: empty, and no Remove). */
+    data class ShowPhoneEditor(val phone: String?) : DeviceEvent
+
+    data class ShowMessage(val text: String) : DeviceEvent
+}
 
 /**
  * The header: [face] is the same photo-or-initials the band's marker uses
@@ -150,6 +167,6 @@ sealed interface ContactsSummary {
     /** The first read failed, so there is no count to give. */
     object Unavailable : ContactsSummary
 
-    /** [total] contacts, [starred] of them marked Emergency. */
-    data class Counted(val total: Int, val starred: Int) : ContactsSummary
+    /** [total] contacts stored (texted by the band or not: the Safety tab says which). */
+    data class Counted(val total: Int) : ContactsSummary
 }

@@ -6,14 +6,14 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.MutableData
-import com.google.firebase.database.Transaction
+import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -24,10 +24,13 @@ import kotlin.coroutines.resumeWithException
  * The uid comes from the live session on every call, never from a parameter, so
  * no caller can write into another user's record.
  *
- * **Every mutation is a transaction** on the `emergency_contacts` node, not a
- * plain write to one child. There are no count bounds any more (the minimum
- * was removed on 2026-12-06), but a transaction still makes each check, such
- * as "this contact still exists", commit together with its mutation.
+ * **Every add, edit and delete rewrites both copies in one multi-path
+ * update** (2026-12-09, [ContactWritePlan]): the private list and, when the
+ * account wears a band, `devices/{band}/contacts`, the copy the band texts
+ * from. It replaced the transaction on `emergency_contacts`, which cannot
+ * span two paths. The cap of three and the duplicate check run on the list
+ * read just before; two phones editing at the same moment end with the last
+ * write's list (docs/database-rules.md §12).
  *
  * Failures are mapped by [DatabaseError.getCode] through
  * [FirebaseDatabaseErrorMapper] - see its KDoc for why the listener forms are
@@ -73,77 +76,20 @@ class FirebaseContactRepository(
 
     override suspend fun addContact(contact: EmergencyContact): Result<EmergencyContact> =
         contactResult {
-            val ref = contactsRef(requireUid())
-            val stored = ContactFields.validated(contact)
-            val key = ref.push().key ?: throw ContactError.Unknown(null)
-
-            suspendCancellableCoroutine { continuation ->
-                ref.child(key).setValue(ContactFields.toFieldMap(stored)) { error, _ ->
-                    if (!continuation.isActive) return@setValue
-                    if (error != null) {
-                        continuation.resumeWithException(FirebaseDatabaseErrorMapper.map(error))
-                    } else {
-                        continuation.resume(Unit)
-                    }
-                }
-            }
-
-            stored.copy(id = key)
+            val uid = requireUid()
+            val key = contactsRef(uid).push().key ?: throw ContactError.Unknown(null)
+            commit(uid, ContactWritePlan.Change.Add(contact, key)).first { it.id == key }
         }
 
     override suspend fun updateContact(contact: EmergencyContact): Result<Unit> = contactResult {
-        // A blank id means this contact was never stored, which the user sees
-        // as the same thing as one that is gone.
-        if (contact.id.isBlank()) throw ContactError.NotFound
-
-        val ref = contactsRef(requireUid())
-        val stored = ContactFields.validated(contact)
-
-        ref.mutate { data ->
-            val child = data.child(contact.id)
-            if (child.value == null) {
-                return@mutate ContactError.NotFound
-            }
-            // Replaces all three fields, so a relationship the user cleared is
-            // cleared in the database too rather than left behind.
-            child.value = ContactFields.toFieldMap(stored)
-            null
-        }
+        commit(requireUid(), ContactWritePlan.Change.Update(contact))
+        Unit
     }
 
     override suspend fun deleteContact(contactId: String): Result<Unit> = contactResult {
-        if (contactId.isBlank()) throw ContactError.NotFound
-        val ref = contactsRef(requireUid())
-
-        ref.mutate { data ->
-            when {
-                data.child(contactId).value == null -> ContactError.NotFound
-
-                else -> {
-                    data.child(contactId).value = null
-                    null
-                }
-            }
-        }
+        commit(requireUid(), ContactWritePlan.Change.Delete(contactId))
+        Unit
     }
-
-    override suspend fun toggleEmergency(contactId: String, emergency: Boolean): Result<Unit> =
-        contactResult {
-            if (contactId.isBlank()) throw ContactError.NotFound
-            val ref = contactsRef(requireUid()).child(contactId)
-
-            suspendCancellableCoroutine { continuation ->
-                ref.child(ContactFields.FIELD_EMERGENCY)
-                    .setValue(emergency) { error, _ ->
-                        if (!continuation.isActive) return@setValue
-                        if (error != null) {
-                            continuation.resumeWithException(FirebaseDatabaseErrorMapper.map(error))
-                        } else {
-                            continuation.resume(Unit)
-                        }
-                    }
-            }
-        }
 
     // ── Plumbing ──────────────────────────────────────────────────────────────
 
@@ -155,55 +101,65 @@ class FirebaseContactRepository(
     private fun requireUid(): String = auth.currentUser?.uid ?: throw ContactError.NotSignedIn
 
     /**
-     * Runs [change] against this node as a transaction and suspends until it
-     * commits.
+     * Reads `users/{uid}` once, applies [change] to its contacts with
+     * [ContactWritePlan.apply], and writes both copies in one multi-path update
+     * ([ContactWritePlan.paths]). Returns the list it stored.
      *
-     * [change] returns the [ContactError] that should abort, or null to commit.
-     * It may be called more than once if the node changes underneath, so it
-     * must stay free of side effects.
+     * The read gives the stored list, the band the account wears, its
+     * name (the band copy's first name) and its own number (a contact may
+     * not be it). A refused change throws its [ContactError] before anything
+     * is written.
+     *
+     * Each half has its own [TIMEOUT_MS], because they mean different things
+     * (2026-12-09). A read with no answer is [ContactError.Network]: an RTDB
+     * read made offline waits rather than failing, and nothing has been sent.
+     * A write with no answer is [ContactError.Unconfirmed]: the update is
+     * queued and may still land, both copies together, once the phone
+     * reconnects, and the list on screen then follows the listener. Nothing
+     * retries it.
      */
-    private suspend fun DatabaseReference.mutate(
-        change: (MutableData) -> ContactError?
-    ): Unit = suspendCancellableCoroutine { continuation ->
-        // Written on each doTransaction call and read in onComplete, so a retry
-        // overwrites it and the last attempt's verdict is the one reported.
-        var rejection: ContactError? = null
+    private suspend fun commit(uid: String, change: ContactWritePlan.Change): List<EmergencyContact> {
+        val user = withTimeoutOrNull(TIMEOUT_MS) {
+            database.getReference(NODE_USERS).child(uid).readOnce()
+        } ?: throw ContactError.Network
+        val current = ContactFields.fromSnapshot(user.child(ContactFields.NODE_EMERGENCY_CONTACTS))
+        val band = user.child(FIELD_BAND).value as? String
+        val name = user.child(FIELD_NAME).value as? String
+        val ownPhone = PhoneWritePlan.storedForm(user.child(PhoneWritePlan.FIELD_PHONE).value)
 
-        runTransaction(object : Transaction.Handler {
-            override fun doTransaction(currentData: MutableData): Transaction.Result {
-                rejection = change(currentData)
-                return if (rejection == null) {
-                    Transaction.success(currentData)
-                } else {
-                    Transaction.abort()
-                }
-            }
+        val next = ContactWritePlan.apply(current, change, ownPhone).getOrThrow()
+        withTimeoutOrNull(TIMEOUT_MS) {
+            database.reference.updatePaths(ContactWritePlan.paths(uid, band, next, name, ServerValue.TIMESTAMP))
+        } ?: throw ContactError.Unconfirmed
+        return next
+    }
 
-            override fun onComplete(
-                error: DatabaseError?,
-                committed: Boolean,
-                currentData: DataSnapshot?
-            ) {
-                if (!continuation.isActive) return
-
-                val failure = when {
-                    // Our own verdict first: an abort also arrives as
-                    // committed == false, and NotFound tells the user
-                    // far more than "unknown" would.
-                    rejection != null -> rejection
-                    error != null -> FirebaseDatabaseErrorMapper.map(error)
-                    !committed -> ContactError.Unknown(null)
-                    else -> null
+    private suspend fun DatabaseReference.readOnce(): DataSnapshot =
+        suspendCancellableCoroutine { continuation ->
+            addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    if (continuation.isActive) continuation.resume(snapshot)
                 }
 
-                if (failure == null) {
+                override fun onCancelled(error: DatabaseError) {
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(FirebaseDatabaseErrorMapper.map(error))
+                    }
+                }
+            })
+        }
+
+    private suspend fun DatabaseReference.updatePaths(updates: Map<String, Any?>): Unit =
+        suspendCancellableCoroutine { continuation ->
+            updateChildren(updates) { error, _ ->
+                if (!continuation.isActive) return@updateChildren
+                if (error == null) {
                     continuation.resume(Unit)
                 } else {
-                    continuation.resumeWithException(failure)
+                    continuation.resumeWithException(FirebaseDatabaseErrorMapper.map(error))
                 }
             }
-        })
-    }
+        }
 
     /**
      * Runs [block] and maps anything it throws to a [ContactError].
@@ -222,5 +178,8 @@ class FirebaseContactRepository(
 
     private companion object {
         const val NODE_USERS = "users"
+        const val FIELD_BAND = "band"
+        const val FIELD_NAME = "name"
+        const val TIMEOUT_MS = 10_000L
     }
 }

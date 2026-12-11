@@ -1,28 +1,38 @@
 package com.example.guardband.data.repository
 
 import com.example.guardband.data.model.EmergencyContact
-import com.example.guardband.utils.InputValidator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * CRUD and the D2 bounds, against the in-memory double.
+ * CRUD, the Safety tab's rules and the two-copy write, against the in-memory
+ * double.
  *
  * Stands in for [FirebaseContactRepository], which cannot be unit-tested: it
  * needs a real [com.google.firebase.database.FirebaseDatabase] and the project
- * declares no mocking library. The two enforce the same rules in the same
- * order, so these tests cover the rules; what they cannot cover is the
- * transaction that makes those rules hold under a race.
+ * declares no mocking library. Both go through [ContactWritePlan], so these
+ * tests cover the rules and the update each change sends; what they cannot
+ * cover is RTDB applying it.
  *
- * [InMemoryStore] is a process-wide object, so each test puts it back the way
- * it found it.
+ * [InMemoryStore] is a process-wide object, so each test seeds it and the
+ * last puts back the default seed.
  */
 class InMemoryContactRepositoryTest {
 
-    private val repository = InMemoryContactRepository()
+    private var band: String? = "bandW0001"
+    private val repository = InMemoryContactRepository(band = { band }, profileName = { "Ana Cruz" })
+
+    private val defaultSeed = InMemoryStore.getContacts()
+
+    @After
+    fun restoreStore() {
+        InMemoryStore.replaceContacts(defaultSeed)
+    }
 
     private fun resetStore(to: List<EmergencyContact>) {
         InMemoryStore.replaceContacts(to)
@@ -37,11 +47,14 @@ class InMemoryContactRepositoryTest {
         )
     }
 
-    private val valid = EmergencyContact(
-        name = "Jordan Lee",
-        phone = "09171234567",
-        relationship = "Friend"
-    )
+    private val valid = EmergencyContact(name = "Jordan Lee", phone = "09171234500")
+
+    private val usersPath = "users/${InMemoryContactRepository.UID}/emergency_contacts"
+    private val bandPath = "devices/bandW0001/contacts"
+
+    @Suppress("UNCHECKED_CAST")
+    private fun bandList(write: Map<String, Any?>): Map<String, Map<String, Any>>? =
+        (write[bandPath] as Map<String, Any>)["list"] as Map<String, Map<String, Any>>?
 
     // ── Reads ─────────────────────────────────────────────────────────────────
 
@@ -49,120 +62,119 @@ class InMemoryContactRepositoryTest {
     fun `observeContacts emits the stored list`() = runTest {
         resetStore(seed(3))
 
-        val emitted = repository.observeContacts().first()
-
-        assertEquals(3, emitted.getOrThrow().size)
+        assertEquals(3, repository.observeContacts().first().getOrThrow().size)
     }
 
     // ── Add ───────────────────────────────────────────────────────────────────
 
     @Test
-    fun `adding stores the contact with the phone normalized to E164`() = runTest {
+    fun `adding stores the contact with the phone normalised`() = runTest {
         resetStore(seed(1))
 
         val saved = repository.addContact(valid).getOrThrow()
 
-        assertEquals("+639171234567", saved.phone)
+        assertEquals("+639171234500", saved.phone)
         assertTrue(saved.id.isNotBlank())
         assertEquals(2, InMemoryStore.getContacts().size)
     }
 
     @Test
-    fun `adding trims the name and the relationship`() = runTest {
+    fun `adding trims the name and stores no relationship`() = runTest {
         resetStore(emptyList())
 
         val saved = repository
-            .addContact(valid.copy(name = "  Jordan Lee  ", relationship = "  Friend  "))
+            .addContact(valid.copy(name = "  Jordan Lee  ", relationship = "Friend"))
             .getOrThrow()
 
         assertEquals("Jordan Lee", saved.name)
-        assertEquals("Friend", saved.relationship)
+        assertEquals("", saved.relationship)
     }
 
     @Test
-    fun `an invalid phone is refused as a validation failure`() = runTest {
+    fun `the bare 9XXXXXXXXX spelling is accepted`() = runTest {
         resetStore(emptyList())
 
-        val result = repository.addContact(valid.copy(phone = "0912"))
+        assertEquals("+639171234500", repository.addContact(valid.copy(phone = "9171234500")).getOrThrow().phone)
+    }
 
-        assertEquals(ContactError.Validation, result.exceptionOrNull())
-        assertEquals(0, InMemoryStore.getContacts().size)
+    @Test
+    fun `a number that is not a PH mobile is refused as a validation failure`() = runTest {
+        resetStore(emptyList())
+
+        assertEquals(ContactError.Validation, repository.addContact(valid.copy(phone = "0912")).exceptionOrNull())
+        assertEquals(
+            ContactError.Validation,
+            repository.addContact(valid.copy(phone = "+14155550123")).exceptionOrNull()
+        )
+        assertTrue(InMemoryStore.getContacts().isEmpty())
+        assertTrue(repository.writes.isEmpty())
     }
 
     @Test
     fun `a blank name is refused as a validation failure`() = runTest {
         resetStore(emptyList())
 
-        val result = repository.addContact(valid.copy(name = "   "))
-
-        assertEquals(ContactError.Validation, result.exceptionOrNull())
+        assertEquals(ContactError.Validation, repository.addContact(valid.copy(name = "   ")).exceptionOrNull())
     }
 
     @Test
-    fun `an over-long relationship is refused`() = runTest {
-        resetStore(emptyList())
+    fun `a fourth contact is refused at the cap and nothing is written`() = runTest {
+        resetStore(seed(3))
 
-        val result = repository.addContact(
-            valid.copy(relationship = "a".repeat(InputValidator.MAX_RELATIONSHIP_LENGTH + 1))
-        )
-
-        assertEquals(ContactError.Validation, result.exceptionOrNull())
+        assertEquals(ContactError.MaximumContacts, repository.addContact(valid).exceptionOrNull())
+        assertEquals(3, InMemoryStore.getContacts().size)
+        assertTrue(repository.writes.isEmpty())
     }
 
     @Test
-    fun `adding many contacts is allowed with no upper bound`() = runTest {
-        resetStore(seed(10))
-
-        assertTrue(repository.addContact(valid).isSuccess)
-        assertEquals(11, InMemoryStore.getContacts().size)
-    }
-
-    @Test
-    fun `adding to a non-empty list still works`() = runTest {
+    fun `an account over the cap from before it cannot add, and keeps all it has`() = runTest {
         resetStore(seed(5))
 
-        assertTrue(repository.addContact(valid).isSuccess)
+        assertEquals(ContactError.MaximumContacts, repository.addContact(valid).exceptionOrNull())
+        assertEquals(5, InMemoryStore.getContacts().size)
+    }
+
+    @Test
+    fun `a number already stored is refused as a duplicate`() = runTest {
+        resetStore(seed(1))
+
+        assertEquals(
+            ContactError.Duplicate,
+            repository.addContact(valid.copy(phone = "0917 123 4560")).exceptionOrNull()
+        )
     }
 
     // ── Update ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `updating replaces the stored fields`() = runTest {
+    fun `updating replaces the name and number and drops relationship and emergency`() = runTest {
         resetStore(seed(3))
 
-        val result = repository.updateContact(
-            EmergencyContact(
-                id = "seed-1",
-                name = "Morgan Smith",
-                phone = "639181234568",
-                relationship = ""
-            )
+        assertTrue(
+            repository.updateContact(
+                EmergencyContact(id = "seed-0", name = "Morgan Smith", phone = "639181234568", relationship = "Kin")
+            ).isSuccess
         )
 
-        assertTrue(result.isSuccess)
-        val stored = InMemoryStore.getContacts().single { it.id == "seed-1" }
+        val stored = InMemoryStore.getContacts().single { it.id == "seed-0" }
         assertEquals("Morgan Smith", stored.name)
         assertEquals("+639181234568", stored.phone)
-        // A cleared relationship is cleared, not left behind.
         assertEquals("", stored.relationship)
     }
 
     @Test
-    fun `updating an unknown id reports NotFound`() = runTest {
-        resetStore(seed(3))
+    fun `an edit is allowed over the cap`() = runTest {
+        resetStore(seed(5))
 
-        val result = repository.updateContact(valid.copy(id = "no-such-contact"))
-
-        assertEquals(ContactError.NotFound, result.exceptionOrNull())
+        assertTrue(repository.updateContact(valid.copy(id = "seed-4")).isSuccess)
     }
 
     @Test
-    fun `updating with no id reports NotFound rather than inserting`() = runTest {
+    fun `updating an unknown id or a blank one reports NotFound`() = runTest {
         resetStore(seed(3))
 
-        val result = repository.updateContact(valid)
-
-        assertEquals(ContactError.NotFound, result.exceptionOrNull())
+        assertEquals(ContactError.NotFound, repository.updateContact(valid.copy(id = "no-such-contact")).exceptionOrNull())
+        assertEquals(ContactError.NotFound, repository.updateContact(valid).exceptionOrNull())
         assertEquals(3, InMemoryStore.getContacts().size)
     }
 
@@ -170,17 +182,21 @@ class InMemoryContactRepositoryTest {
     fun `updating validates the phone too`() = runTest {
         resetStore(seed(3))
 
-        val result = repository.updateContact(valid.copy(id = "seed-1", phone = "nope"))
-
-        assertEquals(ContactError.Validation, result.exceptionOrNull())
+        assertEquals(
+            ContactError.Validation,
+            repository.updateContact(valid.copy(id = "seed-1", phone = "nope")).exceptionOrNull()
+        )
         assertEquals("+639171234561", InMemoryStore.getContacts().single { it.id == "seed-1" }.phone)
     }
 
     @Test
-    fun `updating the only contact is allowed, which is the way out of a wrong number`() = runTest {
-        resetStore(seed(1))
+    fun `an edit may not take another contact's number`() = runTest {
+        resetStore(seed(2))
 
-        assertTrue(repository.updateContact(valid.copy(id = "seed-0")).isSuccess)
+        assertEquals(
+            ContactError.Duplicate,
+            repository.updateContact(valid.copy(id = "seed-1", phone = "+639171234560")).exceptionOrNull()
+        )
     }
 
     // ── Delete ────────────────────────────────────────────────────────────────
@@ -202,19 +218,100 @@ class InMemoryContactRepositoryTest {
     }
 
     @Test
-    fun `deleting an unknown id reports NotFound`() = runTest {
+    fun `deleting an unknown or blank id reports NotFound`() = runTest {
+        resetStore(seed(2))
+
+        assertEquals(ContactError.NotFound, repository.deleteContact("no-such-contact").exceptionOrNull())
+        assertEquals(ContactError.NotFound, repository.deleteContact("").exceptionOrNull())
+    }
+
+    // ── The two copies ────────────────────────────────────────────────────────
+
+    @Test
+    fun `an add writes both copies in one update`() = runTest {
         resetStore(seed(1))
 
+        repository.addContact(valid).getOrThrow()
+
+        val write = repository.writes.single()
+        assertEquals(setOf(usersPath, bandPath), write.keys)
+        @Suppress("UNCHECKED_CAST")
+        assertEquals(2, (write[usersPath] as Map<String, Any>).size)
         assertEquals(
-            ContactError.NotFound,
-            repository.deleteContact("no-such-contact").exceptionOrNull()
+            listOf("+639171234560", "+639171234500"),
+            bandList(write)!!.values.map { it["phone"] }
         )
+        @Suppress("UNCHECKED_CAST")
+        assertEquals("Ana", (write[bandPath] as Map<String, Any>)["wearerName"])
     }
 
     @Test
-    fun `deleting with a blank id reports NotFound`() = runTest {
+    fun `an edit and a delete rewrite the band copy too`() = runTest {
         resetStore(seed(2))
 
-        assertEquals(ContactError.NotFound, repository.deleteContact("").exceptionOrNull())
+        repository.updateContact(valid.copy(id = "seed-1", name = "Lola")).getOrThrow()
+        repository.deleteContact("seed-0").getOrThrow()
+
+        assertEquals(listOf("Contact 0", "Lola"), bandList(repository.writes[0])!!.values.map { it["name"] })
+        assertEquals(listOf("Lola"), bandList(repository.writes[1])!!.values.map { it["name"] })
+    }
+
+    @Test
+    fun `deleting the last contact removes the private node and leaves an empty band list`() = runTest {
+        resetStore(seed(1))
+
+        repository.deleteContact("seed-0").getOrThrow()
+
+        val write = repository.writes.single()
+        assertTrue(write.containsKey(usersPath))
+        assertNull(write[usersPath])
+        assertNull(bandList(write))
+        @Suppress("UNCHECKED_CAST")
+        assertTrue((write[bandPath] as Map<String, Any>).containsKey("updatedAt"))
+    }
+
+    @Test
+    fun `an account with no band writes only the private copy`() = runTest {
+        band = null
+        resetStore(emptyList())
+
+        repository.addContact(valid).getOrThrow()
+
+        assertEquals(setOf(usersPath), repository.writes.single().keys)
+    }
+
+    @Test
+    fun `a failed write changes neither copy and the list stays as stored`() = runTest {
+        resetStore(seed(2))
+        repository.failNextWrite = ContactError.Network
+
+        assertEquals(ContactError.Network, repository.addContact(valid).exceptionOrNull())
+        assertEquals(seed(2), InMemoryStore.getContacts())
+        assertTrue(repository.writes.isEmpty())
+
+        // The failure is used once: the retry lands.
+        assertTrue(repository.addContact(valid).isSuccess)
+        assertEquals(1, repository.writes.size)
+    }
+
+    @Test
+    fun `contacts from before the rules are rewritten as stored, and only the valid ones reach the band`() = runTest {
+        resetStore(
+            listOf(
+                EmergencyContact("seed-0", "Abroad", "+14155550123"),
+                EmergencyContact("seed-1", "Mama", "+639170000001"),
+                EmergencyContact("seed-2", "Papa", "+639170000002"),
+                EmergencyContact("seed-3", "Lola", "+639170000003"),
+                EmergencyContact("seed-4", "Lolo", "+639170000004")
+            )
+        )
+
+        repository.deleteContact("seed-4").getOrThrow()
+
+        val write = repository.writes.single()
+        @Suppress("UNCHECKED_CAST")
+        val private = write[usersPath] as Map<String, Map<String, Any>>
+        assertEquals("+14155550123", private.getValue("seed-0")["phone"])
+        assertEquals(listOf("Mama", "Papa", "Lola"), bandList(write)!!.values.map { it["name"] })
     }
 }

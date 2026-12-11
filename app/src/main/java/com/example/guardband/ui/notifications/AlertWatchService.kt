@@ -9,20 +9,29 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.example.guardband.data.RepositoryProvider
-import com.example.guardband.data.repository.AlertRepository
+import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.Circle
+import com.example.guardband.data.model.PanicRecords
+import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.BandSelection
+import com.example.guardband.ui.track.BandStatus
 import com.example.guardband.ui.track.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +54,17 @@ import kotlinx.coroutines.launch
 class AlertWatchService : Service() {
 
     private var scope: CoroutineScope? = null
+
+    /** The panic alarm's sound, shared by every band (Batch C1). */
+    private var player: AlarmPlayer? = null
+
+    /** Each guarded band's alarm state, kept across a restart of its listeners. */
+    private val alarms = mutableMapOf<String, BandAlarm>()
+
+    /** The bands with a panic ringing right now: the sound plays while there is one. */
+    private val soundingBands = mutableSetOf<String>()
+
+    private val signals = PanicAlarmSignals.shared
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,6 +102,7 @@ class AlertWatchService : Service() {
 
         if (scope == null) {
             Log.i(TAG, "Alert watch started")
+            player = AlarmPlayer(this)
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
                 watch(it, prefs, notifier)
             }
@@ -105,20 +126,44 @@ class AlertWatchService : Service() {
             val myUid = RepositoryProvider.authRepository.currentUser()?.id
             val circles = RepositoryProvider.circleRepository.observeMyCircles()
                 .scan(emptyList<Circle>()) { last, result -> result.getOrNull() ?: last }
+                .stateIn(this, SharingStarted.Eagerly, emptyList())
             combine(
                 RepositoryProvider.bandRepository.observeBands().map(BandSelection::ownBandOf),
                 circles
             ) { own, list -> AlertWatchTargets.of(own, list, myUid) }
                 .distinctUntilChanged()
                 .collectLatest { targets ->
+                    // A band no longer watched (left, removed, Circle gone)
+                    // stops ringing; the others keep their alarm state.
+                    val guarded = targets.filter { it.guarded }.map { it.deviceId }.toSet()
+                    (alarms.keys - guarded).forEach { band -> alarms.remove(band)?.stopAll(cancel = false) }
                     coroutineScope {
-                        targets.forEach { target -> launch { watchBand(target, prefs, notifier) } }
+                        targets.forEach { target ->
+                            val alarm = if (target.guarded) {
+                                alarms.getOrPut(target.deviceId) { BandAlarm(target, notifier, circles, myUid) }
+                                    .also { launch { it.run() } }
+                            } else {
+                                null
+                            }
+                            launch { watchBand(target, prefs, notifier, alarm) }
+                        }
                     }
                 }
         }
     }
 
-    private suspend fun watchBand(target: AlertWatchTarget, prefs: AlertNotificationPrefs, notifier: AlertNotifier) {
+    /**
+     * [alarm] is the band's panic alarm when it is a guarded band: a new
+     * panic goes to it instead of [AlertNotifier.post], and it decides between
+     * the alarm and the normal notification. The wearer's own band, and every
+     * other alert type, post as before.
+     */
+    private suspend fun watchBand(
+        target: AlertWatchTarget,
+        prefs: AlertNotificationPrefs,
+        notifier: AlertNotifier,
+        alarm: BandAlarm?
+    ) {
         val deviceId = target.deviceId
         var firstSinceStart = true
         RepositoryProvider.alertRepositoryFor(deviceId)
@@ -130,7 +175,10 @@ class AlertWatchService : Service() {
                 )
                 if (emission.isSuccess) firstSinceStart = false
 
-                plan.toPost.forEach { notifier.post(it, deviceId, target.circleName) }
+                plan.toPost.forEach { alert ->
+                    if (alarm != null && alert.alertType() == AlertType.PANIC) alarm.track(alert)
+                    else notifier.post(alert, deviceId, target.wearerName, target.guarded)
+                }
                 notifier.postSummary(plan.summaryCount, deviceId)
                 val newMark = plan.newMark
                 if (newMark != null && newMark != mark) {
@@ -139,8 +187,120 @@ class AlertWatchService : Service() {
             }
     }
 
+    private fun setSounding(bandId: String, sounding: Boolean) {
+        if (sounding) soundingBands += bandId else soundingBands -= bandId
+        if (soundingBands.isEmpty()) player?.stop() else player?.play()
+    }
+
+    /**
+     * One guarded band's panic alarm (Batch C1): the panics this run posted,
+     * each re-decided ([PanicAlertDecider]) whenever the band's statuses or
+     * acknowledgements, the Circle (who is primary), what this phone opened or
+     * acknowledged, or the clock changes, and applied by
+     * [PanicAlarmReconciler]. The Circle is the one whose `bandId` is this
+     * band (its id, since one Circle per band). Main thread only.
+     */
+    private inner class BandAlarm(
+        private val target: AlertWatchTarget,
+        private val notifier: AlertNotifier,
+        private val circles: StateFlow<List<Circle>>,
+        private val myUid: String?
+    ) {
+        private val bandId = target.deviceId
+        private var tracked = mapOf<Long, TrackedPanic>()
+        private var records = PanicRecords()
+        private val tracking = MutableStateFlow(false)
+
+        /** Listens while the band is watched; the state above outlives a restart. */
+        suspend fun run() = coroutineScope {
+            launch {
+                RepositoryProvider.alertRepositoryFor(bandId).observePanicRecords().collect { result ->
+                    result.getOrNull()?.let { records = it; reconcile() }
+                }
+            }
+            launch { circles.collect { reconcile() } }
+            launch { signals.opened.collect { reconcile() } }
+            launch { signals.acknowledged.collect { reconcile() } }
+            // The cap and the 30-minute end need time to pass, so tick, but
+            // only while something is tracked.
+            launch {
+                tracking.collectLatest { active ->
+                    while (active) {
+                        delay(TICK_MS)
+                        reconcile()
+                    }
+                }
+            }
+        }
+
+        fun track(alert: Alert) {
+            if (alert.sequenceId in tracked) return
+            tracked = tracked + (alert.sequenceId to TrackedPanic(alert, Clock.SYSTEM.nowMillis()))
+            reconcile()
+        }
+
+        private fun reconcile() {
+            val now = Clock.SYSTEM.nowMillis()
+            val circle = circles.value.firstOrNull { it.bandId == bandId || it.id == bandId }
+            val primaries = circle?.primaryUids.orEmpty()
+            val opened = signals.opened.value
+            val acknowledged = signals.acknowledged.value
+            val levels = tracked.mapValues { (seq, panic) ->
+                val sent = BandStatus.parseIsoUtcMillis(panic.alert.timestamp) ?: panic.firstSeenMs
+                PanicAlertDecider.decide(
+                    PanicAlertDecider.factsFor(
+                        sequenceId = seq,
+                        records = records,
+                        myUid = myUid,
+                        ownerUid = circle?.ownerUid,
+                        primaryUids = primaries,
+                        opened = PanicKey(bandId, seq) in opened,
+                        ackedHere = PanicKey(bandId, seq) in acknowledged,
+                        panicAgeMs = now - sent
+                    )
+                )
+            }
+            val step = PanicAlarmReconciler.step(tracked, levels, now)
+            tracked = step.tracked
+            tracking.value = tracked.isNotEmpty()
+            step.actions.forEach { action ->
+                when (action) {
+                    is PanicAlarmAction.PostNormal ->
+                        notifier.post(action.alert, bandId, target.wearerName, guarded = true)
+                    is PanicAlarmAction.PostAlarm ->
+                        notifier.postPanicAlarm(action.alert, bandId, target.wearerName, action.insistent)
+                    is PanicAlarmAction.PostCalm ->
+                        notifier.postPanicCalm(action.alert, bandId, target.wearerName)
+                }
+            }
+            setSounding(bandId, step.sounding)
+        }
+
+        /**
+         * The band is no longer watched ([cancel] false: its ringing panics
+         * calm down) or the watch is stopping ([cancel] true: they go, as
+         * after a sign-out nothing about a band should stay on screen).
+         */
+        fun stopAll(cancel: Boolean) {
+            tracked.values
+                .filter { it.phase == PanicPhase.RINGING || it.phase == PanicPhase.RINGING_CAPPED }
+                .forEach { panic ->
+                    if (cancel) notifier.cancelAlert(bandId, panic.alert.sequenceId)
+                    else notifier.postPanicCalm(panic.alert, bandId, target.wearerName)
+                }
+            tracked = emptyMap()
+            tracking.value = false
+            setSounding(bandId, false)
+        }
+    }
+
     override fun onDestroy() {
         if (scope != null) Log.i(TAG, "Alert watch stopped")
+        alarms.values.forEach { it.stopAll(cancel = true) }
+        alarms.clear()
+        player?.stop()
+        player = null
+        signals.clear()
         scope?.cancel()
         scope = null
         super.onDestroy()
@@ -148,5 +308,8 @@ class AlertWatchService : Service() {
 
     private companion object {
         const val TAG = "AlertWatch"
+
+        /** How often a tracked panic is re-decided for the cap and the 30-minute end. */
+        const val TICK_MS = 10_000L
     }
 }

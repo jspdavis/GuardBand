@@ -59,4 +59,38 @@ class NotificationsViewModelTest {
         assertEquals(emptyList<Any>(), state.history)
         assertEquals(NotificationsViewModel.MSG_PERMISSION_DENIED, state.errorMessage)
     }
+
+    @Test
+    fun `the inbox opens on All`() = runTest {
+        val vm = NotificationsViewModel(FakeAlertRepository(), ticks = emptyFlow())
+
+        assertEquals(InboxFilter.ALL, vm.filter.value)
+    }
+
+    @Test
+    fun `a chip selects its filter and new alerts keep it`() = runTest {
+        val repository = FakeAlertRepository(
+            com.example.guardband.data.repository.AlertHistory(
+                alerts = listOf(FakeAlertRepository.alert(1, "PANIC")), rawCount = 1, malformedCount = 0
+            )
+        )
+        val vm = NotificationsViewModel(repository, ticks = emptyFlow())
+        vm.uiState.first { !it.isLoading }
+
+        vm.onFilterSelected(InboxFilter.CHECKIN)
+        repository.emitHistory(
+            com.example.guardband.data.repository.AlertHistory(
+                alerts = listOf(
+                    FakeAlertRepository.alert(2, "CHECKIN"),
+                    FakeAlertRepository.alert(1, "PANIC")
+                ),
+                rawCount = 2,
+                malformedCount = 0
+            )
+        )
+        val state = vm.uiState.first { it.history.size == 2 }
+
+        assertEquals(InboxFilter.CHECKIN, vm.filter.value)
+        assertEquals(2, state.history.size)
+    }
 }

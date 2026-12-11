@@ -4,14 +4,19 @@ package com.example.guardband.data.model
  * A Circle: one wearer's band and the guardians who watch it. **Circles are
  * the only way one account sees another's band** (docs/circles.md).
  *
- * One band per Circle: [ownerUid] is the wearer who created it and [bandId]
- * is that wearer's band; every other member is a guardian. A wearer can own
- * several Circles (family, friends) for the same band, and can be a guardian
- * in other people's.
+ * **One Circle per band (2026-12-10):** its [id] is its band's id, so
+ * [bandId] always equals [id]. [ownerUid] is the wearer whose band it is;
+ * every other member is a guardian. It is made when the band is paired (or
+ * by the Home gate for a band paired before) and deleted when another band
+ * is paired. A wearer can be a guardian in other people's Circles.
  *
- * Stored at `circles/{id}`; `memberCount` there is the 10-member cap the
+ * **No name.** The app shows the wearer's first name, from [ownerName].
+ *
+ * Stored at `circles/{bandId}`; `memberCount` there is the 10-member cap the
  * Security Rules enforce.
  *
+ * @param ownerName the wearer's name as its own member record carries it
+ *   (`members/{ownerUid}/name`); "" when the record has none.
  * @param inviteCode the owner's current invite code, or "" when there is none.
  *   Members other than the owner see it too (it is in the Circle record), but
  *   only the owner can create or revoke one.
@@ -19,25 +24,25 @@ package com.example.guardband.data.model
  *   there is none. The rules count 24 hours from the server's own time.
  * @param bandId the owner's band, or null for a record written before bands
  *   were required (none should exist).
+ * @param primaryUids the primary guardians (2026-12-10), at most three, in
+ *   slot order (`primaryGuardians/{0|1|2}`). Every member reads them with
+ *   the Circle, which is how a guardian's phone learns its own tier. Empty
+ *   by default: nobody is primary until the wearer says so.
  */
 data class Circle(
     val id: String = "",
-    val name: String = "",
     val ownerUid: String = "",
+    val ownerName: String = "",
     val inviteCode: String = "",
     val inviteExpiresAt: Long = 0L,
     val createdAt: Long = 0L,
     val memberCount: Int = 0,
-    val bandId: String? = null
+    val bandId: String? = null,
+    val primaryUids: List<String> = emptyList()
 ) {
     companion object {
         /** The Security Rules' cap, owner included. */
         const val MAX_MEMBERS = 10
-
-        /** What the create screen offers. */
-        const val DEFAULT_NAME = "My Circle"
-
-        const val MAX_NAME_LENGTH = 60
     }
 }
 
@@ -63,6 +68,8 @@ enum class CircleRole(val wire: String) {
  * @param deviceId the band to show for this member: the Circle's band for its
  *   [CircleRole.WEARER], null for a guardian (guardians' own bands, if they
  *   wear one, are not shared in a Circle they did not create).
+ * @param isPrimary whether the wearer made this guardian a primary one
+ *   ([Circle.primaryUids]); never the wearer.
  */
 data class CircleMember(
     val uid: String,
@@ -71,5 +78,6 @@ data class CircleMember(
     val role: CircleRole = CircleRole.GUARDIAN,
     val deviceId: String? = null,
     val joinedAt: Long = 0L,
-    val isCurrentUser: Boolean = false
+    val isCurrentUser: Boolean = false,
+    val isPrimary: Boolean = false
 )

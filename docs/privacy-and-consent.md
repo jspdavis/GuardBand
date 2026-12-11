@@ -5,9 +5,9 @@ rules that keep them in step with the app.
 
 | | |
 |---|---|
-| **Branch** | `feature/trust-gaps` |
-| **Status** | **Both pages published without a DRAFT banner** on 2026-10-24 (notice 1.2), at the team's decision and without the adviser review — see §1. **Notice 1.3** (Google Maps row removed) deployed 2026-10-27. **Notice 1.4** (band claim, connected accounts) written 2026-11-18 on `feature/band-claim`, **not deployed**: deploy it when that branch merges. |
-| **Consent version** | `1.4` (`UserProfileRepository.CONSENT_VERSION`) |
+| **Branch** | `feature/safety-tab` (notice 1.6), first written on `feature/trust-gaps` |
+| **Status** | **Both pages published without a DRAFT banner** on 2026-10-24 (notice 1.2), at the team's decision and without the adviser review — see §1. **Notice 1.5** (Circles and roles) deployed 2026-12-07 and is the live text. **Notice 1.6** (the Safety tab: the band's copy of the contacts) written 2026-12-10 on `feature/safety-tab`, **not deployed and not shipped to anyone**: each changed passage carries a `REVIEW 1.6 (Jul)` comment in the page source. The single-circle work amends 1.6 before it is deployed; Jul deploys Hosting. |
+| **Consent version** | `1.6` (`UserProfileRepository.CONSENT_VERSION`; `ConsentGate.MINIMUM_VERSION` is also `1.6`) |
 | **Notice** | [`../hosting/public/privacy/index.html`](../hosting/public/privacy/index.html) → `https://guardband-aae65.web.app/privacy` |
 | **Delete page** | [`../hosting/public/delete-account/index.html`](../hosting/public/delete-account/index.html) → `https://guardband-aae65.web.app/delete-account` |
 | **URLs built by** | [`utils/HostedPages.kt`](../app/src/main/java/com/example/guardband/utils/HostedPages.kt), from constants in [`../app/build.gradle.kts`](../app/build.gradle.kts) |
@@ -48,6 +48,7 @@ to, which fails if the number cannot be matched to a document.
 | `1.3` | 2026-10-27 | The statement is unchanged; **the notice it points to changed.** The **Google Maps** row came out of the sharing table: Track's round button no longer hands the band's coordinates to a maps app, it re-centres the map on them instead. Nothing new is collected and no one new receives anything; one recipient is gone. |
 | `1.4` | 2026-11-18 | The statement is unchanged; **the notice it points to changed.** New: **claiming your band** (My band) links a band's reports to the account (`users/{uid}/bands`); **connected accounts** (invite codes holding the account's uid and times, readable by any signed-in account with the code; watcher links under both uids); a new recipient, **watchers**, who see the name and the band's alerts, and whom the rules also let read the email, contacts and consent record; **panic statuses**, stored in the open `devices/` area and changeable by anyone; the open-area card rewritten (reads open, only a band writes its own id, the rules do not check the invite code); two **on-phone** settings (map style, the chosen band); invite codes not deleted on expiry; Delete account now removes the band link but **not** watcher links or invite codes. Fixed: "Profile tab" became the Device tab. Connected accounts shipped on 2026-11-10 (`5f0b254`) without a notice change; this version covers them. |
 | `1.5` | 2026-12-06 | The statement is unchanged; **the notice it points to changed** (`feature/circles-roles`; Hosting deployed 2026-12-07, so 1.5 is live ahead of the branch's rules). New: the **role** (wearer or guardian); **pairing** makes the account the band's owner (first account wins, no proof yet); **Circles** replace connected accounts: name, band, owner, count, and per member their **name, Google photo link**, role, join time and the invite code used; **invite codes** of 8 characters for 24 hours, cancelled by a new code or a removal, readable by any signed-in account with the code; guardians see the wearer's band and can change panic statuses. The **photo link is stored** (it was not, under 1.4's wording). Watchers, their wider read (email, contacts, consent) and the open `devices/` area are gone: band reports are readable by the band, its owner and its Circle's guardians, and the account's own record by the account only. Contacts are no longer a required step. On the phone: the chosen Circle and a waiting invite link. Delete account removes the account's Circles (owned ones deleted, others left), its band's panic statuses and read grants, **the band's reports (`latest`, `history`, location history included)** and the band link; it leaves the band's write-once owner record, so the band needs a new identity to be paired again, and anything a still-running band sends afterwards. The notice's retention section says band reports are kept until the wearer deletes their account. The notice, `/delete-account` and the in-app dialog say so; the earlier promise that the team deletes reports from the Console on request is gone. **Alert notifications** also watch each guarded Circle's band and name the Circle in the private text (never a person or a place). **Re-consent:** an account whose record is older than 1.5 is asked to agree again, once, before onboarding or the tabs (the first version to do so). Also corrected: the notice still described **password sign-in** (the password row, verification and reset emails, initials for password accounts), removed from the app on 2026-12-05; it now says sign-in is Google only and that a password from an account made before then is held by Firebase Authentication, never the app's database. |
+| `1.6` | 2026-12-10 | **The consent screen's contacts line changed** ("GuardBand does not read your phone's contact list. If you choose Pick from contacts, only the one name and number you tap are copied into the app."), and **the notice it points to changed** (`feature/safety-tab`; not deployed). New: **the band's copy** of the contacts (`devices/{band}/contacts`): up to three names and Philippine mobile numbers and the wearer's **first name**, readable by the band and its owner only, written by the owner, removed on re-pair and by Delete account; a **new row** in the sharing table for it; the security card no longer says the contacts are readable by the account alone. **Pick from contacts** (the system picker: one name and number copied, the contact list never read). **Removed:** the contact's relationship field and the Emergency mark, both gone from the app. At most **three** contacts. The emergency-contacts row says what the band's text holds (first name, a Google Maps link or "no GPS fix"). Delete account's list (notice and `/delete-account`) names the band's copy. **Re-consent:** `MINIMUM_VERSION` is 1.6, so every account agrees again, once, because the contacts now leave the account's own record. The single-circle work amends this version (phone number, primary guardians, acknowledgements) before it ships; it does not bump again. |
 
 **Re-consent at 1.5 (2026-12-06, `feature/circles-roles`).** Until 1.5 nobody
 was re-prompted. Notice 1.5 changes what other people can see (a Circle
@@ -94,6 +95,7 @@ export-then-delete for that reason.
 | Notice, sharing table, MapTiler row (2026-10-19) | Whether a different company now receiving the IP address (MapTiler instead of OpenStreetMap) needs the notice's version and `CONSENT_VERSION` bumped | **Decided 2026-10-24: bumped.** Published in notice `1.2`. |
 | Notice, sharing table, Google profile picture row (2026-10-19) | Whether showing the Google profile picture on the map, loaded from Google's image servers (which see the IP address), needs the notice's version and `CONSENT_VERSION` bumped. The Profile tab has shown the same picture since 2026-10-14 without a line in the notice. | **Decided 2026-10-24: bumped.** Published in notice `1.2`. |
 | Notice, "Where it is stored, and on your phone", alert notifications paragraph (2026-10-19) | Whether the opt-in alert notifications need the notice's version and `CONSENT_VERSION` bumped. Nothing new is collected and no new company receives anything; the new things are a background connection to the same database and alert text (type, time, battery; never a location) in the phone's notification shade. | **Decided 2026-10-24:** published in notice `1.2`, which was bumped for the other rows anyway. |
+| Notice 1.6, "Your emergency contacts", the sharing table's "Your band" row, the security card, the deletion lists (2026-12-10) | Whether putting a copy of the contacts and the wearer's first name on the band, readable by the band, needs re-consent rather than a quiet version bump | **Decided 2026-12-10: re-consent.** `CONSENT_VERSION` and `ConsentGate.MINIMUM_VERSION` are both `1.6`. The consent screen's contacts line changed with it. Not deployed: Jul reviews the `REVIEW 1.6` passages and deploys Hosting once the single-circle amendments are in. |
 | Notice, sharing table, Google place names row (2026-10-20) | Whether sending each shown alert's position (rounded to about 11 m) to the phone's geocoder, Google's on Play-services phones, needs the notice's version and `CONSENT_VERSION` bumped. This one is a real new flow: until now the band's positions went only to Firebase (and to a maps app on Navigate). | **Decided 2026-10-24: bumped.** Published in notice `1.2`. |
 
 **2026-10-19: the Google profile picture.** The Track map's marker now
@@ -157,15 +159,17 @@ Needs §1 steps 1–3 done.
 3. With TalkBack on, the checkbox and its statement still read as **one
    control**, and the link reads as a separate button after it.
 4. Finish sign-up. In the Console, the new `users/{uid}/consent` shows
-   **`version: "1.4"`**, `accepted: true` and a server `acceptedAt`.
+   **`version: "1.6"`**, `accepted: true` and a server `acceptedAt`.
 5. **Settings → About → Privacy Notice** opens the same page.
-6. The notice's displayed version reads **1.3**, matching step 4.
+6. The notice's displayed version reads **1.6**, matching step 4 (once
+   Hosting carries 1.6).
 7. Open `/delete-account` and follow its in-app steps exactly as written —
    Track → gear → Settings → Account information → Delete account (the
    page names this path since 2026-10-24). The wording should match what the
    app actually does.
-8. An **existing** account that accepted `1.0` or `1.1` still shows that
-   version in the Console, and is **not** asked to agree again.
+8. An **existing** account that accepted `1.5` or earlier is asked to agree
+   again, **once**; afterwards the Console shows `1.6` and a new
+   `acceptedAt`.
 
 **The consent gate (§8).** Use throwaway accounts.
 
@@ -174,7 +178,7 @@ Needs §1 steps 1–3 done.
    unverified, so **Verify your email** comes first: Resend, open the link,
    return. Then **Before you continue** appears before any tab, with sign-up's
    statement and "Read the Privacy Notice". Tap **Agree**: the Console shows
-   `users/{uid}/consent` with `version: "1.4"`, `accepted: true` and a server
+   `users/{uid}/consent` with `version: "1.6"`, `accepted: true` and a server
    `acceptedAt`, and the app opens.
 10. **Missing Google profile.** For a Google account, delete only
     `users/{uid}` in the Console (leave its Authentication user) and sign in
@@ -185,9 +189,9 @@ Needs §1 steps 1–3 done.
     Nothing appears under `consent`; the name, email and any contacts are
     unchanged. Relaunching opens Login, not the app; signing in again shows the
     consent screen again.
-12. **Normal accounts.** An account with consent at `1.1`, and one whose
-    `version` you set to `"1.0"` in the Console, both go straight in with no
-    prompt, and their `acceptedAt` does not change.
+12. **Normal accounts.** An account with consent at `1.6` goes straight in
+    with no prompt, and its `acceptedAt` does not change. One whose
+    `version` you set to `"1.5"` in the Console meets the consent screen.
 13. **New sign-up.** A first Google sign-in's consent step is shown once; after Welcome,
     the app opens with no second prompt.
 14. **Pending deletion.** Set `users/{uid}/deletion_pending: true` on an

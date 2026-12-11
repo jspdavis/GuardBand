@@ -1,6 +1,5 @@
 package com.example.guardband.ui.track
 
-import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +14,9 @@ import com.example.guardband.ui.avatar.AvatarImage
 
 /**
  * Horizontal scrollable avatar strip for Circle members in Track's bottom panel.
+ * Face and first name only: the status dot was removed on 2026-12-11, because
+ * only the wearer has a band to report on and the signal stub already says
+ * what it last sent.
  */
 internal class CircleAvatarStripAdapter(
     private val onMemberClick: (CircleMemberUi) -> Unit
@@ -52,7 +54,6 @@ internal class CircleAvatarStripAdapter(
         private val avatarView: ImageView = itemView.findViewById(R.id.iv_circle_chip_avatar)
         private val initialsView: TextView = itemView.findViewById(R.id.tv_circle_chip_initials)
         private val selectedRing: View = itemView.findViewById(R.id.view_circle_chip_selected_ring)
-        private val statusDot: View = itemView.findViewById(R.id.view_circle_chip_status_dot)
         private val tvName: TextView = itemView.findViewById(R.id.tv_circle_chip_name)
 
         private val avatarImage = AvatarImage(avatarView, initialsView)
@@ -86,8 +87,6 @@ internal class CircleAvatarStripAdapter(
             }
 
             selectedRing.isVisible = item.isSelected
-            val color = context.getColor(CircleMemberFormatting.statusColorRes(member))
-            statusDot.backgroundTintList = ColorStateList.valueOf(color)
         }
 
         fun recycle() {

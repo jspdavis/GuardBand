@@ -31,7 +31,7 @@
             android:name=".ui.splash.SplashActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.GuardBand">
+            android:theme="@style/Theme.GuardBand.Registration">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -78,6 +78,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter android:autoVerify="true">
@@ -107,7 +108,8 @@
         <activity
             android:name=".ui.invite.JoinLinkActivity"
             android:exported="true"
-            android:screenOrientation="portrait">
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration">
 
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -122,12 +124,22 @@
             </intent-filter>
         </activity>
 
-        <!-- Onboarding: role, pair a band, create or join a Circle. Opened by
-             the Home host (gate, waiting invite) and the Device tab. -->
+        <!-- Onboarding outside sign-up: pair a band or join a Circle. Opened by
+             the Home host (a waiting invite) and the tabs; follows the theme. -->
         <activity
             android:name=".ui.onboarding.OnboardingActivity"
             android:exported="false"
             android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Onboarding's gate mode, the end of sign-up: the same screen,
+             always light (ui/registration/RegistrationActivity). Opened by
+             the Home gate only. -->
+        <activity
+            android:name=".ui.onboarding.OnboardingGateActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- Verify email: every Firebase email link arrives at the exported
@@ -136,27 +148,31 @@
         <activity
             android:name=".ui.verify.VerifyEmailActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
 
         <!-- Verify your email: the Home gate sends an unverified password
              account here instead of the tabs. Not exported. -->
         <activity
             android:name=".ui.verify.VerifyRequiredActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
 
         <!-- Consent gate: opened only by the Home host, for an account with
              no consent record. -->
         <activity
             android:name=".ui.consent.ConsentRequiredActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
 
         <!-- Reset success: reached only from ResetPasswordActivity, so not exported. -->
         <activity
             android:name=".ui.reset.ResetSuccessActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
 
         <!-- ── Account information (opened from Settings; holds Delete account) -->
 
@@ -192,10 +208,18 @@
 
         <!-- ── Loading ────────────────────────────────────────────────────── -->
 
+        <!-- Welcome: once, on a fresh install, between Splash and Login -->
+        <activity
+            android:name=".ui.welcome.WelcomeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
+
         <activity
             android:name=".ui.loading.LoadingActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GuardBand.Registration" />
 
         <!-- ── Home (bottom-nav host; tabs and Settings/Notifications are Fragments) ── -->
 
@@ -217,16 +241,17 @@
                 android:value="Personal safety: watches the user's own wearable band for panic and low-battery alerts and shows them as notifications." />
         </service>
 
+        <!-- The panic alarm's Acknowledge action (Batch C1). Not exported:
+             only the app's own immutable PendingIntent reaches it. No
+             permission. -->
+        <receiver
+            android:name=".ui.notifications.PanicAckReceiver"
+            android:exported="false" />
+
         <!-- ── Change password (opened from Settings; password accounts only) ─── -->
 
 
-        <!-- ── Circle management (opened from Track's Circle switcher / sheet) ─ -->
-
-        <activity
-            android:name=".ui.circle.CircleManagementActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
+        <!-- Circle management moved to the Safety tab (2026-12-10). -->
 
     </application>
 

@@ -1,6 +1,8 @@
 package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.data.model.AlertType
+import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
@@ -59,6 +61,12 @@ data class TrackUiState(
      * card and the check-in pill.
      */
     val signal: TrackSignal = TrackSignal.Loading,
+
+    /**
+     * The shown band's panic acknowledgements, uid to time (Batch C1), handed
+     * over with the alerts: what "<name> is on it" on the stub reads.
+     */
+    val panicAcks: Map<Long, Map<String, Long>> = emptyMap(),
 
     /**
      * The signal the stub's tap put on the map, or null. While set, the
@@ -168,6 +176,17 @@ data class TrackUiState(
     val contactPromptDismissed: Boolean = false
 ) {
     /**
+     * "<name> is on it" for the stub, when its signal is a panic someone
+     * acknowledged (Batch C1); the names are the shown Circle's members.
+     */
+    val signalOnIt: OnIt?
+        get() {
+            val latest = signal as? TrackSignal.Latest ?: return null
+            if (latest.type != AlertType.PANIC) return null
+            return OnIt.of(panicAcks[latest.alert.sequenceId].orEmpty(), circleMembers)
+        }
+
+    /**
      * "Add an emergency contact" (2026-12-06): on the account's own band
      * only, since only a wearer's band texts anyone, while it has no
      * contacts, until dismissed (a dismissal lasts until the account has a
@@ -176,40 +195,11 @@ data class TrackUiState(
     val showContactPrompt: Boolean
         get() = selectedView is TrackView.Own && contactsMissing && !contactPromptDismissed
 
+    /** Each guarded band's switcher label, by view key ([TrackViews.labelsOf]). */
+    val wearerLabels: Map<String, String> get() = TrackViews.labelsOf(views)
+
     /** The Circle the account owns whose members the own view lists. */
     val ownedCircleId: String? get() = ownedCircles.firstOrNull()?.id
-
-    /**
-     * "New circle" in the switcher: the account wears a band. Only a band's
-     * owner can make a Circle (the rules check it), so a guardian with no band
-     * is never offered one.
-     */
-    val canCreateCircle: Boolean get() = views.any { it is TrackView.Own }
-
-    /**
-     * The status card's "Create a circle": the own band is showing and the
-     * account owns no Circle for it yet (after deleting its last one, say).
-     * Not while the Circles read is failing, since that says nothing.
-     */
-    val showCreateCircle: Boolean
-        get() = viewsResolved && selectedView is TrackView.Own && ownedCircles.isEmpty() && circlesError == null
-
-    /**
-     * Whose phones the own band's alerts reach (2026-12-07): the names of the
-     * Circles the account owns, on the My band view, or empty when it owns
-     * none ("No circle yet"). Null when the line is not shown: on a guarded
-     * band, before the Circles are read, or while that read is failing.
-     *
-     * Only the Circles the account **owns** for its band: being a guardian
-     * in someone else's Circle shares nothing of one's own, so two people
-     * who look out for each other need a Circle each.
-     */
-    val alertAudience: List<String>?
-        get() = if (viewsResolved && selectedView is TrackView.Own && circlesError == null) {
-            ownedCircles.map { it.name }
-        } else {
-            null
-        }
 
     /** Whether there is a position to put a marker on (D3, D4). */
     val hasFix: Boolean get() = location != null
@@ -219,7 +209,7 @@ data class TrackUiState(
      * band's position, its face and the alert pins show only while there is
      * something to follow, a panic or a tracking session under
      * [TrackViewModel.ACTIVE_WINDOW_MS] old. Otherwise the map is empty, on
-     * the default Cebu view, labelled "No active alert": it never shows a
+     * the default Cebu view, unlabelled (2026-12-11): it never shows a
      * quiet wearer's last position, which is what the wearer agreed to. The
      * two exceptions show the face alone at one alert's place, never the
      * pins: a tapped signal ([focusedSignal]) and a check-in under 30

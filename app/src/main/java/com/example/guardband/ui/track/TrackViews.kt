@@ -2,6 +2,7 @@ package com.example.guardband.ui.track
 
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.repository.CircleSelectionStore
+import com.example.guardband.utils.PersonNames
 
 /**
  * One thing Track can show: always **one band** (docs/circles.md).
@@ -56,6 +57,16 @@ object TrackViews {
         views.firstOrNull { it.key == storedKey }
             ?: views.firstOrNull { it is TrackView.Own }
             ?: views.firstOrNull()
+
+    /**
+     * The switcher's label for each guarded band, by view key (2026-12-10):
+     * its wearer's first name, with a last initial where two wearers share
+     * one ([PersonNames.shortLabels]); "" when the wearer has no stored name.
+     */
+    fun labelsOf(views: List<TrackView>): Map<String, String> {
+        val guarding = views.filterIsInstance<TrackView.Guarding>()
+        return guarding.map { it.key }.zip(PersonNames.shortLabels(guarding.map { it.circle.ownerName })).toMap()
+    }
 
     /** The Circle the account owns, whose members the own view lists; null when it owns none. */
     fun ownedCircleOf(circles: List<Circle>, myUid: String?): Circle? =

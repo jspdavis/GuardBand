@@ -10,7 +10,7 @@ import org.junit.Test
 /** Which step an account still owes, in the order the design needs. */
 class OnboardingGateTest {
 
-    private val consent = ConsentRecord(version = "1.5")
+    private val consent = ConsentRecord(version = "1.6")
 
     private fun step(
         consent: ConsentRecord? = this.consent,

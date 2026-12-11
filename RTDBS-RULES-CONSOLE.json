@@ -19,6 +19,9 @@
         "band": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{4,64}$/) && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === $uid"
         },
+        "phone": {
+          ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
+        },
         "emergency_contacts": {
           "$contactId": {
             ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
@@ -180,6 +183,35 @@
           "$other": {
             ".validate": false
           }
+        },
+        "contacts": {
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['updatedAt'])",
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "wearerName": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          },
+          "list": {
+            ".validate": "newData.hasChildren()",
+            "$index": {
+              ".validate": "$index.matches(/^[0-2]$/) && newData.hasChildren(['name','phone'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+              },
+              "phone": {
+                ".validate": "newData.isString() && newData.val().matches(/^\\+(639[0-9]{9})$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -195,27 +227,42 @@
           "updatedAt": {
             ".validate": "newData.isNumber() && newData.val() <= now"
           },
+          "by": {
+            ".validate": "newData.isString() && newData.val() === auth.uid"
+          },
           "$other": {
             ".validate": false
           }
         }
       }
     },
+    "incidentAcks": {
+      "$deviceId": {
+        ".read": "auth != null && (root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid || root.child('deviceViewers').child($deviceId).child(auth.uid).exists())",
+        "$sequenceId": {
+          "$uid": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && auth.uid === $uid && root.child('deviceViewers').child($deviceId).child($uid).exists() && root.child('devices').child($deviceId).child('history').child($sequenceId).child('type').val() === 'PANIC') || (!newData.exists() && (auth.uid === $uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
+            ".validate": "$sequenceId.matches(/^[0-9]+$/) && newData.hasChildren(['at'])",
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
     "circles": {
       "$circleId": {
-        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('bandId').isString() && root.child('devices').child(newData.child('bandId').val()).child('ownerUid').val() === auth.uid && newData.child('memberCount').val() === 1 && newData.child('members').child(auth.uid).child('role').val() === 'wearer') || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))",
-        ".validate": "newData.hasChildren(['name','ownerUid','bandId','createdAt','memberCount'])",
-        "name": {
-          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
-        },
+        ".read": "auth != null && (data.child('members').child(auth.uid).exists() || root.child('devices').child($circleId).child('ownerUid').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.child('bandId').val() === $circleId && newData.child('ownerUid').val() === auth.uid && newData.parent().parent().child('devices').child($circleId).child('ownerUid').val() === auth.uid && newData.child('memberCount').val() === 1 && newData.child('members').child(auth.uid).child('role').val() === 'wearer') || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['ownerUid','bandId','createdAt','memberCount'])",
         "ownerUid": {
           ".validate": "newData.isString()"
         },
         "bandId": {
-          ".write": "auth != null && data.parent().child('ownerUid').val() === auth.uid",
-          ".validate": "newData.isString() && newData.parent().parent().parent().child('devices').child(newData.val()).child('ownerUid').val() === auth.uid"
+          ".validate": "newData.isString() && newData.val() === $circleId"
         },
         "createdAt": {
           ".validate": "newData.isNumber() && newData.val() <= now"
@@ -235,7 +282,7 @@
         },
         "members": {
           "$uid": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists()))",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === 'guardian' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('circleId').val() === $circleId && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('createdAt').val() + 86400000 > now && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').isNumber() && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() + 1) || (data.exists() && newData.exists() && auth.uid === $uid && newData.child('role').val() === data.child('role').val()) || (data.exists() && !newData.exists() && ((auth.uid === $uid && data.parent().parent().child('ownerUid').val() !== auth.uid) || (auth.uid !== $uid && data.parent().parent().child('ownerUid').val() === auth.uid)) && newData.parent().parent().child('memberCount').val() === data.parent().parent().child('memberCount').val() - 1 && !newData.parent().parent().parent().parent().child('deviceViewers').child(data.parent().parent().child('bandId').val()).child($uid).child($circleId).exists() && newData.parent().parent().child('primaryGuardians').child('0').val() !== $uid && newData.parent().parent().child('primaryGuardians').child('1').val() !== $uid && newData.parent().parent().child('primaryGuardians').child('2').val() !== $uid && !newData.parent().parent().parent().parent().child('circlePhones').child($circleId).child($uid).exists()))",
             ".validate": "newData.hasChildren(['role','joinedAt']) && (data.exists() || $uid === auth.uid)",
             "role": {
               ".validate": "newData.val() === 'wearer' || newData.val() === 'guardian'"
@@ -256,6 +303,15 @@
               ".validate": false
             }
           }
+        },
+        "primaryGuardians": {
+          "$slot": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || (!newData.exists() && data.val() === auth.uid))",
+            ".validate": "($slot === '0' || $slot === '1' || $slot === '2') && newData.isString() && newData.parent().parent().child('members').child(newData.val()).child('role').val() === 'guardian' && ($slot === '0' || newData.parent().child('0').val() !== newData.val()) && ($slot === '1' || newData.parent().child('1').val() !== newData.val()) && ($slot === '2' || newData.parent().child('2').val() !== newData.val())"
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
@@ -268,11 +324,22 @@
         }
       }
     },
+    "circlePhones": {
+      "$circleId": {
+        ".read": "auth != null && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('circles').child($circleId).child('members').child($uid).child('role').val() === 'guardian')) || (!newData.exists() && root.child('circles').child($circleId).child('ownerUid').val() === auth.uid))",
+          ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
+        }
+      }
+    },
     "invites": {
       "$code": {
         ".read": "auth != null",
         ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('circleId').isString() && root.child('circles').child(newData.child('circleId').val()).child('ownerUid').val() === auth.uid && root.child('circles').child(newData.child('circleId').val()).child('bandId').val() === newData.child('bandId').val()) || (data.exists() && !newData.exists() && (data.child('createdBy').val() === auth.uid || root.child('circles').child(data.child('circleId').val()).child('ownerUid').val() === auth.uid)))",
-        ".validate": "$code.matches(/^[A-Z2-9]{8}$/) && newData.hasChildren(['circleId','bandId','createdBy','createdAt','expiresAt'])",
+        ".validate": "$code.matches(/^[A-Z2-9]{8}$/) && newData.hasChildren(['circleId','bandId','createdBy','createdAt','expiresAt']) && newData.child('circleId').val() === newData.child('bandId').val()",
         "circleId": {
           ".validate": "newData.isString()"
         },

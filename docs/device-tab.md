@@ -29,9 +29,9 @@ A scrolling column, top to bottom:
 |---|---|
 | **a) Header** | Avatar (Google photo, else initials, else the person icon), display name, email. What the Profile tab showed, made compact. Account information in Settings still holds the rest. |
 | **Band viewer** (2026-10-28) | The band on a turntable: drag to turn it. A still placeholder until the rendered frames exist. Visual only; the tab knows it only as a `BandViewer`. [band-viewer.md](band-viewer.md). |
-| **b) Band card** | "GuardBand" and the band's id; a status chip, **"Reporting"** or **"Last seen 5 min ago"**; battery with the alert rows' battery symbol, orange at 20% or below; the last alert (type in its colour and symbol, "5 min ago", place name); the last known position as a place name. **"No data from the band yet"** when the band has never reported. No map, no coordinates. |
+| **b) Band card** | "GuardBand" and the band's id; a status chip, **"Reporting"** or **"Last seen 5 min ago"**; battery with the alert rows' battery symbol, orange at 20% or below; the last alert (type in its colour and symbol, "5 min ago", place name); the last known position as a place name. **"No data from the band yet"** when the band has never reported. With no band worn, only **Pair a band** (`btn_device_pair`, since 2026-12-11). No map, no coordinates. |
 | **c) Connected account** | Sign-in method (Email and password, Google, or both); email Verified / Not verified; **"Emergency contacts: N, M starred"**, which switches to the Contacts tab. |
-| **d) Pair a band** | On `feature/circles-roles` (2026-12-06): opens onboarding's pair step (`OnboardingMode.PAIR`), which claims a band by its id (or, on a debug build, this phone's mock band). The **Connect** dialog it opened from 2026-11-10 (invite codes, watching someone, **My band**) is deleted; Circles replace it ([circles.md](circles.md)). |
+| **d) Pair a band** | A button **inside the band card, only while no band is worn** (2026-12-11; until then a row under the card, shown to everyone, and the card said "Coming soon"). On `feature/circles-roles` (2026-12-06): opens onboarding's pair step (`OnboardingMode.PAIR`), which claims a band by its id (or, on a debug build, this phone's mock band). The **Connect** dialog it opened from 2026-11-10 (invite codes, watching someone, **My band**) is deleted; Circles replace it ([circles.md](circles.md)). |
 | **e) How the band works** | Three plain lines: panic, double-press check-in, low battery at 20%. DESIGN: Jul. |
 
 ---
@@ -132,8 +132,8 @@ ViewModel from `BandRepository.observeBands()` through
 - `Loading`: the bands have not been read. Never seen today: the fixed band
   answers before the first frame. The card shows its spinner.
 - `Unpaired`: the account wears no band, even if it watches friends' (those
-  belong to Track's selector). The band card says "Coming soon" and hides its
-  details. Unreachable today.
+  belong to Track's selector). The band card hides its details and shows
+  Pair a band (2026-12-11; it said "Coming soon" before).
 - `Paired(bandId, band: BandCard)`: **always this today**, with the
   hard-coded band. A different band starts its card from nothing.
 
@@ -201,8 +201,10 @@ onboarding's pair step. The Connect dialog is deleted.
 With the Mock Sender on a second phone (or the same phone):
 
 - [ ] Fresh install, no band data (empty `history`): the band card reads
-      "No data from the band yet", with no chip, battery or alert. Pair a band
-      reads "Coming soon" and does nothing when tapped.
+      "No data from the band yet", with no chip, battery or alert, and no
+      Pair a band button.
+- [ ] An account with no band: the band card shows only Pair a band, which
+      opens onboarding's pair step. After pairing, the button is gone.
 - [ ] Send a check-in: within a second or so the chip reads **Reporting**
       (green), the battery shows the slider's level with its symbol, Last
       alert shows a green Check-in, "Just now", and a place name a moment

@@ -7,30 +7,46 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.EmergencyContact
+import com.example.guardband.data.repository.BandRepository
+import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.ContactRepository
+import com.example.guardband.data.repository.PhoneRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Contacts tab: the emergency-contact list with add, edit and delete (FR-06).
+ * Safety tab (2026-12-09): the up to three people the band texts when its
+ * wearer presses the panic button (FR-05, FR-06).
  *
  * The list comes from [ContactRepository.observeContacts] and is never edited
- * locally. A mutation only sends the call; the new list arrives through the
- * flow, so what is on screen is always what is stored.
+ * locally. A change only sends the call; the new list arrives through the
+ * flow, so what is on screen is always what is stored. Each change stores
+ * the private list and the band's copy in one write (the repository's job).
  *
- * The D2 bounds are checked here too, but only so the screen can refuse early
- * with a useful message. The repository is what actually enforces them — see
- * [ContactRepository] — and its verdict wins, because two devices can disagree
- * about the count and only the transaction is authoritative.
+ * The cap, the number rule and duplicates are checked here first, only so
+ * the screen can refuse early with a useful message ([ContactInput]); the
+ * repository checks again and its verdict wins.
+ *
+ * A contact is added from the phone's contacts (the system picker, no
+ * permission) or typed in; either way it goes through the same editor, which
+ * shows the number as it will be stored.
+ *
+ * Host-scoped (the Device tab reads its count, Track its emptiness), so there
+ * is one contacts listener, one band listener and one listener on the
+ * account's own number (a contact may not be it, 2026-12-10).
  */
 class ContactsViewModel(
-    private val contactRepository: ContactRepository
+    private val contactRepository: ContactRepository,
+    private val bandRepository: BandRepository,
+    private val phoneRepository: PhoneRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ContactsUiState(isLoading = true))
@@ -41,65 +57,86 @@ class ContactsViewModel(
 
     init {
         observeContacts()
+        observeBand()
+        observeOwnPhone()
     }
 
-    // ── Search and filter ─────────────────────────────────────────────────────
+    // ── Adding ────────────────────────────────────────────────────────────────
 
-    /**
-     * Updates the search query. Filtering is applied immediately in-memory via
-     * [ContactsUiState.filteredContacts]; no database call is made.
-     */
-    fun onSearchChanged(query: String) {
-        _uiState.update { it.copy(query = query) }
-    }
-
-    /**
-     * Selects a relationship chip filter. Combining with the active query is
-     * handled by [ContactsUiState.filteredContacts].
-     */
-    fun onRelationshipFilterSelected(filter: ContactRelationshipFilter) {
-        _uiState.update { it.copy(selectedRelationship = filter) }
-    }
-
-    // ── Add and edit ──────────────────────────────────────────────────────────
-
-    /** Opens the editor for a new contact. */
-    fun onAddClicked() {
+    /** "Type a number": the editor, empty. Refused, with the reason, when there is no room. */
+    fun onTypeClicked() {
+        if (refuseAdd()) return
         _events.trySend(ContactsEvent.ShowContactEditor(null))
     }
 
-    /** Opens the editor on an existing contact. Always allowed. */
+    /** "Pick from contacts": the system picker. Refused, with the reason, when there is no room. */
+    fun onPickClicked() {
+        if (refuseAdd()) return
+        _events.trySend(ContactsEvent.LaunchContactPicker)
+    }
+
+    /**
+     * The picker's answer: the contact's display name and the one number the
+     * user tapped, or nulls when they backed out. Only these two are kept,
+     * never the contact's URI or id. The editor opens on them, with the
+     * number in its stored form when it is a Philippine mobile, so the user
+     * sees it and can change either before saving.
+     */
+    fun onContactPicked(name: String?, phone: String?) {
+        if (phone.isNullOrBlank()) {
+            if (name != null) _events.trySend(ContactsEvent.ShowMessage(MSG_PICKED_NO_NUMBER))
+            return
+        }
+        _events.trySend(
+            ContactsEvent.ShowContactEditor(
+                EmergencyContact(name = name.orEmpty().trim(), phone = ContactInput.prefillPhone(phone))
+            )
+        )
+    }
+
+    /** No app on the phone answers the picker. The wording lives here with every other message. */
+    fun onPickerUnavailable() {
+        _events.trySend(ContactsEvent.ShowMessage(MSG_NO_PICKER))
+    }
+
+    /** A contact was picked but its row could not be read. */
+    fun onPickFailed() {
+        _events.trySend(ContactsEvent.ShowMessage(MSG_PICK_FAILED))
+    }
+
+    /** True, after telling the user why, when a contact cannot be added now. */
+    private fun refuseAdd(): Boolean {
+        val state = _uiState.value
+        if (state.isLoading || state.isMutating) return true
+        if (state.addBlock != null) {
+            _events.trySend(ContactsEvent.ShowMessage(MSG_CONTACTS_FULL))
+            return true
+        }
+        return false
+    }
+
+    // ── Editing ───────────────────────────────────────────────────────────────
+
+    /** A tap on a row: the editor on that contact. Always allowed, over the cap too. */
     fun onEditClicked(contact: EmergencyContact) {
         _events.trySend(ContactsEvent.ShowContactEditor(contact))
     }
 
     /**
-     * Saves what the editor dialog collected.
-     *
-     * [contactId] is blank for a new contact and the existing id for an edit.
-     * The phone is passed through as typed: the repository normalises it to
-     * E.164, and it is the only layer that decides the stored form.
+     * Saves what the editor collected. [contactId] is blank for a new contact
+     * and the stored id for an edit. The phone goes to the repository as
+     * typed; it is the only layer that decides the stored form.
      */
-    fun onEditorSubmitted(
-        contactId: String,
-        name: String,
-        phone: String,
-        relationship: String
-    ) {
-        if (_uiState.value.isMutating) return
+    fun onEditorSubmitted(contactId: String, name: String, phone: String) {
+        val state = _uiState.value
+        if (state.isMutating) return
 
-        val message = ContactInput.problemWith(name, phone, relationship)
-        if (message != null) {
-            _events.trySend(ContactsEvent.ShowMessage(message))
+        ContactInput.problemWith(name, phone, state.contacts, editingId = contactId, ownPhone = state.ownPhone)?.let {
+            _events.trySend(ContactsEvent.ShowMessage(it))
             return
         }
 
-        val contact = EmergencyContact(
-            id = contactId,
-            name = name,
-            phone = phone,
-            relationship = relationship
-        )
+        val contact = EmergencyContact(id = contactId, name = name, phone = phone)
         val isNew = contactId.isBlank()
 
         _uiState.update { it.copy(isMutating = true) }
@@ -109,55 +146,13 @@ class ContactsViewModel(
             } else {
                 contactRepository.updateContact(contact)
             }
-
             _uiState.update { it.copy(isMutating = false) }
             result
                 .onSuccess {
-                    _events.send(
-                        ContactsEvent.ShowMessage(if (isNew) MSG_CONTACT_ADDED else MSG_CONTACT_SAVED)
-                    )
+                    _events.send(ContactsEvent.ShowMessage(if (isNew) MSG_CONTACT_ADDED else MSG_CONTACT_SAVED))
                 }
                 .onFailure { _events.send(ContactsEvent.ShowMessage(messageFor(it))) }
         }
-    }
-
-    // ── Emergency designation ─────────────────────────────────────────────────
-
-    /**
-     * Toggles the emergency designation on [contact]. Contacts marked as
-     * emergency sort to the top of the list and show an "Emergency" badge.
-     * The action is immediately reversible by tapping the star again.
-     */
-    fun onEmergencyToggled(contact: EmergencyContact) {
-        if (_uiState.value.isMutating) return
-        val newValue = !contact.isEmergency
-
-        _uiState.update { it.copy(isMutating = true) }
-        viewModelScope.launch {
-            contactRepository.toggleEmergency(contact.id, newValue)
-                .also { _uiState.update { state -> state.copy(isMutating = false) } }
-                .onFailure { _events.send(ContactsEvent.ShowMessage(messageFor(it))) }
-        }
-    }
-
-    // ── Guardian card ─────────────────────────────────────────────────────────
-
-    /**
-     * The guardian card's Call button: opens the dialer on the guardian's
-     * number. Does nothing when no contact is starred; the card then shows
-     * no button to press.
-     */
-    fun onCallGuardianClicked() {
-        val guardian = _uiState.value.guardian ?: return
-        _events.trySend(ContactsEvent.Dial(guardian.phone))
-    }
-
-    /**
-     * No app on the phone can dial (a tablet, say). The wording lives here
-     * with every other message rather than in the Fragment.
-     */
-    fun onDialerUnavailable() {
-        _events.trySend(ContactsEvent.ShowMessage(MSG_NO_DIALER))
     }
 
     // ── Delete ────────────────────────────────────────────────────────────────
@@ -201,10 +196,33 @@ class ContactsViewModel(
         }
     }
 
+    /** Whether the account wears a band, for "Not on a band yet". */
+    private fun observeBand() {
+        viewModelScope.launch {
+            bandRepository.observeBands()
+                .map { BandSelection.ownBandOf(it) != null }
+                .distinctUntilChanged()
+                .collect { wears -> _uiState.update { it.copy(wearsBand = wears) } }
+        }
+    }
+
+    /**
+     * The account's own number, so the editor can refuse it early. A failed
+     * read keeps the last one: the repository checks again on every write.
+     */
+    private fun observeOwnPhone() {
+        viewModelScope.launch {
+            phoneRepository.observeOwnPhone().collect { result ->
+                result.onSuccess { phone -> _uiState.update { it.copy(ownPhone = phone) } }
+            }
+        }
+    }
+
     // ── Errors ────────────────────────────────────────────────────────────────
 
-    /** Wording for a [ContactError], shared with onboarding ([ContactInput]). */
-    private fun messageFor(error: Throwable): String = ContactInput.messageFor(error)
+    /** Wording for a failure, shared with onboarding ([ContactInput]). */
+    private fun messageFor(error: Throwable): String =
+        ContactInput.messageFor(error, hasFlaggedContact = _uiState.value.hasFlagged)
 
     companion object {
         const val MSG_CONTACT_ADDED = "Contact added."
@@ -212,18 +230,34 @@ class ContactsViewModel(
         const val MSG_CONTACT_DELETED = "Contact deleted."
 
         const val MSG_NAME_INVALID = "Enter the contact's name."
-        const val MSG_PHONE_INVALID = "Enter a valid mobile number, like 09171234567."
-        const val MSG_RELATIONSHIP_INVALID = "That relationship is too long."
+        const val MSG_NAME_TOO_LONG = "That name is too long. Keep it under 100 characters."
+        const val MSG_PHONE_INVALID = "Enter a Philippine mobile number, like 09171234567."
+        const val MSG_CONTACTS_FULL = "You can have up to 3 contacts. Remove one to add another."
+        const val MSG_DUPLICATE = "That number is already one of your contacts."
+
+        // DESIGN: Jul (wording)
+        const val MSG_SELF_PHONE = "That's your own number. Add someone who can come and help."
+
+        const val MSG_PICKED_NO_NUMBER = "That contact has no phone number."
+        const val MSG_NO_PICKER = "No app on this phone can pick a contact. Type the number instead."
+        const val MSG_PICK_FAILED = "Could not read that contact. Type the number instead."
 
         const val MSG_CONTACT_GONE = "That contact no longer exists."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
+        const val MSG_UNCONFIRMED = "Could not confirm the change. It may still save when you reconnect."
+        const val MSG_LIST_REFUSED = "This list could not be saved. Remove or edit the contact that is flagged."
         const val MSG_REFUSED = "You don't have permission to change these contacts."
         const val MSG_SESSION_EXPIRED = "You are no longer signed in. Please sign in again."
         const val MSG_GENERIC_FAILURE = "Something went wrong. Try again."
-        const val MSG_NO_DIALER = "No app on this phone can make calls."
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { ContactsViewModel(RepositoryProvider.contactRepository) }
+            initializer {
+                ContactsViewModel(
+                    RepositoryProvider.contactRepository,
+                    RepositoryProvider.bandRepository,
+                    RepositoryProvider.phoneRepository
+                )
+            }
         }
     }
 }

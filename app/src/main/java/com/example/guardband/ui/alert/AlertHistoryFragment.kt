@@ -138,29 +138,28 @@ class AlertHistoryFragment : Fragment(R.layout.fragment_alert_history) {
         historyAdapter.submitList(state.historyItems())
     }
 
+    /**
+     * The panic's status menu, by viewer (Batch C1, [PanicChoices]): Resolve
+     * is not offered to a supporting guardian, Acknowledge not to the wearer.
+     */
     private fun showStatusDialog(alert: Alert) {
         if (alert.alertType() != AlertType.PANIC) return
-        val currentStatus = alert.status
-        val options = arrayOf(
-            getString(R.string.action_status_active),
-            getString(R.string.action_acknowledge),
-            getString(R.string.action_resolve)
-        )
+        val choices = viewModel.uiState.value.statusChoices
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.dialog_update_status_title)
-            .setItems(options) { _, which ->
-                val newStatus = when (which) {
-                    0 -> AlertStatus.ACTIVE
-                    1 -> AlertStatus.ACKNOWLEDGED
-                    2 -> AlertStatus.RESOLVED
-                    else -> return@setItems
-                }
-                if (newStatus != currentStatus) {
-                    viewModel.onUpdateStatus(alert.sequenceId, newStatus)
-                }
+            .setItems(choices.map { getString(labelOf(it)) }.toTypedArray()) { _, which ->
+                val choice = choices.getOrNull(which) ?: return@setItems
+                if (choice == StatusChoice.ACTIVE && alert.status == AlertStatus.ACTIVE) return@setItems
+                viewModel.onStatusChoice(alert.sequenceId, choice)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun labelOf(choice: StatusChoice): Int = when (choice) {
+        StatusChoice.ACTIVE -> R.string.action_status_active
+        StatusChoice.ACKNOWLEDGE -> R.string.action_acknowledge
+        StatusChoice.RESOLVE -> R.string.action_resolve
     }
 
     private fun handleEvent(event: AlertEvent) {

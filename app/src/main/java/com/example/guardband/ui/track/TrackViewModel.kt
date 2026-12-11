@@ -360,25 +360,16 @@ class TrackViewModel(
         observeLatest()
     }
 
-    /** Manage Circle: the guarded Circle, or the one the account owns. */
+    /** Manage Circle (on the Safety tab): the guarded Circle, or the one the account owns. */
     fun onManageCircleClicked() {
         val circleId = _uiState.value.membersCircleId ?: return
-        _events.trySend(TrackEvent.OpenCircleManagement(circleId))
+        _events.trySend(TrackEvent.OpenCircleOnSafety(circleId))
     }
 
     /** Manage one of the Circles the account owns, from the switcher on its own band. */
     fun onManageOwnedCircleClicked(circleId: String) {
         if (_uiState.value.ownedCircles.none { it.id == circleId }) return
-        _events.trySend(TrackEvent.OpenCircleManagement(circleId))
-    }
-
-    /**
-     * "New circle" (switcher) or "Create a circle" (status card): only for an
-     * account that wears a band, since only a band's owner can make one.
-     */
-    fun onNewCircleClicked() {
-        if (!_uiState.value.canCreateCircle) return
-        _events.trySend(TrackEvent.OpenCreateCircle)
+        _events.trySend(TrackEvent.OpenCircleOnSafety(circleId))
     }
 
     /**
@@ -431,7 +422,13 @@ class TrackViewModel(
      * The pins are re-chosen ([AlertPinSelector]); an open label whose pin is
      * no longer among them closes.
      */
-    fun onAlertsChanged(alerts: List<Alert>, loaded: Boolean = true, failed: Boolean = false) {
+    fun onAlertsChanged(
+        alerts: List<Alert>,
+        loaded: Boolean = true,
+        failed: Boolean = false,
+        panicAcks: Map<Long, Map<String, Long>> = emptyMap()
+    ) {
+        if (panicAcks != _uiState.value.panicAcks) _uiState.update { it.copy(panicAcks = panicAcks) }
         pinSource = forShownBand(alerts)
         alertsLoaded = loaded
         alertsFailed = failed

@@ -69,10 +69,10 @@ class TrackViewModelCircleTest {
 
 
     /** The account's own Circle, for its own band. */
-    private val owned = Circle(id = "c-own", name = "My Circle", ownerUid = me, memberCount = 2, bandId = "band-me")
+    private val owned = Circle(id = "c-own", ownerName = "Me Myself", ownerUid = me, memberCount = 2, bandId = "band-me")
 
     /** A Circle the account guards: someone else's band. */
-    private val guarded = Circle(id = "c-ana", name = "Ana's Circle", ownerUid = "uid-ana", memberCount = 3, bandId = "band-ana")
+    private val guarded = Circle(id = "c-ana", ownerName = "Ana Cruz", ownerUid = "uid-ana", memberCount = 3, bandId = "band-ana")
 
     private val ana = CircleMember(uid = "uid-ana", displayName = "Ana Reyes", role = CircleRole.WEARER, deviceId = "band-ana")
     private val meAsGuardian = CircleMember(uid = me, displayName = "User A", role = CircleRole.GUARDIAN, isCurrentUser = true)
@@ -464,8 +464,8 @@ class TrackViewModelCircleTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(TrackEvent.OpenCircleManagement(owned.id), TrackEvent.OpenCircleManagement(guarded.id)),
-            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+            listOf(TrackEvent.OpenCircleOnSafety(owned.id), TrackEvent.OpenCircleOnSafety(guarded.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleOnSafety>()
         )
     }
 
@@ -476,12 +476,12 @@ class TrackViewModelCircleTest {
         s.vm.onManageCircleClicked()
         advanceUntilIdle()
 
-        assertTrue(s.events.none { it is TrackEvent.OpenCircleManagement })
+        assertTrue(s.events.none { it is TrackEvent.OpenCircleOnSafety })
     }
 
     @Test
     fun `the own band offers a Manage for every Circle it owns, and only those`() = runTest {
-        val second = owned.copy(id = "c-own-2", name = "Work")
+        val second = owned.copy(id = "c-own-2")
         val s = setUp(circles = listOf(owned, second, guarded))
         assertEquals(listOf(owned, second), s.vm.uiState.value.ownedCircles)
         assertEquals(owned.id, s.vm.uiState.value.ownedCircleId)
@@ -491,30 +491,14 @@ class TrackViewModelCircleTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(TrackEvent.OpenCircleManagement(second.id)),
-            s.events.filterIsInstance<TrackEvent.OpenCircleManagement>()
+            listOf(TrackEvent.OpenCircleOnSafety(second.id)),
+            s.events.filterIsInstance<TrackEvent.OpenCircleOnSafety>()
         )
     }
 
     @Test
-    fun `a wearer can make a new Circle, a guardian with no band cannot`() = runTest {
-        val wearer = setUp()
-        assertTrue(wearer.vm.uiState.value.canCreateCircle)
-        wearer.vm.onNewCircleClicked()
-        advanceUntilIdle()
-        assertEquals(listOf<TrackEvent>(TrackEvent.OpenCreateCircle), wearer.events)
-
-        val guardian = setUp(ownBand = null, circles = listOf(guarded))
-        assertFalse(guardian.vm.uiState.value.canCreateCircle)
-        guardian.vm.onNewCircleClicked()
-        advanceUntilIdle()
-        assertTrue(guardian.events.isEmpty())
-    }
-
-    @Test
-    fun `the own band with no Circle offers Create a Circle, and deleting the last one brings it back`() = runTest {
+    fun `the own band stays on screen when its Circle is deleted`() = runTest {
         val s = setUp()
-        assertFalse(s.vm.uiState.value.showCreateCircle)
 
         s.circles.deleteCircle(owned.id)
         advanceUntilIdle()
@@ -522,47 +506,7 @@ class TrackViewModelCircleTest {
         val state = s.vm.uiState.value
         assertEquals(TrackView.Own("band-me"), state.selectedView)
         assertTrue(state.ownedCircles.isEmpty())
-        assertTrue(state.showCreateCircle)
         assertEquals(WearerStatus.NO_REPORTS, state.wearerStatus)
-    }
-
-    @Test
-    fun `Create a Circle is never offered on a guarded band or when the Circles read failed`() = runTest {
-        val s = setUp(circles = listOf(guarded))
-        assertTrue(s.vm.uiState.value.showCreateCircle)
-        s.vm.onViewSelected(guarded.id)
-        assertFalse(s.vm.uiState.value.showCreateCircle)
-
-        s.vm.onViewSelected(TrackView.Own("band-me").key)
-        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
-        advanceUntilIdle()
-        assertFalse(s.vm.uiState.value.showCreateCircle)
-    }
-
-    @Test
-    fun `My band says which Circles its alerts go to, only the ones the account owns`() = runTest {
-        val second = owned.copy(id = "c-own-2", name = "Work")
-        val s = setUp(circles = listOf(owned, guarded, second))
-
-        assertEquals(listOf("My Circle", "Work"), s.vm.uiState.value.alertAudience)
-
-        // Ana's Circle is guarded, not shared: it never receives this band's alerts.
-        s.vm.onViewSelected(guarded.id)
-        assertNull(s.vm.uiState.value.alertAudience)
-    }
-
-    @Test
-    fun `My band with no Circle of its own says so, even while guarding someone`() = runTest {
-        val s = setUp(circles = listOf(guarded))
-        assertEquals(emptyList<String>(), s.vm.uiState.value.alertAudience)
-    }
-
-    @Test
-    fun `the audience line waits for a good Circles read`() = runTest {
-        val s = setUp()
-        s.circles.circlesFlow.value = Result.failure(CircleError.Network)
-        advanceUntilIdle()
-        assertNull(s.vm.uiState.value.alertAudience)
     }
 
     @Test
@@ -810,7 +754,7 @@ class TrackViewModelCircleTest {
 
     @Test
     fun `a band chosen elsewhere opens the stored Circle when two show that band`() = runTest {
-        val second = guarded.copy(id = "c-ana-2", name = "Ana's other Circle")
+        val second = guarded.copy(id = "c-ana-2")
         val s = setUp(circles = listOf(owned, guarded, second))
         assertTrue(s.vm.uiState.value.selectedView is TrackView.Own)
 

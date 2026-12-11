@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1205 JVM unit tests (all passing on 2026-12-07), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-07.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1417 JVM unit tests on `feature/single-circle` (all passing on 2026-12-10), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-10. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 426 of 426 on this branch.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -36,6 +36,9 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `mvp-checkpoint` (+ `-local-backup`, `-phone`) | Instructor-assigned checkpoint that must stay **strict MVP** (Login, Register, Forgot Password, Change Password, Dashboard). Kept separate so it doesn't mix with product work. |
 | `mvvm-jedd`, `ishi` | Individual teammates' working branches |
 | `feature/firebase-auth` | Cut from `mvvm-main`. Firebase Auth + the `users/{uid}` profile. |
+| `feature/safety-tab` | Cut from `mvvm-main` after the Circles merge (2026-12-09). The Safety tab: three contacts, the picker, the band's copy (`devices/{band}/contacts`) and notice 1.6. Not merged, not pushed; it must stay mergeable on its own as the fallback for `feature/single-circle`. |
+| `feature/single-circle` | Cut from the tip of `feature/safety-tab` (2026-12-10). One Circle per band, primary guardians, the user's phone number, the panic alarm. Batches A, B and C1 and the docs (to `132efd2`); device-tested by James and **pushed to `origin` on 2026-12-10** for team testing, not merged. Its rules (database-rules.md §13 to §15) **are published**, confirmed 2026-12-10, so builds older than this branch lose Circle creation and some pairing. C2 (escalation) and a real band cancel signal wait for a decision. See "Single Circle" below. **Merged into `mvvm-main` on 2026-12-11** with `feature/ui-design` (not pushed yet). |
+| `feature/ui-design` | Cut from the tip of `feature/single-circle` (2026-12-10). UI design fixes and screens built from Jul's Stitch mockups. Layout and styling work; data, rules and permissions are not its job. Committed as `19f91df` and **merged into `mvvm-main` on 2026-12-11**, bringing `feature/single-circle` with it (not pushed yet). |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -78,20 +81,27 @@ com/example/guardband/
 │   ├── FirebaseProvider.kt     the one FirebaseAuth / FirebaseDatabase instance
 │   └── RepositoryProvider.kt   manual wiring; swap implementations here
 ├── ui/
-│   ├── splash/         Splash → Home if signed in, else Login (2 s countdown)
+│   ├── registration/   RegistrationActivity: sign-up's screens extend it, always light (see "Dark mode")
+│   ├── splash/         Splash → Home if signed in, else Welcome on a fresh install, else Login (2 s countdown)
+│   ├── welcome/        WelcomeActivity: once per phone, signed out, before Login (WelcomePrefs; 2026-12-10)
+│   │                 WelcomeIllustrationView draws its picture (map circle, rim, AI-generated face pins;
+│   │                 WelcomeIllustrationGeometry, pure); the map is OpenStreetMap data, credited on screen
 │   ├── auth/           GoogleIdTokenProvider + GoogleIdTokenResult (the only androidx.credentials users)
 │   ├── avatar/         AvatarPhoto (pure: which Google photo, if any) + AvatarImage (the Coil binder);
 │   │                 the Device tab's avatar, photo or initials (Track's avatar was removed 2026-10-19)
-│   ├── login/          Google only since 2026-12-05: picture on a green hero, bottom sheet with the Google button
+│   ├── login/          Google only since 2026-12-05: picture in a bubble on the green hero, "Continue with" and a
+│   │                 square Google button (Stitch mockup, 2026-12-11)
 │   │                 (ui/signup/, the old sign-up Contacts, Consent and Welcome screens, was deleted
 │   │                 2026-12-06: a new account meets the consent gate, then onboarding)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
-│   │                 no consent record, or one older than 1.5, to (sign-up's layout, relabelled);
+│   │                 no consent record, or one older than 1.6, to (sign-up's layout, relabelled);
 │   │                 ConsentGate (pure) decides
 │   ├── onboarding/     after consent, behind the Home gate: role (wearer or guardian), pair a band,
 │   │                 then (linear, never gate steps) an optional Circle with its code and optional
-│   │                 emergency contacts (wearer, gate mode), or join one. OnboardingMode GATE / PAIR
-│   │                 (Device tab: pair only, no Circle) / JOIN / CREATE (Track's New Circle)
+│   │                 emergency contacts (wearer, gate mode), or join one; the gate mode ends on "You're all
+│   │                 set" (OnboardingScreen.DONE, 2026-12-11). OnboardingMode GATE / PAIR
+│   │                 (Device tab: pair only, no Circle) / JOIN / CREATE (Track's New Circle);
+│   │                 the gate mode runs as OnboardingGateActivity, always light
 │   ├── invite/         JoinLinkActivity: the /join App Link, which holds an invite code
 │   ├── reset/          New Credentials, opened by the App Link in a reset email (no request screen
 │   │                 since 2026-12-05: a dead link leads back to Login);
@@ -113,10 +123,16 @@ com/example/guardband/
 │   │                 BandStatus + OsmdroidConfig (pure helpers; see "Track and map")
 │   │                 BandMarkerFace (pure: photo or initials) + BandMarkerIcon (draws the band's marker)
 │   ├── circle/         CircleManagementActivity: rename, invite code, members, leave (a guardian) or
-│   │                 delete (the owner)
-│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): search, relationship filter chips (in memory, ContactsUiState.filteredContacts),
-│   │                 add/edit dialog, the Emergency star, delete (trash icon or long-press the row);
-│   │                 the Assigned guardian card on top (first starred contact; Call opens the dialer).
+│   │                 delete (the owner). **Deleted on `feature/single-circle`**: the Safety tab manages
+│   │                 the one Circle there
+│   ├── contacts/       Safety tab ("Contacts" until 2026-12-05; names in code still say contacts): three
+│   │                 pills, one section at a time (SafetySection, SafetyPanels; 2026-12-11): Circles,
+│   │                 Contacts, Watching; HomeViewModel.safetySection asks for one. Contacts: at most
+│   │                 three (SafetyContactRules), Pick from contacts (PhoneContactPicker, no permission) or
+│   │                 Type a number into one editor (First and Last name over the one stored name, ContactNames), delete (the
+│   │                 row's more menu or a long-press), a reason on
+│   │                 each row the band does not text. (Search, relationship, the Emergency star and the
+│   │                 Assigned guardian card were removed 2026-12-09.)
 │   │                 No roles: everyone gets the same three tabs (rolled back 2026-11-02)
 │   ├── alert/          AlertHistoryFragment (pushed from Track's See all): latest status + incident history;
 │   │                 AlertViewModel is host-scoped and also feeds Track's recent-alerts panel;
@@ -138,7 +154,8 @@ com/example/guardband/
 │   │                 danger zone (DeleteAccountViewModel)
 │   ├── changelog/      ChangelogActivity, opened from Settings; Changelog.entries is the progress log
 │   └── notifications/  pushed from Track's bell: the inbox, the band's non-tracking alerts by day with place
-│                     names (NotificationsViewModel, Fragment-scoped, its own history subscription). Also the opt-in alert watch:
+│                     names (NotificationsViewModel, Fragment-scoped, its own history subscription),
+│                     filtered by chips: All, Panic, Check-in, Low battery (InboxFilter, 2026-12-11). Also the opt-in alert watch:
 │                     AlertNotificationsActivity (the switch, opened from Settings),
 │                     AlertWatchService (foreground service, one listener per band in AlertWatchTargets)
 │                     + AlertWatch (start/stop), AlertNotifier (channels, wording, one tap intent per band),
@@ -191,7 +208,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 - **A reset email's link opens in the app, not a browser,** and there is **no typed verification code** — see "Email links and password accounts" below. Nothing like `otpPlain` or `pendingPassword` is ever written.
 - **No PII in logs.** Never log a uid, an email, a token or Firebase error text.
 - **Never overwrite `app/google-services.json` from another branch,** and don't touch it, `.firebaserc` or any signing config as a side effect of other work.
-- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-12-07 the Console runs the Circles and roles ruleset** (database-rules.md §12, the stripped file of `7d779f7`), confirmed live by the team that day; no agent diffed the Console text. The A+ text of 2026-11-04 (§9) is the last earlier text on record. `RTDBS-RULES-CONSOLE.json` is the stripped copy: change the `.md`, then regenerate the JSON with `tools/rules-tests/strip.mjs`, never by hand. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. The `devices/` block was world-readable and world-writable before; the live ruleset closes it (a band writes only its own id, signed in anonymously; reads go to the band, its owner and its Circles' guardians). **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
+- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-12-07 the Console runs the Circles and roles ruleset** (database-rules.md §12, the stripped file of `7d779f7`), confirmed live by the team that day; no agent diffed the Console text. **Since 2026-12-10 it runs `feature/single-circle`'s** (§13 to §15, the stripped file of `5e855ac`), published by James and confirmed that day, also not diffed. The A+ text of 2026-11-04 (§9) is the last earlier text on record. `RTDBS-RULES-CONSOLE.json` is the stripped copy: change the `.md`, then regenerate the JSON with `tools/rules-tests/strip.mjs`, never by hand. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. The `devices/` block was world-readable and world-writable before; the live ruleset closes it (a band writes only its own id, signed in anonymously; reads go to the band, its owner and its Circles' guardians). **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
 
 ## Google sign-in
 
@@ -295,21 +312,25 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 ```
 /users/{uid}/name
 /users/{uid}/email
-/users/{uid}/emergency_contacts/{pushId}/{name, phone, relationship}
+/users/{uid}/emergency_contacts/{pushId}/{name, phone}   (older records may still hold relationship, emergency)
 /users/{uid}/consent/{accepted, acceptedAt, version}
 /users/{uid}/photoUrl          (2026-12-03: the Google photo link, https only)
 /users/{uid}/role              (wearer or guardian: a UI hint, never trusted by a rule)
 /users/{uid}/band              (the one band this account wears; must be a band it owns)
 ```
 
-`photoUrl`, `role` and `band` are covered by notice 1.5.
+`photoUrl`, `role` and `band` are covered by notice 1.5. **The band's copy** of
+the contacts, `devices/{band}/contacts` (`BandContactsCopy`: up to three
+`{name, phone}` and the wearer's first name), is written in the same update as
+every contact change and every pairing (`ContactWritePlan`), readable by the
+band and its owner only; notice 1.6 covers it ([docs/database-rules.md](docs/database-rules.md) §12.1).
 
 - **There is no `location`.** It was a city or region typed at sign-up, and it was dropped with the sign-up revamp: the band's GPS is the real location, and a stale self-reported city on the Track chip was worse than nothing. The field, its sign-up step and its Profile/Track rows are gone — don't reintroduce it without deciding what reads it.
-- **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. `relationship` is optional and stored as `""` when blank.
-- **No minimum, no upper cap** (2026-12-06). The cap was 3 until 2026-10-13, then 10, then removed; the minimum of 1 went once contacts stopped being a sign-up step (notice 1.5), so the last contact can be deleted and the list can be empty. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so existing callers compile; `MIN_CONTACTS`, `canDeleteContact`, `ContactError.MinimumContacts` and the Safety tab's "n of 1 minimum" notice are gone. FR-05 and FR-06 in the FRS ask for no minimum. Security Rules **cannot** enforce counts (RTDB rules cannot count children), so any bound brought back has to live in the repository.
-- **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. The `emergency` flag (2026-10-23) does not change that: it only sorts the contact to the top and badges it, and notice 1.2 says exactly that. If it ever decides who the band texts, the notice changes with it.
+- **`phone` is always E.164.** `InputValidator.normalizePhoneToE164` is the only thing that decides the stored form: it takes `09XXXXXXXXX`, `639XXXXXXXXX` and `+639XXXXXXXXX` and stores all three as `+639XXXXXXXXX`, and it accepts any other number that is already valid E.164 (`+` and 8–15 digits), stored as typed. It strips spaces, hyphens, parentheses and dots first. ViewModels pass the phone through **untouched** — normalising in a screen would mean two places could disagree. **The Safety tab is stricter** (2026-12-09): `SafetyContactRules` accepts Philippine mobiles only, stored `+639XXXXXXXXX`, no two alike; `InputValidator` is left for the old paths. There is no `relationship` any more; an old record's is dropped by its next rewrite.
+- **At most three, no minimum** (2026-12-09). `SafetyContactRules.MAX_CONTACTS` (3) counts what is stored: an account holding more from before can edit and delete but not add. The band texts the first three valid ones (`BandContactsCopy.select`); every other row says why it is not texted. The last contact can be deleted and the list can be empty. The private list's rules **cannot** count children; the band's copy is capped by its fixed keys `0`-`2`. `InputValidator.MAX_CONTACTS` (`Int.MAX_VALUE`) is kept only so old callers compile.
+- **No "other" (non-emergency) contacts yet, deliberately.** Everything under `emergency_contacts` is someone the band texts, and the Privacy Notice gives that as *the entire reason* the numbers are collected. Storing contacts the band never texts needs a stated purpose first, then the notice, `CONSENT_VERSION` and the notice's version changed in the same commit. (The `emergency` star, which only sorted and badged, was removed on 2026-12-09.)
 - **Every mutation is a transaction** on the `emergency_contacts` node, not a write to one child, so each check (the contact still exists) commits with its change. It mattered most while there were count bounds; there are none now.
-- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip for now (gate mode only): one button, "Skip for now" with none and "Continue" with some, both to Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. It reuses the Safety tab's dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
+- **Contacts are added on the Safety tab, or in onboarding's optional contacts step** (2026-12-06). The old sign-up step that required them is gone. A wearer meets the onboarding step after the optional create step, by Done on the invite or Skip (gate mode only): one button, "Skip" with none and "Continue" with some, both to "You're all set", then Track; no minimum. It is **not** a Home gate step and stores nothing about itself, so no existing account is sent to it. Its Add contact opens the Safety tab's editor, which offers "Choose from phone contacts" (the same picker); it reuses the Safety tab's cap, dialogs (`ui/contacts/ContactDialogs`), checks and wording (`ui/contacts/ContactInput`) and rows (`ContactAdapter`, remove only): there is one contact-entry implementation, keep it that way. Leaving it by Skip or Continue writes Track's prompt dismissal (`ContactPromptPrefs`), so the prompt is not shown straight after; it returns under its usual rule. A wearer with none sees a dismissible prompt on Track. [docs/circles.md](docs/circles.md) §3 and §14; [docs/signup-flow.md](docs/signup-flow.md) is the history.
 - **Consent is recorded, not just collected.** `recordConsent` (the consent gate's Agree) writes `accepted`, a server `acceptedAt` and `UserProfileRepository.CONSENT_VERSION` in one write. Bump the version whenever `label_signup_consent_statement` changes what is being agreed to. `finalizeSignUp`, the old sign-up's atomic profile + contacts + consent write, shares its builder and has no caller left; it goes with the password code.
 - **`saveProfile` merges, never replaces.** It `updateChildren`s its three fields. A `setValue` on `users/{uid}` would delete every emergency contact under it.
 - **Reads:** contacts come from a `callbackFlow` over a `ValueEventListener` and the list is never edited locally, so what is on screen is what is stored. The profile is a one-shot suspend read (`fetchProfile`); the Device tab's header falls back to the session's values when the record is missing or the read fails. Track reads no profile at all and has had no avatar since 2026-10-19; its band marker shows the session's Google photo or initials ("Track and map"). RTDB disk persistence is **not** enabled.
@@ -348,7 +369,7 @@ Privacy Notice must say the same.
    moment when the data is gone and nothing says why. The marker keeps the
    `band` link for step 4 (`markDeletionPending(uid, keepBand)`).
 4. **Wipe the band's reports** (2026-12-06): `devices/{band}/latest`,
-   `history` and the kept link, in one write
+   `history`, `contacts` (the band's copy, 2026-12-09) and the kept link, in one write
    (`BandRepository.wipeOwnBandReports`). The rules allow it only to the
    band's owner while the marker is there. Guard: `reportsWiped`.
 5. **Delete the Auth user.**
@@ -454,10 +475,11 @@ task cleared).
   (2026-12-07): the create step after pairing is optional and linear. A pending deletion always wins. Provisioning has already finished
   on every sign-in path by then: it runs inside
   `signInWithGoogle`, before it returns.
-- **A missing record, or one older than 1.5, triggers it** (2026-12-06).
+- **A missing record, or one older than 1.6, triggers it** (2026-12-06; 1.6 since 2026-12-10).
   `ConsentGate.needsConsent(record)` is `record == null ||
-  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.5"`
-  (notice 1.5 changed what other people can see), compared as numbers; an
+  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.6"`
+  (notice 1.5 changed what other people can see, 1.6 put the contacts on the
+  band), compared as numbers; an
   unreadable version counts as older. The account agrees once; Agree rewrites
   the record at `CONSENT_VERSION`. Raise `MINIMUM_VERSION` only when existing
   accounts must agree again, never above `CONSENT_VERSION`. A node without
@@ -609,7 +631,7 @@ The band (or the mock sender) PUTs to the RTDB REST API, and Security Rules vali
 
 `data/model/Alert.kt` mirrors it and `data/repository/AlertParser.kt` reads it — see "Alert data" below for how. Check the field names against the deployed Security Rules before relying on them.
 
-**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once) and Delete account's deletion of its own band's `latest` and `history` ("Account deletion"). **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
+**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once), the owner's copy of the contacts (`devices/{band}/contacts`, 2026-12-09, written with every contact change and pairing) and Delete account's deletion of its own band's `latest`, `history` and `contacts` ("Account deletion"). **The phone never sends an SMS** (no `SEND_SMS`): the band texts its copy of the contacts, as [docs/mock-sender-and-receiver.md](docs/mock-sender-and-receiver.md) §10 specifies. **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
 
 ## Alert data
 
@@ -789,7 +811,7 @@ leaving Track; and a **check-in under 30 minutes old with a location**
 that check-in does not come back by itself (`bandOnMap` covers all three).
 Low battery is tap-only. Alert places are already on the sheet's rows, so
 neither shows anything new. The re-centre button goes to `mapLocation`. Otherwise the map is empty on the default Cebu
-view with "No active alert", and the camera returns there each time the map
+view, with no label (its "No active alert" was removed 2026-12-11), and the camera returns there each time the map
 stops being active, so it never sits over a quiet wearer's last position.
 This is deliberate: it matches what the wearer agreed to and keeps Track
 from being a live-location view. (The `track_status_idle` cover that hid
@@ -972,7 +994,8 @@ Profile. Four things are easy to break:
 - **It is the account's own band.** `DevicePairing` is `Loading`, `Unpaired`
   or `Paired`, from `RepositoryProvider.bandRepository` through
   `BandSelection.ownBandOf` (the band it *wears*; guarded bands belong to
-  Track). No band means Unpaired: there is no demo band. "Pair a band" opens
+  Track). No band means Unpaired: there is no demo band. "Pair a band", a
+  button in the band card shown only while Unpaired (2026-12-11), opens
   onboarding's pair step (`OnboardingMode.PAIR`); the first account to claim
   a band id owns it (no proof yet). The id is for display only. No band
   nickname: new stored data needs the notice first.
@@ -1011,7 +1034,8 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
 > [docs/circles.md](docs/circles.md). The rules: [docs/database-rules.md](docs/database-rules.md) §12.
 
 Circles and roles (`feature/circles-roles`, 2026-12-06) replace the 3 Dec
-Circles and the 10 Nov watchers.
+Circles and the 10 Nov watchers. **`feature/single-circle` changes this
+section's model; see "Single Circle" below,** which wins where they differ.
 
 - **A Circle belongs to one wearer and that wearer's band.** The wearer
   pairs a band (`devices/{id}/ownerUid`, write-once, first account wins) and
@@ -1102,6 +1126,56 @@ check-in; only the band does (see "Firebase data contract").
   "Track and map". Its 30 minutes are `ACTIVE_WINDOW_MS`, on the same ticker.
 - **It ages on the existing ticker**, worded with the alert rows' plurals.
 
+## Single Circle (`feature/single-circle`, 2026-12-10)
+
+> [docs/circles.md](docs/circles.md) §17; the rules
+> [docs/database-rules.md](docs/database-rules.md) §13 to §15 (published
+> 2026-12-10); the alarm [docs/notifications.md](docs/notifications.md) §9
+> and its limits §10.
+
+The product is for parents and their children. On this branch:
+
+- **One Circle per band, its id the band's id, no name.** Pairing creates
+  it in the claim's write; the Home gate creates a missing one in the
+  background (`ensureOwnCircle`), never as a gate step. Re-pairing ends the
+  old band's Circle. No create step, New Circle, rename, Manage Circle or
+  Delete Circle; the **Safety tab** manages it (guardians, Primary, Remove,
+  invites made only on a tap; a guardian's view has Leave and Stop being
+  primary). It is named after the wearer's first name (`PersonNames`).
+- **Up to three primary guardians** (`circles/{band}/primaryGuardians/0..2`),
+  set by the wearer only. Leaving or removal clears the slot in the same
+  write.
+- **Phone numbers** (optional, both roles): `users/{uid}/phone`, and a
+  guardian's copy for the wearer only at `circlePhones/{band}/{uid}`, all
+  rewritten in one write (`PhoneWritePlan`). Notice 1.6 covers it (not
+  deployed).
+- **The panic alarm** (Batch C1): a primary guardian's phone rings for a
+  PANIC on a guarded band, through the alert watch. `PanicAlertDecider`
+  (pure, every row tested) decides; `PanicAlarmReconciler` (pure) latches a
+  stopped alarm and caps the sound at 5 minutes; `AlertWatchService.BandAlarm`
+  applies it; `AlarmPlayer` loops the phone's alarm sound on the **alarm
+  stream, never touching a volume**; channel `alert_panic_alarm` (high,
+  insistent, repeating vibration; private, "New band alert" on the lock
+  screen). It stops on Acknowledge (own, or any primary's), on opening the
+  incident on that phone, on a Resolved **whose `by` is the wearer or a
+  current primary**, and at 30 minutes. A supporting guardian's Acknowledge
+  never stops a primary's alarm. Never a full-screen intent or a DND
+  override: both need a permission.
+- **Acknowledge** writes `incidentAcks/{band}/{seq}/{uid}` (`{ at }`, a
+  guardian's, for a PANIC only). From the notification it is a broadcast to
+  the unexported `PanicAckReceiver`, so it works **without unlocking**: it
+  marks the panic in `PanicAlarmSignals` first (the alarm stops at once),
+  then writes. Screens show "<first name> is on it" (`OnIt`), "A guardian is
+  on it" for a name not found. Resolved is hidden from supporting guardians
+  (`PanicChoices`, UI only). Every status write carries `by` (the writer's
+  uid, checked by the rules); a status with no `by` never ends the alarm.
+- **Clean-up is best effort:** a guardian's acknowledgements are deleted
+  after its leave or removal (3 s read, deletes not awaited) and never block
+  it; Delete account's band step deletes every entry it could read.
+- **Debug only:** the Mock Sender's **Test alarm** (`TestAlarm`, 5 s, real
+  channel, nothing sent). The release dex has no trace of it, and the
+  release manifest still has exactly seven permissions.
+
 ## Alert notifications
 
 > The design, the rules, the channels, the permissions and the device
@@ -1127,7 +1201,8 @@ pairing and roles.
   listeners; no band posts nothing.
 - **The wording never carries a location, a person's name, the photo or the
   device id.** A guarded band's alert names its **Circle**, in the private
-  text only. Every alert is `VISIBILITY_PRIVATE` with a public version that
+  text only (on `feature/single-circle`, the wearer's first name: Circles
+  have no name there). Every alert is `VISIBILITY_PRIVATE` with a public version that
   says only "New band alert", and one shared status-bar icon
   (`ic_stat_alert`). Each band has its own notification tag (a hash of its id). **The panic channel is
   silent** (one short vibration, no heads-up), because the wearer may be next
@@ -1204,13 +1279,30 @@ every start, because AppCompat keeps it in memory only.
   no chip and turns white on the dark map (see "Track and map"). See
   [docs/osmdroid.md](docs/osmdroid.md) §4.8.
 - The status bar follows: `surface_bg`, with `@bool/theme_light_status_bar`
-  for its icons. The green login and onboarding screens are the brand in both modes.
+  for its icons.
+- **Sign-up is always light (2026-12-11).** Splash, Welcome, Login, Loading,
+  the consent and verification gates, the email-link screens, the join
+  link's hand-off and onboarding's gate mode extend
+  `ui/registration/RegistrationActivity`, which sets the Activity's night
+  mode to "no" in `attachBaseContext`, **before** `super` (any later and
+  AppCompat recreates the Activity, which sets it again: a loop). Their
+  manifest theme, `Theme.GuardBand.Registration` (Login's extends it), makes
+  the starting window white from `registration_window_bg`, which has no
+  night value. Onboarding's gate mode is its own class,
+  `OnboardingGateActivity` (`OnboardingActivity.intent` picks it), because
+  the Intent cannot be read that early; onboarding opened from a tab, the
+  Home host and everything after it follow the theme, **except the Home
+  gate's cover** (`fl_home_gate`, between consent and onboarding): its
+  content, `view_home_gate.xml`, is inflated from
+  `RegistrationActivity.lightContext`, and `HomeActivity` keeps the status
+  bar white while it shows.
 
 ## UI workflow (agent vs. designer)
 - Figma is the visual source of truth and is owned by Jul. The agent does not need the wireframes pasted in.
 - The agent builds: layout skeletons with stable snake_case view IDs, binding to state, buttons and click handlers, state/event plumbing, strings in strings.xml, and accessibility labels. It uses theme tokens only.
 - The agent does NOT: tune spacing, colors, typography, or icons beyond placeholders. Mark such spots with `<!-- DESIGN: Jul -->`.
 - Each screen's KDoc lists its view IDs so the layout XML can be restyled without touching logic.
+- **On `feature/ui-design` the Stitch mockups are the source of truth, and the agent implements them**: spacing, colour, type, corner radii and icons included. A `<!-- DESIGN: Jul -->` marker is removed once its spot matches a mockup and stays everywhere else. Data, rules, permissions and dependencies are still out of scope there.
 
 ## Changing the launcher icon
 

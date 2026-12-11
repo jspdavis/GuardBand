@@ -154,15 +154,15 @@ class AlertNotifierTest {
         }
     }
 
-    // ── A guarded Circle's band (2026-12-06) ─────────────────────────────────
+    // ── Another wearer's band (2026-12-06; their first name since 2026-12-10) ─────────────────────────────────
 
     @Test
-    fun `a guarded band's alert names its Circle in the private text only`() {
+    fun `a guarded band's alert names its wearer in the private text only`() {
         AlertType.entries.filter { it != AlertType.TRACKING_UPDATE }.forEachIndexed { i, type ->
-            notifier.post(alert(type, seq = i + 1L).copy(deviceId = "band-ana"), circleName = "Ana's Circle")
+            notifier.post(alert(type, seq = i + 1L).copy(deviceId = "band-ana"), wearerName = "Ana")
             val n = posted(i + 1L, deviceId = "band-ana")
 
-            assertTrue(n.words(), n.words().contains("Ana's Circle"))
+            assertTrue(n.words(), n.words().contains("Ana"))
             assertFalse(n.words(), n.words().contains("Your band"))
             val public = checkNotNull(n.publicVersion).words()
             assertFalse(public, public.contains("Ana"))
@@ -171,9 +171,18 @@ class AlertNotifierTest {
     }
 
     @Test
+    fun `a guarded band whose wearer has no name says Wearer, never Your band`() {
+        notifier.post(alert(AlertType.LOW_BATTERY, seq = 5).copy(deviceId = "band-ana"), wearerName = null, guarded = true)
+        val n = posted(5, deviceId = "band-ana")
+
+        assertTrue(n.words(), n.words().contains("Wearer's band"))
+        assertFalse(n.words(), n.words().contains("Your band"))
+    }
+
+    @Test
     fun `two bands at the same sequence keep both notifications`() {
         notifier.post(alert(AlertType.PANIC, seq = 12))
-        notifier.post(alert(AlertType.CHECKIN, seq = 12).copy(deviceId = "band-ana"), circleName = "Ana's Circle")
+        notifier.post(alert(AlertType.CHECKIN, seq = 12).copy(deviceId = "band-ana"), wearerName = "Ana")
 
         assertEquals(2, shadowOf(system).allNotifications.size)
         assertEquals(AlertNotifier.CHANNEL_PANIC, posted(12).channelId)
@@ -216,7 +225,7 @@ class AlertNotifierTest {
     /** 2026-12-06: Alert history opens on the band that alerted, not Track's last one. */
     @Test
     fun `a tap carries the band the alert was read from`() {
-        notifier.post(alert(AlertType.PANIC).copy(deviceId = "spoofed"), bandId = "band-ana", circleName = "Ana's Circle")
+        notifier.post(alert(AlertType.PANIC).copy(deviceId = "spoofed"), bandId = "band-ana", wearerName = "Ana")
 
         assertEquals("band-ana", posted(deviceId = "band-ana").tapBand())
     }
@@ -224,7 +233,7 @@ class AlertNotifierTest {
     @Test
     fun `two bands' alerts open their own band`() {
         notifier.post(alert(AlertType.PANIC, seq = 1))
-        notifier.post(alert(AlertType.PANIC, seq = 2), bandId = "band-ana", circleName = "Ana's Circle")
+        notifier.post(alert(AlertType.PANIC, seq = 2), bandId = "band-ana", wearerName = "Ana")
 
         val own = posted(1)
         val ana = posted(2, deviceId = "band-ana")
@@ -255,7 +264,7 @@ class AlertNotifierTest {
 
     @Test
     fun `the band id is never in the words`() {
-        notifier.post(alert(AlertType.PANIC), bandId = "band-ana", circleName = "Ana's Circle")
+        notifier.post(alert(AlertType.PANIC), bandId = "band-ana", wearerName = "Ana")
         val n = posted(deviceId = "band-ana")
 
         assertFalse(n.words().contains("band-ana"))

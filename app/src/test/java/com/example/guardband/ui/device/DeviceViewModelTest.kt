@@ -9,6 +9,7 @@ import com.example.guardband.testing.FakeAlertRepository.Companion.alert
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeBandSelectionStore
+import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.FakeBandRepository.Companion.watcher
 import com.example.guardband.testing.FakeBandRepository.Companion.wearer
 import com.example.guardband.testing.FakeUserProfileRepository
@@ -19,7 +20,10 @@ import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.contacts.ContactsUiState
 import com.example.guardband.ui.track.BandStatus
 import com.example.guardband.ui.track.Elapsed
+import com.example.guardband.data.repository.PhoneError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -49,6 +53,8 @@ class DeviceViewModelTest {
 
     private val selection = FakeBandSelectionStore()
 
+    private val phones = FakePhoneRepository()
+
     /**
      * Built, then run up to idle, so the band list (and the profile read)
      * have landed as they would before the first frame on a phone.
@@ -67,7 +73,8 @@ class DeviceViewModelTest {
         ),
         profiles,
         bands,
-        selection
+        selection,
+        phones
     ).also { settle() }
 
     private fun settle() = mainDispatcherRule.dispatcher.scheduler.advanceUntilIdle()
@@ -92,8 +99,8 @@ class DeviceViewModelTest {
         nowMillis = nowMillis
     )
 
-    private fun contact(id: String, emergency: Boolean = false) =
-        EmergencyContact(id = id, name = "Contact $id", phone = "+639171234567", isEmergency = emergency)
+    private fun contact(id: String, phone: String = "+639171234567") =
+        EmergencyContact(id = id, name = "Contact $id", phone = phone)
 
     // ── Pairing ───────────────────────────────────────────────────────────────
 
@@ -379,28 +386,26 @@ class DeviceViewModelTest {
     }
 
     @Test
-    fun `contacts are counted, with how many are starred`() {
+    fun `contacts are counted`() {
         val vm = viewModel()
 
         vm.onContactsChanged(
-            ContactsUiState(contacts = listOf(contact("a", emergency = true), contact("b"), contact("c")))
+            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+639171234568"), contact("c", "+639171234569")))
         )
 
-        assertEquals(ContactsSummary.Counted(total = 3, starred = 1), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
     }
 
     @Test
-    fun `the count is of every contact, not the search's slice`() {
+    fun `the count is of every stored contact, texted or not`() {
         val vm = viewModel()
 
         vm.onContactsChanged(
-            ContactsUiState(
-                contacts = listOf(contact("a", emergency = true), contact("b", emergency = true)),
-                query = "nobody matches this"
-            )
+            // The second is a landline and the third a duplicate: neither is texted, both count.
+            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+6322345678"), contact("c")))
         )
 
-        assertEquals(ContactsSummary.Counted(total = 2, starred = 2), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
     }
 
     @Test
@@ -418,7 +423,7 @@ class DeviceViewModelTest {
 
         vm.onContactsChanged(ContactsUiState(contacts = listOf(contact("a")), loadFailed = true))
 
-        assertEquals(ContactsSummary.Counted(total = 1, starred = 0), vm.uiState.value.contacts)
+        assertEquals(ContactsSummary.Counted(total = 1), vm.uiState.value.contacts)
     }
 
     // ── Sign-in method and verification ───────────────────────────────────────
@@ -524,5 +529,89 @@ class DeviceViewModelTest {
 
     private companion object {
         const val BAND_ID = FakeBandRepository.BAND_ID
+    }
+
+    // ── Your phone number (2026-12-10) ───────────────────────────────────────
+
+    private fun kotlinx.coroutines.test.TestScope.eventsOf(vm: DeviceViewModel): List<DeviceEvent> {
+        val seen = mutableListOf<DeviceEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { seen += it } }
+        return seen
+    }
+
+    @Test
+    fun `the row shows the number the Safety tab's ViewModel already holds`() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.ownPhone)
+
+        vm.onContactsChanged(ContactsUiState(ownPhone = "+639171234567"))
+        assertEquals("+639171234567", vm.uiState.value.ownPhone)
+    }
+
+    @Test
+    fun `a tap opens the editor on the stored number`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onContactsChanged(ContactsUiState(ownPhone = "+639171234567"))
+        vm.onPhoneRowClicked()
+        assertEquals(listOf<DeviceEvent>(DeviceEvent.ShowPhoneEditor("+639171234567")), events)
+    }
+
+    @Test
+    fun `Save stores a new number and says so`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onPhoneSubmitted("0917 123 4567")
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("+639171234567"), phones.saved)
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_PHONE_SAVED), events.last())
+        assertFalse(vm.uiState.value.isSavingPhone)
+    }
+
+    @Test
+    fun `an invalid or unchanged number writes nothing`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onContactsChanged(ContactsUiState(ownPhone = "+639171234567"))
+
+        vm.onPhoneSubmitted("+14155550123")
+        vm.onPhoneSubmitted("09171234567")
+        vm.onPhoneSubmitted("")
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>(null), phones.saved) // only the blank one: a removal
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_PHONE_INVALID), events.first())
+    }
+
+    @Test
+    fun `Remove deletes a stored number, and is a no-op with none`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onPhoneRemoveClicked()
+        advanceUntilIdle()
+        assertTrue(phones.saved.isEmpty())
+
+        vm.onContactsChanged(ContactsUiState(ownPhone = "+639171234567"))
+        vm.onPhoneRemoveClicked()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>(null), phones.saved)
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_PHONE_REMOVED), events.last())
+    }
+
+    @Test
+    fun `a failed save is worded by its kind`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        phones.saveResult = Result.failure(PhoneError.Unconfirmed)
+        vm.onPhoneSubmitted("09171234567")
+        advanceUntilIdle()
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_PHONE_UNCONFIRMED), events.last())
+
+        phones.saveResult = Result.failure(PhoneError.Network)
+        vm.onPhoneSubmitted("09171234567")
+        advanceUntilIdle()
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_NO_CONNECTION), events.last())
     }
 }

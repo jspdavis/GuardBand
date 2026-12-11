@@ -1,30 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Sign-up final screen: Consent.
+    The consent step (ConsentRequiredActivity, which relabels the title and
+    the two buttons), from the Stitch mockup consent_privacy: a centred
+    title, two disclosures with filled icon circles, the statement on the
+    checkbox, the notice link under it, and Decline / Agree as a pair.
 
-    Deliberately outside the step indicator: the user has finished the three
-    steps and this is the commit point. Back is the BACK pill at the bottom
-    rather than view_signup_step_header.
-
-    This is where the account is actually created: createAccount() then
-    finalizeSignUp(), so abandoning any earlier step leaves nothing behind.
+    The layout keeps sign-up's name and ids: the statement, the checkbox and
+    the notice button are the ones CONSENT_VERSION refers to.
     btn_signup_consent_create stays disabled until the box is ticked.
-
-    Visual design from Jehan's consent mock-up (f34487b), carried onto this
-    screen so the one that records consent is the one that looks right.
 -->
-<!-- DESIGN: Jul -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/surface_bg"
     tools:context=".ui.consent.ConsentRequiredActivity">
 
-    <!-- Scrolls only when it has to (large font scale, small screen); otherwise
-         fillViewport keeps the content centred and the checkbox at the bottom. -->
+    <!-- Scrolls only when it has to (large font scale, small screen);
+         otherwise fillViewport keeps the content centred, as in the mockup. -->
     <ScrollView
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -34,151 +28,125 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <androidx.constraintlayout.widget.ConstraintLayout
+        <LinearLayout
+            android:id="@+id/ll_signup_consent_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingStart="32dp"
-            android:paddingTop="24dp"
-            android:paddingEnd="32dp">
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/page_margin"
+            android:paddingTop="@dimen/consent_padding_vertical"
+            android:paddingBottom="@dimen/spacing_lg">
 
-            <!-- ── Centre content ───────────────────────────────────────── -->
-
-            <LinearLayout
-                android:id="@+id/ll_signup_consent_content"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/tv_signup_consent_title"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                app:layout_constraintBottom_toTopOf="@id/progress_signup_consent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintVertical_bias="0.4">
+                android:accessibilityHeading="true"
+                android:gravity="center"
+                android:text="@string/label_signup_consent_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                android:textColor="@color/brand_primary_dark"
+                tools:targetApi="28" />
 
-                <TextView
-                    android:id="@+id/tv_signup_consent_title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_signup_consent_title"
-                    android:textAppearance="@style/TextAppearance.GuardBand.HeadlineSmall"
-                    android:textColor="@color/brand_green_dark"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_signup_consent_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:gravity="center"
+                android:text="@string/label_signup_consent_subtitle"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
 
-                <TextView
-                    android:id="@+id/tv_signup_consent_subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/label_signup_consent_subtitle"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="14sp" />
+            <!-- Disclosure 1: the band's location -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xl"
+                android:orientation="horizontal">
 
-                <!-- Info row 1: the band's location -->
+                <ImageView
+                    android:layout_width="@dimen/icon_circle_size"
+                    android:layout_height="@dimen/icon_circle_size"
+                    android:background="@drawable/bg_icon_circle_filled"
+                    android:contentDescription="@null"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_map_pin"
+                    app:tint="@color/on_primary" />
+
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="top"
-                    android:orientation="horizontal">
+                    android:layout_marginStart="@dimen/spacing_md"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_marginTop="2dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_map_pin"
-                        app:tint="@color/brand_green_dark" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <TextView
+                        android:id="@+id/tv_signup_consent_location_title"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:text="@string/label_signup_consent_location_title"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                        <TextView
-                            android:id="@+id/tv_signup_consent_location_title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/label_signup_consent_location_title"
-                            android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_signup_consent_location_desc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="@string/label_signup_consent_location_desc"
-                            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/tv_signup_consent_location_desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="@string/label_signup_consent_location_desc"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
                 </LinearLayout>
+            </LinearLayout>
 
-                <!-- Info row 2: emergency contacts -->
+            <!-- Disclosure 2: emergency contacts -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_lg"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="@dimen/icon_circle_size"
+                    android:layout_height="@dimen/icon_circle_size"
+                    android:background="@drawable/bg_icon_circle_filled"
+                    android:contentDescription="@null"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_group"
+                    app:tint="@color/on_primary" />
+
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:gravity="top"
-                    android:orientation="horizontal">
+                    android:layout_marginStart="@dimen/spacing_md"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_marginTop="2dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_group"
-                        app:tint="@color/brand_green_dark" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <TextView
+                        android:id="@+id/tv_signup_consent_contacts_title"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:text="@string/label_signup_consent_contacts_title"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
-                        <TextView
-                            android:id="@+id/tv_signup_consent_contacts_title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/label_signup_consent_contacts_title"
-                            android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_signup_consent_contacts_desc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="@string/label_signup_consent_contacts_desc"
-                            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/tv_signup_consent_contacts_desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="@string/label_signup_consent_contacts_desc"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
                 </LinearLayout>
             </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/progress_signup_consent"
                 style="@style/Widget.AppCompat.ProgressBar"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginBottom="16dp"
-                android:indeterminateDrawable="@drawable/bg_spinner_gradient"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="@dimen/spacing_lg"
+                android:indeterminateTint="@color/brand_primary"
                 android:visibility="gone"
-                app:layout_constraintBottom_toTopOf="@id/cb_signup_consent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
                 tools:visibility="visible" />
 
             <!-- The statement is the checkbox's own label, so tapping the text
@@ -190,119 +158,82 @@
                  single-control reading above. -->
             <com.google.android.material.checkbox.MaterialCheckBox
                 android:id="@+id/cb_signup_consent"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineSpacingExtra="2dp"
-                android:paddingStart="8dp"
+                android:layout_marginTop="@dimen/spacing_xl"
+                android:paddingStart="@dimen/spacing_sm"
                 android:paddingEnd="0dp"
                 android:text="@string/label_signup_consent_statement"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                app:layout_constraintBottom_toTopOf="@id/btn_signup_consent_privacy"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent" />
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                app:buttonTint="@color/brand_primary" />
 
             <!-- The notice itself, opened in the browser. A hosted page rather
                  than an in-app screen, so somebody who has uninstalled GuardBand
                  can still read what they agreed to. Its URL is
-                 HostedPages.privacyNotice. -->
+                 HostedPages.privacyNotice. Indented to line up with the
+                 statement, as in the mockup. -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_signup_consent_privacy"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginStart="@dimen/consent_link_indent"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:minHeight="48dp"
+                android:paddingHorizontal="@dimen/spacing_sm"
                 android:text="@string/btn_signup_consent_privacy"
-                android:textColor="@color/brand_green_dark"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent" />
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_primary_dark" />
+        </LinearLayout>
     </ScrollView>
 
-    <!-- ── Bottom buttons: BACK and GET STARTED ─────────────────────────── -->
-
+    <!-- Decline (outlined) and Agree (filled), side by side. Agree and Retry
+         share the second slot: render() shows exactly one. Retry resumes at
+         the write. -->
     <LinearLayout
         android:id="@+id/ll_signup_consent_buttons"
         android:layout_width="0dp"
-        android:layout_height="56dp"
-        android:layout_marginStart="24dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="48dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/page_margin"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:layout_marginBottom="@dimen/consent_padding_vertical"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <androidx.cardview.widget.CardView
-            android:id="@+id/cv_signup_consent_back"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_signup_back"
+            style="@style/Widget.GuardBand.Button.PillOutlined"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="8dp"
+            android:layout_height="@dimen/button_pill_height"
+            android:layout_marginEnd="@dimen/spacing_xs"
             android:layout_weight="1"
-            app:cardBackgroundColor="@android:color/transparent"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="6dp"
-            app:cardMaxElevation="12dp">
+            android:text="@string/cd_back" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_signup_back"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_retry_gradient"
-                android:fontFamily="@font/poppins_extralight"
-                android:text="@string/cd_back"
-                android:textAllCaps="true"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                app:backgroundTint="@null"
-                app:strokeWidth="0dp" />
-        </androidx.cardview.widget.CardView>
-
-        <!-- Create and Retry share this slot: render() shows exactly one.
-             Retry resumes at the write, so a failed profile write never
-             re-creates the account. -->
-        <androidx.cardview.widget.CardView
-            android:id="@+id/cv_signup_consent_create"
+        <FrameLayout
+            android:id="@+id/fl_signup_consent_create"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            app:cardBackgroundColor="@android:color/transparent"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="6dp"
-            app:cardMaxElevation="12dp">
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_signup_consent_create"
+                style="@style/Widget.GuardBand.Button.Pill"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_signup_continue"
+                android:layout_height="@dimen/button_pill_height"
                 android:enabled="false"
-                android:fontFamily="@font/poppins_extralight"
-                android:text="@string/btn_get_started"
-                android:textAllCaps="true"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                app:backgroundTint="@null"
-                app:strokeWidth="0dp" />
+                android:text="@string/btn_get_started" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_signup_consent_retry"
+                style="@style/Widget.GuardBand.Button.Pill"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_signup_continue"
-                android:fontFamily="@font/poppins_extralight"
+                android:layout_height="@dimen/button_pill_height"
                 android:text="@string/btn_alert_retry"
-                android:textAllCaps="true"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                android:visibility="gone"
-                app:backgroundTint="@null"
-                app:strokeWidth="0dp" />
-        </androidx.cardview.widget.CardView>
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

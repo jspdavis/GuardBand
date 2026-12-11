@@ -17,6 +17,8 @@ import com.example.guardband.R
 import com.example.guardband.ui.alert.AlertHistoryAdapter
 import com.example.guardband.ui.alert.AlertTimeStyle
 import com.example.guardband.ui.alert.AlertUiState
+import com.google.android.material.chip.ChipGroup
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -33,7 +35,14 @@ import kotlinx.coroutines.launch
  * unchanged. Times are shown relative ("5 min ago") because inbox rows are
  * not grouped under a day heading that supplies the date context.
  *
+ * **Filter chips** (2026-12-11): All, Panic, Check-in, Low battery
+ * ([NotificationsViewModel.filter]) narrow the loaded list; a day left with
+ * no alert loses its heading, and a filter with nothing in it says so.
+ *
  * View ids: ib_notifications_back, tv_notifications_title,
+ * hsv_notifications_filter, cg_notifications_filter,
+ * chip_notifications_filter_all, chip_notifications_filter_panic,
+ * chip_notifications_filter_checkin, chip_notifications_filter_low_battery,
  * notifications_progress, notifications_error_view,
  * notifications_error_message, notifications_retry_button,
  * notifications_list, tv_notifications_empty.
@@ -46,6 +55,8 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     private lateinit var btnRetry: Button
     private lateinit var recyclerView: RecyclerView
     private lateinit var tvEmpty: TextView
+    private lateinit var filterRow: View
+    private lateinit var filterGroup: ChipGroup
 
     private val viewModel: NotificationsViewModel by viewModels { NotificationsViewModel.Factory }
 
@@ -67,11 +78,18 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         recyclerView.adapter = adapter
 
+        filterRow   = view.findViewById(R.id.hsv_notifications_filter)
+        filterGroup = view.findViewById(R.id.cg_notifications_filter)
+        filterGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            checkedIds.firstOrNull()?.let(::filterOf)?.let(viewModel::onFilterSelected)
+        }
+
         btnRetry.setOnClickListener { viewModel.onRetryClicked() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect(::render)
+                combine(viewModel.uiState, viewModel.filter, ::Pair)
+                    .collect { (state, filter) -> render(state, filter) }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -81,22 +99,56 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         }
     }
 
-    private fun render(state: AlertUiState) {
+    private fun render(state: AlertUiState, filter: InboxFilter) {
         progressBar.visibility = if (state.isLoading) View.VISIBLE else View.GONE
 
         val error = state.errorMessage
         errorView.visibility = if (error != null) View.VISIBLE else View.GONE
         if (error != null) tvErrorMessage.text = error
 
-        val empty = state.emptyMessage
-        tvEmpty.visibility = if (!state.isLoading && error == null && empty != null) View.VISIBLE else View.GONE
-        if (empty != null) tvEmpty.text = empty
-
-        val showList = !state.isLoading && error == null && empty == null
-        recyclerView.visibility = if (showList) View.VISIBLE else View.GONE
+        // There are alerts to filter: the chips show, whatever is selected.
+        val hasAlerts = !state.isLoading && error == null && state.emptyMessage == null
+        filterRow.visibility = if (hasAlerts) View.VISIBLE else View.GONE
+        val chipId = chipOf(filter)
+        if (filterGroup.checkedChipId != chipId) filterGroup.check(chipId)
 
         // historyItems() groups the non-tracking history under day headings.
-        adapter.submitList(state.historyItems())
+        val items = state.historyItems(include = filter::matches)
+        val empty = when {
+            state.isLoading || error != null -> null
+            state.emptyMessage != null -> state.emptyMessage
+            items.isEmpty() -> getString(emptyTextOf(filter))
+            else -> null
+        }
+        tvEmpty.visibility = if (empty != null) View.VISIBLE else View.GONE
+        if (empty != null) tvEmpty.text = empty
+
+        val showList = hasAlerts && items.isNotEmpty()
+        recyclerView.visibility = if (showList) View.VISIBLE else View.GONE
+        adapter.submitList(items)
+    }
+
+    private fun filterOf(chipId: Int): InboxFilter? = when (chipId) {
+        R.id.chip_notifications_filter_all -> InboxFilter.ALL
+        R.id.chip_notifications_filter_panic -> InboxFilter.PANIC
+        R.id.chip_notifications_filter_checkin -> InboxFilter.CHECKIN
+        R.id.chip_notifications_filter_low_battery -> InboxFilter.LOW_BATTERY
+        else -> null
+    }
+
+    private fun chipOf(filter: InboxFilter): Int = when (filter) {
+        InboxFilter.ALL -> R.id.chip_notifications_filter_all
+        InboxFilter.PANIC -> R.id.chip_notifications_filter_panic
+        InboxFilter.CHECKIN -> R.id.chip_notifications_filter_checkin
+        InboxFilter.LOW_BATTERY -> R.id.chip_notifications_filter_low_battery
+    }
+
+    /** All never reaches here with nothing: the inbox's own empty state covers it. */
+    private fun emptyTextOf(filter: InboxFilter): Int = when (filter) {
+        InboxFilter.ALL -> R.string.label_notifications_empty
+        InboxFilter.PANIC -> R.string.label_notifications_filter_empty_panic
+        InboxFilter.CHECKIN -> R.string.label_notifications_filter_empty_checkin
+        InboxFilter.LOW_BATTERY -> R.string.label_notifications_filter_empty_low_battery
     }
 
     private fun handleEvent(event: NotificationsEvent) {

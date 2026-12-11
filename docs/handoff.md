@@ -1,124 +1,77 @@
 # Handoff
 
-**As of 2026-12-07 · `feature/circles-roles` is merged into `mvvm-main`,
-and both are pushed · the source holds 1205 unit tests, **all passing**,
-and `lintDebug` has no errors · the Circles and roles rules are live and the
-old nodes are deleted · plus the Wi-Fi band prototype in `firmware/`.
-`main` is at `fb057d6`, behind `origin/mvvm-main`; it is James's to move.**
+**As of 2026-12-10 · work is on `feature/single-circle`, pushed to
+`origin` on 2026-12-10 for the team to test, not merged · UI work from
+Jul's Stitch mockups goes on `feature/ui-design`, cut from its tip ·
+`feature/safety-tab` (its base) is not pushed as a branch, but its commits
+are on `origin` as part of `feature/single-circle` · `mvvm-main` is at the
+Circles merge, `4ab17ae`, pushed · plus the Wi-Fi band
+prototype in `firmware/`. `main` is at `fb057d6`, behind
+`origin/mvvm-main`; it is James's to move.**
 
-**Open on 2026-12-05, from Circles (3 Dec), kept for the record.** Items 1,
-3, 4 and 5 were settled by `feature/circles-roles` (rules published,
-notice 1.5, Delete account's Circle steps, the live rules recorded in
-database-rules.md §12); item 2 is still open (circles.md §15). Details in
-§3, "Next steps".
-1. **Publish the rules (Jul).** The rules files close three Circle holes and
-   the watcher hole (5 Dec, emulator-tested); nothing is published.
-   [`database-rules.md`](database-rules.md) §11 says what to check first.
-2. **A claimed band belongs to whoever claims its id first** (Jul and
-   jspdavis).
-3. **The Privacy Notice does not cover Circles** or the Google photo link now
-   stored in the database, and `CONSENT_VERSION` is still `"1.4"`.
-4. **Delete account leaves Circle data behind** (memberships, indexes, invite
-   codes, `device_owners`).
-5. **No record of what rules are live.**
+**`feature/single-circle` (2026-12-10, device-tested by James, nothing
+broken found):** the product is for parents and their children. One Circle
+per band, made at pairing and managed on the Safety tab; up to three
+**primary guardians**; optional phone numbers (a guardian's shared with the
+wearer only); and the **panic alarm** for primary guardians, with
+Acknowledge ("<name> is on it") from the app or the locked notification.
+Batches A, B and C1 and the docs (to `132efd2`); 1417 JVM tests, lint
+clean, release manifest at seven permissions, rules emulator 426 of 426.
+Read [`circles.md`](circles.md) §17 and [`notifications.md`](notifications.md)
+§9 and §10 (the known limits) first.
 
-**`feature/circles-roles` (2026-12-06, merged into `mvvm-main` 2026-12-07):** Circles
-and roles replace the 3 Dec Circles and the watchers; [`circles.md`](circles.md)
-has the design, the rollout and the two-phone test. Decided there:
-`devices/{id}/ownerUid` **stays write-once**, so a new owner can never read
-the previous wearer's history. A band whose owner deleted their account, or
-that changes hands, is **re-provisioned with a new identity** (a new
-anonymous uid) and paired again; it is never released. Batch 3 (committed
-2026-12-06): Track is one band at a time and status first, the map
-only during a panic or tracking (circles.md §10); the alert watch covers
-each guarded Circle's band (§11); Delete account removes Circles, the
-band's shared records and, after the marker, the band's `latest`/`history`
-(§12; the owner-wipe rule and the anonymous and payload tightening are in
-the rules files, emulator-tested, live since 2026-12-07: database-rules.md §12);
-accounts on consent older than 1.5 agree again
-(§13); Clear history is gone. A tapped alert notification opens Alert
-history on the band that alerted (§11). **Known limitation:** while Track
-shows a guarded band, the Device tab's own-band card keeps its last values
-until Track is back on "My band", because the tab has no listener of its own and
-reads what the alert screens read. Batch 4 removed the watcher code, the
-unused Connect dialog and the old sign-up screens. **Fixes from the
-two-phone device test (2026-12-07):** a removed guardian stops seeing the
-band at once (the app had kept the last alert list; the rules were right);
-invite codes read `XXXX-XXXX` everywhere and the join field adds the hyphen;
-an expiry emulator case and the corrected §8 step; the owner deletes a
-Circle and a wearer makes more from Track; a Circle is never made
-automatically or required (the Device tab's Pair a band had made one); the
-map is always shown, empty unless there is an alert to follow; the
-status card is replaced by the signal stub (the band's latest check-in or
-alert, tapped to show it on the map; the no-Circle prompt is off Track
-until a later pass). **The last notes (2026-12-07):** only the owner sees
-or manages the invite code, deleting a Circle asks twice, a check-in under
-30 minutes old is on the map without a tap, and a member is never offered a
-second join (no rule change: emulator cases prove the rules already refuse
-it; circles.md §8, "Checks for the last notes"). **The close-out
-(2026-12-07):** a guardian who leaves may rejoin with the same code while
-it is live, and the owner's removal or Regenerate cuts it off (kept as
-built, documented, tests added); the owner cannot leave or hand a Circle
-over, and Manage Circle and the first delete dialog now say why
-(circles.md §16; not built). **Hosting was deployed on 2026-12-07**: `/join`
-answers, and notice 1.5 is live, ahead of the rules it describes (item 1
-above). **The rows below describe this branch**, not `mvvm-main`.
+**Before a teammate tests it:**
+- **The rules are live:** [`database-rules.md`](database-rules.md) §13
+  to §15, published by James and confirmed on 2026-12-10 (the stripped
+  file of `5e855ac`; not diffed by an agent). **Builds older than this
+  branch now lose** Circle creation, renaming and pairing for a wearer
+  with a Circle (§13.3), so every teammate installs this branch to test.
+  Whether the old Circle nodes were deleted (§13.3 step 2) is not
+  recorded.
+- **Notice 1.6 is not deployed**, but `CONSENT_VERSION` and the minimum are
+  `1.6`: every account agrees again once.
+- Each guardian phone turns on **Settings → Alert notifications**; the alarm
+  reaches only a phone whose alert watch is running.
+- The checklist is [`notifications.md`](notifications.md) §9 (checks 13 to
+  20) plus the setup in [`circles.md`](circles.md) §17.
 
-**Open on `feature/circles-roles`, for the next pass (2026-12-07):**
-- **A wearer with no Circle has no prompt to make one.** The status card's
-  Create a Circle went with the card. The only way is the switcher: tap the
-  "My band ▾" pill (1), then **New Circle** (2), which opens the create
-  step; a name and Create make it (3 taps and typing from Track). Nothing on
-  Track says a Circle is missing, and the pill reads as a band picker, so a
-  new wearer is unlikely to look there. The data for a prompt is still
-  computed (`TrackUiState.alertAudience`, `showCreateCircle`).
-- **A guardian cannot see that a band is alive, or its current battery.**
-  Track no longer shows last seen or battery, and the Device tab shows only
-  the account's own band. What is left for a guarded band: each alert row
-  (Track's sheet, Alert history) shows that alert's battery and time, the
-  signal stub shows how long ago the last non-tracking alert was, and a
-  **LOW_BATTERY** alert (row, stub, notification) at 20%. A quiet band
-  sends nothing, so silence cannot be told from a dead band (FR-09 tracking
-  is post-alert only). Tracking updates carry battery but are hidden from
-  every list.
-- **The stub reads the 100-entry window** (circles.md §10, "Nothing
-  recent"). With the Mock Sender's 5 s tracking, a panic leaves that window
-  after about 8 minutes of tracking, and the stub then shows "Nothing
-  recent" while the band is still tracking. The firmware's 60 s interval
-  keeps it in the window for 100 minutes, longer than the 30-minute
-  session. `bandPanic` (the bubble's View incident) has the same window;
-  the Incident view reads its own query.
-- **The branch's rules are live** (confirmed 2026-12-07): the Console holds
-  the ruleset of `7d779f7`, invite expiry included (database-rules.md §12).
-  Recorded on the team's word; no agent diffed the Console. The rollout is
-  finished (circles.md §7): the earlier rules were saved outside the repo
-  and the old nodes deleted (2026-12-07).
-- **The owner can lower `memberCount` without removing anyone** (found
-  2026-12-07, not changed). `memberCount`'s third `.write` branch lets the
-  owner write count − 1 on its own, so an owner could make room past the
-  10-member cap in their own Circle (read from the rule text; there is no
-  emulator case for it). **Low risk:** only a Circle's owner can do it, and
-  only to their own Circle. Refusing it (require a member record removed
-  in the same write) is a tightening for a later rules update, with
-  emulator cases and a look at how the owner's removal write is shaped.
-- **Possible future work: ownership transfer, a co-admin, multi-wearer
-  Circles.** None is built: a Circle is built on its owner's band, so
-  each needs the Circle's admin separated from the band's owner, every
-  owner check in the rules changed, the viewer grants handled when a
-  wearer leaves, and a full retest (circles.md §16 lists it). Today the
-  owner's only way out is Delete Circle.
+**Open on `feature/single-circle`:**
+- **C2, escalation** (a supporting guardian alerted after 120 s with no
+  Acknowledge): designed, not built; waits for James's word.
+- **A real cancel signal from the band** (planned 2026-12-10, under
+  discussion, not started). Today the band's 5 s cancel sends a `CHECKIN`,
+  which SCHEMA.md v1.0 cannot tell from a double-press, so guardians'
+  alarms keep ringing (a check-in can be forced, so it never ends a panic).
+  It needs a schema change agreed with the firmware, the firmware, the Mock
+  Sender's `BandButtonDecoder`, the rules' payload check and the alarm's
+  decision ([`notifications.md`](notifications.md) §10).
+- **Known limits of the alarm** ([`notifications.md`](notifications.md)
+  §10): no push, so only a running alert watch is reached; the volume is
+  the phone's alarm volume; no full-screen alarm or Do Not Disturb override
+  (both need a permission); the 5-minute cap is timed in the app and may
+  run late on a sleeping phone.
+- **Carried from `feature/circles-roles`, still true:** a guardian cannot
+  see that a quiet band is alive or its battery; the signal stub reads the
+  100-entry window; the owner can lower `memberCount` alone; the Device
+  tab's own-band card keeps its last values while Track shows a guarded
+  band (§5, "Notes kept from earlier headers").
 
-Also still open from before:
-- **Hosting:** deployed 2026-12-07 from this branch (notice 1.5, `/join`,
-  `assetlinks.json` matching the repo).
-- **Decide how the sender phone gets in, before the December demo.** The Mock
-  Sender's launcher icon was deleted on 28 Nov, so the phone that plays the
-  band needs a signed-in, verified, consented account
-  ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1, §3 item 5).
-- **Phone checks only partly re-run:** band claim (Google sign-in, pairing and
-  claiming confirmed 24 Nov; the rest of
-  [`device-pairing.md`](device-pairing.md) §9 not) and the map pass (the items
-  needing a moving band, [`osmdroid.md`](osmdroid.md) §8).
+**`feature/safety-tab` (2026-12-09 to 10, device-tested):** the Safety tab
+holds **at most three** contacts, added by **Pick from contacts** (the
+system picker; the contact list is never read) or by typing; the
+relationship field, search, filters, the Emergency star and the Assigned
+guardian card are gone. Every contact change also writes **the band's
+copy** (`devices/{band}/contacts`: up to three Philippine mobiles and the
+wearer's first name), which the band texts from on a panic; a contact the
+band will not text says why. Pairing writes the copy, a re-pair clears the
+old band's, Delete account wipes it. The Mock Sender reads the copy as its
+band and shows the panic SMS it would send (debug only; nothing is sent).
+The rules for the copy are published ([`database-rules.md`](database-rules.md)
+§12.1). **Notice 1.6** covers it and is **not deployed**:
+`CONSENT_VERSION` and `ConsentGate.MINIMUM_VERSION` are both `1.6`, so every
+account agrees again once ([`privacy-and-consent.md`](privacy-and-consent.md)
+§2). The parked `SmsPanicSender` is deleted: the band texts, the phone never
+does.
 
 Run `git status -sb` and `git log origin/mvvm-main -1` before trusting any
 hash here.
@@ -164,12 +117,12 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | Area | What exists |
 |---|---|
 | **Accounts** | Google sign-in only (since 5 Dec). **On this branch** a first sign-in meets the consent screen, then **onboarding**: a role ("I wear a GuardBand" or "I look out for someone"), then for a wearer pairing a band, an **optional** Circle and its invite (Skip for now; a Circle is never required or made automatically, since 7 Dec), then an **optional emergency contacts step** (Skip for now or Continue, no minimum, not a gate), for a guardian joining one ([`circles.md`](circles.md) §3). Emergency contacts are no longer required at sign-up, and the old sign-up Contacts, Consent and Welcome screens are gone. Delete account (re-auth, then a resumable delete that also removes the account's Circles and its band's reports), Log Out. Email sign-up, Forgot Password and Change password were removed on 5 Dec; what is left serves password accounts made before then: reset and verification email links still open in the app (App Link), and the gate that locks unverified password accounts out stays ([`auth.md`](auth.md)). |
-| **Consent and privacy** | A recorded consent (`accepted`, timestamp, version) for every account; a gate that sends any account without one, **or with one older than 1.5**, to the consent screen ([`circles.md`](circles.md) §13). Hosted Privacy Notice and delete-account page, published as final: **1.5 in the repo** (Circles, roles, the stored photo link, the band's reports deleted with the account), **1.3 or 1.4 on the live site** until Hosting is redeployed. No analytics. |
-| **Track tab** (default) | **One band at a time, its latest signal first** ([`circles.md`](circles.md) §10). A pill at the top picks the band: "My band" (the band the account wears), then each Circle it guards, plus Join a Circle, New Circle (wearers only) and Manage (one per Circle owned, on My band). The status card is gone (7 Dec): the **signal stub** over the map (the old "Last check-in" pill) shows the band's latest check-in or alert in its colour with how long ago, or "Join Circle" with no band; a tap puts the band's face on the map at that alert's place and opens its bubble, with View incident for a panic. Then the emergency-contact prompt for a wearer with none, and a draggable sheet with the Circle's members, the newest three alerts and "See all". **The map is always shown (since 7 Dec), a MapTiler map (five layers, dark map in dark mode, choice remembered), but the band is on it only during a panic or a tracking session** (under 30 minutes old): the band's position as a face marker (the wearer's Google photo or initials), pins for the newest ten panics, check-ins and low-battery alerts, a re-centre button. Otherwise it is empty on the default Cebu view with "No active alert"; it never shows a quiet wearer's last position. Since 24 Nov the map keeps its camera across a tab switch and a theme change and holds a tile cache sized to the phone ([`map-performance.md`](map-performance.md)). |
+| **Consent and privacy** | A recorded consent (`accepted`, timestamp, version) for every account; a gate that sends any account without one, **or with one older than 1.6**, to the consent screen ([`circles.md`](circles.md) §13). Hosted Privacy Notice and delete-account page, published as final: **1.6 in the repo** on `feature/safety-tab` (the band's copy of the contacts, the picker), **1.5 on the live site** (Circles, roles, the stored photo link, the band's reports deleted with the account) until Jul deploys Hosting. No analytics. |
+| **Track tab** (default) | **One band at a time, its latest signal first** ([`circles.md`](circles.md) §10). A pill at the top picks the band: "My band" (the band the account wears), then each Circle it guards, plus Join a Circle, New Circle (wearers only) and Manage (one per Circle owned, on My band). The status card is gone (7 Dec): the **signal stub** over the map (the old "Last check-in" pill) shows the band's latest check-in or alert in its colour with how long ago, or "Join Circle" with no band; a tap puts the band's face on the map at that alert's place and opens its bubble, with View incident for a panic. Then the emergency-contact prompt for a wearer with none, and a draggable sheet with the Circle's members, the newest three alerts and "See all". **The map is always shown (since 7 Dec), a MapTiler map (five layers, dark map in dark mode, choice remembered), but the band is on it only during a panic or a tracking session** (under 30 minutes old): the band's position as a face marker (the wearer's Google photo or initials), pins for the newest ten panics, check-ins and low-battery alerts, a re-centre button. Otherwise it is empty on the default Cebu view, unlabelled since 11 Dec; it never shows a quiet wearer's last position. Since 24 Nov the map keeps its camera across a tab switch and a theme change and holds a tile cache sized to the phone ([`map-performance.md`](map-performance.md)). |
 | **Alerts** | Alert history (pushed screen, for the band Track shows): latest alert card plus the list by day, colour-coded by type (panic, check-in, low battery, unknown), with place names instead of coordinates (Android Geocoder), battery level and "5 min ago" times. Tracking updates are hidden from lists. A panic row opens the **Incident view**: the panic on a map with the tracking updates after it drawn as a path, plus its time, place, latest battery and update count; check-in and low-battery rows show their place as text only. Every panic has a **status chip** (Active / Acknowledged / Resolved), stored on `incidentStatus/{band}/{seq}` and changeable by the band's owner and its guardians. **Clear history was removed** on this branch. |
 | **Notifications** | The bell opens an inbox of the shown band's alerts by day. Opt-in **alert notifications** (Settings): a foreground service keeps one listener per band Track offers (the own band and every guarded Circle's) and posts each new alert as a system notification. A guarded band's alert names its Circle in the private text only; panic silent for the wearer's discretion; nothing identifying on the lock screen. A tap opens Alert history **on the band that alerted** ([`circles.md`](circles.md) §11). |
 | **Circles** (rebuilt on this branch) | A Circle belongs to one wearer and that wearer's band. The wearer pairs a band (first account to claim an id owns it) and creates the Circle; others join as guardians with an **8-character invite code** (`XXXX-XXXX`, 24 hours) or a `/join` link. Guardians see the band on Track, its alerts and its notifications; members see each other's name and Google photo. Circle management: rename, share or regenerate the code, remove a member; the owner deletes the Circle, a guardian leaves. A wearer may own several Circles for one band (New Circle on Track); two people who look out for each other need a Circle each. A removed member loses the band, its alerts and its map at once. Design, rollout and the two-phone test: [`circles.md`](circles.md); rules: [`database-rules.md`](database-rules.md) §12. They replace the 3 Dec Circles and the 10 Nov watchers. |
-| **Safety tab** (Contacts until 5 Dec) | Emergency contacts: add/edit (tap a card)/delete (trash or hold), search, relationship filter chips, an Emergency star that sorts and badges. Phone numbers stored as E.164. No minimum: offered (skippable) at the end of a wearer's onboarding, with the same dialog; a wearer with none sees a dismissible prompt on Track, which is held back right after that step. |
+| **Safety tab** (Contacts until 5 Dec) | Emergency contacts, **at most three** ("n of 3"): Pick from contacts (the system picker, no permission) or Type a number, one editor showing the stored `+639` form; edit (tap a card), delete (trash or hold). A contact the band will not text (not a Philippine mobile, a repeat, past the third) says why. Every change also writes the band's copy, `devices/{band}/contacts`, in the same update. "Not on a band yet" when the account wears none. No minimum: offered (skippable) at the end of a wearer's onboarding, with the same buttons; a wearer with none sees a dismissible prompt on Track. Search, relationship, the Emergency star and the guardian card were removed on 9 Dec. |
 | **Device tab** (was Profile) | A compact header (photo or initials, name, email); the account's **own** band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Safety); "Pair a band", which opens onboarding's pair step. No band means Unpaired: there is no shared demo band any more. **Known limitation:** while Track shows a guarded band, the band card keeps its last values until Track is back on "My band". At the top, a **band viewer**: the band on a turntable to drag round, **showing a still placeholder** until the frames exist (§3, item 14). [`device-tab.md`](device-tab.md), [`band-viewer.md`](band-viewer.md). |
 | **Settings** | Account information (details, verification status, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
 | **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, hold 5 s during a panic = cancel (sends a check-in). A battery slider sets the level reported and sends a low-battery alert at 20%. It signs in as its **own anonymous band** and writes only to that id; an account pairs it with onboarding's "Use this phone's mock band". It is one screen of the app, at **Settings → Mock Sender**, so the phone that plays the band needs a signed-in, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2). |
@@ -182,7 +135,7 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | FR-02 | Real-time location and incident status | Location **done**, on the map during a panic or tracking session (the map is empty otherwise). Incident status: the **Incident view** shows a panic, its path since, how many tracking updates and how recent the last one is, and a status chip (Active / Acknowledged / Resolved) on `incidentStatus/{band}/{seq}`, writable by the band's owner and its Circle's guardians (on this branch's rules). |
 | FR-03 | Panic detected within 1 s | **Firmware.** Not started. |
 | FR-04 | GPS fix within 5–10 s | **Firmware.** Not started. |
-| FR-05 | Automated SMS with a Google Maps link | **Not built.** Pairing now exists on this branch, but `SmsPanicSender` is still parked: nothing calls it and `SEND_SMS` is not declared (§3, item 3). |
+| FR-05 | Automated SMS with a Google Maps link | **App side done** on `feature/safety-tab`: the band's copy of the contacts (`devices/{band}/contacts`) and the message spec ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10); the Mock Sender shows the text it would send. **The band sends it**, over its own modem: the firmware has to. The phone never sends an SMS and `SEND_SMS` is not declared (§3, item 3). |
 | FR-06 | Contact management | **Done.** |
 | FR-07 | Real-time sync to Firebase | Payload contract (`SCHEMA.md` v1.0) and rules are done; the mock sender writes it; the firmware has to. |
 | FR-08 | Incident history log | **Done** (Alert history, inbox). |
@@ -343,14 +296,15 @@ says what it depends on and what it would touch.
    first starred contact, with Call). Who watches whom should come from
    pairing and sharing, not from a label on the account. Since 10 Nov it
    comes from invite codes between accounts (item 1).
-3. **Panic SMS (FR-05).** Direction since 2026-11-02: the band writes the panic
-   to Firebase and the wearer's phone sends the text, so a dead modem or a
-   missing phone means no text. **No SMS in any build until pairing ships.**
-   `SmsPanicSender` is parked with no caller and `SEND_SMS` is out of the
-   manifest (§4, "Parked code"). What pairing must then deliver is in
-   [`team-checklist.md`](team-checklist.md). The Privacy Notice, the README and
-   §1 above still describe the band sending; they change in the commit that
-   turns sending on.
+3. **Panic SMS (FR-05). The band sends it (2026-12-09).** The 2 Nov
+   direction (the wearer's phone sends the text) was dropped with the Safety
+   tab: the owner's app keeps a copy of up to three contacts on the band
+   (`devices/{band}/contacts`), and the band texts them from its cached copy
+   over its own modem, offline too. The phone never sends an SMS, and
+   `SEND_SMS` stays out of the manifest; the parked `SmsPanicSender` was
+   deleted on 2026-12-10. The message and how the band reads its copy are the
+   firmware spec in [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md)
+   §10.
 
 ### App-only, buildable now
 
@@ -388,8 +342,7 @@ says what it depends on and what it would touch.
      with the synthetic Cebu loop and none of that paragraph applies.* It
      would also make the app write to `devices/` (§2, and §3 step C's open
      items), and let a real user fire a panic that reaches watchers and,
-     once FR-05 lands, real contacts - `SmsPanicSender`'s own preconditions
-     already name that guard. **Rewriting it into MVVM: +2-3 days, and
+     once the firmware texts, real contacts. **Rewriting it into MVVM: +2-3 days, and
      argued against** - CLAUDE.md tolerates the 704-line non-MVVM Activity
      and its `FirebaseProvider` import *because* the harness is throwaway,
      and it is meant to die when the firmware lands.
@@ -494,7 +447,7 @@ says what it depends on and what it would touch.
 | **Check the old `Guardband-MVVM` copy** | Jehan | The stray gitlink (to `9448b3c`, which exists only on her machine) was removed from the repo on 2 Nov (`1132d70`). Still to do: check nothing is stranded in that inner copy on her machine ([`guardband-mvvm-folder.md`](guardband-mvvm-folder.md)). |
 | **Each teammate's fingerprints** | each developer | Debug **SHA-1** in the Firebase Console (else Google sign-in fails on their build, now reported as "not set up for this build" rather than a missing account); debug **SHA-256** in `hosting/public/.well-known/assetlinks.json` and Hosting redeployed (else reset and verification links open the browser). Four SHA-256s are live (James's and three teammates'). Release keystore's before any signed build. |
 | **Band model and turntable frames** | Jul (design and modelling) | The Device tab's band viewer plays a placeholder. Jul models the band in Blender from the concept image (charcoal gray composite strap, neon green perforated liner, brushed steel double-ring clasp, three round buttons with green LEDs, OLED strip) and renders 36 to 72 transparent WebP frames into the viewer's frame folder; no code change is needed. Decide first what the three round elements on the concept are: the concept labels them an HR/SpO2 sensor array, but the requirements and SCHEMA.md contain no heart-rate or blood-oxygen data, and showing one would imply collecting health data (Privacy Notice change and a CONSENT_VERSION bump). A real-time .glb viewer is a possible later replacement behind the same BandViewer interface and would need a dependency check against compileSdk 34 and a release manifest re-check. Folder and frame spec: [`band-viewer.md`](band-viewer.md) §2 and §3. Not started. |
-| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. Still to do: the NEO-6M, the Air780E (4G and SMS, FR-05), a real battery reading, and claiming over Serial (pairing step 3). |
+| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. Still to do: the NEO-6M, the Air780E (4G and SMS, FR-05: read `devices/{band}/contacts` and text it as [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10 specifies), a real battery reading, and claiming over Serial (pairing step 3). |
 
 ### Phone checks
 
@@ -580,18 +533,6 @@ parked: wired up on 2026-11-10 (`5f0b254`).** Of the list that stood here:
   [`alert-data.md`](alert-data.md) §13.
 - `FakeAlertRepository`'s status helpers are now used by the tests.
 
-**Panic SMS sender** (FR-05; §3 item 3). Waits on pairing.
-- In the tree: `ui/notifications/SmsPanicSender.kt`, whose KDoc lists the
-  conditions; `SmsPanicSenderTest` (one blank-number case); the
-  `sms_panic_body` string. `SEND_SMS` is out of the manifest.
-- Before it is called: pairing; James's approval of `SEND_SMS`; a runtime
-  permission prompt; a guard so a Mock Sender panic cannot text real
-  contacts; a real link through `HostedPages` (the hard-coded
-  `guardband.web.app/track/…` is not this project's host, and `/track` does
-  not exist); who gets texted; wording for a panic with no fix (it would send
-  0.0, 0.0); handling for a failed send; and the Privacy Notice and
-  `CONSENT_VERSION` in the same commit. [`team-checklist.md`](team-checklist.md)
-  has what pairing must deliver.
 
 ### Small cleanups
 
@@ -601,6 +542,10 @@ parked: wired up on 2026-11-10 (`5f0b254`).** Of the list that stood here:
   is now only the activity's recents label and its on-screen title.
 - Refresh this file after each merge: the header's hashes and test count,
   §1's tables and §4.
+- §1 to §4 still describe the product as of `feature/circles-roles` in
+  places (several named Circles, Manage Circle, the create step). The
+  header, [`circles.md`](circles.md) §17 and CLAUDE.md's "Single Circle"
+  are current; bring §1 to §4 in line when this branch merges.
 
 ---
 
@@ -609,6 +554,19 @@ parked: wired up on 2026-11-10 (`5f0b254`).** Of the list that stood here:
 The full, user-facing record is `Changelog.entries`
 (`app/src/main/java/com/example/guardband/ui/changelog/Changelog.kt`), shown
 in the app under Settings → Changelog. Headlines:
+
+- **2026-12-10 (`feature/single-circle`, to `132efd2`, pushed for team
+  testing, not merged):** one Circle per band (Batch A); phone numbers,
+  primary guardians and the Safety tab as the Circle's home (Batch B); the
+  panic alarm, Acknowledge and the status writer (Batch C1); a debug Test
+  alarm; docs. Device-tested by James the same day. No Changelog entry
+  until it merges into `mvvm-main`.
+- **2026-12-09 .. 10 (`feature/safety-tab`, to `5494f46`):** the Safety
+  tab's three contacts, the picker, the band's copy and notice 1.6 (see the
+  header).
+- **2026-12-06 .. 07 (`feature/circles-roles`, merged into `mvvm-main`
+  2026-12-07):** Circles and roles; the notes that stood in this file's
+  header then are kept below, under "Notes kept from earlier headers".
 
 - **2026-12-05 (`5a4d8a4`, Changelog `0a2871d`, not pushed):** the switcher pill
   shows only the Circle or person viewed, lines up with the gear and bell and
@@ -681,6 +639,128 @@ in the app under Settings → Changelog. Headlines:
   check-in status.
 - **2026-10-11..13:** Hosting, Security Rules and the reset App Link
   deployed; the teammate UI redesign; real GPS in the mock sender.
+
+### Notes kept from earlier headers
+
+Moved here from the top of this file on 2026-12-10, unchanged, when
+`feature/single-circle` became the working branch. They describe
+`feature/circles-roles` and the 3 Dec Circles; where they disagree with
+[`circles.md`](circles.md) §17, §17 is the current model.
+
+**Open on 2026-12-05, from Circles (3 Dec), kept for the record.** Items 1,
+3, 4 and 5 were settled by `feature/circles-roles` (rules published,
+notice 1.5, Delete account's Circle steps, the live rules recorded in
+database-rules.md §12); item 2 is still open (circles.md §15). Details in
+§3, "Next steps".
+1. **Publish the rules (Jul).** The rules files close three Circle holes and
+   the watcher hole (5 Dec, emulator-tested); nothing is published.
+   [`database-rules.md`](database-rules.md) §11 says what to check first.
+2. **A claimed band belongs to whoever claims its id first** (Jul and
+   jspdavis).
+3. **The Privacy Notice does not cover Circles** or the Google photo link now
+   stored in the database, and `CONSENT_VERSION` is still `"1.4"`.
+4. **Delete account leaves Circle data behind** (memberships, indexes, invite
+   codes, `device_owners`).
+5. **No record of what rules are live.**
+
+**`feature/circles-roles` (2026-12-06, merged into `mvvm-main` 2026-12-07):** Circles
+and roles replace the 3 Dec Circles and the watchers; [`circles.md`](circles.md)
+has the design, the rollout and the two-phone test. Decided there:
+`devices/{id}/ownerUid` **stays write-once**, so a new owner can never read
+the previous wearer's history. A band whose owner deleted their account, or
+that changes hands, is **re-provisioned with a new identity** (a new
+anonymous uid) and paired again; it is never released. Batch 3 (committed
+2026-12-06): Track is one band at a time and status first, the map
+only during a panic or tracking (circles.md §10); the alert watch covers
+each guarded Circle's band (§11); Delete account removes Circles, the
+band's shared records and, after the marker, the band's `latest`/`history`
+(§12; the owner-wipe rule and the anonymous and payload tightening are in
+the rules files, emulator-tested, live since 2026-12-07: database-rules.md §12);
+accounts on consent older than 1.5 agree again
+(§13); Clear history is gone. A tapped alert notification opens Alert
+history on the band that alerted (§11). **Known limitation:** while Track
+shows a guarded band, the Device tab's own-band card keeps its last values
+until Track is back on "My band", because the tab has no listener of its own and
+reads what the alert screens read. Batch 4 removed the watcher code, the
+unused Connect dialog and the old sign-up screens. **Fixes from the
+two-phone device test (2026-12-07):** a removed guardian stops seeing the
+band at once (the app had kept the last alert list; the rules were right);
+invite codes read `XXXX-XXXX` everywhere and the join field adds the hyphen;
+an expiry emulator case and the corrected §8 step; the owner deletes a
+Circle and a wearer makes more from Track; a Circle is never made
+automatically or required (the Device tab's Pair a band had made one); the
+map is always shown, empty unless there is an alert to follow; the
+status card is replaced by the signal stub (the band's latest check-in or
+alert, tapped to show it on the map; the no-Circle prompt is off Track
+until a later pass). **The last notes (2026-12-07):** only the owner sees
+or manages the invite code, deleting a Circle asks twice, a check-in under
+30 minutes old is on the map without a tap, and a member is never offered a
+second join (no rule change: emulator cases prove the rules already refuse
+it; circles.md §8, "Checks for the last notes"). **The close-out
+(2026-12-07):** a guardian who leaves may rejoin with the same code while
+it is live, and the owner's removal or Regenerate cuts it off (kept as
+built, documented, tests added); the owner cannot leave or hand a Circle
+over, and Manage Circle and the first delete dialog now say why
+(circles.md §16; not built). **Hosting was deployed on 2026-12-07**: `/join`
+answers, and notice 1.5 is live, ahead of the rules it describes (item 1
+above). **The rows below describe this branch**, not `mvvm-main`.
+
+**Open on `feature/circles-roles`, for the next pass (2026-12-07):**
+- **A wearer with no Circle has no prompt to make one.** The status card's
+  Create a Circle went with the card. The only way is the switcher: tap the
+  "My band ▾" pill (1), then **New Circle** (2), which opens the create
+  step; a name and Create make it (3 taps and typing from Track). Nothing on
+  Track says a Circle is missing, and the pill reads as a band picker, so a
+  new wearer is unlikely to look there. The data for a prompt is still
+  computed (`TrackUiState.alertAudience`, `showCreateCircle`).
+- **A guardian cannot see that a band is alive, or its current battery.**
+  Track no longer shows last seen or battery, and the Device tab shows only
+  the account's own band. What is left for a guarded band: each alert row
+  (Track's sheet, Alert history) shows that alert's battery and time, the
+  signal stub shows how long ago the last non-tracking alert was, and a
+  **LOW_BATTERY** alert (row, stub, notification) at 20%. A quiet band
+  sends nothing, so silence cannot be told from a dead band (FR-09 tracking
+  is post-alert only). Tracking updates carry battery but are hidden from
+  every list.
+- **The stub reads the 100-entry window** (circles.md §10, "Nothing
+  recent"). With the Mock Sender's 5 s tracking, a panic leaves that window
+  after about 8 minutes of tracking, and the stub then shows "Nothing
+  recent" while the band is still tracking. The firmware's 60 s interval
+  keeps it in the window for 100 minutes, longer than the 30-minute
+  session. `bandPanic` (the bubble's View incident) has the same window;
+  the Incident view reads its own query.
+- **The branch's rules are live** (confirmed 2026-12-07): the Console holds
+  the ruleset of `7d779f7`, invite expiry included (database-rules.md §12).
+  Recorded on the team's word; no agent diffed the Console. The rollout is
+  finished (circles.md §7): the earlier rules were saved outside the repo
+  and the old nodes deleted (2026-12-07).
+- **The owner can lower `memberCount` without removing anyone** (found
+  2026-12-07, not changed). `memberCount`'s third `.write` branch lets the
+  owner write count − 1 on its own, so an owner could make room past the
+  10-member cap in their own Circle (read from the rule text; there is no
+  emulator case for it). **Low risk:** only a Circle's owner can do it, and
+  only to their own Circle. Refusing it (require a member record removed
+  in the same write) is a tightening for a later rules update, with
+  emulator cases and a look at how the owner's removal write is shaped.
+- **Possible future work: ownership transfer, a co-admin, multi-wearer
+  Circles.** None is built: a Circle is built on its owner's band, so
+  each needs the Circle's admin separated from the band's owner, every
+  owner check in the rules changed, the viewer grants handled when a
+  wearer leaves, and a full retest (circles.md §16 lists it). Today the
+  owner's only way out is Delete Circle.
+
+Also still open from before:
+- **Hosting:** deployed 2026-12-07 from this branch (notice 1.5, `/join`,
+  `assetlinks.json` matching the repo).
+- **Decide how the sender phone gets in, before the December demo.** The Mock
+  Sender's launcher icon was deleted on 28 Nov, so the phone that plays the
+  band needs a signed-in, verified, consented account
+  ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1, §3 item 5).
+- **Phone checks only partly re-run:** band claim (Google sign-in, pairing and
+  claiming confirmed 24 Nov; the rest of
+  [`device-pairing.md`](device-pairing.md) §9 not) and the map pass (the items
+  needing a moving band, [`osmdroid.md`](osmdroid.md) §8).
+
 
 ---
 

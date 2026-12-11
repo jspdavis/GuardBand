@@ -3,11 +3,15 @@ package com.example.guardband.testing
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.CheckIn
+import com.example.guardband.data.model.PanicRecords
+import com.example.guardband.data.model.StatusRecord
 import com.example.guardband.data.repository.AlertHistory
 import com.example.guardband.data.repository.AlertRepository
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 
 /**
  * [AlertRepository] whose emissions a test drives by hand, so it can push new
@@ -133,6 +137,38 @@ class FakeAlertRepository(
             else -> Unit
         }
         return updateStatusResult
+    }
+
+    /** Who wrote each status (`by`), on top of [emitStatuses]. */
+    val statusWriters = MutableStateFlow<Map<Long, String>>(emptyMap())
+
+    /** The acknowledgements, seq to uid to time. */
+    val acks = MutableStateFlow<Map<Long, Map<String, Long>>>(emptyMap())
+
+    /** Every panic [acknowledgePanic] was called for, in call order. */
+    val requestedPanicAcks = mutableListOf<Long>()
+    var acknowledgePanicResult: Result<Unit> = Result.success(Unit)
+
+    /** The uid an acknowledgement is stored under when it succeeds; null stores nothing. */
+    var ackUid: String? = null
+
+    override fun observePanicRecords(): Flow<Result<PanicRecords>> =
+        combine(statusesFlow, statusWriters, acks) { statuses, writers, ackMap ->
+            statuses.map { byPanic ->
+                PanicRecords(
+                    statuses = byPanic.mapValues { (seq, status) -> StatusRecord(status, writers[seq]) },
+                    acks = ackMap
+                )
+            }
+        }
+
+    override suspend fun acknowledgePanic(sequenceId: Long): Result<Unit> {
+        requestedPanicAcks += sequenceId
+        val uid = ackUid
+        if (acknowledgePanicResult.isSuccess && uid != null) {
+            acks.value = acks.value + (sequenceId to (acks.value[sequenceId].orEmpty() + (uid to 1L)))
+        }
+        return acknowledgePanicResult
     }
 
     fun emitStatuses(statuses: Map<Long, AlertStatus>) {

@@ -5,8 +5,14 @@ alert, including while the app is in the background and the phone is
 locked. Opt-in, from **Settings → Alert notifications**. Added 2026-10-19 on
 `feature/alert-notifications`.
 
+Since 2026-12-10 (`feature/single-circle`, Batch C1) a **primary guardian**
+also gets a **panic alarm**: a looping alarm sound and a repeating vibration
+until someone deals with it (§9). Its known limits are §10.
+
 The code is `ui/notifications/` (`AlertWatchService`, `AlertWatch`,
-`AlertNotifier`, `AlertNotificationDecider`, `AlertNotificationPrefs`), the
+`AlertNotifier`, `AlertNotificationDecider`, `AlertNotificationPrefs`, and for
+the alarm `PanicAlertDecider`, `PanicAlarmReconciler`, `AlarmPlayer`,
+`PanicAlarmSignals`, `PanicAckReceiver`), the
 switch on its own screen (`AlertNotificationsActivity` + `AlertNotificationsViewModel`,
 opened from the Settings row; it was a switch on the Settings list until
 2026-10-20), and the tap route through the Home host
@@ -34,18 +40,19 @@ for a demo. MapTiler is untouched: no map tiles load in the background.
 
 **Every band the account can open on Track (2026-12-06,
 [circles.md](circles.md) §11):** its own band, worded to the wearer ("your
-band"), and the band of each Circle it guards, worded with **the Circle's
-name** ("Panic alert from Ana's Circle at …"), in the private text only. A
-guardian's phone may want a louder panic channel than the wearer's; that
-needs a new channel id, because channels belong to the user once created,
-and is not done (`DESIGN: Jul`).
+band"), and the band of each Circle it guards, worded with **the wearer's
+first name** ("Panic alert from Ana at …"; Circles have had no name since
+2026-12-10), in the private text only. A **primary** guardian's panic goes to
+its own louder channel instead, `alert_panic_alarm` (§9); a supporting
+guardian's, and the wearer's own, stay on the silent `alert_panic`.
 
 | Type | Channel | Importance | Title | Text (unlocked) |
 |---|---|---|---|---|
-| PANIC | `alert_panic` Panic alerts | default, **no sound**, one short vibration | Panic alert sent | Your band sent a panic alert at Oct 19, 9:05 PM. / Panic alert from Ana's Circle at Oct 19, 9:05 PM. |
-| LOW_BATTERY | `alert_battery` Band battery | default, default sound | Band battery low | Your band is at 18%. Charge it soon. ("Your band's battery is low." without a percent.) / The band in Ana's Circle is at 18%. |
-| CHECKIN | `alert_checkin` Check-ins | low, silent | Check-in received | Your check-in at Oct 19, 9:05 PM reached GuardBand. / Check-in from Ana's Circle at Oct 19, 9:05 PM. |
-| unknown type | `alert_other` Other band alerts | default | New band alert | Your band sent an alert at Oct 19, 9:05 PM. Open GuardBand to see it. / New alert from Ana's Circle at … |
+| PANIC (wearer, supporting guardian) | `alert_panic` Panic alerts | default, **no sound**, one short vibration | Panic alert sent | Your band sent a panic alert at Oct 19, 9:05 PM. / Panic alert from Ana at Oct 19, 9:05 PM. |
+| PANIC (primary guardian) | `alert_panic_alarm` Panic alarm (primary guardians) | **high**, no channel sound (the sound is `AlarmPlayer`'s), repeating vibration, insistent | Panic alert sent | Panic alert from Ana at Oct 19, 9:05 PM. Action: **Acknowledge** (§9) |
+| LOW_BATTERY | `alert_battery` Band battery | default, default sound | Band battery low | Your band is at 18%. Charge it soon. ("Your band's battery is low." without a percent.) / Ana's band is at 18%. |
+| CHECKIN | `alert_checkin` Check-ins | low, silent | Check-in received | Your check-in at Oct 19, 9:05 PM reached GuardBand. / Check-in from Ana at Oct 19, 9:05 PM. |
+| unknown type | `alert_other` Other band alerts | default | New band alert | Your band sent an alert at Oct 19, 9:05 PM. Open GuardBand to see it. / New alert from Ana at … |
 | more than 3 at once (per band) | `alert_other` | default | GuardBand | 2 more band alerts. |
 | the watch itself | `alert_watch` Alert watch | low, silent, ongoing | GuardBand | Watching for band alerts |
 
@@ -59,15 +66,16 @@ channel settings; the app cannot change it after the channel exists. This
 is a `DESIGN: Jul` decision; changing it means a new channel id.
 
 **Never in a notification:** coordinates, an address, a map link, a
-person's name (the user's, a contact's or a Circle member's), the profile
-photo (no large icon), the device id or an email. A guarded band's Circle
-name is the one name allowed, in the private text only. Each band's
+person's name other than the wearer's first name on a guarded band (in the
+private text only), the profile photo (no large icon), the device id or an
+email. Each band's
 notifications have their own tag (`AlertNotifier.alertTag`, a hash of the
 id), so two bands at the same `sequenceId` do not replace each other. The claim "your contacts were texted" is not made either: the
 app cannot know it until the firmware reports it.
 
 **Lock screen.** Every alert is `VISIBILITY_PRIVATE` with a public version
-reading "GuardBand / New band alert. Unlock to see it." (no Circle name), and all
+reading "GuardBand / New band alert. Unlock to see it." (no name), the
+panic alarm's too, and all
 of them share one status-bar icon (`ic_stat_alert`, the GuardBand mark as a
 one-colour silhouette since 2026-10-27; it was a plain bell), so the
 status bar does not show a panic octagon either. The public version only
@@ -157,6 +165,13 @@ The release manifest gained exactly three, all from the app's own manifest:
 | `FOREGROUND_SERVICE` | install-time | The watch. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | install-time | The watch's type on API 34+. |
 
+**The panic alarm (2026-12-10) added none.** `AlarmPlayer` is a
+`MediaPlayer` on the alarm stream with no wake lock (the foreground service
+keeps the process, and the system's audio service keeps an active stream
+playing with the screen off; not yet checked on a device), the vibration is the
+channel's, and `PanicAckReceiver` is an unexported receiver with no
+permission of its own. Checked with `assembleRelease`: still exactly seven.
+
 Not added, on purpose: `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`,
 `USE_FULL_SCREEN_INTENT`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE`,
 any location or SMS permission. Below API 26 there are no channels, so the
@@ -220,6 +235,7 @@ a column to fill in, are [`notifications-test-cases.md`](notifications-test-case
 | Step | Result (2026-10-19) |
 |---|---|
 | 1-12 | **Not run.** The implementation pass did not drive the phone. |
+| 13-20 (2026-12-10) | **Run by James on his phones: nothing broken found.** Per-step results were not recorded; the volume and Do Not Disturb observations (check 19) are still to write down. |
 
 ## 8. Tests
 
@@ -232,5 +248,128 @@ default, the prompt, a refusal, blocked in settings, off) and
 `HomeViewModelTest` (a tapped target waits for the gate and is dropped by
 every other outcome).
 
+**The panic alarm:** `PanicAlertDeciderTest` (every one of the 384 rows of
+the decision table, plus a Resolved with no `by`, from a supporting
+guardian, from one no longer primary), `PanicAlarmReconcilerTest` (the latch,
+the 5-minute cap, upgrade from normal to alarm), `PanicRecordParserTest`,
+`IncidentAckPlanTest`, `PanicChoicesTest`, `OnItTest`, and the alarm's cases
+in `HomeViewModelTest`, `AlertViewModelTest`, `IncidentViewModelTest` and
+`WatchedBandAlertRepositoryTest`.
+
 **Not covered by tests:** the service itself, `ServiceCompat.startForeground`,
-the permission prompt and the system settings pages. They need a device.
+the permission prompt and the system settings pages, `AlarmPlayer`, the
+alarm channel's vibration and `PanicAckReceiver`. They need a device.
+
+## 9. The panic alarm (primary guardians, 2026-12-10)
+
+Batch C1 of `feature/single-circle`. The data is
+`incidentAcks/{band}/{seq}/{uid}` and `incidentStatus/…/by`
+([database-rules.md](database-rules.md) §15); who is primary is the
+Circle's `primaryGuardians` slots (§14 there, [circles.md](circles.md) §17).
+
+**Who gets it.** A primary guardian of a band, for a **PANIC** only, through
+the same opt-in alert watch: the service must be running (§4). A supporting
+guardian gets the ordinary silent panic notification; the wearer's own phone
+never alarms for its own band. Low battery, check-ins and tracking never
+alarm.
+
+**What it does.**
+- A high-importance notification on `alert_panic_alarm`, category alarm,
+  ongoing, insistent, with the panic's time and the wearer's first name in
+  the private text, and an **Acknowledge** action. On a lock screen that
+  hides sensitive content it reads "New band alert" and still carries
+  Acknowledge (the action names nothing).
+- `AlarmPlayer`: the phone's default alarm sound (else its ringtone, else
+  its notification sound), **looping on the alarm stream**, with transient
+  audio focus. **It never changes a volume**: the alarm stream's own volume
+  is what plays. The sound stops after **5 minutes** (`SOUND_CAP_MS`); the
+  notification then stays, still ongoing, but no longer insistent.
+- The channel's repeating vibration (`ALARM_VIBRATION`), repeated by the
+  insistent flag.
+
+**What stops it** (`PanicAlertDecider`, pure, every row tested):
+
+| Viewer | Ends the alarm (or, for a supporting guardian, the pending state) |
+|---|---|
+| primary | its own Acknowledge; **any primary's** Acknowledge; opening that incident on this phone; a Resolved by the wearer or a primary **as the slots stand when the alarm is decided**; 30 minutes from the panic |
+| supporting | its own Acknowledge; anyone's Acknowledge; opening the incident; the same Resolved; 30 minutes |
+
+A supporting guardian's Acknowledge shows "<name> is on it" to everyone but
+**does not stop a primary's alarm**. A Resolved with no `by` (an older
+build) never ends it, and neither does one by a supporting guardian or by a
+guardian who is no longer primary; the app hides Resolved from supporting
+guardians anyway (UI only). Once stopped on a phone, a panic's alarm does
+not come back there (`PanicAlarmReconciler`'s latch): it is re-posted
+calmly, as the ordinary panic notification, silent.
+
+**Acknowledge from the notification** is a broadcast to `PanicAckReceiver`,
+not an Activity, so it runs **without unlocking** the phone. In one step it
+marks the panic acknowledged in memory (`PanicAlarmSignals`: the service
+stops the sound and re-posts calmly at once) and writes
+`incidentAcks/{band}/{seq}/{uid}` with the server's time (8 s budget; an
+offline write queues in the SDK and lands later; a refusal changes nothing
+else). Tapping the notification opens the Incident view through the Home
+gate (`HomeLaunchTarget.INCIDENT`), which counts as opening it.
+
+**"<name> is on it"** shows on the Incident view, Alert history's panic rows
+and Track's signal stub: the first acknowledging member's first name,
+earliest first, "and N more" after it. A name that cannot be found (a
+guardian who left) reads "A guardian is on it", never a blank.
+
+**Debug: Test alarm.** The Mock Sender's "Test alarm" plays the alarm and
+posts an insistent notification on the real channel for 5 s, on that one
+phone, sending nothing (`app/src/debug/…/TestAlarm.kt`; not in the release
+dex). Without notification permission only the sound plays.
+
+**Device checks** (add to §7's table when run):
+
+13. Two phones, the guardian's set primary on the Safety tab, the watch on:
+    a panic from the Mock Sender rings and vibrates on the guardian's phone,
+    screen on, screen off and locked. The wearer's phone stays silent.
+14. Acknowledge from the locked screen, without unlocking: the sound and
+    vibration stop at once; the wearer's Incident view shows "<name> is on
+    it". Both lock-screen settings (show all, hide sensitive).
+15. Two primaries: one acknowledges, the other's alarm stops within seconds.
+16. A supporting guardian acknowledges: "<name> is on it" everywhere, the
+    primary's alarm keeps ringing.
+17. The wearer resolves from the Incident view: the alarm stops. A
+    supporting guardian has no Resolved in its menu.
+18. Nobody acts: the sound stops at 5 minutes, the notification stays; the
+    whole alarm ends at 30 minutes.
+19. Alarm volume at zero: note whether anything sounds (expected: no sound,
+    vibration only). Do Not Disturb on: note what happens.
+20. Debug Test alarm: 5 s of sound and vibration, then nothing left.
+
+## 10. Known limitations
+
+- **An alert reaches only a guardian whose alert service is running.**
+  There is no push (§1): the switch must be on, the phone must allow the
+  notifications, and the watch must still be alive (§6). After a reboot
+  nothing rings until GuardBand is opened. A guardian who never turned the
+  switch on gets no alarm at all.
+- **A cancel on the band does not stop guardians' alarms.** The band's
+  5-second cancel sends a check-in, and a check-in may be forced, so nothing
+  treats it as the end of the panic. The alarm stops only as in §9. **A real
+  cancel signal from the band is planned** (2026-12-10, under discussion):
+  a payload the app can tell from a check-in, agreed in SCHEMA.md with the
+  firmware, then the firmware, the Mock Sender's `BandButtonDecoder`, the
+  rules' payload check and `PanicAlertDecider`. Not started.
+- **The alarm volume is the phone's own.** The app plays on the alarm stream
+  and never raises a volume, so a phone with its alarm volume at zero is
+  expected to play no sound (the vibration still comes from the
+  notification). Not checked on a device yet (§9, check 19).
+- **No full-screen alarm and no Do Not Disturb override.** Both need a
+  permission (`USE_FULL_SCREEN_INTENT`, notification policy access) beyond
+  the approved seven. Do Not Disturb may hide the notification; whether the
+  alarm-stream sound still plays depends on the phone's Do Not Disturb
+  "alarms" setting.
+- **Below Android 8 (API 26)** there are no channels: the alarm plays its
+  sound but does not vibrate, which would need `VIBRATE`.
+- **The 5-minute sound cap and the 30-minute end are timed in the app**, on
+  a 10 s ticker with no wake lock, so on a sleeping phone they may come
+  late. An Acknowledge or a Resolved from another phone arrives through the
+  database listener instead, as soon as the connection delivers it (§6);
+  an Acknowledge on this phone stops it at once.
+- **Lock-screen actions** are drawn by the phone: some skins may not show
+  Acknowledge on a redacted lock-screen notification. Tapping it then opens
+  the incident after unlocking, which also stops the alarm.

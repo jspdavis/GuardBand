@@ -63,7 +63,7 @@
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
-                    android:fontFamily="@font/poppins_semibold"
+                    android:fontFamily="@font/inter_semibold"
                     android:maxLines="1"
                     android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
                     android:textColor="@color/text_primary"
@@ -122,7 +122,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                android:fontFamily="@font/poppins_semibold"
+                android:fontFamily="@font/inter_semibold"
                 android:text="@string/label_track_recent_alerts"
                 android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
                 android:textColor="@color/text_primary"
@@ -134,7 +134,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/cd_track_recent_alerts_see_all"
-                android:fontFamily="@font/poppins_semibold"
+                android:fontFamily="@font/inter_semibold"
                 android:text="@string/btn_track_recent_alerts_see_all"
                 android:textColor="@color/brand_green" />
         </LinearLayout>

@@ -17,6 +17,9 @@ import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.consent.ConsentGate
+import com.example.guardband.ui.contacts.SafetySection
+import com.example.guardband.ui.notifications.PanicAlarmSignals
+import com.example.guardband.ui.notifications.PanicKey
 import com.example.guardband.ui.incident.IncidentEntry
 import com.example.guardband.ui.onboarding.OnboardingGate
 import com.example.guardband.ui.onboarding.OnboardingReader
@@ -85,7 +88,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * role, or a wearer with no band ([OnboardingGate]), is sent to
  * the onboarding screen ([HomeEvent.RequireOnboarding]). Read after consent,
  * under the same timeout and with the same rule: a failed read is a Retry,
- * never onboarding and never the tabs.
+ * never onboarding and never the tabs. **The band's Circle is not a check**
+ * (2026-12-10): once the gate is open, a wearer whose band has none gets
+ * one in the background ([CircleRepository.ensureOwnCircle]); a failure
+ * leaves the tabs open and is tried again on the next open.
  *
  * **The record is read before the tabs show** ([gate]). Both reads - the
  * deletion marker, then consent - run while [HomeGateState.CHECKING] keeps
@@ -110,7 +116,8 @@ class HomeViewModel(
     private val pendingInvites: PendingInviteStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val bandSelectionStore: BandSelectionStore? = null,
-    private val circleSelectionStore: CircleSelectionStore? = null
+    private val circleSelectionStore: CircleSelectionStore? = null,
+    private val panicSignals: PanicAlarmSignals = PanicAlarmSignals.shared
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -123,11 +130,23 @@ class HomeViewModel(
     /** Whether the tabs may show yet. See the class KDoc. */
     val gate: StateFlow<HomeGateState> = _gate.asStateFlow()
 
+    /**
+     * The Safety tab section a tap elsewhere asked for (2026-12-11): the
+     * Device tab's contacts row and Track's contact prompt want Contacts,
+     * Track's Manage wants Circles or Watching. Held until the Safety tab
+     * shows it ([onSafetySectionShown]), because the tab may not exist yet.
+     */
+    private val _safetySection = MutableStateFlow<SafetySection?>(null)
+    val safetySection: StateFlow<SafetySection?> = _safetySection.asStateFlow()
+
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
 
     /** The band whose alert was tapped, held with [pendingTarget]. */
     private var pendingBand: String? = null
+
+    /** The panic an alarm's tap opens, held with [pendingTarget]. */
+    private var pendingSequence: Long? = null
 
     init {
         runGate()
@@ -168,10 +187,12 @@ class HomeViewModel(
                 RecordOutcome.OPEN -> {
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
+                    ensureOwnCircle()
                     refreshMemberships()
-                    pendingTarget?.let { openTarget(it, pendingBand) }
+                    pendingTarget?.let { openTarget(it, pendingBand, pendingSequence) }
                     pendingTarget = null
                     pendingBand = null
+                    pendingSequence = null
                     offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
@@ -201,6 +222,20 @@ class HomeViewModel(
             // Consent was checked just above, so this is never CONSENT.
             else -> RecordOutcome.NEEDS_ONBOARDING
         }
+    }
+
+    /**
+     * Best effort, once per open gate (2026-12-10): a wearer whose band has
+     * no Circle gets one. Pairing makes it in the claim's own write, so this
+     * only fills in after a claim that could not (an older build, a failed
+     * read) or a Circle deleted by hand. Idempotent, and safe against a claim
+     * racing it ([com.example.guardband.data.repository.OwnCircle]); an
+     * account with no band reads one path and writes nothing. **Never a gate
+     * step:** the tabs are already open, and a failure changes nothing on
+     * screen; the next open tries again.
+     */
+    private fun ensureOwnCircle() {
+        viewModelScope.launch { circleRepository.ensureOwnCircle() }
     }
 
     /**
@@ -258,6 +293,7 @@ class HomeViewModel(
     private fun leave(event: HomeEvent) {
         pendingTarget = null
         pendingBand = null
+        pendingSequence = null
         _events.trySend(event)
     }
 
@@ -272,22 +308,35 @@ class HomeViewModel(
      * longer sees is not honoured there: Track keeps its own view and writes
      * it back, so nothing opens that the account could not open itself.
      */
-    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null) {
+    fun onLaunchTargetRequested(target: HomeLaunchTarget, bandId: String? = null, sequenceId: Long? = null) {
         if (_gate.value == HomeGateState.OPEN) {
-            openTarget(target, bandId)
+            openTarget(target, bandId, sequenceId)
         } else {
             pendingTarget = target
             pendingBand = bandId
+            pendingSequence = sequenceId
         }
     }
 
-    private fun openTarget(target: HomeLaunchTarget, bandId: String?) {
-        if (target == HomeLaunchTarget.ALERT_HISTORY && !bandId.isNullOrBlank()) {
-            bandSelectionStore?.select(bandId)
+    /**
+     * [HomeLaunchTarget.INCIDENT] (an alarm's tap, Batch C1) selects the band
+     * like Alert history, counts as opening the panic (its alarm stops on this
+     * phone) and shows its Incident view; without a band and a panic it opens
+     * Alert history instead.
+     */
+    private fun openTarget(target: HomeLaunchTarget, bandId: String?, sequenceId: Long? = null) {
+        val band = bandId?.takeIf { it.isNotBlank() }
+        if (target != HomeLaunchTarget.ALERT_NOTIFICATIONS && band != null) {
+            bandSelectionStore?.select(band)
+        }
+        if (target == HomeLaunchTarget.INCIDENT && band != null && sequenceId != null) {
+            panicSignals.markOpened(PanicKey(band, sequenceId))
+            _events.trySend(HomeEvent.ShowIncident(sequenceId))
+            return
         }
         _events.trySend(
             when (target) {
-                HomeLaunchTarget.ALERT_HISTORY -> HomeEvent.ShowAlertHistory
+                HomeLaunchTarget.ALERT_HISTORY, HomeLaunchTarget.INCIDENT -> HomeEvent.ShowAlertHistory
                 HomeLaunchTarget.ALERT_NOTIFICATIONS -> HomeEvent.ShowAlertNotifications
             }
         )
@@ -297,9 +346,20 @@ class HomeViewModel(
         _events.trySend(HomeEvent.ShowSettings)
     }
 
-    /** The Device tab's emergency-contacts row: switch to the Contacts tab. */
+    /** The Device tab's emergency-contacts row: the Safety tab, on Contacts. */
     fun onContactsSummaryClicked() {
+        onSafetySectionRequested(SafetySection.CONTACTS)
+    }
+
+    /** Switch to the Safety tab, on [section]. */
+    fun onSafetySectionRequested(section: SafetySection) {
+        _safetySection.value = section
         _events.trySend(HomeEvent.ShowContacts)
+    }
+
+    /** The Safety tab has shown the section asked for. */
+    fun onSafetySectionShown() {
+        _safetySection.value = null
     }
 
     fun onNotificationsClicked() {
@@ -320,6 +380,9 @@ class HomeViewModel(
      */
     fun onOpenIncident(alert: Alert) {
         if (!IncidentEntry.opensIncident(alert)) return
+        // Opening it stops this phone's alarm for it (Batch C1). The payload's
+        // deviceId is its band: the rules refuse any other since 2026-12-06.
+        panicSignals.markOpened(PanicKey(alert.deviceId, alert.sequenceId))
         _events.trySend(HomeEvent.ShowIncident(alert.sequenceId))
     }
 
