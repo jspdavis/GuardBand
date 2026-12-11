@@ -461,6 +461,19 @@
     <string name="toast_code_copied">Code copied to clipboard</string>
     <string name="label_track_wearer_unknown">Wearer</string>
 
+    <!-- Track sheet per view (2026-12-11): the invite plus, and a guarded
+         wearer's profile card. The status chip reuses the Device tab's
+         label_device_status_* strings, so the two say the same thing. -->
+    <string name="cd_track_invite_guardian">Invite a guardian</string>
+    <string name="btn_track_profile_view_alerts">View alerts</string>
+    <string name="btn_track_profile_see_members">See members</string>
+    <string name="btn_track_profile_hide_members">Hide members</string>
+    <string name="label_track_profile_on_the_move">On the move</string>
+    <string name="label_track_profile_place_updated">%1$s · Last updated %2$s</string>
+    <string name="label_track_profile_place_updated_unknown">%1$s · Last updated: time unknown</string>
+    <string name="label_track_profile_checkin">Check-in · %1$s</string>
+    <string name="cd_track_profile_checkin">Last check-in at %1$s</string>
+
     <!-- Wearer switcher strings -->
     <string name="label_track_my_band">My band</string>
 

@@ -8,6 +8,7 @@ import com.example.guardband.ui.alert.OnIt
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.CircleMember
 import com.example.guardband.data.model.CircleRole
+import com.example.guardband.ui.device.BandPosition
 
 /**
  * Render state for [TrackFragment].
@@ -211,8 +212,93 @@ data class TrackUiState(
     val contactsMissing: Boolean = false,
 
     /** The contact prompt was dismissed for this account on this phone ([ContactPromptPrefs]). */
-    val contactPromptDismissed: Boolean = false
+    val contactPromptDismissed: Boolean = false,
+
+    // ── The sheet per view (2026-12-11, feature/track-sheet-views) ──────────
+
+    /**
+     * Place names the alert screens **already** found, by
+     * [AlertPlaces.keyOf][com.example.guardband.ui.alert.AlertPlaces.keyOf]:
+     * handed over with the alerts ([TrackViewModel.onAlertsChanged]). Track
+     * never asks the geocoder for anything; [profilePlace] only reads these.
+     */
+    val placeNames: Map<String, String> = emptyMap(),
+
+    /**
+     * "See members" on the profile card revealed the Circle's member strip.
+     * Cleared when the band changes, so another wearer's card opens without it.
+     */
+    val profileMembersShown: Boolean = false
 ) {
+    /**
+     * The view on screen is the account's own band (the band it wears,
+     * `users/{uid}/band`; never the role hint): the sheet shows the Circle
+     * and the recent alerts. False on a guarded band, which shows the
+     * wearer's profile card ([showProfileSheet]), and with no view at all,
+     * which keeps the Circle layout (with nothing in it) as before.
+     */
+    val isOwnBand: Boolean get() = selectedView is TrackView.Own
+
+    /** The sheet shows a guarded wearer's profile card instead of the Circle and the alerts. */
+    val showProfileSheet: Boolean get() = selectedView is TrackView.Guarding
+
+    /**
+     * The green plus over the map, which opens the invite (Safety → Circles):
+     * only on the own band, once the views are read and the account's
+     * Circle exists. Hidden on a guarded band, for a guardian with no band,
+     * and while the Circle is not there yet (the Home gate makes a missing
+     * one in the background), since there is nothing to invite to.
+     */
+    val showInviteButton: Boolean
+        get() = isOwnBand && !isViewsLoading && ownedCircleId != null
+
+    /**
+     * The profile card's status chip, in the Device tab's words and from the
+     * same helper ([BandReport.isReporting], [BandReport.elapsed], through
+     * [isOnline] and [elapsed]): "Reporting", else "Last seen 5 min ago".
+     * **Never "Online"**: the band sends only on events, so nothing can know
+     * that. Hidden while loading and for a band that has never reported.
+     */
+    val profileStatus: ProfileStatus
+        get() = when {
+            isLoading || !hasReported -> ProfileStatus.Hidden
+            isOnline -> ProfileStatus.Reporting
+            else -> elapsed?.let { ProfileStatus.LastSeen(it) } ?: ProfileStatus.LastSeenUnknown
+        }
+
+    /**
+     * The battery chip's low colour: the last known [battery] at or below
+     * [AlertFormatting.LOW_BATTERY_PERCENT], by [BandReport]'s rule. The chip
+     * is hidden with no reading.
+     */
+    val profileBatteryLow: Boolean
+        get() = BandReport(battery = battery).isBatteryLow
+
+    /** The "Check-in · 4:12 PM" chip's check-in; null (no chip) when the band has never checked in. */
+    val profileCheckIn: Alert?
+        get() = lastCheckIn?.alert
+
+    /**
+     * The profile card's address: the band's last known position
+     * ([located]), named by the Device tab's rule
+     * ([BandPosition.of]):
+     * an alert's position by a name already found, a tracking update's as
+     * "On the move", never looked up here.
+     */
+    val profilePlace: BandPosition
+        get() = BandPosition.of(
+            location = located?.location,
+            fromTracking = located?.alertType() == AlertType.TRACKING_UPDATE,
+            placeNames = placeNames
+        )
+
+    /**
+     * The guarded Circle's member strip shows on the profile card: after
+     * "See members", and only while there is a Circle to list.
+     */
+    val showProfileMembers: Boolean
+        get() = showProfileSheet && profileMembersShown && membersCircleId != null
+
     /**
      * "<name> is on it" for the stub, when its signal is a panic someone
      * acknowledged (Batch C1); the names are the shown Circle's members.
@@ -416,6 +502,24 @@ data class TrackUiState(
      * to. Named for its view id, `track_navigate_button`.
      */
     val navigateEnabled: Boolean get() = mapLocation != null
+}
+
+/**
+ * The profile card's status chip ([TrackUiState.profileStatus]): the Device
+ * tab's wording, never "Online".
+ */
+sealed interface ProfileStatus {
+    /** No chip: still loading, or the band has never reported. */
+    object Hidden : ProfileStatus
+
+    /** Reported within [BandStatus.ONLINE_THRESHOLD_MS]: "Reporting". */
+    object Reporting : ProfileStatus
+
+    /** "Last seen 5 min ago". */
+    data class LastSeen(val elapsed: Elapsed) : ProfileStatus
+
+    /** Reported, but its time cannot be read: "Last seen: time unknown". */
+    object LastSeenUnknown : ProfileStatus
 }
 
 /** The status card's headline, in the order [TrackUiState.wearerStatus] checks them. */

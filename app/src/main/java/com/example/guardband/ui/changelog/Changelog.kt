@@ -37,6 +37,16 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-12",
+            title = "Track's sheet changes with the band, and a plus to invite a guardian",
+            changes = listOf(
+                "On your own band, Track's sheet keeps the Circle's members and the recent alerts, and a green plus above the layers button opens Safety → Circles to invite a guardian. No code is made until you tap Create invite.",
+                "On a band you guard, the sheet shows the wearer's card: name, battery, where the band last was and when, \"Reporting\" or \"Last seen\" (never \"Online\"), and the last check-in's time. View alerts opens that band's Alert history, and See members shows the Circle's members.",
+                "Switching bands collapses the sheet, and collapsed it never shows part of the card's buttons, even for a band that has sent nothing yet."
+            ),
+            commit = "b359afa"
+        ),
+        ChangelogEntry(
             date = "2026-12-11",
             title = "The new look from the Stitch designs, a clearer Safety tab, the band always on the map, and alert notifications offered",
             changes = listOf(

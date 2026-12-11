@@ -167,6 +167,28 @@
 
         <!-- ── Round map controls ─────────────────────────────────────────── -->
 
+        <!-- Invite a guardian (2026-12-11): a wearer's own band only
+             (TrackUiState.showInviteButton), above the layers button. Opens
+             the Safety tab on Circles, where the invite card makes a code on
+             its own Create invite tap. Gone everywhere else.
+             DESIGN: Jul (the green plus; brand_primary as a placeholder) -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/track_invite_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/cd_track_invite_guardian"
+            android:src="@drawable/ic_add"
+            android:visibility="gone"
+            app:backgroundTint="@color/brand_primary"
+            app:fabCustomSize="36dp"
+            app:layout_constraintBottom_toTopOf="@id/track_layers_button"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Circle"
+            app:tint="@color/white"
+            tools:visibility="visible" />
+
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/track_layers_button"
             android:layout_width="wrap_content"

@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Track sheet's own-band content (2026-12-11, feature/track-sheet-views),
+     moved here from view_track_recent_alerts.xml with every id unchanged: the
+     members of the Circle behind the view with Manage, then the recent alerts
+     with See all. Bound by TrackFragment (the members) and
+     ui/track/RecentAlertsPanel (the alerts). On a guarded wearer's band only
+     the members show, after See members, and the alerts are hidden.
+     Included with the id ll_track_sheet_circle. DESIGN: Jul -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Circle members panel (shown when a Circle is active on Track). -->
+    <LinearLayout
+        android:id="@+id/ll_track_circle_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tv_track_circle_members_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/inter_semibold"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                tools:text="Circle Members (3)" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_track_circle_manage"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="@string/btn_circle_manage"
+                android:textColor="@color/brand_primary" />
+
+        </LinearLayout>
+
+        <!-- Horizontally scrollable member avatar strip -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_track_circle_avatars"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:clipToPadding="false"
+            android:orientation="horizontal"
+            android:overScrollMode="never"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:listitem="@layout/item_circle_avatar_chip" />
+
+        <!-- The members could not be read (removed, or offline). -->
+        <TextView
+            android:id="@+id/tv_track_circle_members_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+            android:textColor="@color/error_red"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Header: title, and See all to the full history. -->
+    <LinearLayout
+        android:id="@+id/ll_track_recent_alerts_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_track_recent_alerts_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:fontFamily="@font/inter_semibold"
+            android:text="@string/label_track_recent_alerts"
+            android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btn_track_recent_alerts_see_all"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/cd_track_recent_alerts_see_all"
+            android:fontFamily="@font/inter_semibold"
+            android:text="@string/btn_track_recent_alerts_see_all"
+            android:textColor="@color/brand_green" />
+    </LinearLayout>
+
+    <!-- Body: one of spinner, error, empty or the rows. -->
+    <LinearLayout
+        android:id="@+id/ll_track_recent_alerts_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <ProgressBar
+            android:id="@+id/track_recent_alerts_progress"
+            style="@style/Widget.AppCompat.ProgressBar"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:contentDescription="@string/cd_track_recent_alerts_loading"
+            android:indeterminateDrawable="@drawable/bg_spinner_gradient"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/track_recent_alerts_error_view"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/track_recent_alerts_error_message"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/error_red"
+                tools:text="Couldn't reach your band. Check your connection." />
+
+            <Button
+                android:id="@+id/track_recent_alerts_retry_button"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_alert_retry"
+                android:textColor="@color/brand_green" />
+        </LinearLayout>
+
+        <!-- Nothing to show, and why: the Alert ViewModel's own wording. -->
+        <TextView
+            android:id="@+id/track_recent_alerts_empty_view"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="8dp"
+            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+            android:textColor="@color/text_secondary"
+            android:visibility="gone"
+            tools:text="No alerts from your band yet."
+            tools:visibility="visible" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/track_recent_alerts_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false"
+            android:overScrollMode="never"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:itemCount="3"
+            tools:listitem="@layout/item_alert" />
+    </LinearLayout>
+</LinearLayout>

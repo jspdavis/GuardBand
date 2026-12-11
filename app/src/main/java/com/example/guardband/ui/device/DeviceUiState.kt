@@ -1,6 +1,7 @@
 package com.example.guardband.ui.device
 
 import com.example.guardband.data.model.Alert
+import com.example.guardband.ui.alert.AlertPlaces
 import com.example.guardband.ui.track.BandMarkerFace
 import com.example.guardband.ui.track.Elapsed
 
@@ -146,6 +147,27 @@ sealed interface BandPosition {
 
     /** The newest fix is a tracking update: the band is moving. */
     object Moving : BandPosition
+
+    companion object {
+        /**
+         * **The one rule for naming the band's position**, shared by the
+         * Device tab and Track's profile card (2026-12-11): only an alert's
+         * position is named, and only by a name the alert screens already
+         * found for it ([placeNames], keyed by
+         * [AlertPlaces.keyOf][com.example.guardband.ui.alert.AlertPlaces.keyOf]).
+         * A tracking update's position is never sent to the geocoder, so it
+         * reads as [Moving]. Nothing here looks anything up.
+         */
+        fun of(
+            location: Alert.Location?,
+            fromTracking: Boolean,
+            placeNames: Map<String, String>
+        ): BandPosition {
+            if (location == null) return None
+            if (fromTracking) return Moving
+            return placeNames[AlertPlaces.keyOf(location)]?.let(::Named) ?: Unnamed
+        }
+    }
 }
 
 /** The connected-account card. */
