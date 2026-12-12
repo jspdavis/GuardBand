@@ -329,6 +329,12 @@
     <string name="btn_settings_notification_settings">Open notification settings</string>
     <string name="label_settings_alert_battery">Keep watching while the phone sleeps</string>
     <string name="label_alert_notifications_switch">Show alerts on this phone</string>
+    <!-- Panic alarm sound picker, on the Alert notifications screen. -->
+    <string name="label_alarm_sound_title">Panic alarm sound</string>
+    <string name="label_alarm_sound_help">Plays when you\'re a primary guardian and a band you guard sends a panic.</string>
+    <string name="label_alarm_sound_ringing">An alarm is ringing. Previews are paused.</string>
+    <string name="cd_alarm_sound_play">Play %1$s</string>
+    <string name="cd_alarm_sound_stop">Stop %1$s</string>
     <!-- Panic alarm sound (AlarmSound): the names the picker shows. -->
     <string name="alarm_sound_phone_default">Phone\'s alarm sound</string>
     <string name="alarm_sound_siren">Siren</string>

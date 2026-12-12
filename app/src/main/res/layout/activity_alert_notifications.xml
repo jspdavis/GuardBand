@@ -143,6 +143,58 @@
                     android:fontFamily="@font/inter_regular"
                     android:text="@string/label_settings_alert_battery" />
             </LinearLayout>
+
+            <!-- Panic alarm sound: always shown (anyone can be made a primary
+                 guardian), switch on or off. Title and help on the same 64 dp
+                 inset as the switch's text; one item_alarm_sound row per
+                 AlarmSound goes into ll_alert_notifications_sounds.
+                 DESIGN: Jul -->
+            <View
+                style="@style/Widget.GuardBand.SettingsDivider"
+                android:layout_marginStart="64dp"
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:id="@+id/tv_alert_notifications_sound_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="64dp"
+                android:layout_marginTop="16dp"
+                android:accessibilityHeading="true"
+                android:text="@string/label_alarm_sound_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tv_alert_notifications_sound_help"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="64dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/label_alarm_sound_help"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary" />
+
+            <!-- Only while a real panic alarm rings. -->
+            <TextView
+                android:id="@+id/tv_alert_notifications_sound_ringing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="64dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/label_alarm_sound_ringing"
+                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <LinearLayout
+                android:id="@+id/ll_alert_notifications_sounds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="48dp"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
 
