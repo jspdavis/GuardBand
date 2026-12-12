@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One guardian in Add from your Circle (Stitch, 2026-12-12): the photo or
+    initials, the name and the number, then a checkbox, or an Added pill when
+    the number is already a contact (the row is then dimmed and inert).
+    Picked: the green tint and a brand ring (bg_circle_pick_row_selected);
+    not picked: the surface variant (bg_circle_pick_row). The whole row is
+    the control; the checkbox only shows its state.
+
+    View ids: ll_from_circle_row, iv_from_circle_avatar,
+    tv_from_circle_initials, tv_from_circle_name, tv_from_circle_phone,
+    cb_from_circle, tv_from_circle_added.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/ll_from_circle_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_sm"
+    android:background="@drawable/bg_circle_pick_row"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:padding="@dimen/spacing_sm">
+
+    <FrameLayout
+        android:layout_width="40dp"
+        android:layout_height="40dp">
+
+        <ImageView
+            android:id="@+id/iv_from_circle_avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_avatar_icon"
+            android:importantForAccessibility="no"
+            android:padding="9dp"
+            android:src="@drawable/ic_profile"
+            app:tint="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/tv_from_circle_initials"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_avatar_initials_tint"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/brand_primary_dark"
+            android:visibility="gone"
+            tools:text="MS"
+            tools:visibility="visible" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_sm"
+        android:layout_marginEnd="@dimen/spacing_sm"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_from_circle_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            tools:text="Maria Santos" />
+
+        <TextView
+            android:id="@+id/tv_from_circle_phone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+            tools:text="+63 917 555 0142" />
+    </LinearLayout>
+
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/cb_from_circle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        app:buttonTint="@color/checkbox_from_circle_tint" />
+
+    <TextView
+        android:id="@+id/tv_from_circle_added"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_circle_pick_added"
+        android:importantForAccessibility="no"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingTop="2dp"
+        android:paddingEnd="@dimen/spacing_sm"
+        android:paddingBottom="2dp"
+        android:text="@string/label_from_circle_added"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+        android:visibility="gone"
+        tools:visibility="visible" />
+</LinearLayout>

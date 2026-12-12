@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
  *
  * A contact is added from the phone's contacts (the system picker, no
  * permission) or typed in; either way it goes through the same editor, which
- * shows the number as it will be stored.
+ * shows the number as it will be stored. Guardians picked from the Circle
+ * are saved as they are, several at once ([onCircleMembersPicked]).
  *
  * Host-scoped (the Device tab reads its count, Track its emptiness), so there
  * is one contacts listener, one band listener and one listener on the
@@ -155,6 +156,43 @@ class ContactsViewModel(
         }
     }
 
+    /**
+     * "Add from your Circle"'s Add (Stitch, 2026-12-12): each picked
+     * guardian's name and number saved as a contact, in order, with no
+     * editor in between (the user can edit one afterwards). Each is checked
+     * first against the list as it stands plus those just added, like the
+     * editor's save; the first refusal or failure stops the rest and says
+     * why, and what was already saved stays.
+     */
+    fun onCircleMembersPicked(picks: List<CircleCandidate>) {
+        val state = _uiState.value
+        if (picks.isEmpty() || state.isLoading || state.isMutating) return
+
+        _uiState.update { it.copy(isMutating = true) }
+        viewModelScope.launch {
+            val current = state.contacts.toMutableList()
+            var added = 0
+            var problem: String? = null
+            for (pick in picks) {
+                ContactInput.problemWith(pick.name, pick.phone, current, ownPhone = state.ownPhone)?.let {
+                    problem = it
+                }
+                if (problem != null) break
+                val result = contactRepository.addContact(EmergencyContact(name = pick.name, phone = pick.phone))
+                result.onSuccess {
+                    current += it
+                    added++
+                }.onFailure { problem = messageFor(it) }
+                if (problem != null) break
+            }
+            _uiState.update { it.copy(isMutating = false) }
+            if (added > 0) {
+                _events.send(ContactsEvent.ShowMessage(if (added == 1) MSG_CONTACT_ADDED else msgContactsAdded(added)))
+            }
+            problem?.let { _events.send(ContactsEvent.ShowMessage(it)) }
+        }
+    }
+
     // ── Delete ────────────────────────────────────────────────────────────────
 
     /** Called after the user confirms the delete dialog. */
@@ -226,6 +264,9 @@ class ContactsViewModel(
 
     companion object {
         const val MSG_CONTACT_ADDED = "Contact added."
+
+        /** Several added at once from the Circle (never 1: that is [MSG_CONTACT_ADDED]). */
+        fun msgContactsAdded(count: Int): String = "$count contacts added."
         const val MSG_CONTACT_SAVED = "Contact updated."
         const val MSG_CONTACT_DELETED = "Contact deleted."
 

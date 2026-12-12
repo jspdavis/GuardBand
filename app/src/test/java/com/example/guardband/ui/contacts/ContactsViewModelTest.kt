@@ -9,6 +9,8 @@ import com.example.guardband.testing.FakeContactRepository
 import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -371,6 +373,89 @@ class ContactsViewModelTest {
         vm.onEditorSubmitted("", "Jordan Lee", "09171234567")
 
         assertEquals(ContactsViewModel.MSG_UNCONFIRMED, firstMessage(vm))
+    }
+
+    // ── Add from your Circle (Stitch, 2026-12-12) ───────────────────────────────
+
+    private fun pick(uid: String, phone: String, name: String = "Guardian $uid") = CircleCandidate(uid, name, phone)
+
+    private suspend fun messages(vm: ContactsViewModel, count: Int): List<String> =
+        vm.events.take(count).toList().map { (it as ContactsEvent.ShowMessage).text }
+
+    @Test
+    fun `picked guardians are all saved as they are, with one message`() = runTest {
+        val repository = FakeContactRepository(emptyList())
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onCircleMembersPicked(listOf(pick("g1", "+639171234561", "Ana"), pick("g2", "+639171234562", "Ben")))
+
+        assertEquals(ContactsViewModel.msgContactsAdded(2), firstMessage(vm))
+        assertEquals(listOf("Ana" to "+639171234561", "Ben" to "+639171234562"), repository.added.map { it.name to it.phone })
+        assertFalse(vm.uiState.value.isMutating)
+    }
+
+    @Test
+    fun `one picked guardian says Contact added`() = runTest {
+        val repository = FakeContactRepository(emptyList())
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onCircleMembersPicked(listOf(pick("g1", "+639171234561")))
+
+        assertEquals(ContactsViewModel.MSG_CONTACT_ADDED, firstMessage(vm))
+        assertEquals(1, repository.added.size)
+    }
+
+    @Test
+    fun `a pick already on the list stops the rest, and what was saved stays`() = runTest {
+        val repository = FakeContactRepository(listOf(contact("a", "+639171234561")))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onCircleMembersPicked(
+            listOf(pick("g2", "+639171234562"), pick("g1", "09171234561"), pick("g3", "+639171234563"))
+        )
+
+        assertEquals(listOf(ContactsViewModel.MSG_CONTACT_ADDED, ContactsViewModel.MSG_DUPLICATE), messages(vm, 2))
+        assertEquals(listOf("+639171234562"), repository.added.map { it.phone })
+    }
+
+    @Test
+    fun `picks past the third contact are refused with the cap's reason`() = runTest {
+        val repository = FakeContactRepository(three.take(2))
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onCircleMembersPicked(listOf(pick("g4", "+639171234564"), pick("g5", "+639171234565")))
+
+        assertEquals(listOf(ContactsViewModel.MSG_CONTACT_ADDED, ContactsViewModel.MSG_CONTACTS_FULL), messages(vm, 2))
+        assertEquals(1, repository.added.size)
+    }
+
+    @Test
+    fun `a failed write stops the rest and is worded by its error`() = runTest {
+        val repository = FakeContactRepository(emptyList())
+        repository.addResult = Result.failure(ContactError.Unconfirmed)
+        val vm = viewModel(repository)
+        vm.uiState.first { !it.isLoading }
+
+        vm.onCircleMembersPicked(listOf(pick("g1", "+639171234561"), pick("g2", "+639171234562")))
+
+        assertEquals(ContactsViewModel.MSG_UNCONFIRMED, firstMessage(vm))
+        assertFalse(vm.uiState.value.isMutating)
+    }
+
+    @Test
+    fun `the account's own number is never picked into the list`() = runTest {
+        val repository = FakeContactRepository()
+        val vm = viewModel(repository, phones = FakePhoneRepository(stored = "+639171234567"))
+        vm.uiState.first { !it.isLoading && it.ownPhone != null }
+
+        vm.onCircleMembersPicked(listOf(pick("g1", "+639171234567")))
+
+        assertEquals(ContactsViewModel.MSG_SELF_PHONE, firstMessage(vm))
+        assertTrue(repository.added.isEmpty())
     }
 
     // ── A refused rewrite ─────────────────────────────────────────────────────

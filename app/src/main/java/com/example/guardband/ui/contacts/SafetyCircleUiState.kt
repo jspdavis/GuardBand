@@ -94,8 +94,16 @@ data class GuardedBand(
     }
 }
 
-/** A guardian who shared a number with the wearer: a candidate for "Add from your Circle". */
-data class CircleCandidate(val uid: String, val name: String, val phone: String)
+/**
+ * A guardian who shared a number with the wearer: a candidate for "Add from
+ * your Circle". [face] is the member row's photo or initials, for the picker.
+ */
+data class CircleCandidate(
+    val uid: String,
+    val name: String,
+    val phone: String,
+    val face: BandMarkerFace = BandMarkerFace(photoUrl = null, initials = "")
+)
 
 /**
  * Render state for the Circle half of the Safety tab ([SafetyCircleViewModel]).
@@ -154,6 +162,6 @@ sealed interface SafetyCircleEvent {
     /** Copy [code] to the clipboard, as shown (`XXXX-XXXX`). */
     data class CopyInvite(val code: String) : SafetyCircleEvent
 
-    /** Ask which of [candidates] to add; the pick goes to the contact editor. */
+    /** Ask which of [candidates] to add (the picker dialog, several at once). */
     data class PickFromCircle(val candidates: List<CircleCandidate>) : SafetyCircleEvent
 }
