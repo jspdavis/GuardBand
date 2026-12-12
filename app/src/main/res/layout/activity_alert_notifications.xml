@@ -161,6 +161,7 @@
                 android:layout_marginStart="64dp"
                 android:layout_marginTop="16dp"
                 android:accessibilityHeading="true"
+                tools:targetApi="p"
                 android:text="@string/label_alarm_sound_title"
                 android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
                 android:textColor="@color/text_primary" />

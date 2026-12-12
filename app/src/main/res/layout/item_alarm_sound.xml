@@ -26,6 +26,8 @@
         android:textColor="@color/text_primary"
         tools:text="Siren" />
 
+    <!-- Its contentDescription ("Play Siren" / "Stop Siren") is set per row
+         at run time, from the sound's name and whether it is playing. -->
     <ImageButton
         android:id="@+id/ib_alarm_sound_preview"
         android:layout_width="48dp"
@@ -33,5 +35,6 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@drawable/ic_play_arrow"
         app:tint="@color/text_primary"
-        tools:contentDescription="Play Siren" />
+        tools:contentDescription="Play Siren"
+        tools:ignore="ContentDescription" />
 </LinearLayout>
