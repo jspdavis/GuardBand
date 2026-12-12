@@ -14,7 +14,6 @@ import com.example.guardband.testing.FakeBandRepository.Companion.watcher
 import com.example.guardband.testing.FakeBandRepository.Companion.wearer
 import com.example.guardband.testing.FakeUserProfileRepository
 import com.example.guardband.testing.MainDispatcherRule
-import com.example.guardband.ui.alert.AlertPlaces
 import com.example.guardband.ui.alert.AlertUiState
 import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.contacts.ContactsUiState
@@ -168,7 +167,7 @@ class DeviceViewModelTest {
         val pairing = vm.uiState.value.pairing as DevicePairing.Paired
         assertEquals("new-band", pairing.bandId)
         assertTrue(pairing.band.hasReported)
-        assertEquals(3L, pairing.band.lastAlert?.alert?.sequenceId)
+        assertEquals(Elapsed.Minutes(1), pairing.band.lastSeen)
     }
 
     @Test
@@ -199,7 +198,7 @@ class DeviceViewModelTest {
         val anas = alert(9, "PANIC", timestamp = "2026-10-27T11:59:30Z").copy(battery = Alert.Battery(5, false))
         vm.onAlertsChanged(loaded(newestReport = anas, latest = anas))
 
-        assertEquals(3L, vm.band.lastAlert?.alert?.sequenceId)
+        assertEquals(Elapsed.Minutes(1), vm.band.lastSeen)
         assertEquals(64, vm.band.battery?.percent)
     }
 
@@ -211,12 +210,12 @@ class DeviceViewModelTest {
 
         selection.select("my-band")
         vm.onAlertsChanged(loaded(newestReport = mine, latest = mine))
-        assertEquals(3L, vm.band.lastAlert?.alert?.sequenceId)
+        assertEquals(Elapsed.Minutes(1), vm.band.lastSeen)
 
         selection.select("gone-band")
         val later = alert(4, "CHECKIN", timestamp = "2026-10-27T11:59:30Z")
         vm.onAlertsChanged(loaded(newestReport = later, latest = later))
-        assertEquals(4L, vm.band.lastAlert?.alert?.sequenceId)
+        assertTrue(vm.band.lastSeen is Elapsed.Seconds)
     }
 
     // ── Paired, no data ───────────────────────────────────────────────────────
@@ -242,8 +241,6 @@ class DeviceViewModelTest {
         assertFalse(band.isReporting)
         assertNull(band.lastSeen)
         assertNull(band.battery)
-        assertNull(band.lastAlert)
-        assertEquals(BandPosition.None, band.position)
     }
 
     @Test
@@ -259,14 +256,11 @@ class DeviceViewModelTest {
     // ── Paired, with data ─────────────────────────────────────────────────────
 
     @Test
-    fun `a recent report reads as reporting, with its battery and the last alert`() {
+    fun `a recent report reads as reporting, with its battery`() {
         val vm = viewModel()
         val panic = alert(5, "PANIC", timestamp = "2026-10-27T11:58:00Z")
-        val key = AlertPlaces.keyOf(panic.location!!)
 
-        vm.onAlertsChanged(
-            loaded(newestReport = panic, latest = panic, placeNames = mapOf(key to "Osmeña Blvd, Cebu City"))
-        )
+        vm.onAlertsChanged(loaded(newestReport = panic, latest = panic))
 
         val band = vm.band
         assertTrue(band.hasReported)
@@ -274,10 +268,6 @@ class DeviceViewModelTest {
         assertEquals(Elapsed.Minutes(2), band.lastSeen)
         assertEquals(64, band.battery?.percent)
         assertFalse(band.isBatteryLow)
-        assertEquals(5L, band.lastAlert?.alert?.sequenceId)
-        assertEquals(Elapsed.Minutes(2), band.lastAlert?.elapsed)
-        assertEquals("Osmeña Blvd, Cebu City", band.lastAlert?.placeName)
-        assertEquals(BandPosition.Named("Osmeña Blvd, Cebu City"), band.position)
     }
 
     @Test
@@ -306,46 +296,37 @@ class DeviceViewModelTest {
     }
 
     @Test
-    fun `a newer tracking update moves the position off the named alert`() {
+    fun `a newer tracking update counts as the band's last report`() {
         val vm = viewModel()
         val panic = alert(5, "PANIC", timestamp = "2026-10-27T11:58:00Z")
         val tracking = alert(6, "TRACKING_UPDATE", timestamp = "2026-10-27T11:59:00Z")
             .copy(location = Alert.Location(10.3300, 123.9000, 6.0))
-        val names = mapOf(AlertPlaces.keyOf(panic.location!!) to "Osmeña Blvd, Cebu City")
 
-        vm.onAlertsChanged(loaded(newestReport = tracking, latest = panic, placeNames = names))
+        vm.onAlertsChanged(loaded(newestReport = tracking, latest = panic))
 
-        // The tracking point is never named; the last alert keeps its own name.
-        assertEquals(BandPosition.Moving, vm.band.position)
-        assertEquals(5L, vm.band.lastAlert?.alert?.sequenceId)
-        assertEquals("Osmeña Blvd, Cebu City", vm.band.lastAlert?.placeName)
         assertEquals(Elapsed.Minutes(1), vm.band.lastSeen)
     }
 
     @Test
-    fun `an alert position with no name yet reads as unnamed, never as coordinates`() {
-        val vm = viewModel()
-        val checkIn = alert(3, "CHECKIN", timestamp = "2026-10-27T11:59:00Z")
-
-        vm.onAlertsChanged(loaded(newestReport = checkIn, latest = checkIn))
-
-        assertEquals(BandPosition.Unnamed, vm.band.position)
-        assertNull(vm.band.lastAlert?.placeName)
-    }
-
-    @Test
-    fun `a report without a fix keeps the last known position`() {
+    fun `a report without a battery keeps the last known battery`() {
         val vm = viewModel()
         val panic = alert(5, "PANIC", timestamp = "2026-10-27T11:58:00Z")
         val noFix = alert(6, "TRACKING_UPDATE", timestamp = "2026-10-27T11:59:00Z")
             .copy(location = null, battery = null)
-        val names = mapOf(AlertPlaces.keyOf(panic.location!!) to "Osmeña Blvd, Cebu City")
 
-        vm.onAlertsChanged(loaded(newestReport = panic, latest = panic, placeNames = names))
-        vm.onAlertsChanged(loaded(newestReport = noFix, latest = panic, placeNames = names))
+        vm.onAlertsChanged(loaded(newestReport = panic, latest = panic))
+        vm.onAlertsChanged(loaded(newestReport = noFix, latest = panic))
 
-        assertEquals(BandPosition.Named("Osmeña Blvd, Cebu City"), vm.band.position)
         assertEquals(64, vm.band.battery?.percent)
+        assertEquals(Elapsed.Minutes(1), vm.band.lastSeen)
+    }
+
+    @Test
+    fun `the Google chip shows for an account Google signs in`() {
+        assertTrue(SignInMethod.GOOGLE.includesGoogle)
+        assertTrue(SignInMethod.EMAIL_AND_GOOGLE.includesGoogle)
+        assertFalse(SignInMethod.EMAIL.includesGoogle)
+        assertFalse(SignInMethod.UNKNOWN.includesGoogle)
     }
 
     @Test
@@ -536,15 +517,15 @@ class DeviceViewModelTest {
     }
 
     @Test
-    fun `Remove deletes a stored number, and is a no-op with none`() = runTest {
+    fun `an empty Save removes a stored number, and is a no-op with none`() = runTest {
         val vm = viewModel()
         val events = eventsOf(vm)
-        vm.onPhoneRemoveClicked()
+        vm.onPhoneSubmitted("  ")
         advanceUntilIdle()
         assertTrue(phones.saved.isEmpty())
 
         vm.onContactsChanged(ContactsUiState(ownPhone = "+639171234567"))
-        vm.onPhoneRemoveClicked()
+        vm.onPhoneSubmitted("")
         advanceUntilIdle()
         assertEquals(listOf<String?>(null), phones.saved)
         assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_PHONE_REMOVED), events.last())

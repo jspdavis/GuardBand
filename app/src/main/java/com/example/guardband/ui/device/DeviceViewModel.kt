@@ -23,7 +23,6 @@ import com.example.guardband.ui.alert.AlertUiState
 import com.example.guardband.ui.contacts.ContactsUiState
 import com.example.guardband.ui.track.BandMarkerFace
 import com.example.guardband.ui.track.BandReport
-import com.example.guardband.ui.track.BandStatus
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +36,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Device tab: the band, the account connected to it, and a placeholder for
- * pairing. The Profile tab until 2026-10-27; its header (avatar, name,
+ * Device tab: the account, its band and how to pair one, and the account's
+ * display name and phone number. The Profile tab until 2026-10-27; its header (avatar, name,
  * email) is the top of this screen.
  *
  * **No listener of its own.** Everything live is handed over by the Fragment
@@ -47,9 +46,10 @@ import kotlinx.coroutines.launch
  *  - [onAlertsChanged]: the history window behind Track's sheet and Alert
  *    history ([AlertUiState]). The band's newest report
  *    ([AlertUiState.newestReport], tracking updates included) feeds
- *    [BandReport], the same rules Track applies to `latest`; the last alert
- *    is [AlertUiState.latest] (D2) and its place name the one the alert
- *    screens already found. "Now" is [AlertUiState.nowMillis], which that
+ *    [BandReport], the same rules Track applies to `latest`: last seen,
+ *    reporting and the battery (the last alert and the last known position
+ *    were dropped with the Stitch mockup, 2026-12-12). "Now" is
+ *    [AlertUiState.nowMillis], which that
  *    ViewModel moves on every 30 s, so "Last seen" ages with no ticker here.
  *  - [onContactsChanged]: the Safety tab's state, for the account's own
  *    phone number (the contacts count row was replaced by the display name
@@ -82,8 +82,7 @@ import kotlinx.coroutines.launch
  * number itself comes from the Safety tab's ViewModel ([onContactsChanged]),
  * so the row adds no listener; a save goes through [PhoneRepository], and
  * the new number arrives back the same way. Nothing here
- * logs: the state holds the band's position (as a place name), an email and
- * a photo link.
+ * logs: the state holds an email, a phone number and a photo link.
  */
 class DeviceViewModel(
     private val authRepository: AuthRepository,
@@ -250,8 +249,10 @@ class DeviceViewModel(
     }
 
     /**
-     * The editor's Save. A blank field removes the number; a number that is
-     * not a Philippine mobile, or the same one, writes nothing.
+     * The editor's Save. A blank field removes the number (the only way to,
+     * since the Stitch dialog dropped Remove, 2026-12-12), and writes
+     * nothing when none is stored; a number that is not a Philippine mobile,
+     * or the same one, writes nothing.
      */
     fun onPhoneSubmitted(text: String) {
         val stored = _uiState.value.ownPhone
@@ -260,11 +261,6 @@ class DeviceViewModel(
             PhoneWritePlan.Input.Remove -> if (stored != null) save(null)
             is PhoneWritePlan.Input.Store -> if (input.phone != stored) save(input.phone)
         }
-    }
-
-    /** The editor's Remove: the number and every Circle copy go. */
-    fun onPhoneRemoveClicked() {
-        if (_uiState.value.ownPhone != null) save(null)
     }
 
     private fun save(phone: String?) {
@@ -291,7 +287,6 @@ class DeviceViewModel(
 
     private fun bandCard(alerts: AlertUiState): BandCard {
         val now = alerts.nowMillis
-        val latest = alerts.latest
         return BandCard(
             isLoading = alerts.isLoading && !band.hasReported,
             errorMessage = if (alerts.errorMessage != null && !band.hasReported) MSG_BAND_UNAVAILABLE else null,
@@ -299,26 +294,9 @@ class DeviceViewModel(
             isReporting = band.isReporting(now),
             lastSeen = band.elapsed(now),
             battery = band.battery,
-            isBatteryLow = band.isBatteryLow,
-            lastAlert = latest?.let { alert ->
-                LastAlert(
-                    alert = alert,
-                    elapsed = BandStatus.parseIsoUtcMillis(alert.timestamp)
-                        ?.let { BandStatus.elapsedSince(it, now) },
-                    placeName = alerts.placeNameFor(alert)
-                )
-            },
-            position = positionOf(alerts)
+            isBatteryLow = band.isBatteryLow
         )
     }
-
-    /**
-     * Only an alert's position is named, and only by the name the alert
-     * screens already found for it: a tracking update's position is never
-     * sent to the geocoder, so it reads as [BandPosition.Moving].
-     */
-    private fun positionOf(alerts: AlertUiState): BandPosition =
-        BandPosition.of(band.location, band.locationFromTracking, alerts.placeNames)
 
     private fun loadProfile() {
         val uid = authRepository.currentUser()?.id ?: return

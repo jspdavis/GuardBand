@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-12",
-            title = "The Stitch designs for sign-up, Track and Safety, Track's sheet per band, and display names",
+            title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, and display names",
             changes = listOf(
                 "Sign-up follows the Stitch designs: mobile numbers lead with the Philippine flag, the invite code is typed into eight boxes, and consent fits on one screen. The keyboard now covers these screens instead of pushing them around.",
                 "Track follows the Stitch designs: a fade at the top, the band pill, round controls, a restyled sheet and alert rows, and a red look while a panic is unanswered. The signal card is one short line that fades after 12 seconds, and Track's text is 10% smaller.",
@@ -50,9 +50,13 @@ object Changelog {
                 "The Safety tab's empty states have their pictures: one for a phone with no band paired, one for Watching with no Circle guarded.",
                 "Dialogs are plain white, or the dark screens' near-black in dark mode, instead of Material's purple-tinted grey.",
                 "A display name: a short name your Circle sees instead of your full name. It starts as your first name; change it on the Device tab, where it replaces the emergency contacts count. Clear it to go back to your first name.",
-                "Other people now show by their display name everywhere: the Safety tab, Track, alert notifications and \"is on it\". Your full name is shown only to you, and the band's text message still uses your first name."
+                "Other people now show by their display name everywhere: the Safety tab, Track, alert notifications and \"is on it\". Your full name is shown only to you, and the band's text message still uses your first name.",
+                "The Device tab follows the Stitch designs: the band's picture, a band card with a Paired chip, \"Reporting\" or \"Not reporting\" with the battery, and Switch to a new band. The band id, last alert, last position and \"How the band works\" are gone from it.",
+                "The display name and phone number editors are Stitch dialogs. To remove your phone number, clear the field and tap Save.",
+                "Setup's band picture and the Device tab share one transparent picture that looks right in dark mode.",
+                "On Track, the sheet's Manage and See all and the alert rows' text are 5% larger, and the band switcher's dim now covers the bottom bar too. Tapping there closes it."
             ),
-            commit = "fb9e1b8"
+            commit = "6010049"
         ),
         ChangelogEntry(
             date = "2026-12-11",

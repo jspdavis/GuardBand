@@ -149,8 +149,9 @@
                     android:layout_marginTop="@dimen/spacing_lg"
                     android:visibility="gone">
 
-                    <!-- The photo's white background is framed with round
-                         corners, so it reads as a card in dark mode.
+                    <!-- The band on a transparent background (2026-12-12),
+                         so it sits straight on the screen; the round
+                         corners clip nothing now.
                          Stitch band_role (2026-12-12): up to
                          onboarding_band_size (336dp) square, narrower on a
                          narrow phone (the height follows the width). -->
@@ -163,7 +164,7 @@
                         android:importantForAccessibility="no"
                         android:maxHeight="@dimen/onboarding_band_size"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/onboarding_band"
+                        android:src="@drawable/art_band"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.GuardBand.Rounded.Xl" />
                 </FrameLayout>
 

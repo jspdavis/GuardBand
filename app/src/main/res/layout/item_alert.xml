@@ -62,7 +62,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd.Track"
                     android:textColor="@color/text_primary"
                     tools:text="Panic" />
 
@@ -73,12 +73,11 @@
                     android:layout_marginStart="8dp"
                     android:layout_marginEnd="4dp"
                     android:background="@drawable/bg_alert_status_chip"
-                    android:fontFamily="@font/inter_medium"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
-                    android:textSize="11sp"
+                    android:textAppearance="@style/TextAppearance.GuardBand.AlertStatusChip"
                     android:visibility="gone"
                     tools:text="Active"
                     tools:visibility="visible" />
@@ -89,7 +88,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFeatureSettings="tnum"
-                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption.Track"
                     android:textColor="@color/text_secondary"
                     tools:text="5 min ago" />
             </LinearLayout>
@@ -126,7 +125,7 @@
                         android:layout_marginStart="4dp"
                         android:ellipsize="end"
                         android:maxLines="2"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption.Track"
                         android:textColor="@color/text_secondary"
                         tools:text="Ayala Ave, Makati" />
                 </LinearLayout>
@@ -154,7 +153,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:fontFeatureSettings="tnum"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption.Track"
                         android:textColor="@color/text_secondary"
                         tools:text="84%" />
                 </LinearLayout>

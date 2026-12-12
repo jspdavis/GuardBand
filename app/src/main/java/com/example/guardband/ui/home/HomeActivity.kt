@@ -148,6 +148,9 @@ class HomeActivity : AppCompatActivity() {
 
         bottomNav = findViewById(R.id.bottom_nav_home)
         navDivider = findViewById(R.id.view_home_nav_divider)
+        // Track's switcher dim, continued over the bar; a tap closes the switcher.
+        val navScrim = findViewById<View>(R.id.view_home_nav_scrim)
+        navScrim.setOnClickListener { viewModel.onTrackSwitcherClosed() }
         gateCover = findViewById(R.id.fl_home_gate)
         val gateContent = LayoutInflater.from(RegistrationActivity.lightContext(this))
             .inflate(R.layout.view_home_gate, gateCover as ViewGroup, false)
@@ -192,6 +195,11 @@ class HomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.alertOffer.collect(alertOfferDialog::render)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.trackSwitcherOpen.collect { open -> navScrim.isVisible = open }
             }
         }
 

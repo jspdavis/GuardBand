@@ -3,14 +3,15 @@
 The band "on a turntable" at the top of the Device tab: drag sideways to
 turn it, fling to spin it, tap to stop, and when left alone it turns slowly
 by itself. It plays a folder of pre-rendered frames of the band. **The real
-frames do not exist yet**: until Jul renders them, the viewer shows a still
-vector placeholder. Dropping the frames in needs no code change.
+frames do not exist yet**: until Jul renders them, the viewer shows the
+band's still picture, `art_band` (since 2026-12-12; a vector placeholder
+before). Dropping the frames in needs no code change.
 
 | | |
 |---|---|
 | **Branch** | `feature/band-viewer`, merged into `mvvm-main` |
 | **Code** | `ui/bandviewer/`: `BandViewer` (the interface and its factory), `TurntableBandView` (the view), `TurntableMotion` (the maths), `TurntableFrames` + `AssetFrameSource` (the frame folder) |
-| **Placeholder** | `app/src/main/res/drawable/band_placeholder.xml` |
+| **Placeholder** | `app/src/main/res/drawable-nodpi/art_band.png` (the user's transparent band picture, 2026-12-12; also onboarding's role step). `band_placeholder.xml`, the vector before it, is deleted. |
 | **Frames go in** | `app/src/main/assets/band_turntable/` (does not exist yet) |
 | **Tests** | `TurntableMotionTest` (25), `TurntableFramesTest` (4), `TurntableBandViewTest` (9, Robolectric) |
 | **Related** | [device-tab.md](device-tab.md), [handoff.md](handoff.md) §3 and §4 ("Band model and turntable frames") |
@@ -53,17 +54,17 @@ DeviceFragment ── knows only ──► BandViewer (interface)
 
 | Frames in the folder | Viewer |
 |---|---|
-| 0 (today) | The vector placeholder, still. Touches pass straight through. |
+| 0 (today) | `art_band`, still, centred in the whole view with **no ground shadow** (its own transparent margin would leave it floating above one). Touches pass straight through. |
 | 1 | That image, still. Touches pass straight through. |
 | 2 or more | The turntable. |
-| A frame that fails to decode | The placeholder for that frame only. Never a crash. |
+| A frame that fails to decode | The placeholder for that frame only, on the frames' shadow. Never a crash. |
 
 **Why assets and not `res/drawable-nodpi`:** an asset folder can be listed
 at run time, so 36 or 72 frames need no constant and no code change. The
 files are used byte for byte: no density scaling, no `R` ids, nothing for
 the resource shrinker to drop as unused, and no `getIdentifier` lookups (which
-lint flags). The placeholder is a resource because it is a vector, and
-vectors cannot be assets.
+lint flags). The placeholder is a resource because it is one fixed
+picture, shared with onboarding.
 
 ---
 
@@ -78,7 +79,7 @@ vectors cannot be assets.
 | **Direction** | Each next frame has the band turned so that **its front moves to the viewer's right**. In Blender, with the camera on −Y looking along +Y and Z up, that is a **positive** Z rotation. Get it backwards and the band turns against the finger. |
 | **Framing** | The same camera, scale and centre in every frame; the band standing upright, its base near the bottom edge (the viewer stands it on a drawn shadow, so render no floor and no shadow). |
 | **Background** | Transparent (alpha). The viewer's surroundings are the theme's own colour, so one set works in light and dark mode. |
-| **Size** | About 400 to 600 px square (the view is 220 dp tall; 600 px is sharp on xxhdpi). Every frame the same size. |
+| **Size** | About 400 to 600 px square (the view is 176 dp square since 2026-12-12; 600 px is sharp on xxhdpi). Every frame the same size. |
 | **Format** | WebP with alpha, lossy at about quality 80 or lossless if it is small enough. |
 | **Total** | About 1 to 2 MB for the set. |
 
@@ -96,10 +97,9 @@ either side, at most six held at once). At 600 × 600 that is up to about
    TalkBack gets "Next angle" and "Previous angle".
 
 No code change, no constant to bump. To go back to the placeholder, empty
-the folder. `band_placeholder.xml` stays either way, as the fallback for a
-broken frame. To change how the placeholder looks, edit that file (it is
-drawn in theme colours, `surface_muted`, `text_secondary` and `brand_green`,
-so it follows dark mode).
+the folder. `art_band` stays either way, as the fallback for a broken
+frame. To change how the placeholder looks, replace that PNG (transparent,
+so one file serves both themes; onboarding's role step shows it too).
 
 **Never commit stand-in frames** dressed up as the real ones. The concept
 image is not in the repo; if a single still is wanted before the turntable
@@ -158,7 +158,7 @@ shows it still.
 
 | | Added to the APK |
 |---|---|
-| Placeholder (`band_placeholder.xml`) | 1,664 bytes (587 compressed) |
+| Placeholder (`art_band.png`, shared with onboarding) | about 490 KB (a 1024 px transparent PNG) |
 | Viewer code | about 44 KB of class files before dexing; roughly 10 to 15 KB in the APK |
 | **72 real frames** (expected) | **about 1 to 2 MB** (500 px transparent WebP, about 15 to 28 KB each). WebP is already compressed, so the APK does not shrink it further. |
 
@@ -179,10 +179,10 @@ activate, pause, release and detach.
 
 **With the placeholder (today's build):**
 
-- [ ] The Device tab loads; the placeholder band is centred under the
-      header with a soft shadow under it, and no hint shows.
+- [ ] The Device tab loads; the band picture is centred under the header,
+      176 dp, with no shadow under it, and no hint shows.
 - [ ] Swiping up or down starting on the band scrolls the tab.
-- [ ] Dark mode: the placeholder and shadow (a faint glow) read well; switching
+- [ ] Dark mode: the picture reads well on the dark surface; switching
       the theme with the tab open brings it back without a crash.
 - [ ] TalkBack reads "GuardBand band" and offers no turning actions.
 

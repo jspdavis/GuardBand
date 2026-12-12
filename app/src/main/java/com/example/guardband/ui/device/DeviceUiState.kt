@@ -122,35 +122,21 @@ data class BandCard(
     val battery: Alert.Battery? = null,
 
     /** At or below FR-11's 20%: the battery shows orange. */
-    val isBatteryLow: Boolean = false,
-
-    /** The newest panic, check-in, low-battery or unknown alert (D2's latest), if any. */
-    val lastAlert: LastAlert? = null,
-
-    /** The band's last known position, as a place name only. */
-    val position: BandPosition = BandPosition.None
+    val isBatteryLow: Boolean = false
 ) {
     /** The empty state: read fine, and the band has never said anything. */
     val showsNoData: Boolean get() = !isLoading && errorMessage == null && !hasReported
 }
 
 /**
- * The band's latest non-tracking alert, its age (null when its timestamp is
- * unreadable) and its place name once the alert screens have found one.
- */
-data class LastAlert(
-    val alert: Alert,
-    val elapsed: Elapsed?,
-    val placeName: String?
-)
-
-/**
- * What the "Last known position" line says. **Never coordinates.**
+ * Where the band last was, as Track's profile card words it. **Never
+ * coordinates.** (The Device tab's "Last known position" line used it until
+ * the Stitch mockup dropped that line, 2026-12-12.)
  *
  * Only an alert's position is ever named, by the name the alert screens
  * already asked the geocoder for. A tracking update's position is never sent
  * to the geocoder (the Privacy Notice covers alert positions only), so while
- * one is newer the line points to the map instead.
+ * one is newer it reads as moving.
  */
 sealed interface BandPosition {
 
@@ -168,8 +154,8 @@ sealed interface BandPosition {
 
     companion object {
         /**
-         * **The one rule for naming the band's position**, shared by the
-         * Device tab and Track's profile card (2026-12-11): only an alert's
+         * **The one rule for naming the band's position**, Track's profile
+         * card's (the Device tab's too, 2026-12-11 to 2026-12-12): only an alert's
          * position is named, and only by a name the alert screens already
          * found for it ([placeNames], keyed by
          * [AlertPlaces.keyOf][com.example.guardband.ui.alert.AlertPlaces.keyOf]).
@@ -196,5 +182,10 @@ data class ConnectedAccount(
 )
 
 /** How the account signs in, from its providers. */
-enum class SignInMethod { EMAIL, GOOGLE, EMAIL_AND_GOOGLE, UNKNOWN }
+enum class SignInMethod {
+    EMAIL, GOOGLE, EMAIL_AND_GOOGLE, UNKNOWN;
+
+    /** Google is one of its providers: a verified email shows the Google chip. */
+    val includesGoogle: Boolean get() = this == GOOGLE || this == EMAIL_AND_GOOGLE
+}
 

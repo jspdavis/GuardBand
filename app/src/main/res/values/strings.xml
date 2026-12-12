@@ -273,16 +273,21 @@
     <string name="label_alert_type_tracking">Location update</string>
     <string name="label_alert_type_unknown">Unknown alert</string>
 
-    <!-- Device tab (the Profile tab until 2026-10-27). Copy is plain;
-         DESIGN: Jul -->
+    <!-- Device tab (the Profile tab until 2026-10-27), Stitch device
+         mockups (2026-12-12). "Reporting", never "Online" or "Connected". -->
+    <string name="label_device_title">Device</string>
     <string name="label_device_band_name">GuardBand</string>
+    <string name="label_device_no_band">No band paired yet</string>
+    <string name="label_device_paired">Paired</string>
+    <string name="label_device_no_reports">No reports yet</string>
+    <string name="label_device_status_quiet">Not reporting</string>
+    <string name="btn_device_switch_band">Switch to a new band</string>
     <!-- The band viewer at the top of the Device tab -->
     <string name="cd_band_viewer">GuardBand band, interactive view. Drag to rotate.</string>
     <string name="cd_band_viewer_still">GuardBand band</string>
     <string name="label_band_viewer_hint">Drag to rotate</string>
     <string name="action_band_viewer_next">Next angle</string>
     <string name="action_band_viewer_previous">Previous angle</string>
-    <string name="label_device_band_id">ID: %1$s</string>
     <string name="label_device_status_reporting">Reporting</string>
     <string name="label_device_status_last_seen">Last seen %1$s</string>
     <string name="label_device_status_last_seen_unknown">Last seen: time unknown</string>
@@ -291,15 +296,7 @@
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
-    <string name="label_device_no_data">No data from the band yet</string>
-    <string name="label_device_battery">Battery</string>
-    <string name="label_device_battery_unknown">Not reported yet</string>
-    <string name="label_device_last_alert">Last alert</string>
-    <string name="label_device_no_alerts">No alerts yet</string>
-    <string name="label_device_position">Last known position</string>
-    <string name="label_device_position_none">No position yet</string>
     <string name="label_device_place_unnamed">Place name not available</string>
-    <string name="label_device_position_moving">On the move. See the map on Track.</string>
     <string name="label_device_account_title">Connected account</string>
     <string name="label_device_sign_in_method">Sign-in method</string>
     <string name="label_device_sign_in_email">Email and password</string>
@@ -309,22 +306,19 @@
     <string name="label_device_email_status">Email</string>
     <!-- The display name (2026-12-12): what the account's Circles see in
          place of its name. DESIGN: Jul (wording) -->
-    <string name="label_device_display_name">Display name: %1$s</string>
     <string name="title_display_name">Display name</string>
     <string name="hint_display_name">Display name</string>
+    <string name="hint_display_name_placeholder">Enter display name</string>
+    <string name="label_display_name_body">Choose how your name appears to your Circles.</string>
     <string name="btn_display_name_save">Save</string>
     <!-- The account's own number (2026-12-10). DESIGN: Jul (wording) -->
     <string name="label_device_phone">Your phone number: %1$s</string>
     <string name="label_device_phone_none">Your phone number: not added</string>
-    <string name="title_own_phone">Your phone number</string>
+    <string name="title_own_phone">Phone number</string>
     <string name="label_own_phone_note">If you look out for someone in their Circle, they can see this number. Nobody else can.</string>
-    <string name="btn_own_phone_remove">Remove</string>
+    <string name="label_own_phone_empty_removes">Leave it empty and tap Save to remove your number.</string>
     <string name="btn_own_phone_save">Save</string>
     <string name="label_device_pair">Pair a band</string>
-    <string name="label_device_how_title">How the band works</string>
-    <string name="label_device_how_panic">Panic: hold the button to send an alert.</string>
-    <string name="label_device_how_checkin">Check-in: double-press for a silent \"I\'m safe\".</string>
-    <string name="label_device_how_battery">Low battery: the band sends an alert at 20%.</string>
 
     <!-- Settings -->
     <string name="label_settings_title">Settings</string>

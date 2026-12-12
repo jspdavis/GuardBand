@@ -157,6 +157,26 @@ class HomeViewModel(
     private val _safetySection = MutableStateFlow<SafetySection?>(null)
     val safetySection: StateFlow<SafetySection?> = _safetySection.asStateFlow()
 
+    private val _trackSwitcherOpen = MutableStateFlow(false)
+
+    /**
+     * Track's switcher is open (2026-12-12). Its dim lives inside the Track
+     * Fragment, which cannot reach the bottom bar, so the host dims the bar
+     * too while this is true. A tap on the host's dim closes the switcher
+     * ([onTrackSwitcherClosed]); Track closes its sheet when this turns false.
+     */
+    val trackSwitcherOpen: StateFlow<Boolean> = _trackSwitcherOpen.asStateFlow()
+
+    /** Track opened its switcher. */
+    fun onTrackSwitcherOpened() {
+        _trackSwitcherOpen.value = true
+    }
+
+    /** The switcher closed (Track's own dim, a row, Back), or the host's dim over the bar was tapped. */
+    fun onTrackSwitcherClosed() {
+        _trackSwitcherOpen.value = false
+    }
+
     private val _alertOffer = MutableStateFlow<AlertOffer?>(null)
 
     /**

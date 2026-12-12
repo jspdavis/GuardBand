@@ -1,38 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The account's own mobile number (2026-12-10), opened from the Device
-     tab's "Your phone number" row. The title and buttons are the dialog's.
-     DESIGN: Jul -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+    The account's own mobile number (2026-12-10), opened from the Device
+    tab's phone row. Stitch device_phone_number_dialog (2026-12-12): the
+    title with a close button, who can see the number, the labelled field
+    with the Philippine flag (the contact editor's), then Cancel and Save.
+    Save with the field empty removes the number; the helper says so then
+    (no Remove button since the mockup). The helper otherwise shows the
+    stored form as it is typed (ContactDialogs.phoneHelper).
+    DeviceFragment.showPhoneEditor binds it.
+
+    The line under the title is label_own_phone_note, not the mockup's
+    ("...guardians and emergency contacts use to reach you"): only the
+    wearer of a Circle the account guards can see this number.
+
+    View ids: ib_own_phone_close, tv_own_phone_note, til_own_phone,
+    et_own_phone, btn_own_phone_cancel, btn_own_phone_save.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_card"
     android:orientation="vertical"
-    android:paddingStart="24dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="24dp">
+    android:padding="@dimen/spacing_lg">
 
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_own_phone"
-        style="@style/Widget.GuardBand.TextInputLayout"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="@string/hint_onboarding_phone">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_own_phone"
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:autofillHints="phoneNumber"
-            android:inputType="phone"
-            android:maxLength="20"
-            android:maxLines="1" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:text="@string/title_own_phone"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            tools:targetApi="28" />
+
+        <ImageButton
+            android:id="@+id/ib_own_phone_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_dialog_close"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tv_own_phone_note"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="@dimen/spacing_sm"
         android:text="@string/label_own_phone_note"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-        android:textColor="@color/text_secondary" />
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:labelFor="@id/et_own_phone"
+        android:text="@string/label_mobile_number"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+    <!-- The flag leads the field, as in the contact editor; white in
+         multiply mode keeps its colours. -->
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/til_own_phone"
+        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_xs"
+        app:placeholderText="@string/hint_phone_placeholder"
+        app:startIconContentDescription="@string/cd_phone_country_ph"
+        app:startIconDrawable="@drawable/ic_flag_ph"
+        app:startIconTint="@color/white"
+        app:startIconTintMode="multiply">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_own_phone"
+            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints="phoneNumber"
+            android:fontFeatureSettings="tnum"
+            android:inputType="phone"
+            android:maxLength="20"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_own_phone_cancel"
+            style="@style/Widget.GuardBand.Button.PillOutlined"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginEnd="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:text="@string/btn_cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_own_phone_save"
+            style="@style/Widget.GuardBand.Button.Pill"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:text="@string/btn_own_phone_save" />
+    </LinearLayout>
 </LinearLayout>

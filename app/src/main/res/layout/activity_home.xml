@@ -37,6 +37,26 @@
         app:layout_constraintStart_toStartOf="parent"
         app:menu="@menu/menu_home_bottom_nav" />
 
+    <!-- Track's switcher dim, continued over the divider and the bottom bar
+         (2026-12-12): the switcher's own dim is inside the Track Fragment and
+         stops above them. Shown while HomeViewModel.trackSwitcherOpen; a tap
+         closes the switcher, like a tap on its own dim. Same colour, so the
+         two read as one. Under the gate's cover. -->
+    <View
+        android:id="@+id/view_home_nav_scrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/switcher_scrim"
+        android:clickable="true"
+        android:contentDescription="@string/cd_track_switcher_close"
+        android:elevation="12dp"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/view_home_nav_divider" />
+
     <!-- The account gate's cover. Up until HomeViewModel's gate is OPEN, so the
          tabs are never seen by an account that is then sent away (no consent,
          a pending deletion). Opaque, clickable and raised above the bottom bar
