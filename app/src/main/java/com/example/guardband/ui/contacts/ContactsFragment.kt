@@ -6,7 +6,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
@@ -82,6 +84,12 @@ import kotlinx.coroutines.launch
  * that wants a section (the Device tab's contacts row, Track's contact
  * prompt and Manage) asks through [HomeViewModel.safetySection].
  *
+ * **The Live tracking link (feature/web-share, 2026-12-12):** a card under
+ * the add buttons on Contacts, for an account that wears a band: the link
+ * to the page its band publishes during a panic, with Share and Copy
+ * ([TrackingLinkViewModel], docs/web-share.md §8). Read each time the tab
+ * shows; the link is never logged.
+ *
  * View ids: see fragment_contacts.xml's header comment.
  */
 class ContactsFragment : Fragment(R.layout.fragment_contacts) {
@@ -115,6 +123,11 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     private lateinit var circleButtons: List<View>
     private lateinit var llWatchingEmpty: View
     private lateinit var sectionGroup: ChipGroup
+    private lateinit var llLiveLink: View
+    private lateinit var tvLiveLinkUrl: TextView
+    private lateinit var llLiveLinkActions: View
+    private lateinit var tvLiveLinkFailed: View
+    private lateinit var btnLiveLinkRetry: View
 
     /** The pill selected: view state, like a scroll offset. */
     private var section = SafetySection.DEFAULT
@@ -129,6 +142,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
     /** The Circle half (2026-12-10): the tab's own, so its listeners end with the tab. */
     private val circleViewModel: SafetyCircleViewModel by viewModels { SafetyCircleViewModel.Factory }
+
+    /** The Live tracking link card (feature/web-share): the tab's own, read each time the tab shows. */
+    private val trackingLinkViewModel: TrackingLinkViewModel by viewModels { TrackingLinkViewModel.Factory }
 
     /** Registered before the view exists, as the Activity Result API requires. */
     private val pickContact: ActivityResultLauncher<Unit> =
@@ -224,6 +240,15 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
             click(R.id.btn_safety_invite_revoke, circleViewModel::onRevokeInviteClicked)
         )
 
+        llLiveLink = view.findViewById(R.id.ll_safety_live_link)
+        tvLiveLinkUrl = view.findViewById(R.id.tv_safety_live_link_url)
+        llLiveLinkActions = view.findViewById(R.id.ll_safety_live_link_actions)
+        tvLiveLinkFailed = view.findViewById(R.id.tv_safety_live_link_failed)
+        btnLiveLinkRetry = view.findViewById(R.id.btn_safety_live_link_retry)
+        click(R.id.btn_safety_live_link_share, trackingLinkViewModel::onShareClicked)
+        click(R.id.btn_safety_live_link_copy, trackingLinkViewModel::onCopyClicked)
+        btnLiveLinkRetry.setOnClickListener { trackingLinkViewModel.onRetryClicked() }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect(::render)
@@ -242,6 +267,16 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 circleViewModel.events.collect(::handleCircleEvent)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                trackingLinkViewModel.uiState.collect(::renderTrackingLink)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                trackingLinkViewModel.events.collect(::handleTrackingLinkEvent)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -311,6 +346,7 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         super.onStart()
         started = true
         updateWatchingVisible()
+        if (!isHidden) trackingLinkViewModel.onShown()
     }
 
     override fun onStop() {
@@ -322,6 +358,8 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         updateWatchingVisible()
+        // The band may have changed while another tab showed (Device → Switch to a new band).
+        if (!hidden && started) trackingLinkViewModel.onShown()
     }
 
     private fun sectionOf(chipId: Int): SafetySection? = when (chipId) {
@@ -408,6 +446,45 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         tvGuardingCount.text = resources.getQuantityString(
             R.plurals.label_safety_watching_count, state.guardedRows.size, state.guardedRows.size
         )
+    }
+
+    /**
+     * The Live tracking link card (feature/web-share): the link with Share
+     * and Copy, or one line and Retry; no card while it loads or with no band.
+     */
+    private fun renderTrackingLink(state: TrackingLinkUiState) {
+        val link = state.link
+        llLiveLink.isVisible = link is TrackingLink.Ready || link is TrackingLink.Failed
+        tvLiveLinkUrl.isVisible = link is TrackingLink.Ready
+        llLiveLinkActions.isVisible = link is TrackingLink.Ready
+        tvLiveLinkUrl.text = (link as? TrackingLink.Ready)?.url
+        tvLiveLinkFailed.isVisible = link is TrackingLink.Failed
+        btnLiveLinkRetry.isVisible = link is TrackingLink.Failed
+    }
+
+    private fun handleTrackingLinkEvent(event: TrackingLinkEvent) {
+        when (event) {
+            is TrackingLinkEvent.Share -> {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, event.text)
+                }
+                startActivity(Intent.createChooser(send, getString(R.string.cd_safety_live_link_share)))
+            }
+            is TrackingLinkEvent.Copy -> {
+                val clip = ClipData.newPlainText(getString(R.string.title_safety_live_link), event.url)
+                // Sensitive: Android 13 and later leave it out of the copy preview.
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(EXTRA_IS_SENSITIVE, true)
+                }
+                val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(clip)
+                // Android 13 and later confirm a copy themselves.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    Toast.makeText(requireContext(), R.string.toast_safety_live_link_copied, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun confirmLeave(row: GuardedRow) {
@@ -682,5 +759,8 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         /** Add from your Circle: a guardian already a contact (the mockup's 65%), and one with no room. */
         const val ADDED_ROW_ALPHA = 0.65f
         const val OFF_ROW_ALPHA = 0.5f
+
+        /** ClipDescription.EXTRA_IS_SENSITIVE, which is API 33; the key works as a plain extra before. */
+        const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }

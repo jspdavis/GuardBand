@@ -200,6 +200,13 @@
     <string name="title_safety_watching_empty">Not watching anyone yet</string>
     <string name="title_safety_members">Members</string>
     <string name="title_safety_invite">Invite</string>
+    <!-- Live tracking link (feature/web-share, docs/web-share.md). -->
+    <string name="title_safety_live_link">Live tracking link</string>
+    <string name="label_safety_live_link_note">People with this link can see your live location during a panic. Your band texts it to your emergency contacts.</string>
+    <string name="label_safety_live_link_failed">Couldn\'t load your tracking link.</string>
+    <string name="cd_safety_live_link_share">Share tracking link</string>
+    <string name="cd_safety_live_link_copy">Copy tracking link</string>
+    <string name="toast_safety_live_link_copied">Link copied</string>
     <string name="label_safety_you">You</string>
     <string name="label_safety_role_wearer">Wearer</string>
     <string name="label_safety_role_primary">Primary</string>
