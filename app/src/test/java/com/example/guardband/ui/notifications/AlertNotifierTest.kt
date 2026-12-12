@@ -7,6 +7,7 @@ import android.content.Context
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
 import com.example.guardband.ui.home.HomeActivity
+import com.example.guardband.ui.home.HomeLaunchTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -241,6 +242,52 @@ class AlertNotifierTest {
         assertEquals("band-ana", ana.tapBand())
         assertTrue(own.contentIntent != ana.contentIntent)
         assertTrue(shadowOf(ana.contentIntent).flags and PendingIntent.FLAG_IMMUTABLE != 0)
+    }
+
+    private fun Notification.tapTarget(): String? =
+        shadowOf(checkNotNull(contentIntent)).savedIntent.getStringExtra(HomeActivity.EXTRA_LAUNCH_TARGET)
+
+    private fun Notification.tapSequence(): Long =
+        shadowOf(checkNotNull(contentIntent)).savedIntent.getLongExtra(HomeActivity.EXTRA_LAUNCH_SEQUENCE, -1L)
+
+    /** 2026-12-12: a guarded band's panic opens Track on that band, with the panic. */
+    @Test
+    fun `a guarded band's panic opens Track on its band and panic`() {
+        notifier.post(alert(AlertType.PANIC, seq = 12), bandId = "band-ana", wearerName = "Ana")
+
+        val n = posted(12, deviceId = "band-ana")
+        assertEquals(HomeLaunchTarget.TRACK_PANIC.name, n.tapTarget())
+        assertEquals("band-ana", n.tapBand())
+        assertEquals(12L, n.tapSequence())
+        assertTrue(shadowOf(n.contentIntent).flags and PendingIntent.FLAG_IMMUTABLE != 0)
+    }
+
+    @Test
+    fun `a panic alarm's tap opens Track on its band and panic`() {
+        notifier.postPanicAlarm(alert(AlertType.PANIC, seq = 12), "band-ana", "Ana", insistent = true)
+
+        val n = posted(12, deviceId = "band-ana")
+        assertEquals(HomeLaunchTarget.TRACK_PANIC.name, n.tapTarget())
+        assertEquals("band-ana", n.tapBand())
+        assertEquals(12L, n.tapSequence())
+    }
+
+    @Test
+    fun `the own band's panic and a guarded band's check-in still open alert history`() {
+        notifier.post(alert(AlertType.PANIC, seq = 1))
+        notifier.post(alert(AlertType.CHECKIN, seq = 2), bandId = "band-ana", wearerName = "Ana")
+
+        assertEquals(HomeLaunchTarget.ALERT_HISTORY.name, posted(1).tapTarget())
+        assertEquals(HomeLaunchTarget.ALERT_HISTORY.name, posted(2, deviceId = "band-ana").tapTarget())
+    }
+
+    @Test
+    fun `two panics of one band open their own panic`() {
+        notifier.post(alert(AlertType.PANIC, seq = 3), bandId = "band-ana", wearerName = "Ana")
+        notifier.post(alert(AlertType.PANIC, seq = 4), bandId = "band-ana", wearerName = "Ana")
+
+        assertEquals(3L, posted(3, deviceId = "band-ana").tapSequence())
+        assertEquals(4L, posted(4, deviceId = "band-ana").tapSequence())
     }
 
     @Test

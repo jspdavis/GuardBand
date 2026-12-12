@@ -19,6 +19,14 @@ sealed interface HomeEvent {
     /** Switch to the Track tab (the Safety tab's View Map, 2026-12-12); the band is already chosen. */
     object ShowTrack : HomeEvent
 
+    /**
+     * A guarded band's panic (2026-12-12): Track, from whichever screen of
+     * the host is showing. The Circle and band are already chosen in the
+     * selection stores, so Track shows the panic and its red state. Sent
+     * once per panic ([PanicAutoNav]).
+     */
+    data class ShowPanicOnTrack(val bandId: String, val sequenceId: Long) : HomeEvent
+
     /** Open the full alert history, from the Track tab's recent-alerts panel. */
     object ShowAlertHistory : HomeEvent
 

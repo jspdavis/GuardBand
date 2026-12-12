@@ -11,6 +11,7 @@ import com.example.guardband.data.RepositoryProvider
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.ProfileState
+import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleRepository
@@ -35,6 +36,14 @@ import kotlinx.coroutines.Job
 import com.example.guardband.ui.incident.IncidentEntry
 import com.example.guardband.ui.onboarding.OnboardingGate
 import com.example.guardband.ui.onboarding.OnboardingReader
+import com.example.guardband.ui.track.BandStatus
+import com.example.guardband.ui.track.PanicAcknowledgement
+import com.example.guardband.ui.track.PanicAnswer
+import com.example.guardband.ui.track.TrackView
+import com.example.guardband.ui.track.TrackViews
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,10 +125,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  * RTDB read made offline does not fail, it waits for a connection forever.
  *
  * **A tapped notification waits for the gate too.** Its target (Alert history,
- * or Settings from the watch's own notification) is held until the gate is
+ * Track on a guarded band's panic, or Settings from the watch's own
+ * notification) is held until the gate is
  * [HomeGateState.OPEN] and then opened; any other outcome drops it, so a
  * notification is never a way past Login, verification, consent or a pending
  * deletion. A failed read keeps it for the Retry.
+ *
+ * **A guarded band's panic takes the host to Track (2026-12-12).** From the
+ * open gate on, the newest panic of every band the account guards is read
+ * ([AlertRepository.observeLatestPanic]); [PanicAutoNav] decides which one is
+ * new, and the Circle and band go into the selection stores Track follows
+ * (no second selection state) with [HomeEvent.ShowPanicOnTrack]. Once per
+ * panic ([PanicNavStore]), never for the account's own band, never for an
+ * answered panic. While the host is hidden ([onHostStopped]: another screen
+ * of the app over it, or the app in the background) the jump waits, and is
+ * checked again when it is back ([onHostStarted]). It never stops an alarm:
+ * being moved to Track is not answering the panic.
  */
 class HomeViewModel(
     private val authRepository: AuthRepository,
@@ -135,7 +156,11 @@ class HomeViewModel(
     /** Whether the phone lets the app post notifications right now. */
     private val notificationsAllowed: () -> Boolean = { true },
     /** Which promotions to primary guardian this phone has seen; null turns the offer off. */
-    private val primaryPrompts: PrimaryPromptStore? = null
+    private val primaryPrompts: PrimaryPromptStore? = null,
+    /** Reads one named band, for the panic watch; null turns panic auto-navigation off. */
+    private val alertRepositoryFor: ((String) -> AlertRepository)? = null,
+    /** The panics this phone has already jumped to; null keeps them in memory only. */
+    private val panicNavStore: PanicNavStore? = null
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -228,6 +253,23 @@ class HomeViewModel(
     /** The phone's last reported answer ([onNotificationsChecked]); null until the first. */
     private var notificationPermission: AlertPermission? = null
 
+    /** The bands the account guards, each with its Circle: what the panic watch reads. */
+    private val guardedBands = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** The panic watch, started with the Circles watch. */
+    private var panicJob: Job? = null
+
+    /** Panics handled in this process, beside [panicNavStore]. */
+    private val handledPanics = mutableSetOf<PanicKey>()
+
+    /** Whether the host is on screen ([onHostStarted], [onHostStopped]). */
+    private var hostVisible = false
+
+    /** A jump decided while the host was hidden, made when it is back. */
+    private var pendingJump: PanicJump? = null
+
+    private data class PanicJump(val key: PanicKey, val circleId: String, val alert: Alert)
+
     /** A notification's target, held until the gate opens. */
     private var pendingTarget: HomeLaunchTarget? = null
 
@@ -278,11 +320,13 @@ class HomeViewModel(
                     syncPhotoIfNeeded(uid)
                     ensureOwnCircle()
                     refreshMemberships()
-                    watchCircles(uid)
+                    // A tapped panic first, so it is handled before the panic
+                    // watch's first read can jump for it a second time.
                     pendingTarget?.let { openTarget(it, pendingBand, pendingSequence) }
                     pendingTarget = null
                     pendingBand = null
                     pendingSequence = null
+                    watchCircles(uid)
                     offerPendingInvite()
                 }
                 // Null is the timeout: the same as a failed read.
@@ -351,13 +395,16 @@ class HomeViewModel(
      * changes nothing.
      */
     private fun watchCircles(uid: String) {
-        val flow = offerFlow ?: return
         if (circlesJob != null) return
+        if (offerFlow == null && alertRepositoryFor == null) return
         watchedUid = uid
+        watchPanics(uid)
         circlesJob = viewModelScope.launch {
             circleRepository.observeMyCircles().collect { result ->
                 val circles = result.getOrNull() ?: return@collect
                 myCircles = circles
+                guardedBands.value = guardedBandsOf(circles, uid)
+                val flow = offerFlow ?: return@collect
                 primaryPrompts?.let { store ->
                     val seen = store.seen(uid)
                     val step = PrimaryPromotions.step(uid, circles, seen)
@@ -370,6 +417,131 @@ class HomeViewModel(
                 refreshReminder()
             }
         }
+    }
+
+    /** Every band the account guards (Track's guarded views), to its Circle; never its own band. */
+    private fun guardedBandsOf(circles: List<Circle>, uid: String): Map<String, String> =
+        TrackViews.of(ownBand = null, circles = circles, myUid = uid)
+            .filterIsInstance<TrackView.Guarding>()
+            .mapNotNull { view -> view.circle.bandId?.let { band -> band to view.circle.id } }
+            .distinctBy { it.first }
+            .toMap()
+
+    /**
+     * **Panic auto-navigation** (2026-12-12): one newest-panic listener per
+     * guarded band, restarted when the bands change (each restart is a first
+     * read again, which [PanicAutoNav] and the handled panics make harmless).
+     */
+    private fun watchPanics(uid: String) {
+        val repositoryFor = alertRepositoryFor ?: return
+        if (panicJob != null) return
+        panicJob = viewModelScope.launch {
+            guardedBands.collectLatest { bands ->
+                coroutineScope {
+                    bands.forEach { (band, circleId) ->
+                        launch { watchBandPanic(uid, repositoryFor(band), band, circleId) }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun watchBandPanic(uid: String, repository: AlertRepository, bandId: String, circleId: String) {
+        var firstRead = true
+        var baseline: Long? = null
+        repository.observeLatestPanic().collect { result ->
+            // A failed read says nothing new; the listener stays and recovers.
+            if (result.isFailure) return@collect
+            val newest = result.getOrNull()
+            val decision = PanicAutoNav.decide(
+                bandId = bandId,
+                newest = newest,
+                firstRead = firstRead,
+                baseline = baseline,
+                handled = newest != null && isPanicHandled(uid, PanicKey(bandId, newest.sequenceId)),
+                nowMs = clock()
+            )
+            firstRead = false
+            baseline = decision.baseline
+            val key = decision.candidate ?: return@collect
+            val answer = readPanicAnswer(repository, key.sequenceId)
+            if (!PanicAutoNav.shouldJump(answer, decision.onOpen)) {
+                // Answered: never a candidate again. Unknown: left alone.
+                if (answer != null) markPanicHandled(uid, key)
+                return@collect
+            }
+            // A tap on its notification during the read handled it already.
+            if (isPanicHandled(uid, key) || newest == null) return@collect
+            markPanicHandled(uid, key)
+            val jump = PanicJump(key, circleId, newest)
+            if (hostVisible) jumpTo(jump) else pendingJump = jump
+        }
+    }
+
+    private fun isPanicHandled(uid: String, key: PanicKey): Boolean =
+        key in handledPanics ||
+            key in panicSignals.opened.value ||
+            panicNavStore?.isHandled(uid, key) == true
+
+    private fun markPanicHandled(uid: String, key: PanicKey) {
+        handledPanics += key
+        panicNavStore?.markHandled(uid, key)
+    }
+
+    /** The panic's answer, from one read of its records; null when it could not be read in time. */
+    private suspend fun readPanicAnswer(repository: AlertRepository, sequenceId: Long): PanicAnswer? {
+        val records = withTimeoutOrNull(PANIC_ANSWER_TIMEOUT_MS) {
+            repository.observePanicRecords().first()
+        }?.getOrNull() ?: return null
+        return PanicAcknowledgement.answerOf(
+            sequenceId,
+            records.acks,
+            records.statuses.mapValues { it.value.status }
+        )
+    }
+
+    /**
+     * Track, on the panic's Circle and band: the same stores the Safety
+     * tab's View Map writes, so Track's one selection follows and its red
+     * state with it. A band the account no longer guards is not jumped to.
+     */
+    private fun jumpTo(jump: PanicJump) {
+        if (pendingJump == jump) pendingJump = null
+        if (guardedBands.value[jump.key.bandId] == null) return
+        circleSelectionStore?.select(jump.circleId)
+        bandSelectionStore?.select(jump.key.bandId)
+        _trackSwitcherOpen.value = false
+        _events.trySend(HomeEvent.ShowPanicOnTrack(jump.key.bandId, jump.key.sequenceId))
+    }
+
+    /**
+     * The host is on screen (`onStart`). A jump decided while it was hidden
+     * is made now, if the panic is still unanswered, under
+     * [PanicAutoNav.STALE_AFTER_MS] old and not opened on this phone since.
+     */
+    fun onHostStarted() {
+        hostVisible = true
+        val jump = pendingJump ?: return
+        val repositoryFor = alertRepositoryFor ?: return
+        viewModelScope.launch {
+            val sent = BandStatus.parseIsoUtcMillis(jump.alert.timestamp)
+            val stale = sent != null && clock() - sent > PanicAutoNav.STALE_AFTER_MS
+            if (stale || jump.key in panicSignals.opened.value) {
+                if (pendingJump == jump) pendingJump = null
+                return@launch
+            }
+            val answer = readPanicAnswer(repositoryFor(jump.key.bandId), jump.key.sequenceId)
+            if (answer == PanicAnswer.ACKNOWLEDGED || answer == PanicAnswer.RESOLVED) {
+                if (pendingJump == jump) pendingJump = null
+                return@launch
+            }
+            if (hostVisible && pendingJump == jump) jumpTo(jump)
+        }
+    }
+
+    /** The host is hidden (`onStop`): another screen of the app over it, or the app in the background. */
+    fun onHostStopped() {
+        hostVisible = false
     }
 
     /** [alertReminder] from the last Circles, the switch and the phone's answer. */
@@ -502,24 +674,34 @@ class HomeViewModel(
     }
 
     /**
-     * [HomeLaunchTarget.INCIDENT] (an alarm's tap, Batch C1) selects the band
-     * like Alert history, counts as opening the panic (its alarm stops on this
-     * phone) and shows its Incident view; without a band and a panic it opens
-     * Alert history instead.
+     * [HomeLaunchTarget.TRACK_PANIC] (a guarded band's panic notification,
+     * the alarm included, 2026-12-12) shows Track on that band: the Circle
+     * and band go into the selection stores, as a panic's jump does
+     * ([jumpTo]). It counts as opening the panic, so a ringing alarm stops on
+     * this phone (as the Incident view's tap did before), and as handled, so
+     * the panic watch does not jump for it again. Without a band and a panic
+     * it opens Alert history instead.
      */
     private fun openTarget(target: HomeLaunchTarget, bandId: String?, sequenceId: Long? = null) {
         val band = bandId?.takeIf { it.isNotBlank() }
         if (target != HomeLaunchTarget.ALERT_NOTIFICATIONS && band != null) {
             bandSelectionStore?.select(band)
         }
-        if (target == HomeLaunchTarget.INCIDENT && band != null && sequenceId != null) {
-            panicSignals.markOpened(PanicKey(band, sequenceId))
-            _events.trySend(HomeEvent.ShowIncident(sequenceId))
+        if (target == HomeLaunchTarget.TRACK_PANIC && band != null && sequenceId != null) {
+            val key = PanicKey(band, sequenceId)
+            panicSignals.markOpened(key)
+            authRepository.currentUser()?.id?.let { markPanicHandled(it, key) }
+            if (pendingJump?.key == key) pendingJump = null
+            // Known once the Circles are read; before that Track finds the
+            // view by the band alone.
+            guardedBands.value[band]?.let { circleSelectionStore?.select(it) }
+            _trackSwitcherOpen.value = false
+            _events.trySend(HomeEvent.ShowPanicOnTrack(band, sequenceId))
             return
         }
         _events.trySend(
             when (target) {
-                HomeLaunchTarget.ALERT_HISTORY, HomeLaunchTarget.INCIDENT -> HomeEvent.ShowAlertHistory
+                HomeLaunchTarget.ALERT_HISTORY, HomeLaunchTarget.TRACK_PANIC -> HomeEvent.ShowAlertHistory
                 HomeLaunchTarget.ALERT_NOTIFICATIONS -> HomeEvent.ShowAlertNotifications
             }
         )
@@ -589,6 +771,9 @@ class HomeViewModel(
          */
         const val GATE_READ_TIMEOUT_MS = 10_000L
 
+        /** How long the panic watch waits for a panic's answer before deciding without it. */
+        const val PANIC_ANSWER_TIMEOUT_MS = 3_000L
+
         /** A `/join` link for a Circle the account is already in. */
         const val MSG_ALREADY_MEMBER = "You're already in this Circle."
 
@@ -605,7 +790,9 @@ class HomeViewModel(
                     alertPrefs = AlertNotificationPrefs.from(app),
                     // The Application only, never an Activity: nothing to leak.
                     notificationsAllowed = { NotificationManagerCompat.from(app).areNotificationsEnabled() },
-                    primaryPrompts = PrimaryPromptStore.from(app)
+                    primaryPrompts = PrimaryPromptStore.from(app),
+                    alertRepositoryFor = RepositoryProvider::alertRepositoryFor,
+                    panicNavStore = PanicNavStore.from(app)
                 )
             }
         }

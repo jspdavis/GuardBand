@@ -69,6 +69,9 @@ class WatchedBandAlertRepository(
     override fun observeLatestLocated(): Flow<Result<Alert?>> =
         followBand { observeLatestLocated() }
 
+    override fun observeLatestPanic(): Flow<Result<Alert?>> =
+        followBand { observeLatestPanic() }
+
     override fun observeLatestCheckIn(): Flow<Result<CheckIn?>> =
         followBand { observeLatestCheckIn() }
 

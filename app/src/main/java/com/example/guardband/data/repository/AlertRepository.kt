@@ -2,6 +2,7 @@ package com.example.guardband.data.repository
 
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.CheckIn
 import com.example.guardband.data.model.PanicRecords
 import com.example.guardband.data.model.StatusRecord
@@ -73,6 +74,21 @@ interface AlertRepository {
      * and the flow stays open.
      */
     fun observeAlerts(limit: Int = DEFAULT_HISTORY_WINDOW): Flow<Result<AlertHistory>>
+
+    /**
+     * The band's newest `PANIC`, or null when it has sent none (2026-12-12,
+     * panic auto-navigation). Nothing else is in it: check-ins, low battery,
+     * tracking updates and status changes never make it emit a new value.
+     * On Firebase it is one `orderByChild("type").equalTo("PANIC")
+     * .limitToLast(1)` query, on the `type` index (database-rules.md §16).
+     *
+     * The default reads it out of [observeAlerts], for the in-memory and
+     * test implementations. Fails as [observeAlerts] does, and stays open.
+     */
+    fun observeLatestPanic(): Flow<Result<Alert?>> =
+        observeAlerts(DEFAULT_HISTORY_WINDOW).map { result ->
+            result.map { history -> history.alerts.firstOrNull { it.alertType() == AlertType.PANIC } }
+        }
 
     /**
      * The band's newest message **with coordinates**, of any type, tracking

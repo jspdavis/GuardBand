@@ -44,6 +44,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
 | `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 is not deployed yet. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
 | `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). **Stitch work continues here** (2026-12-12): fast-forwarded to `mvvm-main` at `14b6ff7` for the Device tab mockups, the shared band picture (`art_band`), Track's 5% larger sheet text and the switcher's dim over the bottom bar; committed as `6010049`, **merged into `mvvm-main` and pushed on 2026-12-12**. |
+| `feature/panic-autonav` | Cut from `mvvm-main` at `8562a63` (2026-12-12). Panic auto-navigation: a guarded band's new panic takes the guardian to Track on that band while the app is open (once per panic, never the own band, never an answered panic), and a guarded band's panic notification, the alarm included, opens Track on it ([docs/notifications.md](docs/notifications.md) §14). No permission, dependency or rules change. Not committed, not pushed, not merged. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -1267,7 +1268,7 @@ The product is for parents and their children. On this branch:
   stream, never touching a volume**; channel `alert_panic_alarm` (high,
   insistent, repeating vibration; private, "New band alert" on the lock
   screen). It stops on Acknowledge (own, or any primary's), on opening the
-  incident on that phone, on a Resolved **whose `by` is the wearer or a
+  incident or tapping its notification on that phone, on a Resolved **whose `by` is the wearer or a
   current primary**, and at 30 minutes. A supporting guardian's Acknowledge
   never stops a primary's alarm. Never a full-screen intent or a DND
   override: both need a permission.
@@ -1350,7 +1351,22 @@ pairing and roles.
   an immutable PendingIntent per band (never in the words); `HomeViewModel`
   holds them until the gate is `OPEN`, drops them on every other outcome, then
   writes the band to `BandSelectionStore`, which Track turns into its view. A
-  band no view has any more is refused.
+  band no view has any more is refused. **A guarded band's panic** (alarm or
+  ordinary) opens **Track** on that band (`TRACK_PANIC`, with the panic's
+  number, 2026-12-12; the alarm opened the Incident view before) and still
+  counts as opening it, so the alarm stops; everything else opens Alert history.
+- **Panic auto-navigation (2026-12-12, `feature/panic-autonav`,
+  [docs/notifications.md](docs/notifications.md) §14).** While the app is
+  open, `HomeViewModel` reads each **guarded** band's newest panic
+  (`AlertRepository.observeLatestPanic`, the `type` index, no rules change)
+  and `PanicAutoNav` (pure) decides: a newer panic, or on the first read one
+  under 5 minutes old, unanswered, not yet handled on this phone
+  (`PanicNavStore`, per account) writes the Circle and band into the two
+  selection stores and sends `HomeEvent.ShowPanicOnTrack`. Once per panic,
+  never the own band, never a check-in or an answered panic; it never stops
+  an alarm. A screen over the host or the app in the background holds the
+  jump until `onHostStarted`; dialogs stay open over Track. A later panic
+  wins (no queue).
 - **Three release permissions came with it:** `POST_NOTIFICATIONS` (asked
   from the switch, never at launch), `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_SPECIAL_USE`. **James, the owner, approved the release
