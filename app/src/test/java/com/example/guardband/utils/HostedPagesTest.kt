@@ -99,4 +99,20 @@ class HostedPagesTest {
         assertTrue(HostedPages.privacyNotice.startsWith("https://${BuildConfig.HOSTING_HOST}/"))
         assertTrue(HostedPages.deleteAccount.startsWith("https://${BuildConfig.HOSTING_HOST}/"))
     }
+
+    @Test
+    fun `a tracking link puts the token in the fragment`() {
+        assertEquals(
+            "https://guardband-aae65.web.app/live#AbCdEfGhIjKlMnOpQrSt_-",
+            HostedPages.liveUrl("guardband-aae65.web.app/", "live", "AbCdEfGhIjKlMnOpQrSt_-")
+        )
+    }
+
+    @Test
+    fun `the real tracking link is the deployed live page`() {
+        assertEquals(
+            "https://${BuildConfig.HOSTING_HOST}/live#AbCdEfGhIjKlMnOpQrSt_-",
+            HostedPages.liveLink("AbCdEfGhIjKlMnOpQrSt_-")
+        )
+    }
 }

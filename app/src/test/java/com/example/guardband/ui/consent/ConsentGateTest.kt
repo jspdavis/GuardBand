@@ -30,6 +30,12 @@ class ConsentGateTest {
         assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.5")))
     }
 
+    /** Notice 1.9 (2026-12-12) put the live incident page on the web. */
+    @Test
+    fun `a record at 1_8, the last before the live incident page, needs consent again`() {
+        assertTrue(ConsentGate.needsConsent(ConsentRecord(version = "1.8")))
+    }
+
     @Test
     fun `a record at the minimum version does not`() {
         assertFalse(ConsentGate.needsConsent(ConsentRecord(version = ConsentGate.MINIMUM_VERSION)))

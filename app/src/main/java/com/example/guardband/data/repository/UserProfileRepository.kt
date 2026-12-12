@@ -211,10 +211,13 @@ interface UserProfileRepository {
          * quiet (the statement is unchanged; nobody is asked again). Bumped to
          * 1.8 (2026-12-12) for the display name: a nickname stored at
          * `users/{uid}/displayName` and copied into each Circle (nobody is
-         * asked again). A record older than
+         * asked again). Bumped to 1.9 (2026-12-12) for the live incident
+         * page: during a panic the band publishes the wearer's first name,
+         * live position and battery at `shares/{token}`, readable by anyone
+         * holding the tracking link (everyone is asked again). A record older than
          * [ConsentGate.MINIMUM_VERSION][com.example.guardband.ui.consent.ConsentGate.MINIMUM_VERSION]
          * is asked again, once, by the Home gate.
          */
-        const val CONSENT_VERSION = "1.8"
+        const val CONSENT_VERSION = "1.9"
     }
 }

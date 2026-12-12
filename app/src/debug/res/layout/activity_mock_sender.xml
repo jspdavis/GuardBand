@@ -194,6 +194,24 @@
                 android:layout_gravity="end"
                 android:text="@string/mock_sender_sync_contacts" />
 
+            <!-- TEMPORARY (feature/web-share): the band's tracking link, to open the live page by hand. -->
+            <TextView
+                android:id="@+id/tvShareLink"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/poppins_extralight"
+                android:textSize="13sp"
+                tools:text="Tracking link: ready\nhttps://guardband-aae65.web.app/live#AbCdEfGhIjKlMnOpQrSt_-" />
+
+            <Button
+                android:id="@+id/btnCopyShareLink"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:enabled="false"
+                android:text="@string/mock_sender_copy_share_link" />
+
             <TextView
                 android:id="@+id/tvSms"
                 android:layout_width="match_parent"

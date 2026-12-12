@@ -37,7 +37,12 @@ import kotlin.coroutines.resumeWithException
 class FirebaseBandRepository(
     private val database: FirebaseDatabase,
     private val auth: FirebaseAuth,
-    private val circles: CircleRepository
+    private val circles: CircleRepository,
+    /**
+     * The band's share token (feature/web-share): written after a claim, on
+     * its own, best effort. Null in a build that does not wire it.
+     */
+    private val shareTokens: ShareTokenRepository? = null
 ) : BandRepository {
 
     private val root: DatabaseReference get() = database.reference
@@ -84,6 +89,19 @@ class FirebaseBandRepository(
         if (deviceId == DeviceConstants.DEFAULT_DEVICE_ID || deviceId == uid) {
             return Result.failure(BandError.NotAvailable)
         }
+        val claimed = claim(uid, deviceId)
+        // The share token (feature/web-share, 2026-12-12) on its own write
+        // after the claim, never in it: a ruleset without shareToken refuses
+        // it, and inside the claim it would fail the pairing whole. Bounded,
+        // and its outcome ignored: the Home gate's ensure step and the
+        // Tracking link retry it.
+        if (claimed.isSuccess) {
+            withTimeoutOrNull(SHARE_TOKEN_TIMEOUT_MS) { shareTokens?.ensureShareToken() }
+        }
+        return claimed
+    }
+
+    private suspend fun claim(uid: String, deviceId: String): Result<Unit> {
         return try {
             withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 val ownerRef = root.child(NODE_DEVICES).child(deviceId).child(FIELD_OWNER_UID)
@@ -173,6 +191,19 @@ class FirebaseBandRepository(
             withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 val band = root.child(NODE_USERS).child(uid).child(FIELD_BAND).readOnce().value as? String
                     ?: return@withTimeoutOrNull Result.success(Unit)
+                // The share token first (feature/web-share, 2026-12-12): its
+                // removal ends the band's right to write its live page. On its
+                // own and best effort, never in the wipe below, because a
+                // ruleset without shareToken refuses it and would refuse the
+                // whole wipe with it. The page's data turns unreadable within
+                // 2 hours anyway (docs/web-share.md).
+                try {
+                    withTimeoutOrNull(SHARE_TOKEN_TIMEOUT_MS) {
+                        root.updatePaths(mapOf(ShareToken.path(band) to null))
+                    }
+                } catch (e: BandError) {
+                    // Refused or offline: the wipe still runs.
+                }
                 root.updatePaths(
                     mapOf(
                         "$NODE_DEVICES/$band/$FIELD_LATEST" to null,
@@ -282,5 +313,6 @@ class FirebaseBandRepository(
         const val FIELD_LATEST = "latest"
         const val FIELD_HISTORY = "history"
         const val WRITE_TIMEOUT_MS = 10_000L
+        const val SHARE_TOKEN_TIMEOUT_MS = 3_000L
     }
 }

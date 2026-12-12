@@ -51,6 +51,9 @@
     <!-- The band's contacts and the texts it would send (no SMS is sent). -->
     <string name="mock_sender_contacts_heading">Texts on a panic (simulated):</string>
     <string name="mock_sender_sync_contacts">Sync contacts</string>
+    <!-- TEMPORARY (feature/web-share): the live page's link, for opening it by hand. -->
+    <string name="mock_sender_copy_share_link">Copy tracking link</string>
+    <string name="mock_sender_share_link_copied">Tracking link copied</string>
     <string name="mock_sender_sms_hint">Hold the band button for a panic: the texts the band would send show here. No SMS is sent.</string>
 
     <string name="mock_sender_status_heading">Status:</string>

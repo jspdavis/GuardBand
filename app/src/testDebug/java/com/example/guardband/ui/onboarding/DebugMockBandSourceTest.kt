@@ -205,7 +205,7 @@ class DebugMockBandSourceTest {
 
     private val uid = FakeAuthRepository.DEFAULT_USER.id
     private val profiles = FakeUserProfileRepository().apply {
-        recordedConsent[uid] = "1.6"
+        recordedConsent[uid] = "1.9"
         roles[uid] = UserRole.WEARER
     }
     private val bands = FakeBandRepository(emptyList()).apply {

@@ -48,6 +48,12 @@ val deleteAccountPath = "/delete-account"
 // manifest, like the reset link. docs/circles.md.
 val joinPath = "/join"
 
+// A band's live incident page (feature/web-share, 2026-12-12):
+// https://<hostingHost><livePath>#<share token>. Static (hosting/public/live/);
+// the token rides in the fragment, which never reaches a server, a log or a
+// Referer. docs/web-share.md.
+val livePath = "/live"
+
 // The Track map's MapTiler Cloud key, from local.properties (gitignored), so
 // it is never in a tracked file. A machine without the line still builds,
 // with an empty key, and the map then says it is unavailable instead of
@@ -88,6 +94,7 @@ android {
         buildConfigField("String", "PRIVACY_PATH", "\"$privacyPath\"")
         buildConfigField("String", "DELETE_ACCOUNT_PATH", "\"$deleteAccountPath\"")
         buildConfigField("String", "JOIN_PATH", "\"$joinPath\"")
+        buildConfigField("String", "LIVE_PATH", "\"$livePath\"")
 
         // Read only by ui/track/MapTilerTileSource.
         buildConfigField("String", "MAPTILER_API_KEY", "\"$mapTilerApiKey\"")

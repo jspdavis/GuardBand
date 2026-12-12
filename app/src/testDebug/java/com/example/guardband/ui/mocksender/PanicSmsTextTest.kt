@@ -102,4 +102,40 @@ class PanicSmsTextTest {
         assertEquals(PanicSmsText.Size(Encoding.UCS_2, 70, 1), PanicSmsText.measure("ж".repeat(70)))
         assertEquals(PanicSmsText.Size(Encoding.UCS_2, 71, 2), PanicSmsText.measure("ж".repeat(71)))
     }
+
+    // ── With the band's tracking link (feature/web-share, option B) ─────────
+
+    private val live = "https://guardband-aae65.web.app/live#AbCdEfGhIjKlMnOpQrSt_-"
+
+    @Test
+    fun `with a tracking link the text gives the live page, then the map`() {
+        assertEquals(
+            "GuardBand alert: Ana pressed their panic button. Live location: $live " +
+                "Map: https://maps.google.com/?q=10.31570,123.88540",
+            PanicSmsText.text("Ana", 10.3157, 123.8854, live)
+        )
+    }
+
+    @Test
+    fun `with a tracking link and no fix the text says so after the link`() {
+        assertEquals(
+            "GuardBand alert: Ana pressed their panic button. Live location: $live Location unavailable (no GPS fix).",
+            PanicSmsText.text("Ana", null, null, live)
+        )
+    }
+
+    /** Option B was chosen knowing it is two parts: phones show them joined. */
+    @Test
+    fun `the text with both links is two GSM-7 parts`() {
+        val size = PanicSmsText.measure(PanicSmsText.text("Ana", 10.3157, 123.8854, live))
+        assertEquals(Encoding.GSM_7, size.encoding)
+        assertEquals(2, size.parts)
+        val longest = PanicSmsText.measure(PanicSmsText.text("a".repeat(40), -89.99999, -179.99999, live))
+        assertEquals(2, longest.parts)
+    }
+
+    @Test
+    fun `a band with no token sends the text it always did`() {
+        assertEquals(PanicSmsText.text("Ana", 10.3157, 123.8854), PanicSmsText.text("Ana", 10.3157, 123.8854, null))
+    }
 }

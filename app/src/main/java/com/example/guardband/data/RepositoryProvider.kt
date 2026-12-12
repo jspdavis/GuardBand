@@ -16,9 +16,11 @@ import com.example.guardband.data.repository.FirebaseCircleRepository
 import com.example.guardband.data.repository.FirebaseContactRepository
 import com.example.guardband.data.repository.FirebaseDisplayNameRepository
 import com.example.guardband.data.repository.FirebasePhoneRepository
+import com.example.guardband.data.repository.FirebaseShareTokenRepository
 import com.example.guardband.data.repository.FirebaseUserProfileRepository
 import com.example.guardband.data.repository.PendingInviteStore
 import com.example.guardband.data.repository.PhoneRepository
+import com.example.guardband.data.repository.ShareTokenRepository
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.data.repository.WatchedBandAlertRepository
 
@@ -97,7 +99,12 @@ object RepositoryProvider {
      * own band and the band of each Circle it is in.
      */
     val bandRepository: BandRepository by lazy {
-        FirebaseBandRepository(FirebaseProvider.database, FirebaseProvider.auth, circleRepository)
+        FirebaseBandRepository(FirebaseProvider.database, FirebaseProvider.auth, circleRepository, shareTokenRepository)
+    }
+
+    /** The own band's share token, for its live incident page (feature/web-share, docs/web-share.md). */
+    val shareTokenRepository: ShareTokenRepository by lazy {
+        FirebaseShareTokenRepository(FirebaseProvider.database, FirebaseProvider.auth)
     }
 
     /** The band Track shows, persisted across restarts. */

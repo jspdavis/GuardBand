@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <!--
-  GuardBand Privacy Notice, version 1.8. See docs/privacy-and-consent.md.
+  GuardBand Privacy Notice, version 1.9. See docs/privacy-and-consent.md.
+
+  REVIEW 1.9 (Jul): NOT DEPLOYED. 1.9 (feature/web-share) adds one thing to
+  1.8: during a panic the band publishes a live incident page (the wearer's
+  first name, position, recent path and battery) that anyone holding the
+  band's tracking link can open, and its text to the emergency contacts
+  carries that link. Its passages carry a "REVIEW 1.9" comment. Everyone is
+  asked to agree again for it (MINIMUM_VERSION 1.9).
 
   REVIEW 1.8 (Jul): NOT DEPLOYED. 1.8 (feature/display-name) adds one thing
   to 1.7: a display name, a nickname your Circles see in place of your name
@@ -143,8 +150,8 @@
 
   <p class="brand">GuardBand</p>
   <h1>Privacy Notice</h1>
-  <!-- REVIEW 1.8 (Jul): version and date -->
-  <p class="meta"><strong>Version 1.8</strong> &middot; 12 December 2026</p>
+  <!-- REVIEW 1.9 (Jul): version and date -->
+  <p class="meta"><strong>Version 1.9</strong> &middot; 12 December 2026</p>
 
   <p>
     GuardBand is a student project. It is a phone app that works with a
@@ -311,6 +318,34 @@
     Everyone who can see the band (its wearer and the guardians in its
     Circle) sees it. Nothing new is collected for this: it is a report the
     band already sent.
+  </p>
+
+  <!-- REVIEW 1.9 (Jul): new: the live incident page (feature/web-share) -->
+  <p>
+    <strong>The live incident page.</strong> Every band has its own
+    <strong>tracking link</strong>, a web address with a long random code in
+    it that the wearer's app makes when the band is paired. During a panic,
+    the band publishes a small page at that link, and
+    <strong>anyone who has the link can open it in a browser</strong>, with
+    no app and no sign-in. The page shows the wearer's
+    <strong>first name</strong>, that a panic is active, the band's
+    <strong>position</strong> and its path over the last stretch of tracking
+    (at most 60 points), its <strong>battery</strong> level, and when the
+    panic started and was last updated. It shows nothing else: no email,
+    phone number, band identifier or Circle. The band sends the link to the
+    wearer's emergency contacts in its alert text, and the wearer can see and
+    share it in the app. Anyone a contact forwards it to can open it too, for
+    this panic and later ones, because the link does not change.
+  </p>
+
+  <p>
+    The page shows a position <strong>only during a panic</strong>. When the
+    wearer cancels the panic on the band, or tracking ends after 30 minutes,
+    the position and path are removed and the page says the incident ended.
+    If the band stops reporting, the page shows the last position, faded,
+    and <strong>2 hours after the band's last report nobody can open the
+    page's data at all</strong>, not even with the link. A guardian marking
+    the panic Resolved in the app does not end the page; the band does.
   </p>
 
   <p>
@@ -503,11 +538,36 @@
         <td><strong>Your emergency contacts</strong></td>
         <td>
           <!-- REVIEW 1.6 (Jul): what the text says -->
+          <!-- REVIEW 1.9 (Jul): the text now carries the tracking link too -->
           An alert text when the panic button is pressed. <strong>The band
           sends it, not the app</strong>, over its own mobile connection. It
-          gives your first name and a Google Maps link to where the band was,
-          or says the band had no location fix. Opening the link shows that
-          place to Google.
+          gives your first name, the band's <strong>tracking link</strong>
+          (the live incident page described above) and a Google Maps link to
+          where the band was, or says the band had no location fix. Opening
+          the Maps link shows that place to Google.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Anyone holding the band's tracking link</strong></td>
+        <td>
+          <!-- REVIEW 1.9 (Jul): new row: the live incident page -->
+          During a panic, and for up to 2 hours after the band's last report:
+          the wearer's first name, the panic's status and times, the band's
+          position, its recent path and its battery, as described above. That
+          is the wearer's emergency contacts and anyone they or the wearer
+          share the link with.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>OpenStreetMap</strong> (the live page's map)</td>
+        <td>
+          <!-- REVIEW 1.9 (Jul): new row: the live page's map tiles -->
+          The live incident page draws its map from OpenStreetMap's tile
+          servers. Each time someone opens it, OpenStreetMap receives
+          <strong>that person's IP address, the map tiles requested</strong>
+          (which reveal the area around the band's position) and the page's
+          site address. It does not receive the tracking link's code or
+          anything else on the page.
         </td>
       </tr>
     </table>
@@ -592,6 +652,18 @@
     band's wearer deletes their account</strong>, which deletes them (see the
     next section). No other retention period has been set for band reports
     yet. If one is, this notice will change to say what it is.
+  </p>
+
+  <!-- REVIEW 1.9 (Jul): how long the live page's data is kept -->
+  <p>
+    The live incident page holds <strong>one record per band</strong>, which
+    each new panic replaces. Its position and path are removed when the
+    incident ends, and the whole record can no longer be opened 2 hours after
+    the band's last report. The rest of it (first name, times, battery) stays
+    in the database, unreadable, until the band's next panic replaces it.
+    Deleting the wearer's account removes the band's tracking code, so the
+    band can no longer publish the page; a record it already published
+    becomes unreadable within those 2 hours but is not deleted.
   </p>
 
   <p>
@@ -760,7 +832,7 @@
   </p>
 
   <footer>
-    GuardBand Privacy Notice, version 1.8 &middot;
+    GuardBand Privacy Notice, version 1.9 &middot;
     <a href="/delete-account">How to delete your account</a>
   </footer>
 
