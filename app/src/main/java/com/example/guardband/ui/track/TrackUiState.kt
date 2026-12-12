@@ -511,10 +511,13 @@ data class TrackUiState(
             null -> null
         }
 
-    /** The wearer's name in a guarded Circle; null for the own band ("My band"). */
+    /**
+     * The wearer's name in a guarded Circle, as others see it (their display
+     * name, else their first name); null for the own band ("My band").
+     */
     val wearerName: String?
         get() = if (selectedView is TrackView.Guarding) {
-            circleMembers.firstOrNull { it.role == CircleRole.WEARER }?.displayName?.ifBlank { null }
+            circleMembers.firstOrNull { it.role == CircleRole.WEARER }?.shownName?.ifBlank { null }
         } else {
             null
         }

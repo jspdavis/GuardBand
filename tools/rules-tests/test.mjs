@@ -4,7 +4,8 @@
 // circles/bandW0001, W's Circle, and "C3" is circles/bandW0002, W2's).
 // Batch B (phone numbers, circlePhones, primary guardians) is a section on its own
 // Circle (circles/bandP0001), so it changes nothing above it; Batch C1 (incidentAcks)
-// is the last, on circles/bandA0001, with incidentStatus's optional 'by' at its end.
+// is next, on circles/bandA0001, with incidentStatus's optional 'by' at its end. Then the
+// typed history reads (bandIX0001) and display names (circles/bandD0001, 2026-12-12).
 // How to run: docs/database-rules.md §12. From tools/rules-tests/, with JAVA_HOME unset
 // (the emulator needs the Java on PATH, not Studio's JBR):
 //   node strip.mjs ../../RTDBS-RULES.md rules.json
@@ -862,6 +863,64 @@ console.log('\n# history: the alert screens\' typed reads (.indexOn "type", 2026
     page.length === 25 && page[0] === 75 && page[24] === 99, JSON.stringify([page[0], page.at(-1), page.length]));
   await deny('a stranger reads a backward page', 'GET', 'devices/bandIX0001/history', undefined, U.S,
     q({ orderBy: '$key', endAt: '99', limitToLast: 25 }));
+}
+
+// ── Display names (2026-12-12): users/$uid/displayName and each member record's copy ──
+// A fresh Circle so nothing above is disturbed: wearerD owns bandD0001 and G is
+// its guardian (seeded by the emulator owner).
+console.log('\n# display names: users/$uid/displayName (2026-12-12)');
+{
+  const D = token('wearerD');
+  await ownerSet('devices/bandD0001/ownerUid', 'wearerD');
+  await ownerSet('circles/bandD0001', {
+    ownerUid: 'wearerD', bandId: 'bandD0001', createdAt: 1, memberCount: 2,
+    members: {
+      wearerD: { role: 'wearer', joinedAt: 1, name: 'Dina Cruz' },
+      guardG: { role: 'guardian', joinedAt: 1, inviteCode: 'DDDDDDDD', name: 'Gus Reyes' },
+    },
+  });
+  await ownerSet('userCircles/wearerD/bandD0001', true);
+  await ownerSet('userCircles/guardG/bandD0001', true);
+  await ownerSet('deviceViewers/bandD0001/guardG/bandD0001', true);
+
+  await allow('own display name', 'PUT', 'users/guardG/displayName', 'Big Gus', U.G);
+  await allow('twenty characters', 'PUT', 'users/guardG/displayName', 'a'.repeat(20), U.G);
+  await deny('twenty-one characters', 'PUT', 'users/guardG/displayName', 'a'.repeat(21), U.G);
+  await allow('accents and an emoji, twenty as the app counts them', 'PUT', 'users/guardG/displayName', 'Niño ' + '⭐'.repeat(15), U.G);
+  await allow('ten emoji the app counts as twenty', 'PUT', 'users/guardG/displayName', '😀'.repeat(10), U.G);
+  await deny('an empty display name', 'PUT', 'users/guardG/displayName', '', U.G);
+  await deny('a space at the start', 'PUT', 'users/guardG/displayName', ' Gus', U.G);
+  await deny('a space at the end', 'PUT', 'users/guardG/displayName', 'Gus ', U.G);
+  await deny('two lines', 'PUT', 'users/guardG/displayName', 'Big\nGus', U.G);
+  await deny('a number', 'PUT', 'users/guardG/displayName', 42, U.G);
+  await deny('someone else\'s display name', 'PUT', 'users/guardG2/displayName', 'Gina', U.G);
+  await deny('anonymous writes a display name', 'PUT', 'users/bandXXXX1/displayName', 'Band', U.BX);
+  await allow('own display name removed', 'DELETE', 'users/guardG/displayName', undefined, U.G);
+
+  console.log('\n# display names: the copy in each member record (2026-12-12)');
+  await allow('G writes its own copy', 'PUT', 'circles/bandD0001/members/guardG/displayName', 'Big Gus', U.G);
+  await allow('G changes it everywhere in one write (the app\'s save)', 'PATCH', '', {
+    'users/guardG/displayName': 'Gus G', 'circles/bandD0001/members/guardG/displayName': 'Gus G' }, U.G);
+  await allow('the wearer writes its own copy with its private value', 'PATCH', '', {
+    'users/wearerD/displayName': 'Mama D', 'circles/bandD0001/members/wearerD/displayName': 'Mama D' }, D);
+  await allow('the Home gate\'s refresh: photo and display name together', 'PATCH', '', {
+    'circles/bandD0001/members/guardG/photoUrl': 'https://p/g.jpg',
+    'circles/bandD0001/members/guardG/displayName': 'Gus G' }, U.G);
+  await deny('G writes the wearer\'s copy', 'PUT', 'circles/bandD0001/members/wearerD/displayName', 'Not Mama', U.G);
+  await deny('the wearer writes G\'s copy', 'PUT', 'circles/bandD0001/members/guardG/displayName', 'Gussy', D);
+  await deny('a stranger writes a copy into the Circle', 'PUT', 'circles/bandD0001/members/strangerS/displayName', 'S', U.S);
+  await deny('a copy too long', 'PUT', 'circles/bandD0001/members/guardG/displayName', 'a'.repeat(21), U.G);
+  await deny('a copy with a space at the end', 'PUT', 'circles/bandD0001/members/guardG/displayName', 'Gus ', U.G);
+  let r = await call('GET', 'circles/bandD0001/members', undefined, D);
+  check('the wearer reads G\'s display name in the Circle', JSON.parse(r.text)?.guardG?.displayName === 'Gus G', r.text.slice(0, 160));
+  r = await call('GET', 'circles/bandD0001/members', undefined, U.G);
+  check('G reads the wearer\'s display name in the Circle', JSON.parse(r.text)?.wearerD?.displayName === 'Mama D', r.text.slice(0, 160));
+  await deny('G cannot read the wearer\'s private profile', 'GET', 'users/wearerD/displayName', undefined, U.G);
+  await allow('going back to the first name removes every copy', 'PATCH', '', {
+    'users/guardG/displayName': null, 'circles/bandD0001/members/guardG/displayName': null }, U.G);
+  r = await call('GET', 'circles/bandD0001/members/guardG', undefined, 'owner');
+  check('the member record is intact without its display name',
+    JSON.parse(r.text)?.role === 'guardian' && JSON.parse(r.text)?.displayName === undefined, r.text.slice(0, 160));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -191,7 +191,9 @@ class FirebaseCircleRepository(
             create = {
                 runCatching {
                     root.updatePaths(
-                        CircleWritePlan.creation(band, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP)
+                        CircleWritePlan.creation(
+                            band, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP, myDisplayName(uid)
+                        )
                     )
                 }.onFailure { if (it is CancellationException) throw it }
             }
@@ -307,6 +309,9 @@ class FirebaseCircleRepository(
         // so). A number stored before the Safety tab's rules is not shared.
         val phone = (root.child(NODE_USERS).child(uid).child(FIELD_PHONE).readOnce().value as? String)
             ?.let(SafetyContactRules::normalizePhone)
+        // The display name goes in with the member record (2026-12-12), so the
+        // wearer sees it from the first moment.
+        val displayName = myDisplayName(uid)
 
         try {
             retryOnceIfRefused {
@@ -319,7 +324,7 @@ class FirebaseCircleRepository(
                         bandId = band,
                         uid = uid,
                         currentCount = count,
-                        memberRecord = memberRecord(CircleRole.GUARDIAN, inviteCode = normalized),
+                        memberRecord = memberRecord(CircleRole.GUARDIAN, inviteCode = normalized, displayName),
                         phone = phone
                     )
                 )
@@ -373,6 +378,13 @@ class FirebaseCircleRepository(
 
     override suspend fun refreshMyMemberships(): Result<Unit> = circleResult(ACCOUNT_WIDE_TIMEOUT_MS) {
         val uid = requireUid()
+        // Read once for every Circle; a failed read leaves the copies alone
+        // rather than wiping them as if none were chosen.
+        val displayName = runCatching {
+            DisplayNameWritePlan.storedForm(
+                root.child(NODE_USERS).child(uid).child(DisplayNameWritePlan.FIELD_DISPLAY_NAME).readOnce().value
+            )
+        }.onFailure { if (it is CancellationException) throw it }
         for (circleId in myCircleIds(uid)) {
             runCatching {
                 val circle = readCircleOrNull(circleId)
@@ -384,6 +396,9 @@ class FirebaseCircleRepository(
                     "$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$uid/$FIELD_PHOTO_URL" to myPhotoUrl()
                 )
                 myName()?.let { updates["$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$uid/$FIELD_NAME"] = it }
+                displayName.onSuccess {
+                    updates["$NODE_CIRCLES/$circleId/$NODE_MEMBERS/$uid/${DisplayNameWritePlan.FIELD_DISPLAY_NAME}"] = it
+                }
 
                 val role = CircleRole.fromWire(circle.child(NODE_MEMBERS).child(uid).child(FIELD_ROLE).value as? String)
                 val band = circle.child(FIELD_BAND_ID).value as? String
@@ -418,9 +433,9 @@ class FirebaseCircleRepository(
 
     // ── Building the writes ──────────────────────────────────────────────────
 
-    /** The member record the account writes for itself: its role and its own name and photo. */
-    private fun memberRecord(role: CircleRole, inviteCode: String?): Map<String, Any> =
-        CircleWritePlan.memberRecord(role, ServerValue.TIMESTAMP, inviteCode, myName(), myPhotoUrl())
+    /** The member record the account writes for itself: its role and its own names and photo. */
+    private fun memberRecord(role: CircleRole, inviteCode: String?, displayName: String?): Map<String, Any> =
+        CircleWritePlan.memberRecord(role, ServerValue.TIMESTAMP, inviteCode, myName(), myPhotoUrl(), displayName)
 
     /**
      * One membership out ([CircleWritePlan.membershipRemoval]): the record,
@@ -505,12 +520,15 @@ class FirebaseCircleRepository(
 
     private fun parseCircle(circleId: String, snapshot: DataSnapshot): Circle {
         val owner = snapshot.child(FIELD_OWNER_UID).value as? String ?: ""
-        val ownerName = if (owner.isEmpty()) null
-        else snapshot.child(NODE_MEMBERS).child(owner).child(FIELD_NAME).value as? String
+        val ownerRecord = if (owner.isEmpty()) null else snapshot.child(NODE_MEMBERS).child(owner)
+        val ownerName = ownerRecord?.child(FIELD_NAME)?.value as? String
         return Circle(
             id = circleId,
             ownerUid = owner,
             ownerName = ownerName.orEmpty(),
+            ownerNickname = DisplayNameWritePlan.storedForm(
+                ownerRecord?.child(DisplayNameWritePlan.FIELD_DISPLAY_NAME)?.value
+            ),
             inviteCode = snapshot.child(FIELD_ACTIVE_INVITE).value as? String ?: "",
             inviteExpiresAt = snapshot.child(FIELD_ACTIVE_INVITE_EXPIRES_AT).getValue(Long::class.java) ?: 0L,
             createdAt = snapshot.child(FIELD_CREATED_AT).getValue(Long::class.java) ?: 0L,
@@ -536,12 +554,13 @@ class FirebaseCircleRepository(
                 deviceId = if (role == CircleRole.WEARER) band else null,
                 joinedAt = child.child(FIELD_JOINED_AT).getValue(Long::class.java) ?: 0L,
                 isCurrentUser = uid == myUid,
-                isPrimary = role == CircleRole.GUARDIAN && uid in primary
+                isPrimary = role == CircleRole.GUARDIAN && uid in primary,
+                nickname = DisplayNameWritePlan.storedForm(child.child(DisplayNameWritePlan.FIELD_DISPLAY_NAME).value)
             )
         }.sortedWith(
             compareByDescending<CircleMember> { it.isCurrentUser }
                 .thenBy { it.role != CircleRole.WEARER }
-                .thenBy { it.displayName.lowercase() }
+                .thenBy { it.shownName.lowercase() }
         )
     }
 
@@ -587,6 +606,21 @@ class FirebaseCircleRepository(
     }
 
     private fun myName(): String? = auth.currentUser?.displayName?.trim()?.take(CircleWritePlan.MAX_MEMBER_NAME)
+
+    /**
+     * The account's chosen display name, read now, for a record about to be
+     * written; null when none is chosen or the read fails (the Home gate's
+     * refresh writes it later).
+     */
+    private suspend fun myDisplayName(uid: String): String? = try {
+        DisplayNameWritePlan.storedForm(
+            root.child(NODE_USERS).child(uid).child(DisplayNameWritePlan.FIELD_DISPLAY_NAME).readOnce().value
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
 
     /** The Google photo, only as an `https` link the rules accept; null otherwise. */
     private fun myPhotoUrl(): String? = auth.currentUser?.photoUrl?.toString()

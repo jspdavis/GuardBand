@@ -4,10 +4,12 @@ import com.example.guardband.data.model.Alert
 import com.example.guardband.ui.alert.AlertPlaces
 import com.example.guardband.ui.track.BandMarkerFace
 import com.example.guardband.ui.track.Elapsed
+import com.example.guardband.utils.PersonNames
 
 /**
  * Render state for [DeviceFragment]: the account header, the band (through
- * [pairing]), the account connected to it, and the emergency-contacts count.
+ * [pairing]), the account connected to it, its display name and its phone
+ * number.
  */
 data class DeviceUiState(
     /** Avatar, display name and email at the top. */
@@ -23,8 +25,15 @@ data class DeviceUiState(
     /** How the account signs in, and whether its email is verified. */
     val account: ConnectedAccount,
 
-    /** "Emergency contacts: N", the stored count. */
-    val contacts: ContactsSummary = ContactsSummary.Loading,
+    /**
+     * The display name the account chose (2026-12-12), or null while it has
+     * chosen none and its first name shows. From the profile read; a save
+     * puts what was stored here.
+     */
+    val displayName: String? = null,
+
+    /** A change to [displayName] is in flight: the row is off. */
+    val isSavingDisplayName: Boolean = false,
 
     /**
      * The account's own number (2026-12-10), stored form, or null when it has
@@ -34,10 +43,19 @@ data class DeviceUiState(
 
     /** A change to [ownPhone] is in flight: the row is off. */
     val isSavingPhone: Boolean = false
-)
+) {
+    /** The first name the display name defaults to, from the header's name. */
+    val firstName: String get() = PersonNames.firstName(header.name)
 
-/** One-shot events from [DeviceViewModel] (2026-12-10: the phone row's). */
+    /** What others see: the chosen display name, else the first name. */
+    val shownDisplayName: String get() = PersonNames.shown(displayName, header.name)
+}
+
+/** One-shot events from [DeviceViewModel]: the phone row's (2026-12-10) and the display name row's (2026-12-12). */
 sealed interface DeviceEvent {
+    /** Open the display name's editor on [current], what others see now. */
+    data class ShowDisplayNameEditor(val current: String) : DeviceEvent
+
     /** Open the number's editor on [phone] (null: empty, and no Remove). */
     data class ShowPhoneEditor(val phone: String?) : DeviceEvent
 
@@ -180,15 +198,3 @@ data class ConnectedAccount(
 /** How the account signs in, from its providers. */
 enum class SignInMethod { EMAIL, GOOGLE, EMAIL_AND_GOOGLE, UNKNOWN }
 
-/** The contacts row, from the Contacts tab's own list. */
-sealed interface ContactsSummary {
-
-    /** The first read has not landed. */
-    object Loading : ContactsSummary
-
-    /** The first read failed, so there is no count to give. */
-    object Unavailable : ContactsSummary
-
-    /** [total] contacts stored (texted by the band or not: the Safety tab says which). */
-    data class Counted(val total: Int) : ContactsSummary
-}

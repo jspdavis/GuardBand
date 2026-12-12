@@ -3,7 +3,6 @@ package com.example.guardband.ui.notifications
 import com.example.guardband.data.model.Circle
 import com.example.guardband.ui.track.TrackView
 import com.example.guardband.ui.track.TrackViews
-import com.example.guardband.utils.PersonNames
 
 /**
  * One band the alert watch listens to, and whose it is.
@@ -37,7 +36,7 @@ object AlertWatchTargets {
                     is TrackView.Own -> AlertWatchTarget(view.bandId, wearerName = null, guarded = false)
                     is TrackView.Guarding -> AlertWatchTarget(
                         view.bandId,
-                        wearerName = PersonNames.firstName(view.circle.ownerName).ifEmpty { null },
+                        wearerName = view.circle.ownerShownName.ifEmpty { null },
                         guarded = true
                     )
                 }

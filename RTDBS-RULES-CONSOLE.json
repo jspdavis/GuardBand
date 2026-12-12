@@ -22,6 +22,9 @@
         "phone": {
           ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
         },
+        "displayName": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ') && !newData.val().contains('\\n') && !newData.val().contains('\\r') && !newData.val().contains('\\t')"
+        },
         "emergency_contacts": {
           "$contactId": {
             ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
@@ -299,6 +302,9 @@
             },
             "photoUrl": {
               ".validate": "newData.isString() && newData.val().length <= 512 && newData.val().beginsWith('https://')"
+            },
+            "displayName": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ') && !newData.val().contains('\\n') && !newData.val().contains('\\r') && !newData.val().contains('\\t')"
             },
             "$other": {
               ".validate": false

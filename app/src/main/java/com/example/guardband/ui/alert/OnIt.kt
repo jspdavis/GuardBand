@@ -3,7 +3,6 @@ package com.example.guardband.ui.alert
 import android.content.Context
 import com.example.guardband.R
 import com.example.guardband.data.model.CircleMember
-import com.example.guardband.utils.PersonNames
 
 /**
  * "<name> is on it" (Batch C1): who acknowledged a panic.
@@ -24,8 +23,8 @@ data class OnIt(val firstName: String?, val others: Int) {
         fun of(acks: Map<String, Long>, members: List<CircleMember>): OnIt? {
             if (acks.isEmpty()) return null
             val first = acks.entries.sortedWith(compareBy({ it.value }, { it.key })).first().key
-            val name = members.firstOrNull { it.uid == first }?.displayName
-            return OnIt(PersonNames.firstName(name).ifEmpty { null }, acks.size - 1)
+            val name = members.firstOrNull { it.uid == first }?.shownName
+            return OnIt(name?.ifEmpty { null }, acks.size - 1)
         }
     }
 }

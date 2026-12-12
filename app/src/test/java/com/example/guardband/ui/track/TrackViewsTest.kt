@@ -74,4 +74,12 @@ class TrackViewsTest {
         assertNull(TrackViews.ownedCircleOf(listOf(ana), me))
         assertNull(TrackViews.ownedCircleOf(listOf(mine), null))
     }
+
+    @Test
+    fun `the switcher labels a wearer by display name, else first name (2026-12-12)`() {
+        val anaCruz = ana.copy(ownerName = "Ana Cruz", ownerNickname = "Bunso")
+        val benReyes = ben.copy(ownerName = "Ben Reyes")
+        val labels = TrackViews.labelsOf(TrackViews.of("band-me", listOf(anaCruz, benReyes), me))
+        assertEquals(mapOf("c-ana" to "Bunso", "c-ben" to "Ben"), labels)
+    }
 }

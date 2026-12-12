@@ -48,6 +48,38 @@ class CircleWritePlanTest {
     }
 
     @Test
+    fun `a chosen display name goes into the member record, tidied`() {
+        val record = CircleWritePlan.memberRecord(
+            com.example.guardband.data.model.CircleRole.GUARDIAN, now, "ABCD2345", "Alberto Cruz", null,
+            displayName = " Big  Al "
+        )
+        assertEquals("Big Al", record["displayName"])
+    }
+
+    @Test
+    fun `no display name, or one the app would not store, is left out`() {
+        val none = CircleWritePlan.memberRecord(
+            com.example.guardband.data.model.CircleRole.GUARDIAN, now, "ABCD2345", "Ana", null
+        )
+        val tooLong = CircleWritePlan.memberRecord(
+            com.example.guardband.data.model.CircleRole.GUARDIAN, now, "ABCD2345", "Ana", null,
+            displayName = "a".repeat(21)
+        )
+        assertEquals(false, none.containsKey("displayName"))
+        assertEquals(false, tooLong.containsKey("displayName"))
+    }
+
+    @Test
+    fun `a new Circle carries its wearer's display name`() {
+        val plan = CircleWritePlan.creation("bandW0001", "uid-w", "Ana Cruz", null, now, ownerDisplayName = "Bunso")
+        @Suppress("UNCHECKED_CAST")
+        val circle = plan["circles/bandW0001"] as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val members = circle["members"] as Map<String, Map<String, Any>>
+        assertEquals("Bunso", members.getValue("uid-w")["displayName"])
+    }
+
+    @Test
     fun `a deletion removes the Circle, every list entry, each guardian's access and the invite`() {
         val plan = CircleWritePlan.deletion(
             CircleWritePlan.Existing(

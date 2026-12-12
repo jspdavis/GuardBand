@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!--
-  GuardBand Privacy Notice, version 1.7. See docs/privacy-and-consent.md.
+  GuardBand Privacy Notice, version 1.8. See docs/privacy-and-consent.md.
+
+  REVIEW 1.8 (Jul): NOT DEPLOYED. 1.8 (feature/display-name) adds one thing
+  to 1.7: a display name, a nickname your Circles see in place of your name
+  (your first name until you choose one). Its passages carry a "REVIEW 1.8"
+  comment. Nobody is asked to agree again for it (MINIMUM_VERSION stays 1.6).
 
   REVIEW 1.7 (Jul): NOT DEPLOYED. 1.7 (feature/track-always-pin) adds one
   thing to 1.6: the Track tab keeps the band's last known position on the
@@ -138,8 +143,8 @@
 
   <p class="brand">GuardBand</p>
   <h1>Privacy Notice</h1>
-  <!-- REVIEW 1.7 (Jul): version and date -->
-  <p class="meta"><strong>Version 1.7</strong> &middot; 11 December 2026</p>
+  <!-- REVIEW 1.8 (Jul): version and date -->
+  <p class="meta"><strong>Version 1.8</strong> &middot; 12 December 2026</p>
 
   <p>
     GuardBand is a student project. It is a phone app that works with a
@@ -184,6 +189,16 @@
         <td>
           Google gives it to the app when you sign in. It identifies your
           account.
+        </td>
+      </tr>
+      <!-- REVIEW 1.8 (Jul): new: the display name (feature/display-name) -->
+      <tr>
+        <td>Your display name, if you choose one</td>
+        <td>
+          Optional, up to 20 characters, set on the Device tab. The other
+          members of your Circles see it in place of your name. Until you
+          choose one they see your first name, and nothing extra is stored.
+          You can change it, or go back to your first name, at any time.
         </td>
       </tr>
       <tr>
@@ -361,9 +376,13 @@
 
   <!-- REVIEW 1.6 (Jul): who is primary is visible; the Circle ends with a new band, not a delete (single-circle) -->
   <!-- REVIEW 1.7 (Jul): "last known location", shown even after the band goes quiet -->
+  <!-- REVIEW 1.8 (Jul): display names: what the app shows, and that the full name is still in the Circle -->
   <p>
     <strong>What members see.</strong> Everyone in a Circle sees every
-    member's name and profile picture, and who the primary guardians are.
+    member's display name (their first name, unless they chose another) and
+    profile picture, and who the primary guardians are. Each member's full
+    name is still kept in the Circle, as before, but the app shows it only to
+    its owner.
     Guardians see the wearer's band:
     its <strong>alerts, last known location (even long after the band has
     gone quiet), battery and the status of any panic</strong>,
@@ -468,7 +487,8 @@
       <tr>
         <td><strong>The other members of your Circles</strong></td>
         <td>
-          Your name and profile picture link, and &mdash; if you are the
+          <!-- REVIEW 1.8 (Jul): the display name too -->
+          Your name, display name and profile picture link, and &mdash; if you are the
           wearer &mdash; your band's alerts, positions, battery and panic
           statuses, as described above.
           <!-- REVIEW 1.6 (Jul): new: the number goes to the wearer only (Batch B) -->
@@ -594,7 +614,9 @@
     Device and Safety tabs, and the contacts can be edited there.
     <!-- REVIEW 1.6 (Jul): new: the number, and the Circles on the Safety tab (Batch B) -->
     Your mobile number is on the Device tab, where you can change or remove
-    it. Your Circle and the Circles you look out for are on the Safety tab. For
+    it.
+    <!-- REVIEW 1.8 (Jul): new: the display name -->
+    So is your display name, which you can change or clear there. Your Circle and the Circles you look out for are on the Safety tab. For
     anything you cannot see or change yourself, write to
     <a href="mailto:julianmiguelroldan@gmail.com">julianmiguelroldan@gmail.com</a>.
   </p>
@@ -610,7 +632,9 @@
   <p>That deletes, permanently:</p>
 
   <ul>
-    <li>your profile &mdash; name, email, profile picture link and role;</li>
+    <!-- REVIEW 1.8 (Jul): the display name -->
+    <li>your profile &mdash; name, display name, email, profile picture link
+      and role;</li>
     <!-- REVIEW 1.6 (Jul): new: the band's copy -->
     <li>every emergency contact you saved, including their names and numbers,
       and the band's copy of them with your first name;</li>
@@ -621,8 +645,9 @@
     <li>your Circle, if you have one, with its members list, its primary
       guardians, the numbers its guardians shared with you, and its invite
       code, so its guardians lose access to your band at once;</li>
-    <li>your place in other people's Circles, with the name and picture link
-      it showed them;</li>
+    <!-- REVIEW 1.8 (Jul): the display name -->
+    <li>your place in other people's Circles, with the name, display name and
+      picture link it showed them;</li>
     <li>the panic statuses set on your band's alerts;</li>
     <li>every alert and tracking update your band recorded,
       <strong>including its location history</strong>;</li>
@@ -735,7 +760,7 @@
   </p>
 
   <footer>
-    GuardBand Privacy Notice, version 1.7 &middot;
+    GuardBand Privacy Notice, version 1.8 &middot;
     <a href="/delete-account">How to delete your account</a>
   </footer>
 

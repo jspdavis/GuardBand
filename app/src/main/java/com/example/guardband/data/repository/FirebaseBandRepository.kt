@@ -114,7 +114,8 @@ class FirebaseBandRepository(
                 if (oldBand != null && oldBand != deviceId) oldCircleDeletionInto(updates, uid, oldBand)
                 if (needsCircle(uid, deviceId, currentOwner)) {
                     updates += CircleWritePlan.creation(
-                        deviceId, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP
+                        deviceId, uid, myName(), myPhotoUrl(), ServerValue.TIMESTAMP,
+                        DisplayNameWritePlan.storedForm(user.child(DisplayNameWritePlan.FIELD_DISPLAY_NAME).value)
                     )
                 }
                 root.updatePaths(updates)

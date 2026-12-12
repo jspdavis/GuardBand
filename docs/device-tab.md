@@ -30,7 +30,7 @@ A scrolling column, top to bottom:
 | **a) Header** | Avatar (Google photo, else initials, else the person icon), display name, email. What the Profile tab showed, made compact. Account information in Settings still holds the rest. |
 | **Band viewer** (2026-10-28) | The band on a turntable: drag to turn it. A still placeholder until the rendered frames exist. Visual only; the tab knows it only as a `BandViewer`. [band-viewer.md](band-viewer.md). |
 | **b) Band card** | "GuardBand" and the band's id; a status chip, **"Reporting"** or **"Last seen 5 min ago"**; battery with the alert rows' battery symbol, orange at 20% or below; the last alert (type in its colour and symbol, "5 min ago", place name); the last known position as a place name. **"No data from the band yet"** when the band has never reported. With no band worn, only **Pair a band** (`btn_device_pair`, since 2026-12-11). No map, no coordinates. |
-| **c) Connected account** | Sign-in method (Email and password, Google, or both); email Verified / Not verified; **"Emergency contacts: N, M starred"**, which switches to the Contacts tab. |
+| **c) Connected account** | Sign-in method (Email and password, Google, or both); email Verified / Not verified; **"Display name: Ana"** (2026-12-12, in place of the emergency contacts count), which opens its editor; **"Your phone number"**, which opens its own. |
 | **d) Pair a band** | A button **inside the band card, only while no band is worn** (2026-12-11; until then a row under the card, shown to everyone, and the card said "Coming soon"). On `feature/circles-roles` (2026-12-06): opens onboarding's pair step (`OnboardingMode.PAIR`), which claims a band by its id (or, on a debug build, this phone's mock band). The **Connect** dialog it opened from 2026-11-10 (invite codes, watching someone, **My band**) is deleted; Circles replace it ([circles.md](circles.md)). |
 | **e) How the band works** | Three plain lines: panic, double-press check-in, low battery at 20%. DESIGN: Jul. |
 
@@ -52,7 +52,8 @@ that already listen, and makes one one-shot read of its own.
 | Last known position | `BandReport.location` + `AlertUiState.placeNames` | §4. |
 | Sign-in method | `AuthRepository.currentUserProviders()` | Both providers read "Email and password, Google". None known: "Unknown". |
 | Verification | `EmailVerification.of(providers, isEmailVerified())` | Google accounts are always Verified, as in Account information. Read from the session once, not reloaded: the verification gate keeps unverified password accounts out of the tabs anyway. |
-| Contacts count | `ContactsViewModel.uiState` | Every contact, not the search's or the chips' slice. A failed read after a good one keeps the last count. |
+| Display name | `users/{uid}/displayName`, read with the profile (`User.displayName`); none shows the first name (`PersonNames.shown`) | Saved through `DisplayNameRepository` with every Circle copy in one write; the stored value comes back as the save's result. See "Display name" below. |
+| Own phone number | `ContactsViewModel.uiState.ownPhone` | The contacts count that came from the same state was removed on 2026-12-12. |
 
 **Two ViewModels became, or stayed, host-scoped for this:**
 
@@ -164,6 +165,36 @@ onboarding's pair step. The Connect dialog is deleted.
 
 ---
 
+## 5a. Display name (2026-12-12)
+
+A nickname the account chooses for its Circles, up to 20 characters
+(`DisplayNameWritePlan`). **Until one is chosen it is the first name**,
+worked out on the phone that shows it; nothing is stored for the default,
+so no account needed a backfill.
+
+- **Where it is stored:** `users/{uid}/displayName` (private), and a copy in
+  the account's member record in every Circle it is in,
+  `circles/{c}/members/{uid}/displayName`, all in one write. A join, a
+  pairing and the Home gate's Circle creation include it; the Home gate's
+  `refreshMyMemberships` mends a copy that missed a change.
+- **Where it shows:** wherever another person is named: the Safety tab's
+  Members rows, the member dialog, the Watching cards,
+  Track's pill, member strip, profile card and sheet, the alert
+  notifications' text, "<name> is on it", the setup and promotion offers.
+  All through `PersonNames.shown`, `CircleMember.shownName` or
+  `Circle.ownerShownName`. **The full name is shown only to its own
+  account** (the Device header, Account information). Faces keep the full
+  name's initials.
+- **Not the band's text:** `BandContactsCopy.wearerName` stays the first
+  name; an emergency contact may not know the nickname.
+- **Editor rules** (`DeviceViewModel.onDisplayNameSubmitted`): blank, or the
+  first name itself, goes back to the first name (removes the stored value
+  and every copy); the same name again writes nothing; over 20 characters
+  or a line break writes nothing and says why. Spaces are trimmed and
+  collapsed.
+- **Notice 1.8**, no re-consent. Rules: database-rules.md §17, published
+  2026-12-12 (a save is refused without them).
+
 ## 6. Navigation
 
 - **Tab:** `HomeDestinations.DEVICE` (`home_device`), menu item `nav_device`,
@@ -173,8 +204,9 @@ onboarding's pair step. The Connect dialog is deleted.
   this tab through `HomeViewModel.onDeviceInfoClicked()` →
   `HomeEvent.ShowDevice` for a day; both were removed with the row. To bring
   it back, send a tab event the way the contacts row below does.
-- **Emergency contacts row** calls `HomeViewModel.onContactsSummaryClicked()`
-  → `HomeEvent.ShowContacts` → `show(CONTACTS)`, the bar's own mechanism.
+- **The emergency contacts row is gone** (2026-12-12): the display name
+  row took its place. Track's contact prompt still opens the Safety tab
+  through `HomeViewModel.onContactsSummaryClicked()`.
 - Gear and bell, as on the other tabs.
 
 ---
@@ -188,10 +220,9 @@ onboarding's pair step. The Connect dialog is deleted.
 - Show firmware version, signal strength or GPS-fix quality: none is in
   `SCHEMA.md`.
 - Hold wearer medical or identifying details, or a band nickname: new
-  personal data, which means a notice change first. (A nickname under
-  `users/{uid}` was considered and skipped for that reason. The rules
-  would accept the unlisted child, unvalidated, but the notice lists what an
-  account stores.)
+  personal data, which means a notice change first. (The account's own
+  display name, 2026-12-12, went through exactly that: notice 1.8 and a
+  rule of its own, database-rules.md §17.)
 - Log anything: the state holds an email, a photo link and place names.
 
 ---
@@ -225,9 +256,16 @@ With the Mock Sender on a second phone (or the same phone):
       and password"; Email "Verified".
 - [ ] Google account: header shows the Google photo (initials first, while
       it loads, and if offline); Sign-in method "Google"; Email "Verified".
-- [ ] Emergency contacts: N, M starred matches the Contacts tab. Star or add
-      a contact in Contacts and return: the count updates. Tap the row: the
-      Contacts tab opens with its bar item lit.
+- [ ] Display name (2026-12-12): with none chosen the row reads "Display
+      name: <first name>". Tap it, type "Big Al", Save: the row and a
+      toast say so. On a guardian's phone the Safety tab's Members row,
+      the Watching card, Track's pill, sheet and profile card, the
+      notification text and "Big Al is on it" all show it. Tap again and
+      clear the field (or type the first name), Save: the first name is
+      back everywhere. The editor has only the field, Cancel and Save
+      (no note, no Use first name: 2026-12-12). Over 20
+      characters cannot be typed. Offline: "No connection..." and the row
+      keeps the old name.
 - [ ] Settings has no Device information row; Display is followed by
       Changelog with a single divider between them.
 - [ ] The bar shows Track, Contacts and Device (a watch icon); TalkBack reads
@@ -236,4 +274,4 @@ With the Mock Sender on a second phone (or the same phone):
       read well; switch the theme with the tab open and it comes back on the
       Device tab.
 - [ ] Log Out and sign in as another account: the header, sign-in method
-      and contacts count are the new account's, and no old photo shows.
+      and display name are the new account's, and no old photo shows.

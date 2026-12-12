@@ -867,7 +867,8 @@ mergeable on its own as the fallback.
   in the background, best effort (`ensureOwnCircle`), never a gate step.
 - **It is called after its wearer**: the wearer's first name
   (`PersonNames`), with a last initial when two wearers on one Track share a
-  first name. No rename: there is nothing to rename.
+  first name. No rename: there is nothing to rename. Since 2026-12-12 the
+  wearer's **display name** when one is chosen (§19).
 - **Re-pairing to another band ends the old band's Circle**: the claim
   deletes it with its members' lists, grants and invite, and creates the new
   band's empty. Guardians must join again. The Device tab's Pair a band asks
@@ -1050,3 +1051,28 @@ with no band of its own, helps with the last checks.
    reported at all: no status chip.
 10. Sign in as C (guardian role, no band, in A's Circle): no "My band" in the
     pill, no plus anywhere, the profile card on A's band.
+
+## 19. Display names (`feature/display-name`, 2026-12-12)
+
+Each account may choose a **display name**, a nickname of up to 20
+characters, on the Device tab ([device-tab.md](device-tab.md) §5a). Its
+Circles see it in place of its name; until one is chosen they see its first
+name, as before.
+
+- **The copy lives in the member record** (`members/{uid}/displayName`),
+  beside `name` and `photoUrl`, so nobody reads anybody else's profile.
+  `DisplayNameWritePlan` writes the private value and every copy in one
+  update; joins, pairing and `ensureOwnCircle` include it, and
+  `refreshMyMemberships` mends a stale copy.
+- **Read through two names:** `CircleMember.nickname` and
+  `Circle.ownerNickname` hold the copy; `CircleMember.displayName` and
+  `Circle.ownerName` are still the **full** name, used only for a face's
+  initials and the "Ana C." tie-break. Screens use `shownName`,
+  `ownerShownName` or the two-list `PersonNames.shortLabels`.
+- **A chosen display name is never altered**, even when another label
+  matches it; only first names get the last initial.
+- **The full name is still stored in the Circle** (any member's client could
+  read it); the app shows it only to its own account. Notice 1.8 says so.
+- **The band's text keeps the first name** (`BandContactsCopy.wearerName`).
+- Rules: [database-rules.md](database-rules.md) §17, published 2026-12-12.
+

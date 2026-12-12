@@ -31,7 +31,6 @@ import com.example.guardband.ui.notifications.PanicAlarmSignals
 import com.example.guardband.ui.notifications.PanicKey
 import com.example.guardband.ui.notifications.PrimaryPromotions
 import com.example.guardband.ui.notifications.PrimaryPromptStore
-import com.example.guardband.utils.PersonNames
 import kotlinx.coroutines.Job
 import com.example.guardband.ui.incident.IncidentEntry
 import com.example.guardband.ui.onboarding.OnboardingGate
@@ -345,7 +344,7 @@ class HomeViewModel(
                     if (step.seen != seen) store.setSeen(uid, step.seen)
                     val first = step.promoted.firstOrNull()
                     if (first != null && flow.current == null) {
-                        flow.offer(AlertOffer.Primary(PersonNames.firstName(first.ownerName)))
+                        flow.offer(AlertOffer.Primary(first.ownerShownName))
                     }
                 }
                 refreshReminder()

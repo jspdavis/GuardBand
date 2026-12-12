@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1683 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `feat/stitch-ui` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1683 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `feat/stitch-ui` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -42,6 +42,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
+| `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 is not deployed yet. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. Not merged, not pushed. |
 | `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
@@ -151,7 +152,8 @@ com/example/guardband/
 │   │                 panic status chips (incidentStatus/{band}/{seq} since 2026-12-06); Clear history
 │   │                 was removed 2026-12-06
 │   ├── device/         Device tab (the Profile tab until 2026-10-27): account header, band card,
-│   │                 contacts count, Pair a band → onboarding's pair step (OnboardingMode.PAIR).
+│   │                 display name (2026-12-12, in place of the contacts count; DisplayNameRepository),
+│   │                 own phone number, Pair a band → onboarding's pair step (OnboardingMode.PAIR).
 │   │                 (The Connect dialog and the watcher classes were deleted 2026-12-06.)
 │   ├── bandviewer/     BandViewer (the interface the Device tab knows) + TurntableBandView: the band
 │   │                 on a turntable of frames from assets/band_turntable/; TurntableMotion (pure maths)
@@ -329,7 +331,17 @@ The signed-in user's own record, separate from the band's `devices/` tree:
 /users/{uid}/photoUrl          (2026-12-03: the Google photo link, https only)
 /users/{uid}/role              (wearer or guardian: a UI hint, never trusted by a rule)
 /users/{uid}/band              (the one band this account wears; must be a band it owns)
+/users/{uid}/phone             (2026-12-10: the account's own mobile, +639..., optional)
+/users/{uid}/displayName       (2026-12-12: a nickname for its Circles, 1-20 characters; absent = first name)
 ```
+
+**The display name** (notice 1.8, `DisplayNameWritePlan`) is copied into the
+account's member record in every Circle it is in
+(`circles/{c}/members/{uid}/displayName`) in the same write, and shown to
+others in place of the name: `PersonNames.shown`, `CircleMember.shownName`,
+`Circle.ownerShownName`. `CircleMember.displayName` and `Circle.ownerName`
+stay the **full** name (initials, tie-breaks), shown only to the account
+itself. The band's text keeps the first name. [docs/circles.md](docs/circles.md) §19.
 
 `photoUrl`, `role` and `band` are covered by notice 1.5. **The band's copy** of
 the contacts, `devices/{band}/contacts` (`BandContactsCopy`: up to three
@@ -1045,7 +1057,9 @@ Profile. Four things are easy to break:
 - **No listener of its own.** `DeviceFragment` hands `DeviceViewModel` the
   state of the host-scoped `AlertViewModel` (status, battery and last alert,
   from `AlertUiState.newestReport` and `latest`) and `ContactsViewModel` (the
-  count). Its only call is the one-shot `fetchProfile`. "Now" is
+  own phone number; the contacts count row was replaced by the display name
+  on 2026-12-12). Its only read is the one-shot `fetchProfile`, which also
+  gives the display name; its writes are the phone and display name editors. "Now" is
   `AlertUiState.nowMillis`, so it has no ticker either.
 - **No coordinates, and no geocoding of a tracking update.** The last known
   position is named only when it is an alert's, with the name the alert
@@ -1060,15 +1074,16 @@ Profile. Four things are easy to break:
   button in the band card shown only while Unpaired (2026-12-11), opens
   onboarding's pair step (`OnboardingMode.PAIR`); the first account to claim
   a band id owns it (no proof yet). The id is for display only. No band
-  nickname: new stored data needs the notice first.
+  nickname: new stored data needs the notice first (the account's own
+  display name, 2026-12-12, went through notice 1.8 and a rule).
 - **It ignores another band's data** (2026-12-06): while Track shows a
   guarded band, the alert screens read that band, so `DeviceViewModel`
   keeps its card at the last own-band values until Track is back on "My band"
   (a known limitation; a fix needs a listener of its own).
-- **The contacts row** navigates through `HomeViewModel` (`ShowContacts`),
-  which `show()`s the tab. Settings' Device information row, which opened
-  this tab, was removed on 2026-10-28 (with `ShowDevice`); the bar is the
-  only way in.
+- **No contacts row any more** (2026-12-12): the display name row took its
+  place (docs/device-tab.md §5a). Settings' Device information row, which
+  opened this tab, was removed on 2026-10-28 (with `ShowDevice`); the bar is
+  the only way in.
 
 **The band viewer (2026-10-28,
 [docs/band-viewer.md](docs/band-viewer.md))** sits at the top of the tab,
@@ -1223,7 +1238,8 @@ The product is for parents and their children. On this branch:
   old band's Circle. No create step, New Circle, rename, Manage Circle or
   Delete Circle; the **Safety tab** manages it (guardians, Primary, Remove,
   invites made only on a tap; a guardian's view has Leave and Stop being
-  primary). It is named after the wearer's first name (`PersonNames`).
+  primary). It is named after the wearer's display name, else their first
+  name (`PersonNames.shown`, 2026-12-12).
 - **Up to three primary guardians** (`circles/{band}/primaryGuardians/0..2`),
   set by the wearer only. Leaving or removal clears the slot in the same
   write.

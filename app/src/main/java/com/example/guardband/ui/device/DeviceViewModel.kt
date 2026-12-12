@@ -11,6 +11,9 @@ import com.example.guardband.data.repository.AuthRepository
 import com.example.guardband.data.repository.BandRepository
 import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.data.repository.BandSelectionStore
+import com.example.guardband.data.repository.DisplayNameError
+import com.example.guardband.data.repository.DisplayNameRepository
+import com.example.guardband.data.repository.DisplayNameWritePlan
 import com.example.guardband.data.repository.PhoneError
 import com.example.guardband.data.repository.PhoneRepository
 import com.example.guardband.data.repository.PhoneWritePlan
@@ -48,11 +51,14 @@ import kotlinx.coroutines.launch
  *    is [AlertUiState.latest] (D2) and its place name the one the alert
  *    screens already found. "Now" is [AlertUiState.nowMillis], which that
  *    ViewModel moves on every 30 s, so "Last seen" ages with no ticker here.
- *  - [onContactsChanged]: the Contacts tab's list, for the count.
+ *  - [onContactsChanged]: the Safety tab's state, for the account's own
+ *    phone number (the contacts count row was replaced by the display name
+ *    on 2026-12-12).
  *
  * The header and the connected-account card come from the session, read
  * synchronously; the `users/{uid}` record then replaces the name and email,
- * as the Profile tab did. That one-shot read is the only call this makes.
+ * as the Profile tab did, and gives the display name. That one-shot read is
+ * the only call this makes.
  *
  * **The tab is the account's own band.** [bandRepository] says which band
  * the account wears ([BandSelection.ownBandOf]): none is
@@ -67,9 +73,12 @@ import kotlinx.coroutines.launch
  * accept. Without this the card would show another wearer's battery and last
  * seen under this account's band id.
  *
- * The contacts row and the Settings row navigate through
+ * The Settings row navigates through
  * [HomeViewModel][com.example.guardband.ui.home.HomeViewModel]. The only
- * events are the phone row's (2026-12-10): its editor and its messages. The
+ * events are the editors of the display name row (2026-12-12) and the phone
+ * row (2026-12-10), and their messages. A display name is saved through
+ * [DisplayNameRepository], with every Circle copy, and the stored value comes
+ * back as the save's result. The
  * number itself comes from the Safety tab's ViewModel ([onContactsChanged]),
  * so the row adds no listener; a save goes through [PhoneRepository], and
  * the new number arrives back the same way. Nothing here
@@ -81,7 +90,8 @@ class DeviceViewModel(
     private val userProfileRepository: UserProfileRepository,
     private val bandRepository: BandRepository,
     private val bandSelectionStore: BandSelectionStore? = null,
-    private val phoneRepository: PhoneRepository? = null
+    private val phoneRepository: PhoneRepository? = null,
+    private val displayNameRepository: DisplayNameRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(sessionState())
@@ -170,19 +180,65 @@ class DeviceViewModel(
         _uiState.update { it.copy(pairing = pairing) }
     }
 
-    /**
-     * The Safety tab's list changed. The count is of every stored contact,
-     * texted or not (the Track prompt uses the same stored count). A failed
-     * read keeps the last count; only a first read that failed has nothing
-     * to say.
-     */
+    /** The Safety tab's state changed: only the account's own number is taken from it. */
     fun onContactsChanged(contacts: ContactsUiState) {
-        val summary = when {
-            contacts.isLoading -> ContactsSummary.Loading
-            contacts.loadFailed && contacts.contacts.isEmpty() -> ContactsSummary.Unavailable
-            else -> ContactsSummary.Counted(total = contacts.count)
+        _uiState.update { it.copy(ownPhone = contacts.ownPhone) }
+    }
+
+    // ── Display name (2026-12-12) ────────────────────────────────────────────
+
+    fun onDisplayNameRowClicked() {
+        val state = _uiState.value
+        if (state.isSavingDisplayName) return
+        _events.trySend(DeviceEvent.ShowDisplayNameEditor(state.shownDisplayName))
+    }
+
+    /**
+     * The editor's Save. A blank field, or the first name itself, goes back
+     * to the first name (nothing is stored for it, so it follows the name);
+     * the same name again writes nothing, and a name too long or holding a
+     * control character writes nothing either.
+     */
+    fun onDisplayNameSubmitted(text: String) {
+        val state = _uiState.value
+        when (val input = DisplayNameWritePlan.inputOf(text)) {
+            DisplayNameWritePlan.Input.TooLong -> _events.trySend(DeviceEvent.ShowMessage(MSG_DISPLAY_NAME_TOO_LONG))
+            DisplayNameWritePlan.Input.Invalid -> _events.trySend(DeviceEvent.ShowMessage(MSG_DISPLAY_NAME_INVALID))
+            DisplayNameWritePlan.Input.Reset -> if (state.displayName != null) saveDisplayName(null)
+            is DisplayNameWritePlan.Input.Store -> when (input.name) {
+                state.displayName -> Unit
+                state.firstName -> if (state.displayName != null) saveDisplayName(null)
+                else -> saveDisplayName(input.name)
+            }
         }
-        _uiState.update { it.copy(contacts = summary, ownPhone = contacts.ownPhone) }
+    }
+
+    private fun saveDisplayName(name: String?) {
+        val repository = displayNameRepository ?: return
+        if (_uiState.value.isSavingDisplayName) return
+        _uiState.update { it.copy(isSavingDisplayName = true) }
+        viewModelScope.launch {
+            val result = repository.saveDisplayName(name)
+            _uiState.update { state ->
+                state.copy(
+                    isSavingDisplayName = false,
+                    displayName = result.getOrElse { state.displayName }
+                )
+            }
+            val message = result.fold(
+                onSuccess = { if (it == null) MSG_DISPLAY_NAME_RESET else MSG_DISPLAY_NAME_SAVED },
+                onFailure = { error ->
+                    when (error) {
+                        DisplayNameError.TooLong -> MSG_DISPLAY_NAME_TOO_LONG
+                        DisplayNameError.Invalid -> MSG_DISPLAY_NAME_INVALID
+                        DisplayNameError.Unconfirmed -> MSG_DISPLAY_NAME_UNCONFIRMED
+                        DisplayNameError.PermissionDenied -> MSG_DISPLAY_NAME_REFUSED
+                        else -> MSG_NO_CONNECTION
+                    }
+                }
+            )
+            _events.send(DeviceEvent.ShowMessage(message))
+        }
     }
 
     // ── Your phone number (2026-12-10) ───────────────────────────────────────
@@ -275,7 +331,9 @@ class DeviceViewModel(
                         header = state.header.copy(
                             name = profile?.name?.takeUnless { it.isBlank() } ?: state.header.name,
                             email = profile?.email?.takeUnless { it.isBlank() } ?: state.header.email
-                        )
+                        ),
+                        // A save made before the read answered wins.
+                        displayName = if (state.isSavingDisplayName) state.displayName else profile?.displayName
                     )
                 }
             }
@@ -324,6 +382,14 @@ class DeviceViewModel(
         const val MSG_PHONE_REFUSED = "Your number couldn't be saved."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
 
+        // DESIGN: Jul (wording)
+        const val MSG_DISPLAY_NAME_SAVED = "Your display name is saved."
+        const val MSG_DISPLAY_NAME_RESET = "Your first name shows again."
+        const val MSG_DISPLAY_NAME_TOO_LONG = "Use 20 characters or fewer."
+        const val MSG_DISPLAY_NAME_INVALID = "Keep your display name to one line."
+        const val MSG_DISPLAY_NAME_UNCONFIRMED = "Could not confirm the change. It may still save when you reconnect."
+        const val MSG_DISPLAY_NAME_REFUSED = "Your display name couldn't be saved."
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 DeviceViewModel(
@@ -331,7 +397,8 @@ class DeviceViewModel(
                     RepositoryProvider.userProfileRepository,
                     RepositoryProvider.bandRepository,
                     RepositoryProvider.bandSelectionStore,
-                    RepositoryProvider.phoneRepository
+                    RepositoryProvider.phoneRepository,
+                    RepositoryProvider.displayNameRepository
                 )
             }
         }

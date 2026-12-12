@@ -129,6 +129,16 @@
           ],
           ".validate": "newData.isString() && newData.val().matches(/^\\+639[0-9]{9}$/)"
         },
+        "displayName": {
+          "//": [
+            "The account's display name (2026-12-12): a nickname its Circles",
+            "see in place of its name, 1 to 20 characters, no space at either",
+            "end, one line (DisplayNameWritePlan). Absent means the first name",
+            "shows. Private here; the copy its Circles read is",
+            "circles/{c}/members/{uid}/displayName, rewritten in the same write."
+          ],
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ') && !newData.val().contains('\\n') && !newData.val().contains('\\r') && !newData.val().contains('\\t')"
+        },
         "emergency_contacts": {
           "$contactId": {
             "//": [
@@ -616,6 +626,14 @@
             },
             "photoUrl": {
               ".validate": "newData.isString() && newData.val().length <= 512 && newData.val().beginsWith('https://')"
+            },
+            "displayName": {
+              "//": [
+                "The member's own display name (2026-12-12), the copy of",
+                "users/{uid}/displayName its Circle reads. Written only by the",
+                "member: the record's .write lets nobody else change it."
+              ],
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ') && !newData.val().contains('\\n') && !newData.val().contains('\\r') && !newData.val().contains('\\t')"
             },
             "$other": {
               ".validate": false

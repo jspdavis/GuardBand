@@ -66,7 +66,10 @@ class FirebaseUserProfileRepository(
                 id = uid,
                 name = snapshot.child(FIELD_NAME).value?.toString().orEmpty(),
                 email = snapshot.child(FIELD_EMAIL).value?.toString().orEmpty(),
-                photoUrl = snapshot.child(FIELD_PHOTO_URL).value?.toString()?.takeIf { it.isNotBlank() }
+                photoUrl = snapshot.child(FIELD_PHOTO_URL).value?.toString()?.takeIf { it.isNotBlank() },
+                displayName = DisplayNameWritePlan.storedForm(
+                    snapshot.child(DisplayNameWritePlan.FIELD_DISPLAY_NAME).value
+                )
             )
         }
     }

@@ -177,7 +177,7 @@ class TrackViewModelCircleTest {
         assertEquals(guarded.id, s.circleStore.selected.value)
         assertEquals(guarded.id, state.membersCircleId)
         assertEquals(listOf(ana, meAsGuardian), state.circleMembers)
-        assertEquals("Ana Reyes", state.wearerName)
+        assertEquals("Ana", state.wearerName) // as others see the wearer: no display name, so the first name (2026-12-12)
         // The marker is the wearer's face, not the viewer's.
         assertEquals("AR", state.markerFace.initials)
         // The owned Circle's members are no longer followed.
