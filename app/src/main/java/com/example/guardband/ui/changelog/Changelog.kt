@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-12",
-            title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, display names, panics that open Track, and a choice of alarm sound",
+            title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, display names, panics that open Track, a choice of alarm sound, and a live tracking page",
             changes = listOf(
                 "Sign-up follows the Stitch designs: mobile numbers lead with the Philippine flag, the invite code is typed into eight boxes, and consent fits on one screen. The keyboard now covers these screens instead of pushing them around.",
                 "Track follows the Stitch designs: a fade at the top, the band pill, round controls, a restyled sheet and alert rows, and a red look while a panic is unanswered. The signal card is one short line that fades after 12 seconds, and Track's text is 10% smaller.",
@@ -60,9 +60,13 @@ object Changelog {
                 "Tapping a panic notification for a band you guard, the alarm included, opens Track on that band instead of the incident; it still stops the alarm, and Track incident is one tap away. If a second wearer's panic comes in, the app moves to that one.",
                 "Settings → Alert notifications has a Panic alarm sound: the sound your phone loops when you're a primary guardian and a band you guard sends a panic. The phone's own alarm sound stays the default; Siren, Pulse, Two-tone, Chime and Buzzer are the others.",
                 "Tap a sound to choose it and hear it, or its play button to hear it without choosing. A preview plays on the alarm stream, as the real alarm will, for 4 seconds, and stops when you leave the screen. A real panic alarm stops it, and no preview plays while one rings. If a chosen sound ever fails to play, the alarm uses the phone's own sound, so it is never silent.",
-                "Add from your Circle, on the Safety tab's Contacts, is a Stitch dialog: pick several guardians at once, each shown with their photo and number. Someone already in your contacts is greyed out and says Added. Add saves them straight away, up to the three the band texts; hold a contact afterwards to edit it."
+                "Add from your Circle, on the Safety tab's Contacts, is a Stitch dialog: pick several guardians at once, each shown with their photo and number. Someone already in your contacts is greyed out and says Added. Add saves them straight away, up to the three the band texts; hold a contact afterwards to edit it.",
+                "A live tracking page for your emergency contacts, who have no app: during a panic your band publishes where you are, and anyone with your band's link can watch it on guardband-aae65.web.app/live, with no sign-in. It shows your first name, a red PANIC ACTIVE, the position and recent path on a map, the battery and the times.",
+                "The page shows no location outside an incident: it says the incident ended once the band cancels or its 30 minutes of tracking are over, goes amber after 3 minutes without an update, fades the position after 30, and stops showing anything 2 hours after the last update. The link is unguessable and never sent to the server.",
+                "Safety → Contacts has a Live tracking link card for the wearer, with Share and Copy. The band's panic text now carries the link as well as the Maps link. Guardians follow the incident in the app and see no card.",
+                "The Privacy Notice is at 1.9 and says who can see the page. Everyone agrees to it once more the next time they open the app."
             ),
-            commit = "feb16f7"
+            commit = "85d0ffd"
         ),
         ChangelogEntry(
             date = "2026-12-11",
