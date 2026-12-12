@@ -88,5 +88,6 @@
     <color name="switcher_row_active">#B31E2A1B</color>
     <color name="switcher_row">#B3232922</color>
     <color name="on_panic">#1A1F19</color>
+    <color name="circle_pick_selected">#1E2A1B</color>
     <color name="on_action_amber">#101410</color>
 </resources>

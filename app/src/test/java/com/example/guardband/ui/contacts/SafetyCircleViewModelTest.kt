@@ -384,9 +384,12 @@ class SafetyCircleViewModelTest {
 
         val pick = o.events.filterIsInstance<SafetyCircleEvent.PickFromCircle>().single()
         assertEquals(
-            listOf(CircleCandidate("g2", "Ana", "+639171234562"), CircleCandidate("g1", "Ben", "+639171234561")),
-            pick.candidates
+            listOf(Triple("g2", "Ana", "+639171234562"), Triple("g1", "Ben", "+639171234561")),
+            pick.candidates.map { Triple(it.uid, it.name, it.phone) }
         )
+        // Each carries the member row's face, for the picker's photo or initials.
+        val ana = o.vm.uiState.value.watchers.single { it.uid == "g2" }
+        assertEquals(ana.face, pick.candidates.first().face)
     }
 
     @Test

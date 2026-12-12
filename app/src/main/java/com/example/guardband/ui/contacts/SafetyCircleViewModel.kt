@@ -375,15 +375,15 @@ class SafetyCircleViewModel(
     // ── Add from your Circle ─────────────────────────────────────────────────
 
     /**
-     * The guardians who shared a number with the wearer, to pick one as a
-     * texted contact. The pick is a copy: nothing links the contact to the
+     * The guardians who shared a number with the wearer, to pick some as
+     * texted contacts. A pick is a copy: nothing links the contact to the
      * guardian afterwards (the tab says so).
      */
     fun onAddFromCircleClicked() {
         val state = _uiState.value
         val circle = state.ownCircle ?: return
         if (state.isMutating) return
-        val names = state.watchers.associate { it.uid to it.name }
+        val members = state.watchers.associateBy { it.uid }
         _uiState.update { it.copy(isMutating = true) }
         viewModelScope.launch {
             val result = circleRepository.sharedPhones(circle.id)
@@ -391,8 +391,8 @@ class SafetyCircleViewModel(
             result
                 .onSuccess { phones ->
                     val candidates = phones.mapNotNull { (uid, phone) ->
-                        val name = names[uid] ?: return@mapNotNull null // left, or not a guardian
-                        CircleCandidate(uid, name, phone)
+                        val member = members[uid] ?: return@mapNotNull null // left, or not a guardian
+                        CircleCandidate(uid, member.name, phone, member.face)
                     }.sortedBy { it.name.lowercase() }
                     _events.send(
                         if (candidates.isEmpty()) SafetyCircleEvent.ShowMessage(MSG_NO_SHARED_NUMBERS)

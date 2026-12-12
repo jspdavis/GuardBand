@@ -127,4 +127,8 @@
     <!-- The Incident view's Mark as button: amber in both modes, dark text. -->
     <color name="action_amber">#F5A100</color>
     <color name="on_action_amber">#1A1A1A</color>
+
+    <!-- Safety, Add from your Circle (Stitch, 2026-12-12): a picked row's
+         fill, green tint at 60% on the surface. DESIGN: Stitch -->
+    <color name="circle_pick_selected">#F5F9F2</color>
 </resources>

@@ -179,6 +179,14 @@
     <string name="btn_contacts_from_circle">Add from your Circle</string>
     <string name="label_contacts_circle_snapshot">Adding someone from your Circle copies their number. If they change it later, update it here.</string>
     <string name="title_pick_from_circle">Add from your Circle</string>
+    <!-- Add from your Circle's dialog (Stitch, 2026-12-12). DESIGN: Jul (wording) -->
+    <string name="label_from_circle_body">Select a circle member to copy their number to your emergency contacts.</string>
+    <string name="cd_from_circle_members">Circle members</string>
+    <string name="label_from_circle_added">Added</string>
+    <string name="cd_from_circle_added">%1$s, %2$s, already one of your contacts</string>
+    <string name="label_from_circle_full">That\'s the %1$d contacts the band can text.</string>
+    <string name="btn_from_circle_add">Add (%1$d)</string>
+    <string name="btn_from_circle_add_none">Add</string>
     <string name="title_safety_no_band">No band paired yet</string>
     <string name="label_safety_no_band">Pair a GuardBand to create your own safety circle and add primary guardians.</string>
     <string name="btn_safety_pair">Pair a band</string>

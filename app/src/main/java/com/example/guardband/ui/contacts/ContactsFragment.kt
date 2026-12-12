@@ -9,12 +9,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -32,6 +36,7 @@ import com.example.guardband.ui.home.HomeViewModel
 import com.example.guardband.ui.onboarding.OnboardingActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
@@ -60,7 +65,11 @@ import kotlinx.coroutines.launch
  * own and, held, opens a contact dialog (Edit contact, Delete contact) in
  * place of the more menu and the hold-to-delete; Watching is a card per Circle with View Map, Leave Circle
  * and Step down as Primary, then Join another circle; and "No band paired
- * yet" has its own line on Circles and on Contacts.
+ * yet" has its own line on Circles and on Contacts. Add from your Circle
+ * (Stitch safety_contacts_add_from_circle_dialog) is a dialog that picks
+ * several guardians at once, each with a photo, a checkbox or an Added pill,
+ * and saves them with no editor ([showCirclePicker], [CirclePick]); it was a
+ * one-pick list into the editor before.
  *
  * **A wearer's Circle lives here too (2026-12-10)**, in place of Manage
  * Circle: the Circles section (each guardian with a role badge and a
@@ -440,17 +449,107 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
         }
     }
 
-    /** One guardian, then the usual editor on its name and number (a copy, editable). */
+    /**
+     * Add from your Circle (Stitch safety_contacts_add_from_circle_dialog,
+     * 2026-12-12): the guardians who shared a number, several picked at once
+     * up to the room left ([CirclePick]); one already a contact is dimmed
+     * and says Added. Add saves the picks as they are
+     * ([ContactsViewModel.onCircleMembersPicked]); each can be edited after.
+     * The picked uids are the dialog's own view state.
+     */
     private fun showCirclePicker(candidates: List<CircleCandidate>) {
-        val labels = candidates.map { "${it.name.ifBlank { getString(R.string.label_track_wearer_unknown) }}  ${it.phone}" }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.title_pick_from_circle)
-            .setItems(labels.toTypedArray()) { _, which ->
-                val picked = candidates[which]
-                viewModel.onContactPicked(picked.name, picked.phone)
+        val content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_safety_from_circle, null)
+        val list = content.findViewById<LinearLayout>(R.id.ll_from_circle_members)
+        val tvFull = content.findViewById<TextView>(R.id.tv_from_circle_full)
+        val btnAdd = content.findViewById<MaterialButton>(R.id.btn_from_circle_add)
+        tvFull.text = getString(R.string.label_from_circle_full, SafetyContactRules.MAX_CONTACTS)
+
+        val contacts = viewModel.uiState.value.contacts
+        val picked = mutableSetOf<String>()
+        val avatars = mutableListOf<AvatarImage>()
+        val rowViews = candidates.map { candidate ->
+            val row = LayoutInflater.from(requireContext()).inflate(R.layout.item_safety_from_circle, list, false)
+            val avatar = AvatarImage(
+                row.findViewById(R.id.iv_from_circle_avatar),
+                row.findViewById(R.id.tv_from_circle_initials)
+            )
+            avatar.show(candidate.face.photoUrl, candidate.face.initials.ifBlank { ContactNames.initials(candidate.name) })
+            avatars += avatar
+            row.findViewById<TextView>(R.id.tv_from_circle_name).text =
+                candidate.name.ifBlank { getString(R.string.label_track_wearer_unknown) }
+            row.findViewById<TextView>(R.id.tv_from_circle_phone).text = PhoneDisplay.format(candidate.phone)
+            list.addView(row)
+            row
+        }
+
+        fun render() {
+            val rows = CirclePick.rows(candidates, contacts, picked)
+            rows.forEachIndexed { i, pickRow -> bindCirclePickRow(rowViews[i], pickRow) }
+            val count = CirclePick.picked(rows).size
+            btnAdd.isEnabled = count > 0
+            btnAdd.text = if (count > 0) getString(R.string.btn_from_circle_add, count)
+            else getString(R.string.btn_from_circle_add_none)
+            tvFull.isVisible = CirclePick.isFull(rows, contacts)
+        }
+
+        rowViews.forEachIndexed { i, row ->
+            row.setOnClickListener {
+                val uid = candidates[i].uid
+                if (!picked.remove(uid)) picked += uid
+                render()
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+        }
+        render()
+
+        val dialog = MaterialAlertDialogBuilder(requireContext()).setView(content).create()
+        content.findViewById<View>(R.id.ib_from_circle_close).setOnClickListener { dialog.dismiss() }
+        content.findViewById<View>(R.id.btn_from_circle_cancel).setOnClickListener { dialog.dismiss() }
+        btnAdd.setOnClickListener {
+            val rows = CirclePick.rows(candidates, contacts, picked)
+            viewModel.onCircleMembersPicked(CirclePick.picked(rows))
+            dialog.dismiss()
+        }
+        dialog.setOnDismissListener { avatars.forEach { it.dispose() } }
+        // The card draws its own surface, ring and corners (bg_dialog_card_ringed).
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+    }
+
+    /** One guardian's row in [showCirclePicker]: picked, free, off (no room) or Added. */
+    private fun bindCirclePickRow(row: View, pickRow: CirclePickRow) {
+        val checkBox = row.findViewById<MaterialCheckBox>(R.id.cb_from_circle)
+        val added = row.findViewById<View>(R.id.tv_from_circle_added)
+        checkBox.isVisible = !pickRow.added
+        checkBox.isChecked = pickRow.checked
+        checkBox.isEnabled = pickRow.enabled
+        added.isVisible = pickRow.added
+        row.setBackgroundResource(
+            if (pickRow.checked) R.drawable.bg_circle_pick_row_selected else R.drawable.bg_circle_pick_row
+        )
+        row.isEnabled = pickRow.enabled
+        row.isClickable = pickRow.enabled
+        row.alpha = when {
+            pickRow.added -> ADDED_ROW_ALPHA
+            !pickRow.enabled -> OFF_ROW_ALPHA
+            else -> 1f
+        }
+
+        val name = row.findViewById<TextView>(R.id.tv_from_circle_name).text
+        val phone = row.findViewById<TextView>(R.id.tv_from_circle_phone).text
+        if (pickRow.added) {
+            row.contentDescription = getString(R.string.cd_from_circle_added, name, phone)
+            ViewCompat.setAccessibilityDelegate(row, null)
+        } else {
+            row.contentDescription = "$name, $phone"
+            ViewCompat.setAccessibilityDelegate(row, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = CheckBox::class.java.name
+                    info.isCheckable = true
+                    info.isChecked = pickRow.checked
+                }
+            })
+        }
     }
 
     // ── The member and contact dialogs (Stitch, 2026-12-12) ─────────────────
@@ -579,5 +678,9 @@ class ContactsFragment : Fragment(R.layout.fragment_contacts) {
 
     private companion object {
         const val STATE_SECTION = "safety_section"
+
+        /** Add from your Circle: a guardian already a contact (the mockup's 65%), and one with no room. */
+        const val ADDED_ROW_ALPHA = 0.65f
+        const val OFF_ROW_ALPHA = 0.5f
     }
 }

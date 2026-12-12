@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Add from your Circle (Stitch safety_contacts_add_from_circle_dialog and
+    its dark twin, 2026-12-12): the title with a close button, one line on
+    what a pick does, the guardians who shared a number (item_safety_from_circle,
+    several may be picked; one already a contact is dimmed and says Added),
+    then Cancel and Add (n). ContactsFragment.showCirclePicker binds it.
+
+    The list scrolls on its own (0dp + weight in a wrap_content column), so
+    the buttons stay on screen however many guardians there are.
+
+    View ids: tv_from_circle_title, ib_from_circle_close, tv_from_circle_body,
+    sv_from_circle_members, ll_from_circle_members, tv_from_circle_full,
+    btn_from_circle_cancel, btn_from_circle_add.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_card_ringed"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_lg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_from_circle_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:text="@string/title_pick_from_circle"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            tools:targetApi="28" />
+
+        <ImageButton
+            android:id="@+id/ib_from_circle_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="-6dp"
+            android:layout_marginEnd="-12dp"
+            android:layout_marginBottom="-6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_dialog_close"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_from_circle_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:text="@string/label_from_circle_body"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+
+    <ScrollView
+        android:id="@+id/sv_from_circle_members"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:layout_weight="1"
+        android:fadeScrollbars="true"
+        android:scrollbarStyle="outsideOverlay">
+
+        <!-- Rows are added in code, one per guardian, 8dp apart. -->
+        <LinearLayout
+            android:id="@+id/ll_from_circle_members"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/cd_from_circle_members"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <!-- Shown once the picks have used the room left. -->
+    <TextView
+        android:id="@+id/tv_from_circle_full"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+        android:visibility="gone"
+        tools:text="That's the 3 contacts the band can text."
+        tools:visibility="visible" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_from_circle_cancel"
+            style="@style/Widget.GuardBand.Button.PillOutlined"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginEnd="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:text="@string/btn_cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_from_circle_add"
+            style="@style/Widget.GuardBand.Button.Pill"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/btn_from_circle_add_none"
+            tools:text="Add (1)" />
+    </LinearLayout>
+</LinearLayout>

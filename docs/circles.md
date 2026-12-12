@@ -924,10 +924,16 @@ a line and Join Circle).
   every change of the number rewrites every copy in one write; leaving,
   removal and the Circle's deletion clear it.
 - **The wearer may text it**: the texted list's **Add from your Circle**
-  offers the guardians who shared a number; the pick is an editable copy in
-  the ordinary emergency contacts (§1 still holds: a Circle member is
-  texted only if added there). A contact may not be the account's own
-  number.
+  offers the guardians who shared a number; each pick is a copy in the
+  ordinary emergency contacts, editable afterwards (§1 still holds: a
+  Circle member is texted only if added there). A contact may not be the
+  account's own number. **Since 2026-12-12 (Stitch
+  safety_contacts_add_from_circle_dialog)** it is a dialog with a checkbox
+  per guardian: several may be picked, up to the room left of the three
+  (`CirclePick`); a guardian whose number is already a contact is dimmed
+  with an "Added" pill; Add (n) saves them in order with no editor in
+  between, and the first refusal or failure stops the rest
+  (`ContactsViewModel.onCircleMembersPicked`).
 - Notice 1.6 covers the number and who sees it (in the files, marked for
   review; Hosting not deployed).
 
