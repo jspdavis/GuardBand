@@ -1,0 +1,167 @@
+/*
+  The live incident page. Light only, on purpose: it is read outdoors, often
+  in sunlight, and the map tiles are light anyway. Brand green for the
+  neutral states, the app's panic red (alert_panic) for an active panic.
+*/
+:root {
+  --brand: #4E8B38;
+  --brand-pale: #EAF3E5;
+  --panic: #D93025;
+  --panic-pale: #FCE8E6;
+  --amber-text: #7A4D00;
+  --amber-pale: #FFF1D6;
+  --grey: #6B6B6B;
+  --text: #141414;
+  --muted: #4A4A4A;
+  --bg: #FFFFFF;
+  --rule: #E2E2E2;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] { display: none !important; }
+
+.connection {
+  background: #333;
+  color: #fff;
+  text-align: center;
+  font-size: 15px;
+  padding: 6px 12px;
+}
+
+.top { padding: 16px 16px 12px; }
+
+.brand {
+  margin: 0;
+  color: var(--brand);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 15px;
+}
+
+h1 {
+  margin: 2px 0 10px;
+  font-size: 28px;
+  line-height: 1.15;
+  word-break: break-word;
+}
+
+.badge {
+  display: inline-block;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  background: var(--brand-pale);
+  color: var(--brand);
+}
+
+.note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+  background: var(--amber-pale);
+  color: var(--amber-text);
+}
+
+/* An active panic: red badge, red rule under the header. */
+.state-live .badge,
+.state-delayed .badge,
+.state-waiting .badge { background: var(--panic); color: #fff; }
+.state-live .top,
+.state-delayed .top,
+.state-waiting .top { border-bottom: 4px solid var(--panic); }
+
+/* Last known location: still a panic, but the position is old. */
+.state-faded .badge { background: var(--panic-pale); color: var(--panic); }
+.state-faded .top { border-bottom: 4px solid var(--panic-pale); }
+.state-faded .note { background: #EFEFEF; color: var(--muted); }
+
+.map-section { position: relative; }
+
+.map {
+  height: 56vh;
+  min-height: 280px;
+  background: #EDEDED;
+}
+
+.center {
+  position: absolute;
+  right: 12px;
+  bottom: 28px;
+  z-index: 500; /* above Leaflet's panes (400), below its controls (800) */
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 24px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.details { padding: 8px 16px 0; }
+
+.details dl { margin: 0; }
+
+.details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.details dt { color: var(--muted); }
+.details dd { margin: 0; font-weight: 700; text-align: right; }
+
+.empty { padding: 8px 16px; }
+.empty p { margin: 0; color: var(--muted); font-size: 18px; }
+
+.foot {
+  margin-top: auto;
+  padding: 20px 16px 28px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.foot p { margin: 0 0 12px; }
+
+.refresh {
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 2px solid var(--brand);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 700;
+}
+
+.noscript { padding: 16px; }
+
+/* The band's pin: drawn by Leaflet as SVG; these colour it per state. */
+.pin-live { stroke: #fff; fill: var(--panic); }
+.pin-faded { stroke: #fff; fill: var(--grey); }
+.trail-live { stroke: var(--panic); }
+.trail-faded { stroke: var(--grey); }
+.accuracy-live { stroke: var(--panic); fill: var(--panic); }
+.accuracy-faded { stroke: var(--grey); fill: var(--grey); }
+
+/* Leaflet's credit: never hidden, readable (OSM tile policy). */
+.leaflet-control-attribution { font-size: 12px; }
