@@ -59,9 +59,10 @@ object Changelog {
                 "Opening the app within 5 minutes of a panic nobody has answered also goes to it. If you are typing in a dialog, it stays open with what you typed and Track is behind it. On another screen such as Account information, the move waits until you come back.",
                 "Tapping a panic notification for a band you guard, the alarm included, opens Track on that band instead of the incident; it still stops the alarm, and Track incident is one tap away. If a second wearer's panic comes in, the app moves to that one.",
                 "Settings → Alert notifications has a Panic alarm sound: the sound your phone loops when you're a primary guardian and a band you guard sends a panic. The phone's own alarm sound stays the default; Siren, Pulse, Two-tone, Chime and Buzzer are the others.",
-                "Tap a sound to choose it and hear it, or its play button to hear it without choosing. A preview plays on the alarm stream, as the real alarm will, for 4 seconds, and stops when you leave the screen. A real panic alarm stops it, and no preview plays while one rings. If a chosen sound ever fails to play, the alarm uses the phone's own sound, so it is never silent."
+                "Tap a sound to choose it and hear it, or its play button to hear it without choosing. A preview plays on the alarm stream, as the real alarm will, for 4 seconds, and stops when you leave the screen. A real panic alarm stops it, and no preview plays while one rings. If a chosen sound ever fails to play, the alarm uses the phone's own sound, so it is never silent.",
+                "Add from your Circle, on the Safety tab's Contacts, is a Stitch dialog: pick several guardians at once, each shown with their photo and number. Someone already in your contacts is greyed out and says Added. Add saves them straight away, up to the three the band texts; hold a contact afterwards to edit it."
             ),
-            commit = "1c17900"
+            commit = "feb16f7"
         ),
         ChangelogEntry(
             date = "2026-12-11",
