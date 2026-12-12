@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-12",
-            title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, display names, and panics that open Track",
+            title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, display names, panics that open Track, and a choice of alarm sound",
             changes = listOf(
                 "Sign-up follows the Stitch designs: mobile numbers lead with the Philippine flag, the invite code is typed into eight boxes, and consent fits on one screen. The keyboard now covers these screens instead of pushing them around.",
                 "Track follows the Stitch designs: a fade at the top, the band pill, round controls, a restyled sheet and alert rows, and a red look while a panic is unanswered. The signal card is one short line that fades after 12 seconds, and Track's text is 10% smaller.",
@@ -57,9 +57,11 @@ object Changelog {
                 "On Track, the sheet's Manage and See all and the alert rows' text are 5% larger, and the band switcher's dim now covers the bottom bar too. Tapping there closes it.",
                 "When a band you guard sends a panic while the app is open, the app goes straight to Track on that band, red, from any tab or screen. It happens once per panic: go elsewhere afterwards and it does not pull you back. Check-ins, low battery, your own band's panic and a panic already acknowledged or resolved never move the screen.",
                 "Opening the app within 5 minutes of a panic nobody has answered also goes to it. If you are typing in a dialog, it stays open with what you typed and Track is behind it. On another screen such as Account information, the move waits until you come back.",
-                "Tapping a panic notification for a band you guard, the alarm included, opens Track on that band instead of the incident; it still stops the alarm, and Track incident is one tap away. If a second wearer's panic comes in, the app moves to that one."
+                "Tapping a panic notification for a band you guard, the alarm included, opens Track on that band instead of the incident; it still stops the alarm, and Track incident is one tap away. If a second wearer's panic comes in, the app moves to that one.",
+                "Settings → Alert notifications has a Panic alarm sound: the sound your phone loops when you're a primary guardian and a band you guard sends a panic. The phone's own alarm sound stays the default; Siren, Pulse, Two-tone, Chime and Buzzer are the others.",
+                "Tap a sound to choose it and hear it, or its play button to hear it without choosing. A preview plays on the alarm stream, as the real alarm will, for 4 seconds, and stops when you leave the screen. A real panic alarm stops it, and no preview plays while one rings. If a chosen sound ever fails to play, the alarm uses the phone's own sound, so it is never silent."
             ),
-            commit = "57552a1"
+            commit = "1c17900"
         ),
         ChangelogEntry(
             date = "2026-12-11",
