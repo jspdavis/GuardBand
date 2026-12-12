@@ -38,7 +38,7 @@ object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             date = "2026-12-12",
-            title = "The Stitch designs for sign-up, Track and Safety, and Track's sheet per band",
+            title = "The Stitch designs for sign-up, Track and Safety, Track's sheet per band, and display names",
             changes = listOf(
                 "Sign-up follows the Stitch designs: mobile numbers lead with the Philippine flag, the invite code is typed into eight boxes, and consent fits on one screen. The keyboard now covers these screens instead of pushing them around.",
                 "Track follows the Stitch designs: a fade at the top, the band pill, round controls, a restyled sheet and alert rows, and a red look while a panic is unanswered. The signal card is one short line that fades after 12 seconds, and Track's text is 10% smaller.",
@@ -48,9 +48,11 @@ object Changelog {
                 "On a band you guard, the sheet shows the wearer's card: name, battery, where the band last was and when, \"Reporting\" or \"Last seen\" (never \"Online\"), and the last check-in's time. View alerts opens that band's Alert history, and See members shows the Circle's members.",
                 "Switching bands collapses the sheet, and collapsed it never shows part of the card's buttons, even for a band that has sent nothing yet.",
                 "The Safety tab's empty states have their pictures: one for a phone with no band paired, one for Watching with no Circle guarded.",
-                "Dialogs are plain white, or the dark screens' near-black in dark mode, instead of Material's purple-tinted grey."
+                "Dialogs are plain white, or the dark screens' near-black in dark mode, instead of Material's purple-tinted grey.",
+                "A display name: a short name your Circle sees instead of your full name. It starts as your first name; change it on the Device tab, where it replaces the emergency contacts count. Clear it to go back to your first name.",
+                "Other people now show by their display name everywhere: the Safety tab, Track, alert notifications and \"is on it\". Your full name is shown only to you, and the band's text message still uses your first name."
             ),
-            commit = "711b9fa"
+            commit = "fb9e1b8"
         ),
         ChangelogEntry(
             date = "2026-12-11",

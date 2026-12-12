@@ -307,9 +307,12 @@
     <string name="label_device_sign_in_both">Email and password, Google</string>
     <string name="label_device_sign_in_unknown">Unknown</string>
     <string name="label_device_email_status">Email</string>
-    <string name="label_device_contacts">Emergency contacts: %1$d</string>
-    <string name="label_device_contacts_loading">Emergency contacts: loading…</string>
-    <string name="label_device_contacts_unavailable">Emergency contacts: couldn\'t load</string>
+    <!-- The display name (2026-12-12): what the account's Circles see in
+         place of its name. DESIGN: Jul (wording) -->
+    <string name="label_device_display_name">Display name: %1$s</string>
+    <string name="title_display_name">Display name</string>
+    <string name="hint_display_name">Display name</string>
+    <string name="btn_display_name_save">Save</string>
     <!-- The account's own number (2026-12-10). DESIGN: Jul (wording) -->
     <string name="label_device_phone">Your phone number: %1$s</string>
     <string name="label_device_phone_none">Your phone number: not added</string>

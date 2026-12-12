@@ -7,7 +7,8 @@ import com.example.guardband.data.model.CircleRole
 /**
  * Render model for one member inside an active Circle on the Track screen.
  *
- * Combines the member's account profile ([displayName], [face]), their
+ * Combines the member's account profile ([displayName]: the name others
+ * see, their display name or else their first name; [face]), their
  * paired band ([deviceId]), and their latest live/retained band report
  * ([location], [battery], [isOnline], [elapsed]).
  */

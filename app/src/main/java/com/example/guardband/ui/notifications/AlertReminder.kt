@@ -1,7 +1,6 @@
 package com.example.guardband.ui.notifications
 
 import com.example.guardband.data.model.Circle
-import com.example.guardband.utils.PersonNames
 
 /**
  * Track's alert-notifications reminder (Batch B, 2026-12-11): a quiet card,
@@ -42,7 +41,7 @@ data class AlertReminder(val wearerName: String, val blocked: Boolean) {
                 .filter { it.ownerUid != myUid && myUid in it.primaryUids }
                 .distinctBy { it.ownerUid }
             if (wearers.isEmpty()) return null
-            val name = if (wearers.size == 1) PersonNames.firstName(wearers[0].ownerName) else ""
+            val name = if (wearers.size == 1) wearers[0].ownerShownName else ""
             return AlertReminder(
                 wearerName = name,
                 blocked = !allowed && permission == AlertPermission.BLOCKED

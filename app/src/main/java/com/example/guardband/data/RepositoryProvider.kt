@@ -8,11 +8,13 @@ import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.data.repository.ContactRepository
+import com.example.guardband.data.repository.DisplayNameRepository
 import com.example.guardband.data.repository.FirebaseAlertRepository
 import com.example.guardband.data.repository.FirebaseAuthRepository
 import com.example.guardband.data.repository.FirebaseBandRepository
 import com.example.guardband.data.repository.FirebaseCircleRepository
 import com.example.guardband.data.repository.FirebaseContactRepository
+import com.example.guardband.data.repository.FirebaseDisplayNameRepository
 import com.example.guardband.data.repository.FirebasePhoneRepository
 import com.example.guardband.data.repository.FirebaseUserProfileRepository
 import com.example.guardband.data.repository.PendingInviteStore
@@ -83,6 +85,11 @@ object RepositoryProvider {
     /** The account's own mobile number, and its copies in the Circles it guards. */
     val phoneRepository: PhoneRepository by lazy {
         FirebasePhoneRepository(FirebaseProvider.database, FirebaseProvider.auth)
+    }
+
+    /** The account's display name, and its copies in every Circle it is in. */
+    val displayNameRepository: DisplayNameRepository by lazy {
+        FirebaseDisplayNameRepository(FirebaseProvider.database, FirebaseProvider.auth)
     }
 
     /**

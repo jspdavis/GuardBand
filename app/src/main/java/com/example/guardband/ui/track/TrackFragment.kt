@@ -1116,7 +1116,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val view = state.selectedView as? TrackView.Guarding
         val panic = state.showProfilePanic
         tvProfileName.text = state.wearerName
-            ?: view?.circle?.ownerName?.ifBlank { null }
+            ?: view?.circle?.ownerShownName?.ifBlank { null }
             ?: getString(R.string.label_track_wearer_unknown)
         flProfilePanicBadge.isVisible = panic
 
@@ -1342,7 +1342,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         val isWearer = member.role == CircleRole.WEARER
         return CircleMemberUi(
             uid = member.uid,
-            displayName = member.displayName,
+            displayName = member.shownName,
             photoUrl = member.photoUrl,
             role = member.role,
             deviceId = member.deviceId,

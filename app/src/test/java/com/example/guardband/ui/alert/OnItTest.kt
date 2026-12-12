@@ -39,4 +39,10 @@ class OnItTest {
         assertEquals(OnIt(null, 0), OnIt.of(mapOf("uid-a" to 10L), emptyList()))
         assertEquals(OnIt(null, 0), OnIt.of(mapOf("uid-c" to 1L), listOf(CircleMember(uid = "uid-c", displayName = " "))))
     }
+
+    @Test
+    fun `a guardian with a display name is shown by it (2026-12-12)`() {
+        val withNickname = listOf(CircleMember(uid = "uid-a", displayName = "Alberto Cruz", nickname = "Big Al"))
+        assertEquals(OnIt("Big Al", 0), OnIt.of(mapOf("uid-a" to 10L), withNickname))
+    }
 }

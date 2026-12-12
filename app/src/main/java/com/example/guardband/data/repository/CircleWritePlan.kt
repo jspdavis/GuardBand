@@ -66,15 +66,17 @@ object CircleWritePlan {
 
     /**
      * The member record an account writes for itself: its role, when it
-     * joined, the code it used (a guardian), and its own name and photo, cut
-     * to what the rules accept. A blank name or a non-`https` photo is left out.
+     * joined, the code it used (a guardian), and its own name, display name
+     * (2026-12-12) and photo, cut to what the rules accept. A blank name, a
+     * display name the app would not store, or a non-`https` photo is left out.
      */
     fun memberRecord(
         role: CircleRole,
         timestamp: Any,
         inviteCode: String?,
         name: String?,
-        photoUrl: String?
+        photoUrl: String?,
+        displayName: String? = null
     ): Map<String, Any> {
         val record = mutableMapOf<String, Any>(
             FIELD_ROLE to role.wire,
@@ -83,6 +85,7 @@ object CircleWritePlan {
         inviteCode?.let { record[FIELD_INVITE_CODE] = it }
         name?.trim()?.take(MAX_MEMBER_NAME)?.takeIf { it.isNotEmpty() }?.let { record[FIELD_NAME] = it }
         photoUrl?.takeIf { it.startsWith("https://") && it.length <= MAX_PHOTO_URL }?.let { record[FIELD_PHOTO_URL] = it }
+        DisplayNameWritePlan.storedForm(displayName)?.let { record[DisplayNameWritePlan.FIELD_DISPLAY_NAME] = it }
         return record
     }
 
@@ -95,7 +98,8 @@ object CircleWritePlan {
         ownerUid: String,
         ownerName: String?,
         ownerPhotoUrl: String?,
-        timestamp: Any
+        timestamp: Any,
+        ownerDisplayName: String? = null
     ): Map<String, Any?> = mapOf(
         "$NODE_CIRCLES/$bandId" to mapOf(
             FIELD_OWNER_UID to ownerUid,
@@ -103,7 +107,9 @@ object CircleWritePlan {
             FIELD_CREATED_AT to timestamp,
             FIELD_MEMBER_COUNT to 1,
             NODE_MEMBERS to mapOf(
-                ownerUid to memberRecord(CircleRole.WEARER, timestamp, inviteCode = null, ownerName, ownerPhotoUrl)
+                ownerUid to memberRecord(
+                    CircleRole.WEARER, timestamp, inviteCode = null, ownerName, ownerPhotoUrl, ownerDisplayName
+                )
             )
         ),
         "$NODE_USER_CIRCLES/$ownerUid/$bandId" to true

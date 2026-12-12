@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  *
  * **It adds no listener.** It hands [DeviceViewModel] the state of the two
  * host-scoped ViewModels that already read the data: [AlertViewModel] (the
- * history window) and [ContactsViewModel] (the Contacts tab's list). It never
+ * history window) and [ContactsViewModel] (the account's own number). It never
  * collects their events, which belong to their own screens.
  *
  * Nothing on this screen shows a coordinate: positions are place names, or
@@ -62,9 +62,11 @@ import kotlinx.coroutines.launch
  * iv_device_last_alert_icon, tv_device_last_alert_type,
  * tv_device_last_alert_time, tv_device_last_alert_place, tv_device_position,
  * card_device_account, tv_device_sign_in_method, tv_device_verification,
- * row_device_contacts, row_device_phone, card_device_how.
+ * row_device_display_name, row_device_phone, card_device_how.
  *
- * The phone editor (2026-12-10) is a MaterialAlertDialog on
+ * The display name editor (2026-12-12) is a MaterialAlertDialog on
+ * `dialog_display_name.xml`: til_display_name, et_display_name. The phone
+ * editor (2026-12-10) is one on
  * `dialog_own_phone.xml`: til_own_phone, et_own_phone, tv_own_phone_note.
  */
 class DeviceFragment : Fragment(R.layout.fragment_device) {
@@ -89,7 +91,7 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
     private lateinit var tvPosition: TextView
     private lateinit var tvSignInMethod: TextView
     private lateinit var tvVerification: TextView
-    private lateinit var rowContacts: TextView
+    private lateinit var rowDisplayName: TextView
     private lateinit var rowPhone: TextView
 
     /**
@@ -134,9 +136,8 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         tvPosition = view.findViewById(R.id.tv_device_position)
         tvSignInMethod = view.findViewById(R.id.tv_device_sign_in_method)
         tvVerification = view.findViewById(R.id.tv_device_verification)
-        rowContacts = view.findViewById(R.id.row_device_contacts)
-
-        rowContacts.setOnClickListener { homeViewModel.onContactsSummaryClicked() }
+        rowDisplayName = view.findViewById(R.id.row_device_display_name)
+        rowDisplayName.setOnClickListener { viewModel.onDisplayNameRowClicked() }
         rowPhone = view.findViewById(R.id.row_device_phone)
         rowPhone.setOnClickListener { viewModel.onPhoneRowClicked() }
 
@@ -235,12 +236,8 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
             else R.string.label_account_not_verified
         )
 
-        rowContacts.text = when (val contacts = state.contacts) {
-            ContactsSummary.Loading -> getString(R.string.label_device_contacts_loading)
-            ContactsSummary.Unavailable -> getString(R.string.label_device_contacts_unavailable)
-            is ContactsSummary.Counted ->
-                getString(R.string.label_device_contacts, contacts.total)
-        }
+        rowDisplayName.text = getString(R.string.label_device_display_name, state.shownDisplayName)
+        rowDisplayName.isEnabled = !state.isSavingDisplayName
         rowPhone.text = state.ownPhone?.let { getString(R.string.label_device_phone, it) }
             ?: getString(R.string.label_device_phone_none)
         rowPhone.isEnabled = !state.isSavingPhone
@@ -250,7 +247,27 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         when (event) {
             is DeviceEvent.ShowMessage -> Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
             is DeviceEvent.ShowPhoneEditor -> showPhoneEditor(event.phone)
+            is DeviceEvent.ShowDisplayNameEditor -> showDisplayNameEditor(event.current)
         }
+    }
+
+    /**
+     * Save hands the field over as typed: the ViewModel decides what it means
+     * (cleared, or the first name, goes back to the first name).
+     */
+    private fun showDisplayNameEditor(current: String) {
+        val content = layoutInflater.inflate(R.layout.dialog_display_name, null)
+        val field = content.findViewById<TextInputEditText>(R.id.et_display_name)
+        field.setText(current)
+        field.setSelection(field.text?.length ?: 0)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.title_display_name)
+            .setView(content)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_display_name_save) { _, _ ->
+                viewModel.onDisplayNameSubmitted(field.text?.toString().orEmpty())
+            }
+            .show()
     }
 
     /** Save hands the field over as typed; Remove is offered only when a number is stored. */

@@ -62,4 +62,13 @@ class AlertWatchTargetsTest {
     fun `a Circle with no band is not watched`() {
         assertEquals(emptyList<AlertWatchTarget>(), AlertWatchTargets.of(null, listOf(ana.copy(bandId = null)), me))
     }
+
+    @Test
+    fun `a wearer with a display name is named by it (2026-12-12)`() {
+        val bunso = ana.copy(ownerNickname = "Bunso")
+        assertEquals(
+            listOf(AlertWatchTarget("band-ana", "Bunso", guarded = true)),
+            AlertWatchTargets.of(null, listOf(bunso), me)
+        )
+    }
 }

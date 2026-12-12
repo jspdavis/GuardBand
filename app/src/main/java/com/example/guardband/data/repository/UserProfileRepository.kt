@@ -208,11 +208,13 @@ interface UserProfileRepository {
          * relationship and Emergency mark, and Pick from contacts copies one
          * name and number. Bumped to 1.7 (2026-12-11) for Track's face pin:
          * the band's last known position stays on the map after it goes
-         * quiet (the statement is unchanged; nobody is asked again). A record
-         * older than
+         * quiet (the statement is unchanged; nobody is asked again). Bumped to
+         * 1.8 (2026-12-12) for the display name: a nickname stored at
+         * `users/{uid}/displayName` and copied into each Circle (nobody is
+         * asked again). A record older than
          * [ConsentGate.MINIMUM_VERSION][com.example.guardband.ui.consent.ConsentGate.MINIMUM_VERSION]
          * is asked again, once, by the Home gate.
          */
-        const val CONSENT_VERSION = "1.7"
+        const val CONSENT_VERSION = "1.8"
     }
 }

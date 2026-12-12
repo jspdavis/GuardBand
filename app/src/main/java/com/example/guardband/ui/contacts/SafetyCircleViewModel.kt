@@ -132,7 +132,7 @@ class SafetyCircleViewModel(
                 val own = circles.firstOrNull { myUid != null && it.ownerUid == myUid }
                 val guarded = circles.filter { c -> c.ownerUid != myUid }
                 guardedCircles = guarded
-                guardedLabels = PersonNames.shortLabels(guarded.map { it.ownerName })
+                guardedLabels = PersonNames.shortLabels(guarded.map { it.ownerName }, guarded.map { it.ownerNickname })
                 syncBandListeners()
                 _uiState.update {
                     it.copy(
@@ -174,7 +174,7 @@ class SafetyCircleViewModel(
         return guardians.map { member ->
             WatcherRow(
                 uid = member.uid,
-                name = member.displayName,
+                name = member.shownName,
                 face = BandMarkerFace.ofMember(member.displayName, null, member.photoUrl),
                 isPrimary = member.isPrimary,
                 primaryEnabled = member.isPrimary || !full
@@ -187,7 +187,7 @@ class SafetyCircleViewModel(
         val wearer = members.firstOrNull { it.role == CircleRole.WEARER } ?: return null
         return WatcherRow(
             uid = wearer.uid,
-            name = wearer.displayName,
+            name = wearer.shownName,
             face = BandMarkerFace.ofMember(wearer.displayName, null, wearer.photoUrl),
             isPrimary = false,
             primaryEnabled = false,

@@ -60,12 +60,16 @@ object TrackViews {
 
     /**
      * The switcher's label for each guarded band, by view key (2026-12-10):
-     * its wearer's first name, with a last initial where two wearers share
-     * one ([PersonNames.shortLabels]); "" when the wearer has no stored name.
+     * its wearer's display name, else their first name, with a last initial
+     * where two first names match ([PersonNames.shortLabels]); "" when the
+     * wearer has no stored name.
      */
     fun labelsOf(views: List<TrackView>): Map<String, String> {
         val guarding = views.filterIsInstance<TrackView.Guarding>()
-        return guarding.map { it.key }.zip(PersonNames.shortLabels(guarding.map { it.circle.ownerName })).toMap()
+        return guarding.map { it.key }.zip(PersonNames.shortLabels(
+            guarding.map { it.circle.ownerName },
+            guarding.map { it.circle.ownerNickname }
+        )).toMap()
     }
 
     /** The Circle the account owns, whose members the own view lists; null when it owns none. */

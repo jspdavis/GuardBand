@@ -36,7 +36,6 @@ import com.example.guardband.ui.notifications.AlertOfferEffect
 import com.example.guardband.ui.notifications.AlertOfferFlow
 import com.example.guardband.ui.onboarding.OnboardingGate.Step
 import com.example.guardband.ui.track.ContactPromptPrefs
-import com.example.guardband.utils.PersonNames
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -696,7 +695,7 @@ class OnboardingViewModel(
             circleRepository.joinCircleByCode(code)
                 .onSuccess { circle ->
                     pendingInvites.clear()
-                    val wearer = PersonNames.firstName(circle.ownerName)
+                    val wearer = circle.ownerShownName
                     _events.trySend(OnboardingEvent.ShowMessage(String.format(MSG_JOINED, wearer.ifEmpty { MSG_JOINED_FALLBACK })))
                     offerAlertNotifications(AlertOffer.Guardian(wearer)) { finishSetup() }
                 }

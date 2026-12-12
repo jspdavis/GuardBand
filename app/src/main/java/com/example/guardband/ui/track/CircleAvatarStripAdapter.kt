@@ -79,7 +79,8 @@ internal class CircleAvatarStripAdapter(
             val member = item.member
             val context = itemView.context
 
-            val firstName = member.displayName.trim().substringBefore(" ")
+            // Already the name others see (its display name, else its first name).
+            val firstName = member.displayName.trim()
                 .ifBlank { context.getString(R.string.label_track_wearer_unknown) }
             tvName.text = if (member.isCurrentUser) {
                 context.getString(R.string.label_circle_member_you)

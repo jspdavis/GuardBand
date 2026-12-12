@@ -1,7 +1,6 @@
 package com.example.guardband.ui.device
 
 import com.example.guardband.data.model.Alert
-import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.SignInProvider
 import com.example.guardband.data.model.User
 import com.example.guardband.data.repository.AuthError
@@ -9,6 +8,7 @@ import com.example.guardband.testing.FakeAlertRepository.Companion.alert
 import com.example.guardband.testing.FakeAuthRepository
 import com.example.guardband.testing.FakeBandRepository
 import com.example.guardband.testing.FakeBandSelectionStore
+import com.example.guardband.testing.FakeDisplayNameRepository
 import com.example.guardband.testing.FakePhoneRepository
 import com.example.guardband.testing.FakeBandRepository.Companion.watcher
 import com.example.guardband.testing.FakeBandRepository.Companion.wearer
@@ -20,6 +20,7 @@ import com.example.guardband.ui.avatar.AvatarPhoto
 import com.example.guardband.ui.contacts.ContactsUiState
 import com.example.guardband.ui.track.BandStatus
 import com.example.guardband.ui.track.Elapsed
+import com.example.guardband.data.repository.DisplayNameError
 import com.example.guardband.data.repository.PhoneError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -36,7 +37,8 @@ import org.junit.Test
 /**
  * The Device tab's state: the header and connected account from the session,
  * the band card from the alert screens' state (paired with data, paired with
- * none), and the contacts count from the Contacts tab's.
+ * none), the account's own number from the Safety tab's, and the display
+ * name (2026-12-12).
  *
  * Every ViewModel is built inside its test, never in a field, because it
  * launches the profile read in `init` (handoff §9).
@@ -54,6 +56,8 @@ class DeviceViewModelTest {
     private val selection = FakeBandSelectionStore()
 
     private val phones = FakePhoneRepository()
+
+    private val displayNames = FakeDisplayNameRepository()
 
     /**
      * Built, then run up to idle, so the band list (and the profile read)
@@ -74,7 +78,8 @@ class DeviceViewModelTest {
         profiles,
         bands,
         selection,
-        phones
+        phones,
+        displayNames
     ).also { settle() }
 
     private fun settle() = mainDispatcherRule.dispatcher.scheduler.advanceUntilIdle()
@@ -98,9 +103,6 @@ class DeviceViewModelTest {
         placeNames = placeNames,
         nowMillis = nowMillis
     )
-
-    private fun contact(id: String, phone: String = "+639171234567") =
-        EmergencyContact(id = id, name = "Contact $id", phone = phone)
 
     // ── Pairing ───────────────────────────────────────────────────────────────
 
@@ -374,58 +376,6 @@ class DeviceViewModelTest {
         assertTrue(vm.band.hasReported)
     }
 
-    // ── Contacts ──────────────────────────────────────────────────────────────
-
-    @Test
-    fun `the contacts count waits for the first read`() {
-        val vm = viewModel()
-
-        vm.onContactsChanged(ContactsUiState(isLoading = true))
-
-        assertEquals(ContactsSummary.Loading, vm.uiState.value.contacts)
-    }
-
-    @Test
-    fun `contacts are counted`() {
-        val vm = viewModel()
-
-        vm.onContactsChanged(
-            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+639171234568"), contact("c", "+639171234569")))
-        )
-
-        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
-    }
-
-    @Test
-    fun `the count is of every stored contact, texted or not`() {
-        val vm = viewModel()
-
-        vm.onContactsChanged(
-            // The second is a landline and the third a duplicate: neither is texted, both count.
-            ContactsUiState(contacts = listOf(contact("a"), contact("b", "+6322345678"), contact("c")))
-        )
-
-        assertEquals(ContactsSummary.Counted(total = 3), vm.uiState.value.contacts)
-    }
-
-    @Test
-    fun `a failed first contacts read has no count`() {
-        val vm = viewModel()
-
-        vm.onContactsChanged(ContactsUiState(loadFailed = true))
-
-        assertEquals(ContactsSummary.Unavailable, vm.uiState.value.contacts)
-    }
-
-    @Test
-    fun `a failed read after a good one keeps the last count`() {
-        val vm = viewModel()
-
-        vm.onContactsChanged(ContactsUiState(contacts = listOf(contact("a")), loadFailed = true))
-
-        assertEquals(ContactsSummary.Counted(total = 1), vm.uiState.value.contacts)
-    }
-
     // ── Sign-in method and verification ───────────────────────────────────────
 
     @Test
@@ -611,6 +561,139 @@ class DeviceViewModelTest {
 
         phones.saveResult = Result.failure(PhoneError.Network)
         vm.onPhoneSubmitted("09171234567")
+        advanceUntilIdle()
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_NO_CONNECTION), events.last())
+    }
+
+    // ── Display name (2026-12-12) ─────────────────────────────────────────────
+
+    @Test
+    fun `with none chosen the row shows the first name`() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.displayName)
+        assertEquals("Test", vm.uiState.value.shownDisplayName)
+    }
+
+    @Test
+    fun `a stored display name comes with the profile`() = runTest {
+        profiles.fetchProfileResult = Result.success(
+            FakeAuthRepository.DEFAULT_USER.copy(displayName = "Bunso")
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals("Bunso", vm.uiState.value.displayName)
+        assertEquals("Bunso", vm.uiState.value.shownDisplayName)
+        assertEquals("Test", vm.uiState.value.firstName)
+    }
+
+    @Test
+    fun `a tap opens the editor on what others see`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onDisplayNameRowClicked()
+        assertEquals(DeviceEvent.ShowDisplayNameEditor("Test"), events.last())
+
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+        vm.onDisplayNameRowClicked()
+        assertEquals(DeviceEvent.ShowDisplayNameEditor("Bunso"), events.last())
+    }
+
+    @Test
+    fun `Save stores a tidied name and says so`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onDisplayNameSubmitted("  Big   Al ")
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("Big Al"), displayNames.saved)
+        assertEquals("Big Al", vm.uiState.value.displayName)
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_SAVED), events.last())
+        assertFalse(vm.uiState.value.isSavingDisplayName)
+    }
+
+    @Test
+    fun `the first name, a blank field or the same name again store nothing new`() = runTest {
+        val vm = viewModel()
+        vm.onDisplayNameSubmitted("Test")
+        vm.onDisplayNameSubmitted("   ")
+        advanceUntilIdle()
+        assertTrue(displayNames.saved.isEmpty())
+
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("Bunso"), displayNames.saved)
+    }
+
+    @Test
+    fun `typing the first name over a chosen one goes back to the first name`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+
+        vm.onDisplayNameSubmitted("Test")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Bunso", null), displayNames.saved)
+        assertNull(vm.uiState.value.displayName)
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_RESET), events.last())
+    }
+
+    @Test
+    fun `clearing the field goes back to the first name`() = runTest {
+        val vm = viewModel()
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+
+        vm.onDisplayNameSubmitted("")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Bunso", null), displayNames.saved)
+        assertNull(vm.uiState.value.displayName)
+        assertEquals("Test", vm.uiState.value.shownDisplayName)
+    }
+
+    @Test
+    fun `too long or several lines writes nothing and says why`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        vm.onDisplayNameSubmitted("A".repeat(21))
+        vm.onDisplayNameSubmitted("Ana\nCruz")
+        advanceUntilIdle()
+
+        assertTrue(displayNames.saved.isEmpty())
+        assertEquals(
+            listOf<DeviceEvent>(
+                DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_TOO_LONG),
+                DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_INVALID)
+            ),
+            events
+        )
+    }
+
+    @Test
+    fun `a failed save keeps the old name and is worded by its kind`() = runTest {
+        val vm = viewModel()
+        val events = eventsOf(vm)
+        displayNames.saveResult = Result.failure(DisplayNameError.Unconfirmed)
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_UNCONFIRMED), events.last())
+        assertNull(vm.uiState.value.displayName)
+
+        displayNames.saveResult = Result.failure(DisplayNameError.PermissionDenied)
+        vm.onDisplayNameSubmitted("Bunso")
+        advanceUntilIdle()
+        assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_DISPLAY_NAME_REFUSED), events.last())
+
+        displayNames.saveResult = Result.failure(DisplayNameError.Network)
+        vm.onDisplayNameSubmitted("Bunso")
         advanceUntilIdle()
         assertEquals(DeviceEvent.ShowMessage(DeviceViewModel.MSG_NO_CONNECTION), events.last())
     }

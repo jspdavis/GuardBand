@@ -515,12 +515,14 @@
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp" />
 
-                    <!-- Opens the Contacts tab, so it has a chevron. -->
+                    <!-- The display name (2026-12-12, in place of the
+                         emergency contacts count): opens its editor.
+                         DESIGN: Jul -->
                     <TextView
-                        android:id="@+id/row_device_contacts"
+                        android:id="@+id/row_device_display_name"
                         style="@style/Widget.GuardBand.SettingsRow"
                         android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                        tools:text="Emergency contacts: 3" />
+                        tools:text="Display name: Ana" />
 
                     <View
                         style="@style/Widget.GuardBand.SettingsDivider"

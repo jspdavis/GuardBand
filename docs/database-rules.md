@@ -1328,3 +1328,60 @@ removed fails exactly the four typed-read cases (HTTP 400).
 ### 16.3 What older builds lose
 
 Nothing: older builds never query history by type.
+
+## 17. Display names (`feature/display-name`, 2026-12-12): published
+
+**Published by James from the Console and confirmed on 2026-12-12** (the
+stripped file of this branch; not diffed by an agent), after a save on
+phone A was refused without it. Before it was published, a
+member record with a `displayName` child is refused by
+`members/$uid/$other: { ".validate": false }`, so on such a build:
+saving a display name fails ("Your display name couldn't be saved.") for
+any account in a Circle; and an account whose `users/{uid}/displayName` is
+already set (possible only for one in no Circle) would have its next join,
+pairing or Circle creation refused, and the Home gate's membership refresh
+for each Circle would fail quietly. Nothing is lost; it all works once the
+rules are published.
+
+### 17.1 What changed
+
+Two rules, the same text, no `.read` or `.write` change:
+
+```diff
+       "$uid": {
+         ...
+         "phone": { ... },
++        "displayName": {
++          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ') && !newData.val().contains('\\n') && !newData.val().contains('\\r') && !newData.val().contains('\\t')"
++        },
+```
+
+and the same `displayName` rule in `circles/$circleId/members/$uid`, beside
+`name` and `photoUrl`, above `$other`. Who may write a member record is
+unchanged: a member writes its own (the role unchanged), so only the
+member can set or clear its copy. `users/$uid` had no `$other`, so the
+private value would have been accepted unvalidated; the rule caps it like
+the copy.
+
+The length is the app's `DisplayNameWritePlan.MAX_LENGTH` (20). The rules
+regex has no `\S`, and a `\n` inside a character class is not a line
+break, and `.` matches one; `contains('\n')` with the escape does work
+(an emulator case proves it).
+
+### 17.2 New emulator cases (27)
+
+On a fresh `circles/bandD0001` (wearer D, guardian G): own value, 20
+characters, 21 refused, accents and an emoji, ten surrogate-pair emoji
+(20 as the app counts), empty, a space at either end, two lines and a
+number refused, someone else's and an anonymous account's refused, removal;
+the member's own copy, the app's one-write save (private value and copy),
+the wearer's own, the Home gate's refresh (photo and display name in one
+write), each other's copy refused both ways, a stranger's refused, a copy
+too long or ending in a space refused, each side reads the other's copy in
+the Circle, a guardian cannot read the wearer's private value, removing
+every copy, and the member record intact after. **461 of 461** on
+2026-12-12.
+
+### 17.3 What older builds lose
+
+Nothing: they never write `displayName`, and they ignore it when reading.
