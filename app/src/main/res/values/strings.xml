@@ -329,6 +329,13 @@
     <string name="btn_settings_notification_settings">Open notification settings</string>
     <string name="label_settings_alert_battery">Keep watching while the phone sleeps</string>
     <string name="label_alert_notifications_switch">Show alerts on this phone</string>
+    <!-- Panic alarm sound (AlarmSound): the names the picker shows. -->
+    <string name="alarm_sound_phone_default">Phone\'s alarm sound</string>
+    <string name="alarm_sound_siren">Siren</string>
+    <string name="alarm_sound_pulse">Pulse</string>
+    <string name="alarm_sound_two_tone">Two-tone</string>
+    <string name="alarm_sound_chime">Chime</string>
+    <string name="alarm_sound_buzzer">Buzzer</string>
     <string name="label_settings_privacy_notice">Privacy Notice</string>
     <string name="label_settings_display">Display</string>
     <string name="label_settings_about">About</string>
