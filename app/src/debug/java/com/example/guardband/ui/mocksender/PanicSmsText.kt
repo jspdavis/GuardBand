@@ -15,6 +15,14 @@ import java.util.Locale
  * Without one:
  * `GuardBand alert: Ana pressed their panic button. Location unavailable (no GPS fix).`
  *
+ * **With the band's tracking link** (feature/web-share, 2026-12-12, option
+ * B: the live page first, the Maps link kept as the fallback that works
+ * with SMS alone; docs/web-share.md):
+ * `GuardBand alert: Ana pressed their panic button. Live location: https://guardband-aae65.web.app/live#<token> Map: https://maps.google.com/?q=10.31570,123.88540`
+ * and without a fix, `… Live location: <link> Location unavailable (no GPS fix).`
+ * It takes two SMS parts (about 170 GSM-7 characters with a short name),
+ * which phones show joined. A band with no token sends the text above.
+ *
  * The name is the copy's `wearerName` (a first name, at most 40 characters),
  * or [FALLBACK_NAME] when the copy has none. Coordinates have 5 decimals
  * (about 1 m), always with a dot.
@@ -29,17 +37,23 @@ object PanicSmsText {
     const val FALLBACK_NAME = "the wearer of this GuardBand"
     const val NO_FIX = "Location unavailable (no GPS fix)."
 
-    /** The full message for [wearerName] at [lat], [lng] (either null: no fix). */
-    fun text(wearerName: String?, lat: Double?, lng: Double?): String =
-        compose(nameOf(wearerName), locationLink(lat, lng))
+    /**
+     * The full message for [wearerName] at [lat], [lng] (either null: no
+     * fix), with the band's tracking link [liveLink] when it has one.
+     */
+    fun text(wearerName: String?, lat: Double?, lng: Double?, liveLink: String? = null): String =
+        compose(nameOf(wearerName), locationLink(lat, lng), liveLink)
 
     /**
-     * The message around [name] and [link] (null: no fix). The Logcat line
-     * passes placeholders here, so it never holds a name or a coordinate.
+     * The message around [name], [link] (null: no fix) and [liveLink] (null:
+     * no tracking link). The Logcat line passes placeholders here, so it
+     * never holds a name, a coordinate or a token.
      */
-    fun compose(name: String, link: String?): String =
-        "GuardBand alert: $name pressed their panic button. " +
-            if (link != null) "Location: $link" else NO_FIX
+    fun compose(name: String, link: String?, liveLink: String? = null): String {
+        val opening = "GuardBand alert: $name pressed their panic button. "
+        if (liveLink == null) return opening + if (link != null) "Location: $link" else NO_FIX
+        return opening + "Live location: $liveLink " + if (link != null) "Map: $link" else NO_FIX
+    }
 
     /** The name the text uses: the copy's first name, or [FALLBACK_NAME]. */
     fun nameOf(wearerName: String?): String =

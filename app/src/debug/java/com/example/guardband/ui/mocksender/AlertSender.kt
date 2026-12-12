@@ -3,6 +3,7 @@ package com.example.guardband.ui.mocksender
 import android.content.Context
 import com.example.guardband.data.FirebaseProvider
 import com.example.guardband.data.model.AlertType
+import com.example.guardband.data.repository.ShareToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +62,36 @@ class AlertSender(context: Context) {
     /** This band's own id, or null before the first sign-up. Shown, never logged. */
     val bandId: String? get() = identity.bandId
 
+    // ── TEMPORARY: the live incident page (feature/web-share, 2026-12-12) ────
+    // Stands in for the firmware until it mirrors its incidents itself. Every
+    // /devices write above and below is unchanged; the mirror runs after them
+    // and its failure never fails a send. docs/web-share.md is the contract,
+    // ShareWire the bodies. The token is a credential: shown on the harness
+    // screen and copied on a tap, never logged.
+
+    /** The band's share token as last read (per band id), like the firmware's copy in flash. */
+    private val sharePrefs = context.getSharedPreferences(SHARE_PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** The wearer's first name for the page, from the band's contacts copy; set by the screen. */
+    @Volatile
+    var shareWearerName: String? = null
+
+    /** Whether a panic of this harness started the page and nothing ended it yet. */
+    @Volatile
+    private var shareActive = false
+
+    /** One line about the page's last write, for the screen. Holds no token and no coordinate. */
+    @Volatile
+    var shareStatus: String = "Tracking link: not read yet"
+        private set
+
+    /** The token stored for this band id, or null. */
+    fun shareToken(): String? {
+        val band = identity.bandId ?: return null
+        if (sharePrefs.getString(KEY_SHARE_BAND, null) != band) return null
+        return sharePrefs.getString(KEY_SHARE_TOKEN, null)?.takeIf { ShareToken.isValid(it) }
+    }
+
     /** The band id [nextSequenceId] was seeded for: each id has its own history. */
     private var seededFor: String? = null
 
@@ -105,6 +136,9 @@ class AlertSender(context: Context) {
         identity.forget()
         seededFor = null
         nextSequenceId = null
+        sharePrefs.edit().clear().apply()
+        shareActive = false
+        shareStatus = "Tracking link: not read yet"
     }
 
     /**
@@ -242,10 +276,105 @@ class AlertSender(context: Context) {
             putJson("devices/$deviceId/history/$sequenceId.json", payload, token)
             nextSequenceId = sequenceId + 1
             putJson("devices/$deviceId/latest.json", payload, token)
+            mirrorToShare(type, sequenceId, lat, lng, accuracyMeters, batteryPercent, token)
 
             Result.success(Sent(sequenceId, deviceId))
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * TEMPORARY (feature/web-share): the page's write for this alert, after
+     * the /devices writes landed. A panic starts it (PUT, replacing an older
+     * incident); a tracking update while it runs moves it (PATCH). Nothing
+     * else touches it. A failure is reported on screen and never thrown.
+     */
+    private fun mirrorToShare(
+        type: AlertType,
+        sequenceId: Int,
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        battery: Int,
+        token: String?
+    ) {
+        val share = shareToken()
+        val body = when {
+            type == AlertType.PANIC -> ShareWire.start(shareWearerName, lat, lng, accuracyMeters, battery, sequenceId)
+            type == AlertType.TRACKING_UPDATE && shareActive -> ShareWire.update(lat, lng, accuracyMeters, battery, sequenceId)
+            else -> return
+        }
+        if (share == null) {
+            shareStatus = "Tracking link: none on this band yet (open the app as the wearer, then Sync contacts)"
+            return
+        }
+        shareStatus = try {
+            if (type == AlertType.PANIC) {
+                putJson("shares/$share.json", body, token)
+                shareActive = true
+                "Tracking link: incident started (#$sequenceId)"
+            } else {
+                patchJson("shares/$share.json", body, token)
+                "Tracking link: updated (#$sequenceId)"
+            }
+        } catch (e: Exception) {
+            "Tracking link: write failed (${e.message?.substringBefore(" on ") ?: "no connection"})"
+        }
+    }
+
+    /**
+     * TEMPORARY (feature/web-share): ends the page's incident, as the band
+     * does on a cancel and when tracking's 30 minutes are over: ENDED, with
+     * every position field removed. Does nothing when no panic of this
+     * harness started one. A failure is reported on screen and never thrown.
+     */
+    suspend fun endShare() = sendLock.withLock {
+        withContext(Dispatchers.IO) {
+            if (!shareActive) return@withContext
+            val share = shareToken() ?: return@withContext
+            shareStatus = try {
+                patchJson("shares/$share.json", ShareWire.end(), identity.idToken())
+                shareActive = false
+                "Tracking link: incident ended"
+            } catch (e: Exception) {
+                "Tracking link: ending failed (${e.message?.substringBefore(" on ") ?: "no connection"})"
+            }
+        }
+    }
+
+    /**
+     * TEMPORARY (feature/web-share): reads `devices/{id}/shareToken` as the
+     * band (the rules let the band and its owner read it) and keeps it for
+     * this band id. Absent, or refused by a ruleset without it: nothing is
+     * kept, and a panic writes no page. The token is never logged.
+     */
+    suspend fun readShareToken(): Result<Unit> = sendLock.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val token = identity.idToken()
+                val deviceId = identity.bandId ?: throw IOException("No band id yet")
+                val url = urlFor("devices/$deviceId/${ShareToken.FIELD}.json", token)
+                client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        noteRefusal(response.code, token)
+                        shareStatus = "Tracking link: could not be read (HTTP ${response.code})"
+                        throw IOException("HTTP ${response.code} reading the share token")
+                    }
+                    val body = response.body?.string()?.trim().orEmpty()
+                    val value = body.removeSurrounding("\"")
+                    if (body.length == ShareToken.LENGTH + 2 && ShareToken.isValid(value)) {
+                        sharePrefs.edit().putString(KEY_SHARE_BAND, deviceId).putString(KEY_SHARE_TOKEN, value).apply()
+                        if (!shareStatus.startsWith("Tracking link: incident") && !shareStatus.startsWith("Tracking link: updated")) {
+                            shareStatus = "Tracking link: ready"
+                        }
+                    } else {
+                        sharePrefs.edit().clear().apply()
+                        shareStatus = "Tracking link: none on this band yet (open the app as the wearer)"
+                    }
+                    Unit
+                }
+            }
         }
     }
 
@@ -327,6 +456,22 @@ class AlertSender(context: Context) {
         }
     }
 
+    /** PATCHes [json] to [path] (a multi-path update), throwing on any non-2xx. TEMPORARY (feature/web-share). */
+    private fun patchJson(path: String, json: String, token: String?) {
+        val request = Request.Builder()
+            .url(urlFor(path, token))
+            .patch(json.toRequestBody(JSON))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                noteRefusal(response.code, token)
+                // "shares/…" only by name: the path holds the token.
+                throw IOException("HTTP ${response.code} on PATCH shares: ${response.message}")
+            }
+        }
+    }
+
     /** PUTs [json] to [path] under the database root, throwing on any non-2xx. */
     private fun putJson(path: String, json: String, token: String?) {
         val request = Request.Builder()
@@ -339,7 +484,9 @@ class AlertSender(context: Context) {
                 noteRefusal(response.code, token)
                 // The path, not the full URL: the URL carries the sign-in, and
                 // the status line has to stay short enough to read on a phone.
-                throw IOException("HTTP ${response.code} on PUT /$path: ${response.message}")
+                // Never the share's path: it holds the token.
+                val shown = if (path.startsWith("shares/")) "shares" else "/$path"
+                throw IOException("HTTP ${response.code} on PUT $shown: ${response.message}")
             }
         }
     }
@@ -384,6 +531,10 @@ class AlertSender(context: Context) {
             .format(Date())
 
     companion object {
+        /** TEMPORARY (feature/web-share): the band's share token, per band id. */
+        const val SHARE_PREFS_NAME = "mock_sender_share"
+        private const val KEY_SHARE_BAND = "bandId"
+        private const val KEY_SHARE_TOKEN = "token"
         /** Cebu City centre — fallback when no GPS fix is available. */
         const val CEBU_LAT = 10.3157
         const val CEBU_LNG = 123.8854

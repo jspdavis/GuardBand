@@ -20,6 +20,17 @@
     "                                  app does not open it (2026-12-06). The",
     "                                  app's App Link for /join is verified by",
     "                                  the same assetlinks.json on web.app.",
+    "  /live#<token>                 - a band's live incident page (2026-12-12,",
+    "                                  feature/web-share, docs/web-share.md).",
+    "                                  The token stays in the fragment, which",
+    "                                  never reaches Hosting. Its own headers",
+    "                                  below: no-store, noindex, no-referrer and",
+    "                                  a CSP allowing this site's scripts and",
+    "                                  styles, the Realtime Database and",
+    "                                  OpenStreetMap's tiles. Leaflet 1.9.4 is",
+    "                                  vendored under live/vendor, never a CDN.",
+    "                                  Not linked from the root page: it is",
+    "                                  useless without a token.",
     "",
     "The ignore list is the important part. Firebase Hosting's default ignore",
     "includes '**/.*', which silently drops every dotfolder - including",
@@ -53,6 +64,77 @@
           {
             "key": "Content-Type",
             "value": "application/json"
+          }
+        ]
+      },
+      {
+        "source": "/live",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src https://*.firebasedatabase.app; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(), camera=(), microphone=()"
+          }
+        ]
+      },
+      {
+        "source": "/live/*.@(js|css)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          }
+        ]
+      },
+      {
+        "source": "/live/vendor/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
           }
         ]
       }

@@ -39,6 +39,13 @@
     "15 of docs/database-rules.md. incidentStatus gains an optional 'by',",
     "the writer's own uid (section 15.3).",
     "",
+    "LIVE INCIDENT PAGE (feature/web-share, 2026-12-12). NOT PUBLISHED.",
+    "Additive: devices/$deviceId/shareToken (written once by the band's",
+    "owner, read by the band and its owner) and shares/$token (the page's",
+    "data: public to a token holder while under 2 hours old, written only",
+    "by the band that holds the token). Section 18 of",
+    "docs/database-rules.md; the contract is docs/web-share.md.",
+    "",
     "This file, with every '//' key stripped, is meant to BE the live",
     "ruleset. The Console rejects the '//' keys, so strip them before",
     "pasting. RTDBS-RULES-CONSOLE.json is that stripped copy, generated from",
@@ -470,6 +477,25 @@
           "$other": {
             ".validate": false
           }
+        },
+        "shareToken": {
+          "//": [
+            "The band's share token (feature/web-share, 2026-12-12): the key of",
+            "its live incident page, shares/{token}, and the part after '#' in",
+            "the tracking link. 16 random bytes from SecureRandom, base64url, so",
+            "22 characters. Written by the band's owner (an app account), once:",
+            "in the pairing write, or later by the Home gate's ensure step. Read",
+            "by the band (which mirrors its incidents there) and its owner",
+            "(which shows the link) only: no deviceViewers branch, so guardians",
+            "never read it. Deleted only under the deletion marker (Delete",
+            "account's band wipe), which ends the band's right to write its",
+            "share. Owner read from newData, as for contacts, so the claim that",
+            "writes ownerUid may write the token in the same commit.",
+            "docs/database-rules.md section 18, docs/web-share.md."
+          ],
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid && (!data.exists() || (!newData.exists() && root.child('users').child(auth.uid).child('deletion_pending').val() === true))",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{22}$/)"
         }
       }
     },
@@ -751,6 +777,91 @@
             ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && (auth.uid === $uid || newData.parent().parent().parent().parent().child('circles').child($circleId).child('ownerUid').val() === auth.uid) && newData.parent().parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists() && newData.parent().parent().parent().parent().child('circles').child($circleId).child('bandId').val() === $deviceId) || (!newData.exists() && (auth.uid === $uid || root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
             ".validate": "newData.val() === true"
           }
+        }
+      }
+    },
+    "shares": {
+      "//": [
+        "A band's live incident page (feature/web-share, 2026-12-12), read by",
+        "the static page at /live#<token> with no sign-in. No .read or .write",
+        "here, so the tokens can never be listed: a reader must already hold",
+        "one. Holds only what the page shows: the wearer's first name, the",
+        "status, times, the position, the battery and a trail of at most 60",
+        "points. No device id, uid, email, phone or Circle.",
+        "",
+        "Readable by anyone holding the token, but only while updatedAt is",
+        "under 2 hours old (the server's clock, not the band's): an expired",
+        "share and an absent one read the same, as a refusal. Written only by",
+        "the band whose devices/{band}/shareToken is this token, signed in",
+        "anonymously as itself; it may overwrite or delete it. Every write",
+        "sets updatedAt to the server's now. An ENDED share may hold no",
+        "position at all, so a location is never readable outside an active",
+        "incident. Nobody else may write it, the band's owner included",
+        "(rules cannot map a token back to its band): Delete account removes",
+        "shareToken instead, and the leftover node turns unreadable within",
+        "2 hours. docs/database-rules.md section 18, docs/web-share.md."
+      ],
+      "$token": {
+        ".read": "data.child('updatedAt').val() > now - 7200000",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('devices').child(auth.uid).child('shareToken').val() === $token",
+        ".validate": "$token.matches(/^[A-Za-z0-9_-]{22}$/) && newData.hasChildren(['schemaVersion','status','startedAt','updatedAt']) && (newData.child('status').val() === 'ACTIVE' || !(newData.hasChild('lat') || newData.hasChild('lng') || newData.hasChild('accuracyMeters') || newData.hasChild('locatedAt') || newData.hasChild('trail')))",
+        "schemaVersion": {
+          ".validate": "newData.val() === '1.0'"
+        },
+        "status": {
+          ".validate": "newData.val() === 'ACTIVE' || newData.val() === 'ENDED'"
+        },
+        "name": {
+          "//": "The band's copy's wearerName: a first name, at most 40 characters, as the panic SMS uses.",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "startedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "updatedAt": {
+          ".validate": "newData.val() === now"
+        },
+        "endedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "locatedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "lat": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "lng": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "accuracyMeters": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "battery": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "sequenceId": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "trail": {
+          "//": "A ring of 60 slots, keyed sequenceId % 60, so a retried write lands on the same slot.",
+          "$i": {
+            ".validate": "$i.matches(/^([0-9]|[1-5][0-9])$/) && newData.hasChildren(['lat','lng','t'])",
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "t": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

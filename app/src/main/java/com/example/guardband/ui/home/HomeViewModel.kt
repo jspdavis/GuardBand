@@ -17,6 +17,7 @@ import com.example.guardband.data.repository.BandSelectionStore
 import com.example.guardband.data.repository.CircleRepository
 import com.example.guardband.data.repository.CircleSelectionStore
 import com.example.guardband.data.repository.PendingInviteStore
+import com.example.guardband.data.repository.ShareTokenRepository
 import com.example.guardband.data.repository.UserProfileRepository
 import com.example.guardband.ui.account.EmailVerification
 import com.example.guardband.ui.avatar.AvatarPhoto
@@ -160,7 +161,9 @@ class HomeViewModel(
     /** Reads one named band, for the panic watch; null turns panic auto-navigation off. */
     private val alertRepositoryFor: ((String) -> AlertRepository)? = null,
     /** The panics this phone has already jumped to; null keeps them in memory only. */
-    private val panicNavStore: PanicNavStore? = null
+    private val panicNavStore: PanicNavStore? = null,
+    /** The own band's share token (feature/web-share); null skips the ensure step. */
+    private val shareTokens: ShareTokenRepository? = null
 ) : ViewModel() {
 
     private val onboarding = OnboardingReader(userProfileRepository)
@@ -319,6 +322,7 @@ class HomeViewModel(
                     _gate.value = HomeGateState.OPEN
                     syncPhotoIfNeeded(uid)
                     ensureOwnCircle()
+                    ensureShareToken()
                     refreshMemberships()
                     // A tapped panic first, so it is handled before the panic
                     // watch's first read can jump for it a second time.
@@ -370,6 +374,21 @@ class HomeViewModel(
      */
     private fun ensureOwnCircle() {
         viewModelScope.launch { circleRepository.ensureOwnCircle() }
+    }
+
+    /**
+     * Best effort, once per open gate (feature/web-share, 2026-12-12): a
+     * wearer's band with no share token gets one, so the band can publish
+     * its live incident page (docs/web-share.md). This is the migration for
+     * bands paired before the token existed, and the retry for a pairing
+     * whose token write failed. Write-once in the rules; an account with no
+     * band reads one path and writes nothing. **Never a gate step**, and a
+     * failure (offline, a ruleset without shareToken) changes nothing on
+     * screen; the next open tries again.
+     */
+    private fun ensureShareToken() {
+        val repository = shareTokens ?: return
+        viewModelScope.launch { repository.ensureShareToken() }
     }
 
     /**
@@ -792,7 +811,8 @@ class HomeViewModel(
                     notificationsAllowed = { NotificationManagerCompat.from(app).areNotificationsEnabled() },
                     primaryPrompts = PrimaryPromptStore.from(app),
                     alertRepositoryFor = RepositoryProvider::alertRepositoryFor,
-                    panicNavStore = PanicNavStore.from(app)
+                    panicNavStore = PanicNavStore.from(app),
+                    shareTokens = RepositoryProvider.shareTokenRepository
                 )
             }
         }

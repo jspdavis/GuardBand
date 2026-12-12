@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, on `feature/web-share` on 2026-12-12), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -44,11 +44,12 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
-| `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 is not deployed yet. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
+| `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 was deployed with 1.9 on 2026-12-12. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
 | `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). **Stitch work continues here** (2026-12-12): fast-forwarded to `mvvm-main` at `14b6ff7` for the Device tab mockups, the shared band picture (`art_band`), Track's 5% larger sheet text and the switcher's dim over the bottom bar; committed as `6010049`, **merged into `mvvm-main` and pushed on 2026-12-12**. Fast-forwarded again to `ce68939` the same day for the Safety tab's Add from your Circle dialog (multi-pick, `CirclePick`; [docs/circles.md](docs/circles.md) §17.4), committed as `feb16f7` and **merged into `mvvm-main` on 2026-12-12** (`ed4c57b`) and pushed to `dev`; the branch itself is pushed at `feb16f7`. |
 | `feature/panic-autonav` | Cut from `mvvm-main` at `8562a63` (2026-12-12). Panic auto-navigation: a guarded band's new panic takes the guardian to Track on that band while the app is open (once per panic, never the own band, never an answered panic), and a guarded band's panic notification, the alarm included, opens Track on it ([docs/notifications.md](docs/notifications.md) §14). No permission, dependency or rules change. **Merged into `mvvm-main` on 2026-12-12** (`959a498`), not pushed. |
 | `feature/alarm-sound` | Cut from `mvvm-main` at `08fe360` (2026-12-12). A choice of panic alarm sound on Settings → Alert notifications, for everyone: the phone's alarm sound (the default) or five generated tones (`tools/alarm-sounds/generate.py`, CC0), saved per phone; a 4 s preview on the alarm stream that a real alarm stops ([docs/notifications.md](docs/notifications.md) §15). No permission, dependency, channel or rules change. **Merged into `mvvm-main` on 2026-12-12** (`c1985bd`), not pushed. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
+| `feature/web-share` | Cut from `mvvm-main` at `96b72ee` (2026-12-12). The live incident page: a per-band share token (`devices/{band}/shareToken`, 128 bits, written once by the owner's app), a mirror `shares/{token}` the band writes during a panic, and `/live#<token>` on Hosting, which anyone holding the link can watch with no app (2 h expiry, enforced by the rules). The Mock Sender mirrors (temporary); the panic text carries the live link plus the Maps link; Safety → Contacts has a Live tracking link card for the wearer. Notice 1.9, `CONSENT_VERSION` 1.9, **`MINIMUM_VERSION` 1.9** (everyone agrees again). [docs/web-share.md](docs/web-share.md) is the firmware's contract; the rules are database-rules.md §18. **Its rules (§18) are published and Hosting is deployed** (with notices 1.8 and 1.9), both by James, confirmed 2026-12-12. Four local commits (`a0b99ec`, `da258fc`, `d2b775c` and the docs), not pushed, not merged. See "Live incident page" below. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
 
@@ -103,7 +104,7 @@ com/example/guardband/
 │   │                 (ui/signup/, the old sign-up Contacts, Consent and Welcome screens, was deleted
 │   │                 2026-12-06: a new account meets the consent gate, then onboarding)
 │   ├── consent/        ConsentRequiredActivity: the consent step the Home gate sends an account with
-│   │                 no consent record, or one older than 1.6, to (sign-up's layout, relabelled);
+│   │                 no consent record, or one older than 1.9 (1.6 before feature/web-share), to (sign-up's layout, relabelled);
 │   │                 ConsentGate (pure) decides
 │   ├── onboarding/     after consent, behind the Home gate: role (wearer or guardian), pair a band,
 │   │                 then (linear, never gate steps) an optional Circle with its code and optional
@@ -228,7 +229,7 @@ Project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan — so no Cl
 - **A reset email's link opens in the app, not a browser,** and there is **no typed verification code** — see "Email links and password accounts" below. Nothing like `otpPlain` or `pendingPassword` is ever written.
 - **No PII in logs.** Never log a uid, an email, a token or Firebase error text.
 - **Never overwrite `app/google-services.json` from another branch,** and don't touch it, `.firebaserc` or any signing config as a side effect of other work.
-- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-12-07 the Console runs the Circles and roles ruleset** (database-rules.md §12, the stripped file of `7d779f7`), confirmed live by the team that day; no agent diffed the Console text. **Since 2026-12-10 it runs `feature/single-circle`'s** (§13 to §15, the stripped file of `5e855ac`), published by James and confirmed that day, also not diffed. The A+ text of 2026-11-04 (§9) is the last earlier text on record. `RTDBS-RULES-CONSOLE.json` is the stripped copy: change the `.md`, then regenerate the JSON with `tools/rules-tests/strip.mjs`, never by hand. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. The `devices/` block was world-readable and world-writable before; the live ruleset closes it (a band writes only its own id, signed in anonymously; reads go to the band, its owner and its Circles' guardians). **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
+- **The Security Rules are deployed (2026-10-11), and `RTDBS-RULES.md` is the source of truth.** That file with every `"//"` key stripped *is* the live ruleset; the Console rejects the `"//"` keys. Change the file first, then paste the whole stripped file and publish, so the two cannot drift. **Since 2026-11-04 the Console runs Option A+ with band identity** (Jul's choice and publish): `devices/.../history` is append-only, and any band id but `guardband-001` can be written only by that band (`auth.uid == $deviceId`). **Since 2026-12-07 the Console runs the Circles and roles ruleset** (database-rules.md §12, the stripped file of `7d779f7`), confirmed live by the team that day; no agent diffed the Console text. **Since 2026-12-10 it runs `feature/single-circle`'s** (§13 to §15, the stripped file of `5e855ac`), published by James and confirmed that day, also not diffed. **Since 2026-12-12 it runs `feature/web-share`'s** (§18: `devices/{band}/shareToken` and `shares/{token}`), published by James and confirmed that day, not diffed. The A+ text of 2026-11-04 (§9) is the last earlier text on record. `RTDBS-RULES-CONSOLE.json` is the stripped copy: change the `.md`, then regenerate the JSON with `tools/rules-tests/strip.mjs`, never by hand. [docs/database-rules.md](docs/database-rules.md) has the path inventory, the `devices/` options, the Rules Playground tests (the only test suite rules get; the project has no emulator suite), the rollout and the live text to roll back to. The `devices/` block was world-readable and world-writable before; the live ruleset closes it (a band writes only its own id, signed in anonymously; reads go to the band, its owner and its Circles' guardians). **`history` needs its own `.read`**, not just `$sequenceId`'s: a child's read never grants the parent, and the alert screens and the mock sender both read the list. Before the deploy that line was missing and both got 401.
 
 ## Google sign-in
 
@@ -320,7 +321,7 @@ email", Resend (60 s cooldown on an injected `Clock` and ticker), Log Out and
 boundary**: the Security Rules do not check `email_verified`, and must not on
 `users/$uid`, because sign-up wrote the profile before anyone could verify.
 
-**Hosting is deployed** (last 2026-10-27, notice 1.3) with **four** debug
+**Hosting is deployed** (last 2026-12-12, notice 1.9 and `/live`) with **four** debug
 SHA-256s in `assetlinks.json`: James's and three teammates'. Any other
 developer's, and a release one, still has to be added and Hosting redeployed
 (docs/auth.md §3).
@@ -505,11 +506,12 @@ task cleared).
   (2026-12-07): the create step after pairing is optional and linear. A pending deletion always wins. Provisioning has already finished
   on every sign-in path by then: it runs inside
   `signInWithGoogle`, before it returns.
-- **A missing record, or one older than 1.6, triggers it** (2026-12-06; 1.6 since 2026-12-10).
+- **A missing record, or one older than 1.9, triggers it** (2026-12-06; 1.6 since 2026-12-10; **1.9 on `feature/web-share`**, 2026-12-12).
   `ConsentGate.needsConsent(record)` is `record == null ||
-  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.6"`
+  isOlder(record.version, MINIMUM_VERSION)`, with `MINIMUM_VERSION = "1.9"`
   (notice 1.5 changed what other people can see, 1.6 put the contacts on the
-  band), compared as numbers; an
+  band, 1.9 let anyone with the band's link see its live position during an
+  incident), compared as numbers; an
   unreadable version counts as older. The account agrees once; Agree rewrites
   the record at `CONSENT_VERSION`. Raise `MINIMUM_VERSION` only when existing
   accounts must agree again, never above `CONSENT_VERSION`. A node without
@@ -574,6 +576,12 @@ links both and `/.well-known/assetlinks.json`. Both are **hosted rather than
 in-app screens** on purpose - somebody who has uninstalled GuardBand still
 needs to read what they agreed to and find out how to get their data removed.
 Nothing there runs a script.
+
+**The third page, `/live`, does run a script** (`feature/web-share`,
+2026-12-12): the live incident page, read by anyone holding a band's link
+(`/live#<token>`). It is not linked from the root page. Its headers (no-store,
+no-referrer, noindex, a strict CSP) are set for `/live` only in
+`hosting/firebase.json`. See "Live incident page".
 
 **One host constant, two paths, declared once** at the top of
 `app/build.gradle.kts`: `hostingHost` (`guardband-aae65.web.app`),
@@ -661,7 +669,7 @@ The band (or the mock sender) PUTs to the RTDB REST API, and Security Rules vali
 
 `data/model/Alert.kt` mirrors it and `data/repository/AlertParser.kt` reads it — see "Alert data" below for how. Check the field names against the deployed Security Rules before relying on them.
 
-**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once), the owner's copy of the contacts (`devices/{band}/contacts`, 2026-12-09, written with every contact change and pairing) and Delete account's deletion of its own band's `latest`, `history` and `contacts` ("Account deletion"). **The phone never sends an SMS** (no `SEND_SMS`): the band texts its copy of the contacts, as [docs/mock-sender-and-receiver.md](docs/mock-sender-and-receiver.md) §10 specifies. **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
+**A check-in (FR-10) is a `CHECKIN` alert, and the main app never writes one.** It is the wearer's double-press on the band, sent with the payload above to `history` and `latest`; there is no separate check-in node. Nothing under `app/src/main` writes a report to `devices/` — only the band does, and the debug mock sender stands in for it. See "Signal stub" below. The app's only writes there are pairing's `ownerUid` (once), the owner's copy of the contacts (`devices/{band}/contacts`, 2026-12-09, written with every contact change and pairing), the band's share token (`devices/{band}/shareToken`, `feature/web-share`, once) and Delete account's deletion of its own band's `latest`, `history` and `contacts`, and of the token ("Account deletion"). **The band also writes `shares/{token}`** during a panic, a mirror for the live page that is not this payload ([docs/web-share.md](docs/web-share.md)). **The phone never sends an SMS** (no `SEND_SMS`): the band texts its copy of the contacts, as [docs/mock-sender-and-receiver.md](docs/mock-sender-and-receiver.md) §10 specifies. **The two November exceptions are gone (2026-12-06):** Clear history was removed, and panic statuses moved to `incidentStatus/{band}/{seq}`. **The branch's rules check the payload** against v1.0 (database-rules.md §12): `deviceId` is the path's band, `timestamp` ISO 8601 UTC with optional milliseconds, `location` complete and in range when present (it may be absent: the firmware omits it without a fix), and no field outside v1.0.
 
 ## Alert data
 
@@ -1290,6 +1298,56 @@ The product is for parents and their children. On this branch:
 - **Debug only:** the Mock Sender's **Test alarm** (`TestAlarm`, 5 s, real
   channel, nothing sent; it plays the chosen alarm sound). The release dex has no trace of it, and the
   release manifest still has exactly seven permissions.
+
+## Live incident page (`feature/web-share`, 2026-12-12)
+
+> The firmware's contract, the page, the SMS text, the security notes and
+> the device checklist: [docs/web-share.md](docs/web-share.md). The rules:
+> [docs/database-rules.md](docs/database-rules.md) §18.
+
+A wearer's emergency contacts have no app. During a panic the band writes a
+small mirror of the incident to `shares/{token}`, and anyone holding
+`https://guardband-aae65.web.app/live#<token>` watches it live.
+
+- **The token** is 16 bytes from `SecureRandom`, base64url (22 characters,
+  `ShareToken`), at `devices/{band}/shareToken`: readable by the band and
+  its owner, written **once** by the owner, deleted only under the deletion
+  marker. The app makes it after a pairing, at the open Home gate and from
+  the Safety card (`ShareTokenRepository.ensureShareToken`), **each on its
+  own write, best effort**: never inside the pairing or Delete account
+  multi-path writes, so a ruleset without it can never fail those. Never
+  rotated (future work).
+- **The token is in the fragment**, so no server log and no Referer ever
+  sees it. It is a credential: never logged, by the app, the Mock Sender,
+  the page or the firmware. `HostedPages.liveLink` is the one place the
+  link is built (`livePath` in `app/build.gradle.kts`).
+- **Only the band writes the share**, as itself, under its own token; the
+  owner cannot write or delete it. `updatedAt` must be the server's now, and
+  the read is refused 2 h after the last write: the expiry is the server's.
+  `shares` itself is never readable, so tokens cannot be listed. An ENDED
+  share may hold no position (proved on partial PATCHes too).
+- **The page shows no location outside an active incident**, and only the
+  wearer's first name (the band copy's `wearerName`), never a device id,
+  phone, email, Circle or token. Stale ladder: amber at 3 min without an
+  update, faded "Last known location" at 30 min (the app's window), gone at
+  2 h.
+- **The page is static** (`hosting/public/live/`): Leaflet 1.9.4 vendored
+  and checked, OSM tiles with `referrerPolicy: 'strict-origin'` (OSM
+  requires a Referer; the document itself sends none), REST streaming with a
+  5 s polling fallback, no SDK, no build step. Its logic is `state.js`,
+  tested with `node --test`. `tools/web-share/` runs it locally against the
+  emulators through the real rules.
+- **The app's part is the Live tracking link card** on Safety → Contacts,
+  for an account that wears a band (`TrackingLinkViewModel`): the link,
+  Share (`ACTION_SEND`), Copy (marked sensitive). Guardians see none.
+- **The Mock Sender mirrors, marked temporary** (`ShareWire`, `AlertSender`):
+  PUT on a panic, PATCH per tracking update, PATCH to end on the cancel and
+  at 30 minutes, nothing on leaving the screen. Its `devices/` writes are
+  unchanged. Its simulated text has the live link and the Maps link
+  (`PanicSmsText`, option B).
+- **Known limits (accepted):** a guardian's Resolved is not shown on the
+  page; the owner cannot delete the share node (it turns unreadable in 2 h).
+  No permission, dependency or Cloud Function was added.
 
 ## Alert notifications
 

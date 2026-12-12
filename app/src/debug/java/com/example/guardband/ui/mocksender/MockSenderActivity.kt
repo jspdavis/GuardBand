@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.guardband.R
 import com.example.guardband.data.model.AlertType
 import com.example.guardband.ui.mocksender.BandButtonDecoder.Gesture
+import com.example.guardband.utils.HostedPages
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -94,7 +95,15 @@ import kotlinx.coroutines.launch
  * placeholders only.
  *
  * View IDs: ibBack, btnBand, tvTracking, tvBattery, sbBattery, tvBandId, tvBandIdHint,
- * btnCopyBandId, btnNewBandId, tvContactsSync, btnSyncContacts, tvSms, tvStatus, tvGpsStatus.
+ * btnCopyBandId, btnNewBandId, tvContactsSync, btnSyncContacts, tvShareLink, btnCopyShareLink,
+ * tvSms, tvStatus, tvGpsStatus.
+ *
+ * **The live incident page (TEMPORARY, feature/web-share, docs/web-share.md):**
+ * Sync contacts also reads the band's share token; a panic then starts the
+ * page, each tracking update moves it, and a cancel or the end of tracking
+ * ends it ([AlertSender.endShare]). Leaving the screen ends nothing, so the
+ * page shows a band that went quiet. The link is shown with Copy so the page
+ * can be opened by hand; the token is never logged.
  */
 class MockSenderActivity : AppCompatActivity() {
 
@@ -109,6 +118,8 @@ class MockSenderActivity : AppCompatActivity() {
     private lateinit var tvGpsStatus: TextView
     private lateinit var tvContactsSync: TextView
     private lateinit var btnSyncContacts: Button
+    private lateinit var tvShareLink: TextView
+    private lateinit var btnCopyShareLink: Button
     private lateinit var btnTestAlarm: Button
     private lateinit var tvSms: TextView
 
@@ -298,6 +309,9 @@ class MockSenderActivity : AppCompatActivity() {
         btnSyncContacts = findViewById(R.id.btnSyncContacts)
         tvSms = findViewById(R.id.tvSms)
         btnSyncContacts.setOnClickListener { lifecycleScope.launch { syncContacts() } }
+        tvShareLink = findViewById(R.id.tvShareLink)
+        btnCopyShareLink = findViewById(R.id.btnCopyShareLink)
+        btnCopyShareLink.setOnClickListener { copyShareLink() }
         btnTestAlarm = findViewById(R.id.btnTestAlarm)
         btnTestAlarm.setOnClickListener { toggleTestAlarm() }
         renderContacts()
@@ -355,6 +369,34 @@ class MockSenderActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(this, R.string.mock_sender_band_id_copied, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /**
+     * TEMPORARY (feature/web-share): the tracking link on the clipboard,
+     * marked sensitive so Android 13 and later do not show it in the copy
+     * preview. Never logged.
+     */
+    private fun copyShareLink() {
+        val token = alertSender.shareToken() ?: return
+        val clip = ClipData.newPlainText(getString(R.string.mock_sender_copy_share_link), HostedPages.liveLink(token))
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.mock_sender_share_link_copied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** TEMPORARY (feature/web-share): the page's last write, and the link while there is a token. */
+    private fun renderShare() {
+        val token = alertSender.shareToken()
+        tvShareLink.text = if (token != null) {
+            "${alertSender.shareStatus}\n${HostedPages.liveLink(token)}"
+        } else {
+            alertSender.shareStatus
+        }
+        btnCopyShareLink.isEnabled = token != null
     }
 
     private fun renderBandId(signingIn: Boolean = false) {
@@ -629,7 +671,12 @@ class MockSenderActivity : AppCompatActivity() {
                 btnBand.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 stopTracking()
                 tvTracking.text = getString(R.string.mock_sender_tracking_cancelled)
-                sendAlert(AlertType.CHECKIN)
+                lifecycleScope.launch {
+                    // TEMPORARY (feature/web-share): the page ends with the panic.
+                    alertSender.endShare()
+                    renderShare()
+                    send(AlertType.CHECKIN)
+                }
             }
             Gesture.FIRST_PRESS -> tvStatus.text = getString(R.string.mock_sender_first_press)
             Gesture.SINGLE_PRESS -> tvStatus.text = getString(R.string.mock_sender_single_press)
@@ -667,6 +714,7 @@ class MockSenderActivity : AppCompatActivity() {
         }
         // The first send may be the one that signed the band up.
         renderBandId()
+        renderShare()
         return result
     }
 
@@ -710,8 +758,11 @@ class MockSenderActivity : AppCompatActivity() {
                     .exceptionOrNull()?.let { "the copy could not be read" }
             }
             .onFailure { error -> contactsSyncFailure = error.message ?: "no connection" }
+        // TEMPORARY (feature/web-share): the share token with the contacts, as the band reads both.
+        alertSender.readShareToken()
         btnSyncContacts.isEnabled = true
         renderContacts(logSkipped = true)
+        renderShare()
     }
 
     private fun renderContacts(logSkipped: Boolean = false) {
@@ -737,9 +788,13 @@ class MockSenderActivity : AppCompatActivity() {
         val state = contactsCache.state(alertSender.bandId)
         val recipients = (state as? BandContactsCache.State.Synced)?.recipients.orEmpty()
         val wearerName = (state as? BandContactsCache.State.Synced)?.wearerName
+        // TEMPORARY (feature/web-share): the page shows the same first name as the text.
+        alertSender.shareWearerName = wearerName
         skippedOf(state).forEach { Log.w(SMS_TAG, "contacts copy: $it") }
 
-        val result = PanicSmsSimulation.simulate(recipients, wearerName, point.lat, point.lng)
+        // TEMPORARY (feature/web-share): the text carries the tracking link once the band has a token.
+        val liveLink = alertSender.shareToken()?.let(HostedPages::liveLink)
+        val result = PanicSmsSimulation.simulate(recipients, wearerName, point.lat, point.lng, liveLink)
         result.log.forEach { Log.i(SMS_TAG, it) }
 
         val heading = BandContactsCache.describe(state, System.currentTimeMillis()) +
@@ -769,6 +824,9 @@ class MockSenderActivity : AppCompatActivity() {
                 if (elapsed >= TRACKING_DURATION_MS) {
                     trackingJob = null
                     tvTracking.text = getString(R.string.mock_sender_tracking_done)
+                    // TEMPORARY (feature/web-share): FR-09's 30 minutes end the page's incident too.
+                    alertSender.endShare()
+                    renderShare()
                     return@launch
                 }
 
@@ -785,6 +843,7 @@ class MockSenderActivity : AppCompatActivity() {
 
                 result.onSuccess {
                     sent++
+                    renderShare()
                     val minutesLeft = ((TRACKING_DURATION_MS - elapsed) / 60_000L).toInt()
                     tvTracking.text = getString(R.string.mock_sender_tracking_on, sent, minutesLeft)
                 }.onFailure { error ->

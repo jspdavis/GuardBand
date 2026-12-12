@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  /live#<token>: a GuardBand band's live incident page (feature/web-share,
+  2026-12-12). The band texts this link to its wearer's emergency contacts on
+  a panic; the wearer can share it from the app. No app, no sign-in.
+
+  The token is in the fragment, so it never reaches Hosting, its logs or any
+  Referer. The page reads shares/{token} from the Realtime Database over the
+  REST streaming API (config.js), and shows a position only while the band's
+  incident is active (state.js). Read only: no inputs, nothing stored,
+  nothing logged. Contract: docs/web-share.md.
+
+  Headers (hosting/firebase.json): no-store, noindex, no-referrer, a CSP that
+  allows scripts and styles from this site only, the database, and
+  OpenStreetMap's tiles (which get strict-origin, as OSM's policy requires).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!--
+    The header's CSP (hosting/firebase.json) again, so it holds even where the
+    header is missing (the local Hosting emulator applies no headers). Its one
+    extra, http://127.0.0.1:9000, is the local Database Emulator; in
+    production the header applies as well and both must allow a request, so
+    the stricter header wins. frame-ancestors only works as a header.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src https://*.firebasedatabase.app http://127.0.0.1:9000; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#4E8B38">
+  <link rel="icon" href="data:,">
+  <title>GuardBand live location</title>
+  <link rel="stylesheet" href="/live/vendor/leaflet-1.9.4/leaflet.css">
+  <link rel="stylesheet" href="/live/live.css">
+</head>
+<body class="state-loading">
+
+  <div id="connection" class="connection" role="status" hidden>Connection lost, retrying&hellip;</div>
+
+  <header class="top">
+    <p class="brand">GuardBand</p>
+    <h1 id="name">Live location</h1>
+    <p id="badge" class="badge" role="status" aria-live="polite">Checking&hellip;</p>
+    <p id="note" class="note" hidden></p>
+  </header>
+
+  <section id="mapSection" class="map-section" hidden>
+    <div id="map" class="map" aria-label="Map of the band's position"></div>
+    <button id="center" class="center" type="button" hidden>Center on band</button>
+  </section>
+
+  <section id="details" class="details" hidden>
+    <dl>
+      <div id="rowUpdated"><dt>Last update</dt><dd id="updated"></dd></div>
+      <div id="rowLocated" hidden><dt>Position from</dt><dd id="located"></dd></div>
+      <div id="rowStarted"><dt>Panic started</dt><dd id="started"></dd></div>
+      <div id="rowEnded" hidden><dt>Ended</dt><dd id="ended"></dd></div>
+      <div id="rowBattery" hidden><dt>Band battery</dt><dd id="battery"></dd></div>
+      <div id="rowAccuracy" hidden><dt>Accuracy</dt><dd id="accuracy"></dd></div>
+    </dl>
+  </section>
+
+  <section id="empty" class="empty" hidden>
+    <p id="emptyText"></p>
+  </section>
+
+  <footer class="foot">
+    <p>
+      This page shows a GuardBand wearer's location only while their panic is
+      active. In an emergency, call <strong>911</strong>.
+    </p>
+    <button id="refresh" class="refresh" type="button">Refresh</button>
+  </footer>
+
+  <script src="/live/vendor/leaflet-1.9.4/leaflet.js"></script>
+  <script type="module" src="/live/live.js"></script>
+  <noscript><p class="noscript">This page needs JavaScript to show the live location.</p></noscript>
+</body>
+</html>

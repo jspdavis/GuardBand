@@ -1,0 +1,60 @@
+{
+  "//": [
+    "LOCAL TEST ONLY for the live incident page (feature/web-share,",
+    "docs/web-share.md). Never deploy from this folder: hosting/firebase.json",
+    "is the real config.",
+    "",
+    "Serves hosting/public with the Hosting emulator on 127.0.0.1:5000 and",
+    "runs the Database Emulator on 9000. The /live headers are a copy of",
+    "hosting/firebase.json's, with one difference: connect-src also allows",
+    "http://127.0.0.1:9000, which live/config.js reads when the page is served",
+    "from 127.0.0.1. Keep the rest in step with hosting/firebase.json.",
+    "",
+    "Run (from tools/web-share, with JAVA_HOME unset):",
+    "  firebase emulators:start --only hosting,database --project demo-guardband",
+    "then, in a second terminal:  node feed.mjs live 60",
+    "and open the link it prints."
+  ],
+  "emulators": {
+    "database": { "port": 9000 },
+    "hosting": { "port": 5000 },
+    "ui": { "enabled": false }
+  },
+  "hosting": {
+    "public": "../../hosting/public",
+    "ignore": ["firebase.json", "**/node_modules/**"],
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "headers": [
+      {
+        "source": "/live",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src https://*.firebasedatabase.app http://127.0.0.1:9000; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+          { "key": "Permissions-Policy", "value": "geolocation=(), camera=(), microphone=()" }
+        ]
+      },
+      {
+        "source": "/live/*.@(js|css)",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      },
+      {
+        "source": "/live/vendor/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=86400" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      }
+    ]
+  }
+}

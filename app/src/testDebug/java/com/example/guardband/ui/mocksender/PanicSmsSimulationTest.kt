@@ -85,4 +85,17 @@ class PanicSmsSimulationTest {
         assertEquals("+63917•••4567", PanicSmsSimulation.mask("+639171234567"))
         assertEquals("•••", PanicSmsSimulation.mask("12345"))
     }
+
+    /** The tracking link holds the share token, a credential: on screen, never in the log. */
+    @Test
+    fun `the log never holds the tracking link`() {
+        val live = "https://guardband-aae65.web.app/live#AbCdEfGhIjKlMnOpQrSt_-"
+        val result = PanicSmsSimulation.simulate(recipients, "Ana", lat, lng, live)
+        assertTrue(result.screen[0].contains(live))
+        for (line in result.log) {
+            assertFalse(line, line.contains("AbCdEfGhIjKlMnOpQrSt_-"))
+            assertFalse(line, line.contains("guardband-aae65"))
+            assertTrue(line, line.contains(PanicSmsSimulation.LOG_LIVE_LINK))
+        }
+    }
 }

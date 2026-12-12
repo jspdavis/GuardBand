@@ -24,6 +24,7 @@
 - [ ] Phone A: Safety → Contacts → Add manually, a PH mobile (09…) -> contact card appears, saved as +639…
 - [ ] Phone A: add contacts up to 3 -> "3 of 3 contacts. Remove one to add another." and no more can be added
 - [ ] Phone A: hold a contact → delete it -> card disappears
+- [ ] Phone A: Safety → Contacts -> "Live tracking link" card with Share and Copy; Phone B (guardian) has no such card
 
 ## 3. Everyday use
 
@@ -40,9 +41,10 @@ Before this group: Phone B swiped out of recents (not force-stopped) and locked.
 
 - [ ] [S] Mock Sender: hold the band button 1.5 s -> Phone B (locked, app closed) rings a looping alarm and shows "Panic alert from <name>" within seconds
 - [ ] [S] Both phones' Track -> face in a red ring, stub "Panic · now", position updating every few seconds
+- [ ] Mock Sender's simulated text has the live link and a Maps link; open the live link in a browser (not signed in) -> map with the wearer's first name and a moving position
 - [ ] [S] Phone B: tap **Acknowledge** on the notification, without unlocking -> alarm stops at once
 - [ ] [S] Both phones' Track -> amber ring with a check badge, "Acknowledged · Last seen …"; stub "Acknowledged by <name>"
-- [ ] Mock Sender: hold 5 s -> panic cancelled, tracking stops, a check-in is sent
+- [ ] Mock Sender: hold 5 s -> panic cancelled, tracking stops, a check-in is sent; live page shows "Incident ended" and no position
 - [ ] Phone B: new panic, then tap the notification → Track incident -> app opens on the wearer's band; opening the incident stops the alarm
 - [ ] [S] New panic; leave Phone B alone. Phone A: Track sheet → panic row → Mark as Resolved -> Phone B's alarm stops; stub "Resolved"; pin no longer red
 - [ ] Phone A: Safety → hold Phone B → Remove primary status, then new panic -> Phone B gets a normal "Panic alert from <name>" (one buzz), **no** alarm

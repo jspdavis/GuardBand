@@ -41,6 +41,18 @@ internal object HostedPages {
      */
     fun joinLink(code: String): String = joinUrl(BuildConfig.HOSTING_HOST, BuildConfig.JOIN_PATH, code)
 
+    /**
+     * A band's tracking link (feature/web-share, docs/web-share.md): its live
+     * incident page, with the share token in the fragment. The fragment is
+     * never sent to a server, so the token reaches no log and no Referer.
+     * **The token is a credential**: the link goes to the screen, the
+     * clipboard and the share sheet, never to Logcat.
+     */
+    fun liveLink(token: String): String = liveUrl(BuildConfig.HOSTING_HOST, BuildConfig.LIVE_PATH, token)
+
+    /** [url] plus `#<token>`; pure, for the tests. A token is base64url only, so it needs no escaping. */
+    fun liveUrl(host: String, path: String, token: String): String = "${url(host, path)}#$token"
+
     /** [url] plus `?c=<code>`; pure, for the tests. The code is [A-Z2-9] only, so it needs no escaping. */
     fun joinUrl(host: String, path: String, code: String): String = "${url(host, path)}?c=$code"
 

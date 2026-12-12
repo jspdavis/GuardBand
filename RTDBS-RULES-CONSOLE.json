@@ -216,6 +216,11 @@
           "$other": {
             ".validate": false
           }
+        },
+        "shareToken": {
+          ".read": "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid && (!data.exists() || (!newData.exists() && root.child('users').child(auth.uid).child('deletion_pending').val() === true))",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{22}$/)"
         }
       }
     },
@@ -376,6 +381,69 @@
             ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((newData.exists() && (auth.uid === $uid || newData.parent().parent().parent().parent().child('circles').child($circleId).child('ownerUid').val() === auth.uid) && newData.parent().parent().parent().parent().child('circles').child($circleId).child('members').child($uid).exists() && newData.parent().parent().parent().parent().child('circles').child($circleId).child('bandId').val() === $deviceId) || (!newData.exists() && (auth.uid === $uid || root.child('circles').child($circleId).child('ownerUid').val() === auth.uid || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)))",
             ".validate": "newData.val() === true"
           }
+        }
+      }
+    },
+    "shares": {
+      "$token": {
+        ".read": "data.child('updatedAt').val() > now - 7200000",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('devices').child(auth.uid).child('shareToken').val() === $token",
+        ".validate": "$token.matches(/^[A-Za-z0-9_-]{22}$/) && newData.hasChildren(['schemaVersion','status','startedAt','updatedAt']) && (newData.child('status').val() === 'ACTIVE' || !(newData.hasChild('lat') || newData.hasChild('lng') || newData.hasChild('accuracyMeters') || newData.hasChild('locatedAt') || newData.hasChild('trail')))",
+        "schemaVersion": {
+          ".validate": "newData.val() === '1.0'"
+        },
+        "status": {
+          ".validate": "newData.val() === 'ACTIVE' || newData.val() === 'ENDED'"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "startedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "updatedAt": {
+          ".validate": "newData.val() === now"
+        },
+        "endedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "locatedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "lat": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "lng": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "accuracyMeters": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "battery": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "sequenceId": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "trail": {
+          "$i": {
+            ".validate": "$i.matches(/^([0-9]|[1-5][0-9])$/) && newData.hasChildren(['lat','lng','t'])",
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "t": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

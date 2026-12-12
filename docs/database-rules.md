@@ -73,6 +73,8 @@ never the retired `guardband-001`. "Owner" means the account whose uid is in
 | `devices/{band}/history/{sequenceId}` | `.observeAlertHistory` (`orderByKey().limitToLast(100)`, or unbounded for the inbox): Track's sheet, Alert history, the Check-in status, the Device tab, the inbox, the alert watch; `.observeIncident` (`startAt` + `limitToFirst(400)`); Mock Sender `GET history.json?shallow=true` (its next sequence id) | **the band**: `PUT history/{n}.json`, first. The whole node deleted by `.wipeOwnBandReports` | read as for `latest` (`history` has its own `.read`). Append-only: an entry is written once, by the band. The node is deleted only by the owner under the marker | every alert screen; Mock Sender |
 | `devices/{band}/command` | **nobody in the app** | **nobody in the app** | the owner writes, the band reads | (LED test node) |
 | `devices/{band}/contacts` `{ updatedAt, wearerName?, list?: { "0".."2": { name, phone } } }` (2026-12-09, §12.1) | **the band**: Mock Sender (debug) and, later, the firmware, which texts these on a panic | the owner's app, whole node: every contact change (with the private copy, one update); `FirebaseBandRepository.claimBand` (the new band's copy, and the old band's removed, in the claim's update); deleted by `.wipeOwnBandReports` (Delete account, step 4) | read by the band and its owner only (no viewers). Written by the owner only, never anonymous, so never by the band; deletable by the owner at any time. Keys `0`-`2` only, `phone` `+639` and nine digits, `name` 1-100, `wearerName` 1-40, `updatedAt` the server's now, nothing else | Safety tab, onboarding, pairing, Delete account; Mock Sender (debug) |
+| `devices/{band}/shareToken` (web share, §18) | `FirebaseShareTokenRepository.ensureShareToken` (the owner); **the band** with its contacts (Mock Sender `readShareToken`, later the firmware) | the owner's app, **once**: after a claim (`claimBand`, on its own write), at the open Home gate, or from the Safety tab's card; deleted by `.wipeOwnBandReports` (Delete account, its own write, before the wipe) | read by the band and its owner only. Written by the owner, never anonymous, write-once; deleted only under the deletion marker. 22 characters of base64url | Safety → Contacts (Live tracking link), pairing, Delete account; Mock Sender (debug) |
+| `shares/{token}` (web share, §18) | **anyone holding the token, unsigned**: the hosted page `/live` (REST stream, or a `GET` every 5 s) | **the band**: Mock Sender `AlertSender` (PUT on a panic, PATCH per tracking update, PATCH to end), later the firmware ([web-share.md](web-share.md) §5) | read while `updatedAt` is under 2 h old; `shares` itself is never readable. Written only by the anonymous band whose `shareToken` it is; `updatedAt` the server's now; an ENDED share holds no position | `/live` (Hosting); Mock Sender (debug) |
 | `incidentStatus/{band}/{sequenceId}` `{ status, updatedAt, by? }` | `.observeStatuses` and `.observePanicRecords` (live): `AlertViewModel`, `IncidentViewModel`, `NotificationsViewModel`, the alert watch's panic alarm (`AlertWatchService`) | `.updateStatus` (`setValue`, with `by` the session's uid since Batch C1): the status menu in Alert history and the Incident view. Each entry deleted by `FirebaseBandRepository.removeOwnBandRecords` (Delete account, step 2) | the owner and viewers read and write, never anonymous; `ACTIVE`, `ACKNOWLEDGED` or `RESOLVED`; `by`, when present, the writer's own uid (§15) | Alert history, Incident view, inbox |
 | `incidentAcks/{band}/{sequenceId}/{uid}` `{ at }` (Batch C1) | `.observePanicRecords` (live, with the statuses): the same four readers | `FirebaseAlertRepository.acknowledgePanic` (`at` the server's time): the Incident view's Acknowledge, the status menu's Acknowledge, and the panic alarm's Acknowledge action (`PanicAckReceiver`). Deleted, best effort, after a leave or a removal (`FirebaseCircleRepository`, which Delete account's leave goes through), and every entry by `.removeOwnBandRecords` | read like `incidentStatus`; written only by the guardian it names, while a viewer, and only for a `PANIC` in `history`; deleted entry by entry by that guardian or the owner (§15) | Incident view, Alert history, Track's signal stub, the alarm notification |
 
@@ -1385,3 +1387,107 @@ every copy, and the member record intact after. **461 of 461** on
 ### 17.3 What older builds lose
 
 Nothing: they never write `displayName`, and they ignore it when reading.
+
+## 18. The live incident page (`feature/web-share`, 2026-12-12)
+
+**Published by James from the Console and confirmed on 2026-12-12** (the
+stripped file of this branch; not diffed by an agent). Until it is published, the
+token write is refused (quietly: pairing, the Home gate and Delete account
+carry on, and the Safety tab's card says it couldn't load the link), the
+band cannot write its share, and the page reads nothing. Nothing else
+changes. The contract is [web-share.md](web-share.md).
+
+### 18.1 What changed
+
+Two additions, nothing else touched:
+
+```jsonc
+// devices/$deviceId: a new child, beside contacts
+"shareToken": {
+  ".read":  "auth != null && (auth.uid === $deviceId || root.child('devices').child($deviceId).child('ownerUid').val() === auth.uid)",
+  ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && newData.parent().child('ownerUid').val() === auth.uid && (!data.exists() || (!newData.exists() && root.child('users').child(auth.uid).child('deletion_pending').val() === true))",
+  ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{22}$/)"
+}
+
+// top level: no .read or .write on "shares", so tokens cannot be listed
+"shares": {
+  "$token": {
+    ".read":  "data.child('updatedAt').val() > now - 7200000",
+    ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('devices').child(auth.uid).child('shareToken').val() === $token",
+    ".validate": "$token.matches(/^[A-Za-z0-9_-]{22}$/) && newData.hasChildren(['schemaVersion','status','startedAt','updatedAt']) && (newData.child('status').val() === 'ACTIVE' || !(newData.hasChild('lat') || newData.hasChild('lng') || newData.hasChild('accuracyMeters') || newData.hasChild('locatedAt') || newData.hasChild('trail')))",
+    // schemaVersion '1.0'; status ACTIVE | ENDED; name 1-40; startedAt, endedAt,
+    // locatedAt <= now; updatedAt === now; lat, lng in range; accuracyMeters
+    // 0-100000; battery 0-100; sequenceId >= 0; trail/$i: slot 0-59 with
+    // {lat, lng, t}, nothing else; $other refused (the whole text is in RTDBS-RULES.md)
+  }
+}
+```
+
+- **`shareToken` is checked from `newData.parent()`**, so a pairing write
+  that sets `ownerUid` and the token together would pass (a case proves
+  it). The app does not do that: it writes the token **on its own** after
+  the claim, so this ruleset not being published can never fail a pairing.
+  The same goes for Delete account: the token's deletion is its own write,
+  before the band wipe.
+- **Write-once** (`!data.exists()`): the app reads first, writes only when
+  absent, and reads again on a refusal (another phone of the account won
+  the race). No transaction, because a transaction's no-op commit rewrites
+  the value, which write-once refuses.
+- **The read is public but time-limited by the server.** An absent node and
+  one last written over 2 hours ago both answer 401, so the page cannot tell
+  an expired token from an unknown one, and neither can anyone else.
+- **Only the band writes the share**, as itself (anonymous, its uid the band
+  id), and only under the token its own `devices/{uid}/shareToken` holds.
+  The owner's account cannot write or delete it: the rules cannot map a
+  token back to its band without a reverse index, which was decided against
+  ([web-share.md](web-share.md) §11).
+- **`updatedAt === now`** makes the band write the server's time
+  (`{".sv":"timestamp"}`), which is what makes the 2-hour expiry hold
+  whatever the band's clock says.
+- **The `$token`-level `.validate` runs on partial PATCHes too**, against
+  the merged node, so an ENDED share can never be left holding a position,
+  and a PATCH into a share that does not exist is refused (it has no
+  `startedAt`).
+
+### 18.2 Two behaviours proved before relying on them
+
+Both on the Database Emulator, through the REST API the band uses:
+
+1. **`{".sv":"timestamp"}` resolves inside a multi-path PATCH** and passes
+   `updatedAt === now`. (Without it, every tracking update would have to be
+   a full PUT, with the band holding the trail.)
+2. **The `$token`-level `.validate` runs on a partial PATCH.** Refused:
+   ENDED by PATCH while the position stays (2a); a position PATCHed into an
+   ENDED share (2b); a trail point PATCHed into an ENDED share (2c).
+
+### 18.3 New emulator cases (55)
+
+- **The token (14):** wrong length and a character outside base64url
+  refused; the band and a stranger refused; the owner writes it; the owner's
+  overwrite and its deletion without the marker refused; the band and the
+  owner read it, a guardian, another band and unsigned do not; the pairing
+  write with `ownerUid` and the token in one commit; the token from such a
+  write is write-once too.
+- **The share (39):** unsigned, the owner's account, another band and the
+  band under another token refused; a stale `updatedAt`, a future
+  `startedAt`, an unknown status, a field outside the contract (`deviceId`),
+  a 41-character name, a latitude out of range, a battery over 100, trail
+  slot 60, a trail point with an extra field, a missing `startedAt`, an
+  ENDED share with a position and a key that is not a token, all refused;
+  the band's start (PUT, server times); an unsigned read; nobody can list
+  `shares` (unsigned or the band); an unknown token reads as a refusal; the
+  tracking PATCH with server times (proof 1) keeping the rest; a stale or
+  out-of-ring PATCH refused; a report with no fix; the stream delivers the
+  PATCH to an unsigned reader; proofs 2a, 2b, 2c; the end; the next panic's
+  PUT over an ended share; over 2 hours refused, just under read; the band
+  deletes its share; a deleted share reads as a refusal.
+- **Delete account (2):** with the marker the owner removes the token, and
+  the band can no longer write its share.
+
+**516 of 516** on 2026-12-12.
+
+### 18.4 What older builds lose
+
+Nothing: they never read or write either path. A build of this branch
+against a Console without §18 loses only the link: the card shows "Couldn't
+load your tracking link." and the band sends the text without it.

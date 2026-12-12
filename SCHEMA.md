@@ -49,6 +49,14 @@ There is no separate check-in node or payload.
   100 raw entries). `latest` alone cannot answer it, because every later
   payload, tracking updates included, overwrites that node.
 
+## Live incident page (`shares/{token}`)
+
+During a panic the band also writes a small mirror of the incident to
+`/shares/{token}`, which the hosted page `/live` reads. It is a separate
+contract with its own `schemaVersion` ("1.0"), not this payload, and it
+never changes the writes above: it comes after them. Schema, endpoints,
+example bodies, timing and retry rules: [docs/web-share.md](docs/web-share.md).
+
 ## Receiver validation requirements
 
 - Reject (400) if any required top-level field is missing: schemaVersion,

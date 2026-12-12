@@ -923,5 +923,123 @@ console.log('\n# display names: users/$uid/displayName (2026-12-12)');
     JSON.parse(r.text)?.role === 'guardian' && JSON.parse(r.text)?.displayName === undefined, r.text.slice(0, 160));
 }
 
+// ── The live incident page (feature/web-share, 2026-12-12) ──────────────────
+// wearerS owns bandS0001; guardG may read it (deviceViewers). T is its token,
+// T2 another band's. docs/database-rules.md §18, docs/web-share.md.
+console.log('\n# web share: devices/{band}/shareToken');
+{
+  const SW = token('wearerS');
+  const BS = token('bandS0001', 'anonymous');
+  const BS2 = token('bandS0002', 'anonymous');
+  const T = 'AbCdEfGhIjKlMnOpQrSt_-';
+  const T2 = 'ZyXwVuTsRqPoNmLkJiHg-_';
+  await ownerSet('devices/bandS0001/ownerUid', 'wearerS');
+  await ownerSet('deviceViewers/bandS0001/guardG/bandS0001', true);
+  await ownerSet('devices/bandS0002/ownerUid', 'wearerW2');
+  await ownerSet('devices/bandS0002/shareToken', T2);
+
+  await deny('a token of the wrong length', 'PUT', 'devices/bandS0001/shareToken', 'short', SW);
+  await deny('a token with a character outside base64url', 'PUT', 'devices/bandS0001/shareToken', 'AbCdEfGhIjKlMnOpQrSt+/', SW);
+  await deny('the band writes its own token', 'PUT', 'devices/bandS0001/shareToken', T, BS);
+  await deny('a stranger writes the token', 'PUT', 'devices/bandS0001/shareToken', T, U.S);
+  await allow('the owner writes the token', 'PUT', 'devices/bandS0001/shareToken', T, SW);
+  await deny('the owner overwrites it (write-once)', 'PUT', 'devices/bandS0001/shareToken', T2, SW);
+  await deny('the owner deletes it without the deletion marker', 'DELETE', 'devices/bandS0001/shareToken', undefined, SW);
+  await allow('the band reads its token', 'GET', 'devices/bandS0001/shareToken', undefined, BS);
+  await allow('the owner reads the token', 'GET', 'devices/bandS0001/shareToken', undefined, SW);
+  await deny('a guardian of the band cannot read the token', 'GET', 'devices/bandS0001/shareToken', undefined, U.G);
+  await deny('another band cannot read the token', 'GET', 'devices/bandS0001/shareToken', undefined, BS2);
+  await deny('unsigned cannot read the token', 'GET', 'devices/bandS0001/shareToken', undefined, null);
+  await allow('the pairing write: ownerUid and token in one commit', 'PATCH', '', {
+    'devices/bandS0003/ownerUid': 'wearerS', 'devices/bandS0003/shareToken': 'Pairing0Token000000000' }, SW);
+
+  console.log('\n# web share: shares/{token}');
+  const start = {
+    schemaVersion: '1.0', status: 'ACTIVE', name: 'Ana', startedAt: TS, updatedAt: TS,
+    lat: 10.3157, lng: 123.8854, accuracyMeters: 8, locatedAt: TS, battery: 80, sequenceId: 61,
+    trail: { 1: { lat: 10.3157, lng: 123.8854, t: TS } },
+  };
+  await deny('unsigned writes a share', 'PUT', `shares/${T}`, start, null);
+  await deny('the owner (an app account) writes the share', 'PUT', `shares/${T}`, start, SW);
+  await deny('another band writes this band\'s share', 'PUT', `shares/${T}`, start, BS2);
+  await deny('the band writes a share under another token', 'PUT', `shares/${T2}`, start, BS);
+  await deny('a stale updatedAt', 'PUT', `shares/${T}`, { ...start, updatedAt: now() - 60000 }, BS);
+  await deny('a startedAt in the future', 'PUT', `shares/${T}`, { ...start, startedAt: now() + 3600000 }, BS);
+  await deny('an unknown status', 'PUT', `shares/${T}`, { ...start, status: 'PANIC' }, BS);
+  await deny('a field outside the contract (deviceId)', 'PUT', `shares/${T}`, { ...start, deviceId: 'bandS0001' }, BS);
+  await deny('a name of 41 characters', 'PUT', `shares/${T}`, { ...start, name: 'a'.repeat(41) }, BS);
+  await deny('a latitude out of range', 'PUT', `shares/${T}`, { ...start, lat: 91 }, BS);
+  await deny('a battery over 100', 'PUT', `shares/${T}`, { ...start, battery: 101 }, BS);
+  await deny('trail slot 60', 'PUT', `shares/${T}`, { ...start, trail: { 60: { lat: 1, lng: 1, t: TS } } }, BS);
+  await deny('a trail point with an extra field', 'PUT', `shares/${T}`, { ...start, trail: { 1: { lat: 1, lng: 1, t: TS, x: 1 } } }, BS);
+  await deny('missing startedAt', 'PUT', `shares/${T}`, { ...start, startedAt: undefined }, BS);
+  await deny('an ENDED share with a position', 'PUT', `shares/${T}`, { ...start, status: 'ENDED', endedAt: TS }, BS);
+  await deny('a share key that is not a token', 'PUT', 'shares/short', start, BS);
+  await allow('the band starts its share (PUT, server times)', 'PUT', `shares/${T}`, start, BS);
+
+  let r = await call('GET', `shares/${T}`, undefined, null);
+  const read1 = JSON.parse(r.text);
+  check('anyone holding the token reads it, unsigned', r.status === 200 && read1?.lat === 10.3157, r.text.slice(0, 160));
+  check('server times were stored', typeof read1?.updatedAt === 'number' && Math.abs(read1.updatedAt - now()) < 60000);
+  await deny('nobody can list the tokens (unsigned)', 'GET', 'shares', undefined, null, '&shallow=true');
+  await deny('nobody can list the tokens (the band)', 'GET', 'shares', undefined, BS, '&shallow=true');
+  await deny('an unknown token reads as a refusal', 'GET', `shares/${T2}`, undefined, null);
+
+  // A reader on the stream, as the page's EventSource is.
+  const ctl = new AbortController();
+  const live = { text: '' };
+  fetch(`${BASE}/shares/${T}.json?ns=${NS}`, { headers: { Accept: 'text/event-stream' }, signal: ctl.signal })
+    .then(async (res) => { const d = new TextDecoder(); for await (const c of res.body) live.text += d.decode(c, { stream: true }); })
+    .catch(() => {});
+  await sleep(400);
+
+  // PROOF 1: .sv inside a multi-path PATCH (the tracking update).
+  await sleep(5);
+  await allow('a tracking update: multi-path PATCH with server times', 'PATCH', `shares/${T}`, {
+    updatedAt: TS, lat: 10.3160, lng: 123.8860, accuracyMeters: 6, locatedAt: TS, battery: 79, sequenceId: 62,
+    'trail/2': { lat: 10.3160, lng: 123.8860, t: TS } }, BS);
+  r = await call('GET', `shares/${T}`, undefined, null);
+  const read2 = JSON.parse(r.text);
+  check('PROOF 1: .sv resolved inside the multi-path PATCH',
+    typeof read2?.updatedAt === 'number' && read2.updatedAt >= read1.updatedAt && typeof read2?.trail?.['2']?.t === 'number',
+    r.text.slice(0, 200));
+  check('the PATCH kept the rest (startedAt, name, trail slot 1)',
+    read2?.startedAt === read1.startedAt && read2?.name === 'Ana' && read2?.trail?.['1'] !== undefined);
+  await deny('a PATCH with a stale updatedAt', 'PATCH', `shares/${T}`, { updatedAt: 5, battery: 70 }, BS);
+  await deny('a PATCH into trail slot 99', 'PATCH', `shares/${T}`, { updatedAt: TS, 'trail/99': { lat: 1, lng: 1, t: TS } }, BS);
+  await allow('a report with no fix: battery and sequence only', 'PATCH', `shares/${T}`, { updatedAt: TS, battery: 78, sequenceId: 63 }, BS);
+
+  await sleep(300);
+  check('the stream delivered the PATCH to an unsigned reader', live.text.includes('event: patch') && live.text.includes('10.316'), live.text.slice(0, 200));
+  ctl.abort();
+
+  // PROOF 2: the $token-level .validate runs on a partial PATCH.
+  await deny('PROOF 2a: ENDED by PATCH while the position stays', 'PATCH', `shares/${T}`,
+    { status: 'ENDED', endedAt: TS, updatedAt: TS }, BS);
+  await allow('the end: ENDED with every position field removed', 'PATCH', `shares/${T}`, {
+    status: 'ENDED', endedAt: TS, updatedAt: TS, lat: null, lng: null, accuracyMeters: null, locatedAt: null, trail: null }, BS);
+  r = await call('GET', `shares/${T}`, undefined, null);
+  const ended = JSON.parse(r.text);
+  check('an ended share holds no position', ended?.status === 'ENDED' && ended.lat === undefined && ended.trail === undefined && ended.name === 'Ana', r.text.slice(0, 200));
+  await deny('PROOF 2b: a position PATCHed into an ENDED share', 'PATCH', `shares/${T}`, { updatedAt: TS, lat: 10.3, lng: 123.9 }, BS);
+  await deny('PROOF 2c: a trail point PATCHed into an ENDED share', 'PATCH', `shares/${T}`, { updatedAt: TS, 'trail/3': { lat: 1, lng: 1, t: TS } }, BS);
+  await allow('the next panic overwrites the ended share (PUT)', 'PUT', `shares/${T}`, start, BS);
+
+  // Expiry: 2 hours after the last write, by the server's clock.
+  await ownerSet(`shares/${T}/updatedAt`, now() - 7200000 - 60000);
+  await deny('a share last written over 2 hours ago is refused', 'GET', `shares/${T}`, undefined, null);
+  await ownerSet(`shares/${T}/updatedAt`, now() - 7200000 + 60000);
+  await allow('a share last written just under 2 hours ago is read', 'GET', `shares/${T}`, undefined, null);
+
+  await allow('the band deletes its own share', 'DELETE', `shares/${T}`, undefined, BS);
+  await deny('a share that does not exist reads as a refusal', 'GET', `shares/${T}`, undefined, null);
+
+  // Delete account: the token goes under the marker, and with it the band's right to write.
+  await ownerSet('users/wearerS/deletion_pending', true);
+  await allow('the owner removes the token under the deletion marker', 'DELETE', 'devices/bandS0001/shareToken', undefined, SW);
+  await deny('the band can no longer write its share', 'PUT', `shares/${T}`, start, BS);
+  await deny('the token from the pairing write is write-once too', 'PUT', 'devices/bandS0003/shareToken', T, SW);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

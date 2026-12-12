@@ -586,6 +586,13 @@ The Mock Sender shows the cache's state in one line:
 first is a band that has nothing to go on, the second an owner's choice. A
 failed read adds `Last check failed (…): using the copy above.`
 
+**The share token is read with the copy** (feature/web-share, 2026-12-12):
+`GET {databaseURL}/devices/{bandId}/shareToken.json?auth={idToken}`, a
+22-character string or `null`, kept the same way (the Mock Sender in
+SharedPreferences `mock_sender_share`). It is what the band needs for the
+live link in the text and its writes to the live page:
+[web-share.md](web-share.md) §2.
+
 ### 10.3 The message
 
 One text, the same for every recipient (approved 2026-12-09):
@@ -614,8 +621,22 @@ GuardBand alert: Ana pressed their panic button. Location: https://maps.google.c
 GuardBand alert: the wearer of this GuardBand pressed their panic button. Location unavailable (no GPS fix).
 ```
 
+**With the band's share token** (feature/web-share, 2026-12-12, option B)
+the text carries the live page's link first and keeps the Maps link, so it
+still gives a location when the band has SMS but no data:
+
+```
+GuardBand alert: <name> pressed their panic button. Live location: https://guardband-aae65.web.app/live#<token> Map: https://maps.google.com/?q=<lat>,<lng>
+GuardBand alert: <name> pressed their panic button. Live location: https://guardband-aae65.web.app/live#<token> Location unavailable (no GPS fix).
+```
+
+A band with no token sends the text above. [web-share.md](web-share.md) §7.
+
 ### 10.4 Size, and concatenated parts
 
+- With the live link (above) the message takes **two parts**: 174 GSM-7
+  characters with "Ana", 211 with a 40-character name. The rest of this
+  list is about the text without it.
 - With a GSM-7 name, the message is at most **143 characters** (a
   40-character name and a link with two minus signs), inside one 160-character
   SMS. The example with "Ana" is 104.
@@ -642,9 +663,35 @@ masked and the personal parts replaced:
 would send to +63917•••4567, 1 part, GSM-7, 104 units: GuardBand alert: <wearer> pressed their panic button. Location: <location link>
 ```
 
-No name, no full number, no coordinate ever reaches Logcat:
+With a tracking link the line shows `<tracking link>` in its place. No
+name, no full number, no coordinate and no token ever reaches Logcat:
 `PanicSmsSimulationTest` checks it. The firmware's own logs follow the same
 rule.
 
 The recipients come only from the band's copy, never from the account's
 private contacts: that is all a band can read.
+
+### 10.6 The live incident page (temporary, until the firmware does it)
+
+Added 2026-12-12 with `feature/web-share`. The Mock Sender writes the live
+page's mirror, `shares/{token}`, as the firmware will
+([web-share.md](web-share.md) §5 and §6; the bodies are `ShareWire`'s):
+
+- a **panic** starts it (PUT), after the alert's `history` and `latest`
+  writes;
+- each **tracking update** moves it (PATCH);
+- the **5 s cancel** ends it (PATCH, every position field removed) before
+  the CHECKIN, and so does the end of tracking's 30 minutes;
+- **leaving the screen ends nothing**: tracking stops, and the page goes
+  amber, then faded, as it would for a band that lost power.
+
+Under **Sync contacts** the screen shows one line about the page's last
+write ("Tracking link: incident started (#41)", "write failed (HTTP 401)",
+"none on this band yet") and, once the band has a token, the link with
+**Copy tracking link** (the clip is marked sensitive). A mirror write that
+fails is reported there and never fails the alert send. Nothing about the
+`devices/` writes changed.
+
+The token arrives with **Sync contacts**: open the app as the wearer first
+(the Home gate writes it for a paired band), then Sync.
+

@@ -53,7 +53,7 @@ class OnboardingViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val uid = FakeAuthRepository.DEFAULT_USER.id
-    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.6" }
+    private val profiles = FakeUserProfileRepository().apply { recordedConsent[uid] = "1.9" }
     private val circles = FakeCircleRepository(currentUid = uid)
     private val invites = FakePendingInviteStore()
     private val contacts = FakeContactRepository()
@@ -1032,7 +1032,7 @@ class OnboardingViewModelTest {
         assertTrue(contacts.stored.isEmpty())
         assertEquals(
             OnboardingGate.Step.DONE,
-            OnboardingGate.nextStep(ConsentRecord("1.6"), UserRole.WEARER, "bandA")
+            OnboardingGate.nextStep(ConsentRecord("1.9"), UserRole.WEARER, "bandA")
         )
     }
 

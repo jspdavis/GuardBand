@@ -14,7 +14,9 @@
     Contacts: "n of 3 contacts", one card per contact (holding one opens the
     contact dialog: Edit contact, Delete contact), or the empty card; then
     Pick from contacts, Add manually and, for a wearer with a Circle, Add
-    from your Circle with the line saying such a pick is a copy.
+    from your Circle with the line saying such a pick is a copy. Under them,
+    for an account that wears a band, the Live tracking link card
+    (feature/web-share): the link, Share and Copy, or one line and Retry.
 
     Watching: "n circles you're watching", one card per Circle guarded
     (View Map, Leave Circle, and Step down as Primary for a primary
@@ -41,7 +43,11 @@
     progress_contacts, ll_contacts_empty,
     tv_contacts_empty, rv_contacts, btn_contacts_pick, btn_contacts_type,
     btn_contacts_from_circle, tv_contacts_circle_snapshot,
-    tv_contacts_add_blocked.
+    tv_contacts_add_blocked, ll_safety_live_link, tv_safety_live_link_header,
+    tv_safety_live_link_note, tv_safety_live_link_url,
+    ll_safety_live_link_actions, btn_safety_live_link_share,
+    btn_safety_live_link_copy, tv_safety_live_link_failed,
+    btn_safety_live_link_retry.
     The two empty-state pictures are art_safety_pair (no band) and
     art_safety_watching (Watching, none guarded): transparent, so one file
     serves both themes.
@@ -543,6 +549,113 @@
                     android:visibility="gone"
                     tools:text="@string/label_contacts_full"
                     tools:visibility="visible" />
+
+                <!-- Live tracking link (feature/web-share, 2026-12-12): the
+                     page the band publishes during a panic. Only for an
+                     account that wears a band (TrackingLinkViewModel). -->
+                <LinearLayout
+                    android:id="@+id/ll_safety_live_link"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:background="@color/outline"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:id="@+id/tv_safety_live_link_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:layout_marginBottom="@dimen/spacing_sm"
+                        android:accessibilityHeading="true"
+                        android:text="@string/title_safety_live_link"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                        tools:targetApi="28" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_safety_card"
+                        android:orientation="vertical"
+                        android:padding="@dimen/spacing_lg">
+
+                        <TextView
+                            android:id="@+id/tv_safety_live_link_note"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_safety_live_link_note"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+
+                        <TextView
+                            android:id="@+id/tv_safety_live_link_url"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                            android:textColor="@color/text_secondary"
+                            android:visibility="gone"
+                            tools:text="https://guardband-aae65.web.app/live#AbCdEfGhIjKlMnOpQrSt_-"
+                            tools:visibility="visible" />
+
+                        <LinearLayout
+                            android:id="@+id/ll_safety_live_link_actions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_md"
+                            android:orientation="horizontal"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_safety_live_link_share"
+                                style="@style/Widget.GuardBand.Button.Pill"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/input_height"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:layout_weight="1"
+                                android:contentDescription="@string/cd_safety_live_link_share"
+                                android:text="@string/btn_circle_share_code"
+                                app:icon="@drawable/ic_share" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_safety_live_link_copy"
+                                style="@style/Widget.GuardBand.Button.PillLine.Brand"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/input_height"
+                                android:layout_marginStart="@dimen/spacing_xs"
+                                android:layout_weight="1"
+                                android:contentDescription="@string/cd_safety_live_link_copy"
+                                android:text="@string/btn_circle_copy_code"
+                                app:icon="@drawable/ic_copy"
+                                app:iconTint="@color/button_on_tint_state" />
+                        </LinearLayout>
+
+                        <!-- Could not be read: one line and Retry. -->
+                        <TextView
+                            android:id="@+id/tv_safety_live_link_failed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/spacing_sm"
+                            android:text="@string/label_safety_live_link_failed"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_safety_live_link_retry"
+                            style="@style/Widget.GuardBand.Button.TextLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/btn_retry"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Watching: the Circles this account guards, then Join another circle. -->
