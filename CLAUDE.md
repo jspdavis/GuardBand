@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1683 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `fix/ui-fixes` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1683 JVM unit tests on `mvvm-main` (all passing on 2026-12-12, with `feat/stitch-ui` merged), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-11. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16).
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -42,7 +42,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/track-always-pin` | Cut from `mvvm-main` at `8eb41d8` (2026-12-11). Alerts read by type, so tracking no longer pushes a panic out (the `type` index, database-rules.md §16, published); the band's face always on Track at its last known position (red, amber once acknowledged, stale, live; notice 1.7, `CONSENT_VERSION` 1.7, `MINIMUM_VERSION` still 1.6); the low-battery signal stub. Device-tested by James and **merged into `mvvm-main` and pushed on 2026-12-11**. Phase 3 (wearer phone check-ins) has its decisions recorded and is not started. |
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
-| `fix/ui-fixes` | Cut from `mvvm-main` at `ef59596` (2026-12-12). The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
+| `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -913,7 +913,7 @@ on purpose. The card is `clickable` so a tap on it never reaches the
 (`track_root`), which is what saves the sheet's state across a restore.
 Don't remove either.
 
-**The Stitch Track mockups (2026-12-12, `fix/ui-fixes`)** restyle all of
+**The Stitch Track mockups (2026-12-12, `feat/stitch-ui`)** restyle all of
 it: an unanswered panic (`TrackUiState.panicChrome`) turns the top fade,
 the pill's dot and ring, the bell, the round controls, the signal stub and
 the sheet's edge red; a guarded band's card then shows "Panic triggered"
