@@ -1,29 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The account's display name (2026-12-12), opened from the Device tab's
-     "Display name" row. The title and buttons are the dialog's; the counter
-     is the rules' 20-character cap (DisplayNameWritePlan.MAX_LENGTH).
-     View ids: til_display_name, et_display_name.
-     DESIGN: Jul -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+    The account's display name (2026-12-12), opened from the Device tab's
+    Display name row. Stitch device_display_name_dialog (2026-12-12): the
+    title with a close button, one line on what it is for, the labelled
+    field, then Cancel and Save. The counter is the rules' 20-character cap
+    (DisplayNameWritePlan.MAX_LENGTH). DeviceFragment.showDisplayNameEditor
+    binds it.
+
+    View ids: ib_display_name_close, til_display_name, et_display_name,
+    btn_display_name_cancel, btn_display_name_save.
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_card"
     android:orientation="vertical"
-    android:paddingStart="24dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="24dp">
+    android:padding="@dimen/spacing_lg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:text="@string/title_display_name"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            tools:targetApi="28" />
+
+        <ImageButton
+            android:id="@+id/ib_display_name_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="-12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_dialog_close"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_sm"
+        android:text="@string/label_display_name_body"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:labelFor="@id/et_display_name"
+        android:text="@string/hint_display_name"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/til_display_name"
-        style="@style/Widget.GuardBand.TextInputLayout"
+        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="@string/hint_display_name"
+        android:layout_marginTop="@dimen/spacing_xs"
         app:counterEnabled="true"
-        app:counterMaxLength="20">
+        app:counterMaxLength="20"
+        app:placeholderText="@string/hint_display_name_placeholder">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/et_display_name"
+            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:autofillHints="nickname"
@@ -33,4 +83,28 @@
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_display_name_cancel"
+            style="@style/Widget.GuardBand.Button.PillOutlined"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginEnd="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:text="@string/btn_cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_display_name_save"
+            style="@style/Widget.GuardBand.Button.Pill"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/input_height"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:layout_weight="1"
+            android:text="@string/btn_display_name_save" />
+    </LinearLayout>
 </LinearLayout>

@@ -33,13 +33,14 @@ interface BandViewer {
         /**
          * The viewer for this build: a turntable of the frames in
          * [TurntableFrames.FOLDER], which with fewer than two frames is a
-         * still image, and with none the vector placeholder
-         * (`R.drawable.band_placeholder`).
+         * still image, and with none the band's picture (`R.drawable.art_band`,
+         * transparent, so one file serves both themes; onboarding's role step
+         * shows the same picture).
          */
         fun create(context: Context): BandViewer = TurntableBandView(
             context,
             AssetFrameSource(context.assets),
-            checkNotNull(ContextCompat.getDrawable(context, R.drawable.band_placeholder))
+            checkNotNull(ContextCompat.getDrawable(context, R.drawable.art_band))
         )
     }
 }

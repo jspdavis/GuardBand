@@ -478,6 +478,21 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `Track's switcher being open has the host dim the bar, until it closes`() = runTest {
+        agreed("1.6")
+        val opened = open()
+        assertEquals(false, opened.vm.trackSwitcherOpen.value)
+
+        opened.vm.onTrackSwitcherOpened()
+        assertEquals(true, opened.vm.trackSwitcherOpen.value)
+
+        // A tap on the host's dim, or Track closing it: either way, closed.
+        opened.vm.onTrackSwitcherClosed()
+        assertEquals(false, opened.vm.trackSwitcherOpen.value)
+        assertTrue(opened.events.isEmpty())
+    }
+
+    @Test
     fun `View Map on a Watching card chooses that Circle and its band, then shows Track`() = runTest {
         agreed("1.6")
         val circleStore = com.example.guardband.testing.FakeCircleSelectionStore("personal")

@@ -52,7 +52,7 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:text="@string/btn_circle_manage"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd.Track"
                 android:textColor="@color/brand_primary_dark" />
 
         </LinearLayout>
@@ -111,7 +111,7 @@
             android:paddingEnd="8dp"
             android:contentDescription="@string/cd_track_recent_alerts_see_all"
             android:text="@string/btn_track_recent_alerts_see_all"
-            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd.Track"
             android:textColor="@color/brand_primary_dark" />
     </LinearLayout>
 

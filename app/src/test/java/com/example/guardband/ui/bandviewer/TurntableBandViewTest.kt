@@ -48,7 +48,7 @@ class TurntableBandViewTest {
     private fun viewer(frames: Int, broken: Boolean = false) = TurntableBandView(
         context,
         FakeSource(frames, broken),
-        checkNotNull(ContextCompat.getDrawable(context, R.drawable.band_placeholder))
+        checkNotNull(ContextCompat.getDrawable(context, R.drawable.art_band))
     )
 
     /** Lays [view] out at 400 × 300 px inside a [RecordingParent], and draws it once. */

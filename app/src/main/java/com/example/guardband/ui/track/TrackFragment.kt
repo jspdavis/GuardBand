@@ -106,7 +106,9 @@ import org.osmdroid.views.overlay.Overlay
  * unanswered panic ([TrackUiState.panicChrome]) the top fade, the pill's
  * dot and ring, the bell, the round controls, the signal stub and the
  * sheet's edge turn red ([renderPanicChrome]). The switcher is a sheet from
- * the top over a dim ([showSwitcher]), not a dropdown.
+ * the top over a dim ([showSwitcher]), not a dropdown. The dim cannot reach
+ * the host's bottom bar, so [HomeViewModel.trackSwitcherOpen] has the host
+ * dim the bar too, and a tap there closes the switcher (2026-12-12).
  *
  * Gear and bell forward to the shared [HomeViewModel], which asks the host to
  * show Settings or Notifications; the sheet's "See all" does the same for the
@@ -534,6 +536,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
                 homeViewModel.alertReminder.collect(::renderAlertReminder)
             }
         }
+        // The host's dim over the bottom bar was tapped: close the switcher.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                homeViewModel.trackSwitcherOpen.collect { open -> if (!open) closeSwitcher() }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 alertViewModel.uiState.collect { state ->
@@ -648,6 +656,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         releaseSwitcherAvatars()
         switcherBack.isEnabled = false
+        // A new view starts with the switcher closed: so must the host's dim.
+        homeViewModel.onTrackSwitcherClosed()
         sheetPeekPx = 0
         appliedPanicChrome = null
         sheetBandId = null
@@ -1803,6 +1813,8 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
         switcherOverlay.isVisible = true
         switcherBack.isEnabled = true
+        // The host dims the bottom bar too (the overlay cannot reach it).
+        homeViewModel.onTrackSwitcherOpened()
     }
 
     /** The chosen row green in a brand ring with a filled radio; the others grey. */
@@ -1843,6 +1855,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         if (!switcherOverlay.isVisible) return
         switcherOverlay.isVisible = false
         releaseSwitcherAvatars()
+        homeViewModel.onTrackSwitcherClosed()
     }
 
     private fun releaseSwitcherAvatars() {

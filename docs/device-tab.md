@@ -1,9 +1,9 @@
 # The Device tab
 
 The third tab of the Home host, in place of the Profile tab since
-2026-10-27. It shows the band (its status, battery, last alert and last
-known position), the account connected to it, a placeholder for pairing,
-and how the band works. It also replaced Settings' "Device information
+2026-10-27. It shows the account, the band (whether it is reporting and its
+battery), the way to pair or switch a band, and the account connected to
+it. Since 2026-12-12 it follows the Stitch `device` mockups (§1a). It also replaced Settings' "Device information
 (Coming soon)" row, which opened this tab from 2026-10-27 until the row was
 removed on 2026-10-28; the bar is the way in.
 
@@ -11,7 +11,7 @@ removed on 2026-10-28; the bar is the way in.
 |---|---|
 | **Branch** | `feature/device-tab`, merged into `mvvm-main` |
 | **Code** | `ui/device/` (`DeviceFragment`, `DeviceViewModel`, `DeviceUiState`), `ui/track/BandReport.kt`, `res/layout/fragment_device.xml` |
-| **Tests** | `DeviceViewModelTest` (27), `BandReportTest` (16), plus `HomeViewModelTest`, `HomeDestinationsTest`, `AlertViewModelTest` additions |
+| **Tests** | `DeviceViewModelTest` (46), `BandReportTest` (16), plus `HomeViewModelTest`, `HomeDestinationsTest`, `AlertViewModelTest` additions |
 | **Related** | [home-host-and-bottom-nav.md](home-host-and-bottom-nav.md), [alert-data.md](alert-data.md), CLAUDE.md "Track and map" |
 
 **Pairing is not part of this.** The tab shows the band the account wears,
@@ -27,12 +27,34 @@ A scrolling column, top to bottom:
 
 | Part | Shows |
 |---|---|
-| **a) Header** | Avatar (Google photo, else initials, else the person icon), display name, email. What the Profile tab showed, made compact. Account information in Settings still holds the rest. |
-| **Band viewer** (2026-10-28) | The band on a turntable: drag to turn it. A still placeholder until the rendered frames exist. Visual only; the tab knows it only as a `BandViewer`. [band-viewer.md](band-viewer.md). |
-| **b) Band card** | "GuardBand" and the band's id; a status chip, **"Reporting"** or **"Last seen 5 min ago"**; battery with the alert rows' battery symbol, orange at 20% or below; the last alert (type in its colour and symbol, "5 min ago", place name); the last known position as a place name. **"No data from the band yet"** when the band has never reported. With no band worn, only **Pair a band** (`btn_device_pair`, since 2026-12-11). No map, no coordinates. |
-| **c) Connected account** | Sign-in method (Email and password, Google, or both); email Verified / Not verified; **"Display name: Ana"** (2026-12-12, in place of the emergency contacts count), which opens its editor; **"Your phone number"**, which opens its own. |
-| **d) Pair a band** | A button **inside the band card, only while no band is worn** (2026-12-11; until then a row under the card, shown to everyone, and the card said "Coming soon"). On `feature/circles-roles` (2026-12-06): opens onboarding's pair step (`OnboardingMode.PAIR`), which claims a band by its id (or, on a debug build, this phone's mock band). The **Connect** dialog it opened from 2026-11-10 (invite codes, watching someone, **My band**) is deleted; Circles replace it ([circles.md](circles.md)). |
-| **e) How the band works** | Three plain lines: panic, double-press check-in, low battery at 20%. DESIGN: Jul. |
+| **Top bar** | "Device" with the bell and the gear on one row, the Safety tab's (2026-12-12). |
+| **a) Header** | Avatar (Google photo, else initials, else the person icon) in a green-tint ring, the **full** name, email. Account information in Settings still holds the rest. |
+| **Band picture** (2026-10-28; 176 dp since 2026-12-12) | A `BandViewer`: the band on a turntable once rendered frames exist; until then `art_band`, the band's transparent picture (one file for both themes, the one onboarding's role step shows). Visual only. [band-viewer.md](band-viewer.md). |
+| **b) Band card** | The watch icon and "GuardBand". **No band worn:** "No band paired yet" and **Pair a band** (`btn_device_pair`). **A band worn:** under the name its last report, **"Last seen 5 min ago"** ("No reports yet" when it never reported, or the read's failure); a **Paired** chip; once it has reported, a strip with a dot and **"Reporting"** (green, under 180 s) or **"Not reporting"** (grey), and the battery with the alert rows' symbol, orange at 20% or below; then **Switch to a new band** (`btn_device_switch`). No map, no coordinates, no place. |
+| **c) Connected account** | Sign-in method (Email and password, Google, or both); email Verified / Not verified, with a **Google** chip when Google is a provider and the email is verified; **Display name** over the name (2026-12-12, in place of the emergency contacts count), which opens its editor; **"Your phone number: ..."**, which opens its own. |
+| **Pair a band / Switch to a new band** | Both open onboarding's pair step (`OnboardingMode.PAIR`), which claims a band by its id (or, on a debug build, this phone's mock band). For an account already wearing a band, that step asks before replacing it (`confirmReplaceBand`): re-pairing ends the old band's Circle. Pair a band was a row under the card until 2026-12-11; the **Connect** dialog it opened from 2026-11-10 is deleted; Circles replace it ([circles.md](circles.md)). |
+
+### 1a. The Stitch mockups (2026-12-12)
+
+The `device`, `device_paired`, `device_display_name_dialog` and
+`device_phone_number_dialog` mockups (each light and dark) replaced the
+placeholder layout. Decisions the user made that day:
+
+- **Dropped with the mockup:** the band id, the last alert, the last known
+  position and the "How the band works" card. (`LastAlert`,
+  `BandCard.lastAlert`, `BandCard.position` and `DeviceViewModel.positionOf`
+  went with them. `BandPosition` stays: Track's profile card uses it.) The
+  how-to lines were shown nowhere else; bring them back from git if wanted.
+- **The mockup's "Connected" and "Synced just now" are not used:** the strip
+  says "Reporting" or "Not reporting" and the line under the name "Last
+  seen ...", by `BandReport`'s rules ("Reporting", never "Online", §3).
+- **The dialogs** are Stitch cards (`bg_dialog_card`, close button, Cancel and
+  Save), as the Safety tab's are. The phone dialog has **no Remove** any
+  more: Save with the field empty removes the number, and the helper says so
+  while a number is stored. Its line under the title is the accurate
+  `label_own_phone_note`, not the mockup's ("...guardians and emergency
+  contacts use to reach you"). The display name keeps its 20-character
+  counter.
 
 ---
 
@@ -45,11 +67,9 @@ that already listen, and makes one one-shot read of its own.
 |---|---|---|
 | Name, email | The session (`AuthRepository.currentUser()`), then `users/{uid}` (`fetchProfile`, one-shot) | As Profile did: the stored record replaces the session's values; a missing record or a failed read keeps them. |
 | Avatar | `BandMarkerFace.of(user, providers)`: `AvatarPhoto.urlFor` + the marker's initials | The same face as the band's marker on Track. Shown by `ui/avatar/AvatarImage`, which gained an initials overlay. Same 288 px photo link, so it shares Coil's cache with the marker. |
-| Band id | `RepositoryProvider.bandRepository` through `BandSelection.ownBandOf` (today `DEFAULT_DEVICE_ID`) | Display only. Which band is read is the repository's wiring, never the ViewModel's (D4). The fixed repository answers at once with no listener. |
+| Paired or not | `RepositoryProvider.bandRepository` through `BandSelection.ownBandOf` | The id itself is not shown since 2026-12-12. Which band is read is the repository's wiring, never the ViewModel's (D4). |
 | Reporting / Last seen | `BandReport` fed `AlertUiState.newestReport` | See §3. "Now" is `AlertUiState.nowMillis`, which `AlertViewModel` moves on every 30 s, so "Last seen" ages with no ticker in this tab. |
 | Battery | `BandReport.battery`, retained across reports without one; orange when `BandReport.isBatteryLow` | Symbol and colour from `AlertFormatting.batteryIcon` / `batteryColor`, the alert rows' own. |
-| Last alert | `AlertUiState.latest` (D2: newest non-tracking), `placeNameFor` | Type label, colour and symbol from `AlertFormatting`; time from `AlertFormatting.relativeTime`. No name yet: "Place name not available", never coordinates. |
-| Last known position | `BandReport.location` + `AlertUiState.placeNames` | §4. |
 | Sign-in method | `AuthRepository.currentUserProviders()` | Both providers read "Email and password, Google". None known: "Unknown". |
 | Verification | `EmailVerification.of(providers, isEmailVerified())` | Google accounts are always Verified, as in Account information. Read from the session once, not reloaded: the verification gate keeps unverified password accounts out of the tabs anyway. |
 | Display name | `users/{uid}/displayName`, read with the profile (`User.displayName`); none shows the first name (`PersonNames.shown`) | Saved through `DisplayNameRepository` with every Circle copy in one write; the stored value comes back as the save's result. See "Display name" below. |
@@ -104,6 +124,10 @@ fed from the window's newest entry. Same rules, two inputs.
 
 ## 4. The last known position, and why it is sometimes not named
 
+> **Not on this tab since 2026-12-12** (the Stitch mockup dropped the
+> line). The rule below lives on as `BandPosition.of`, used by Track's
+> profile card; the Device tab names no place at all now.
+
 **Only an alert's position is ever named, and only with the name the alert
 screens already looked up.** The Privacy Notice says the geocoder is asked
 about "each alert's position… only while you are looking at alerts". A
@@ -120,7 +144,7 @@ and a `CONSENT_VERSION` bump.
 
 The tab makes **no geocoder call of its own**: names come from
 `AlertUiState.placeNames`. If notice wording ever covers tracking
-positions, this is the one function to change: `DeviceViewModel.positionOf`.
+positions, this is the one function to change: `BandPosition.of`.
 
 ---
 
@@ -223,7 +247,7 @@ so no account needed a backfill.
   personal data, which means a notice change first. (The account's own
   display name, 2026-12-12, went through exactly that: notice 1.8 and a
   rule of its own, database-rules.md §17.)
-- Log anything: the state holds an email, a photo link and place names.
+- Log anything: the state holds an email, a phone number and a photo link.
 
 ---
 
@@ -231,46 +255,53 @@ so no account needed a backfill.
 
 With the Mock Sender on a second phone (or the same phone):
 
-- [ ] Fresh install, no band data (empty `history`): the band card reads
-      "No data from the band yet", with no chip, battery or alert, and no
-      Pair a band button.
-- [ ] An account with no band: the band card shows only Pair a band, which
-      opens onboarding's pair step. After pairing, the button is gone.
-- [ ] Send a check-in: within a second or so the chip reads **Reporting**
-      (green), the battery shows the slider's level with its symbol, Last
-      alert shows a green Check-in, "Just now", and a place name a moment
-      later. Last known position shows the same place name.
-- [ ] Hold for a panic and let tracking run: Last alert becomes a red Panic;
-      the position line reads "On the move. See the map on Track."; the chip
-      stays Reporting.
+- [ ] An account with no band: the band card reads "No band paired yet"
+      with **Pair a band**, no chip and no strip; the button opens
+      onboarding's pair step. After pairing, the card shows the Paired chip
+      and **Switch to a new band** instead.
+- [ ] A paired band with no data (empty `history`): "No reports yet" under
+      the name, the Paired chip, no strip.
+- [ ] Send a check-in: within a second or so the line reads "Last seen just
+      now" and the strip shows a green dot, **Reporting**, and the battery
+      at the slider's level with its symbol.
 - [ ] Drop the battery slider to 20% or below: a Low battery alert arrives
-      and the battery level turns orange with the nearly-empty symbol. At 21%
-      or above it is grey again.
+      and the battery turns orange with the nearly-empty symbol. At 21% or
+      above it is green again.
 - [ ] Stop the sender (cancel the panic, or background it). After three
-      minutes the chip changes to **Last seen 3 min ago**, then keeps aging
-      ("4 min ago", ...) without any new data.
+      minutes the dot turns grey and the strip reads **Not reporting**; the
+      line keeps aging ("Last seen 4 min ago", ...) without any new data.
+- [ ] Switch to a new band: onboarding's pair step; claiming a different
+      band asks before replacing the worn one. Cancel there leaves the card
+      as it was.
 - [ ] Turn the connection off, then reopen the app cold: the gate's cover
       first, then (if the read fails) "Couldn't load your band's status."
       With data already on screen, losing the connection keeps it.
 - [ ] Email account: header shows initials on green; Sign-in method "Email
-      and password"; Email "Verified".
-- [ ] Google account: header shows the Google photo (initials first, while
-      it loads, and if offline); Sign-in method "Google"; Email "Verified".
+      and password"; Email "Verified", with no chip.
+- [ ] Google account: header shows the Google photo in its green-tint ring
+      (initials first, while it loads, and if offline); Sign-in method
+      "Google"; Email "Verified" with the **Google** chip.
 - [ ] Display name (2026-12-12): with none chosen the row reads "Display
-      name: <first name>". Tap it, type "Big Al", Save: the row and a
+      name" over the first name. Tap it: a Stitch card (title, close button,
+      one line, the field with its counter, Cancel and Save). Type "Big Al", Save: the row and a
       toast say so. On a guardian's phone the Safety tab's Members row,
       the Watching card, Track's pill, sheet and profile card, the
       notification text and "Big Al is on it" all show it. Tap again and
       clear the field (or type the first name), Save: the first name is
-      back everywhere. The editor has only the field, Cancel and Save
-      (no note, no Use first name: 2026-12-12). Over 20
+      back everywhere. The close button and Cancel change nothing. Over 20
       characters cannot be typed. Offline: "No connection..." and the row
       keeps the old name.
+- [ ] Phone number: the row opens a Stitch card with the flag in the
+      field and the stored number in it. The helper shows the stored form as
+      you type; clear the field and it says Save removes the number; Save
+      does. With no number stored, an empty Save changes nothing.
+- [ ] The band picture: the transparent band, centred, no shadow, in light
+      and dark mode alike.
 - [ ] Settings has no Device information row; Display is followed by
       Changelog with a single divider between them.
 - [ ] The bar shows Track, Contacts and Device (a watch icon); TalkBack reads
       "Device".
-- [ ] Dark mode: every card, the chip, the initials and the battery colours
+- [ ] Dark mode: every card, both chips, the strip, both dialogs, the initials and the battery colours
       read well; switch the theme with the tab open and it comes back on the
       Device tab.
 - [ ] Log Out and sign in as another account: the header, sign-in method

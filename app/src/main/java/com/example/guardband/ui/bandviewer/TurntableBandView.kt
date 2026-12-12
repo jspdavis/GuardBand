@@ -37,6 +37,11 @@ import kotlin.math.min
  * [placeholder] when there are none) that ignores touches. [TurntableMotion]
  * holds the maths; this class draws and handles input.
  *
+ * **With no frames at all, [placeholder] is a picture of its own** (the
+ * band's transparent picture since 2026-12-12, Stitch device): drawn centred
+ * in the whole view, with no ground shadow, because its own transparent
+ * margin would leave it floating above one.
+ *
  * **Frames are decoded lazily, a few at a time.** Only the frame on screen
  * and its neighbours are decoded, on one background thread, into an
  * [LruCache] of [CACHE_FRAMES]. Until the next frame is ready the last one
@@ -203,11 +208,17 @@ internal class TurntableBandView(
         val now = SystemClock.uptimeMillis()
         if (active) motion.step(now, animationsEnabled)
 
+        if (source.count == 0) {
+            placeholder.bounds = centredIn(placeholder.intrinsicWidth, placeholder.intrinsicHeight)
+            placeholder.draw(canvas)
+            return
+        }
+
         drawShadow(canvas)
         val bitmap = frameToDraw()
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, fitCenter(bitmap.width, bitmap.height), bitmapPaint)
-        } else if (source.count == 0 || motion.frameIndex in failed) {
+        } else if (motion.frameIndex in failed) {
             placeholder.bounds = fitCenter(placeholder.intrinsicWidth, placeholder.intrinsicHeight)
             placeholder.draw(canvas)
         }
@@ -238,6 +249,18 @@ internal class TurntableBandView(
     }
 
     /** [width] × [height] scaled to fit [imageBox], centred. Never upscaled past twice. */
+    /** Fits [width] × [height] inside the padded view, centred both ways, never enlarged past [MAX_UPSCALE]. */
+    private fun centredIn(width: Int, height: Int): Rect {
+        val box = Rect(paddingLeft, paddingTop, this.width - paddingRight, this.height - paddingBottom)
+        if (width <= 0 || height <= 0 || box.isEmpty) return box
+        val scale = min(min(box.width().toFloat() / width, box.height().toFloat() / height), MAX_UPSCALE)
+        val w = (width * scale).toInt()
+        val h = (height * scale).toInt()
+        val left = box.centerX() - w / 2
+        val top = box.centerY() - h / 2
+        return Rect(left, top, left + w, top + h)
+    }
+
     private fun fitCenter(width: Int, height: Int): Rect {
         if (width <= 0 || height <= 0 || imageBox.isEmpty) return Rect(imageBox)
         val scale = min(

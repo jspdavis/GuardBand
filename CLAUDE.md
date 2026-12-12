@@ -43,7 +43,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
 | `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 is not deployed yet. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
-| `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). |
+| `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). **Stitch work continues here** (2026-12-12): fast-forwarded to `mvvm-main` at `14b6ff7` for the Device tab mockups, the shared band picture (`art_band`) and Track's 5% larger sheet text; not merged, not pushed. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
 
 Do not port MVVM code into the MVP checkpoint branches, or MVP code into the MVVM branches.
@@ -151,9 +151,11 @@ com/example/guardband/
 │   │                 AlertViewModel is host-scoped and also feeds Track's recent-alerts panel;
 │   │                 panic status chips (incidentStatus/{band}/{seq} since 2026-12-06); Clear history
 │   │                 was removed 2026-12-06
-│   ├── device/         Device tab (the Profile tab until 2026-10-27): account header, band card,
-│   │                 display name (2026-12-12, in place of the contacts count; DisplayNameRepository),
-│   │                 own phone number, Pair a band → onboarding's pair step (OnboardingMode.PAIR).
+│   ├── device/         Device tab (the Profile tab until 2026-10-27; Stitch device mockups 2026-12-12):
+│   │                 account header, band picture, band card (Reporting strip + battery), display
+│   │                 name (2026-12-12, in place of the contacts count; DisplayNameRepository), own
+│   │                 phone number, Pair a band / Switch to a new band → onboarding's pair step
+│   │                 (OnboardingMode.PAIR); both editors are Stitch dialogs.
 │   │                 (The Connect dialog and the watcher classes were deleted 2026-12-06.)
 │   ├── bandviewer/     BandViewer (the interface the Device tab knows) + TurntableBandView: the band
 │   │                 on a turntable of frames from assets/band_turntable/; TurntableMotion (pure maths)
@@ -925,6 +927,13 @@ on purpose. The card is `clickable` so a tap on it never reaches the
 (`track_root`), which is what saves the sheet's state across a restore.
 Don't remove either.
 
+**The switcher's dim reaches the bottom bar (2026-12-12):** the sheet and
+its dim are inside the Track Fragment, which cannot draw over the host's
+bar, so `HomeViewModel.trackSwitcherOpen` has `HomeActivity` show
+`view_home_nav_scrim` (same colour) over the divider and the bar; a tap
+there closes the switcher. Track reports open and close, and closes on
+`onDestroyView` too, so the host's dim never outlives the sheet.
+
 **The Stitch Track mockups (2026-12-12, `feat/stitch-ui`)** restyle all of
 it: an unanswered panic (`TrackUiState.panicChrome`) turns the top fade,
 the pill's dot and ring, the bell, the round controls, the signal stub and
@@ -1055,25 +1064,26 @@ The third tab since 2026-10-27 (`ui/device/`, `home_device`), in place of
 Profile. Four things are easy to break:
 
 - **No listener of its own.** `DeviceFragment` hands `DeviceViewModel` the
-  state of the host-scoped `AlertViewModel` (status, battery and last alert,
-  from `AlertUiState.newestReport` and `latest`) and `ContactsViewModel` (the
+  state of the host-scoped `AlertViewModel` (status and battery, from
+  `AlertUiState.newestReport`) and `ContactsViewModel` (the
   own phone number; the contacts count row was replaced by the display name
   on 2026-12-12). Its only read is the one-shot `fetchProfile`, which also
   gives the display name; its writes are the phone and display name editors. "Now" is
   `AlertUiState.nowMillis`, so it has no ticker either.
-- **No coordinates, and no geocoding of a tracking update.** The last known
-  position is named only when it is an alert's, with the name the alert
-  screens already found (`DeviceViewModel.positionOf`); a tracking position
-  reads "On the move". The Privacy Notice covers the geocoder for alert
-  positions only, so naming a tracking point needs a notice change and a
-  `CONSENT_VERSION` bump first.
+- **No coordinates and no place** (2026-12-12): the Stitch mockup dropped
+  the band id, the last alert, the last known position and "How the band
+  works" (docs/device-tab.md §1a). The strip says **"Reporting" or "Not
+  reporting"**, never the mockup's "Connected" (see "Reporting, not
+  Online"). If a place comes back, it is `BandPosition.of`'s rule: naming a
+  tracking point needs a notice change and a `CONSENT_VERSION` bump first.
 - **It is the account's own band.** `DevicePairing` is `Loading`, `Unpaired`
   or `Paired`, from `RepositoryProvider.bandRepository` through
   `BandSelection.ownBandOf` (the band it *wears*; guarded bands belong to
-  Track). No band means Unpaired: there is no demo band. "Pair a band", a
-  button in the band card shown only while Unpaired (2026-12-11), opens
-  onboarding's pair step (`OnboardingMode.PAIR`); the first account to claim
-  a band id owns it (no proof yet). The id is for display only. No band
+  Track). No band means Unpaired: there is no demo band. "Pair a band"
+  (only while Unpaired) and "Switch to a new band" (only while Paired) both
+  open onboarding's pair step (`OnboardingMode.PAIR`), which asks before
+  replacing a worn band; the first account to claim a band id owns it (no
+  proof yet). The id is not shown (2026-12-12). No band
   nickname: new stored data needs the notice first (the account's own
   display name, 2026-12-12, went through notice 1.8 and a rule).
 - **It ignores another band's data** (2026-12-06): while Track shows a
@@ -1094,7 +1104,9 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
 - **Frames are `app/src/main/assets/band_turntable/band_turn_NNN.webp`,
   counted at run time.** Never hard-code a frame count, and never commit
   stand-in frames as if they were the real ones. Today the folder does not
-  exist and `res/drawable/band_placeholder.xml` shows.
+  exist and `res/drawable-nodpi/art_band.png` shows (2026-12-12: the user's
+  transparent picture, also onboarding's role step; drawn centred with no
+  shadow while there are no frames). The vector placeholder is gone.
 - **No loop, no timer:** redraws come from `postInvalidateOnAnimation` or one
   `postDelayed`, and only between `setActive(true)` and `setActive(false)`,
   which `DeviceFragment` drives from `onResume`/`onPause`/`onHiddenChanged`.

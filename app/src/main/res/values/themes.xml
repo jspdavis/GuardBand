@@ -344,6 +344,25 @@
         <item name="android:textColor">@color/text_secondary</item>
     </style>
 
+    <!-- Track's sheet and the alert rows (2026-12-12): LabelMd and Caption
+         5% larger, to match the Track mockup. Used by the sheet's Manage and
+         See all, and by item_alert (Track's recent alerts, Alert history,
+         the inbox). Change these, not the base styles every Stitch screen
+         shares. -->
+    <style name="TextAppearance.GuardBand.Stitch.LabelMd.Track">
+        <item name="android:textSize">14.7sp</item>
+    </style>
+    <style name="TextAppearance.GuardBand.Stitch.Caption.Track">
+        <item name="android:textSize">12.6sp</item>
+    </style>
+    <!-- An alert row's status chip ("Active", "Acknowledged"): 11sp + 5%;
+         its colours are set in code. -->
+    <style name="TextAppearance.GuardBand.AlertStatusChip" parent="">
+        <item name="fontFamily">@font/inter_medium</item>
+        <item name="android:fontFamily">@font/inter_medium</item>
+        <item name="android:textSize">11.55sp</item>
+    </style>
+
     <!-- The Stitch primary button: a filled pill. Height is button_pill_height
          (or input_height for the dialog's smaller pair), set in the layout;
          insets are zeroed so that height is the button's own. -->
