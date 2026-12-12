@@ -711,7 +711,8 @@ first name, "Panic alert from Ana at 14:05", and a primary guardian's panic
 is an alarm, §17); the public, lock-screen version says only
 "New band alert". Never a person's name, a place or the band id: each band's
 notifications have their own tag, a hash of the id. A tap opens Alert
-history **on the band that alerted**: the band id rides in the tap's immutable
+history **on the band that alerted** (a guarded band's panic: Track on that
+band since 2026-12-12, notifications.md §14): the band id rides in the tap's immutable
 PendingIntent (never in the words), the Home gate writes it to
 `BandSelectionStore` once it opens, and Track switches to the view that has
 that band. A band no view has any more (a Circle since left) is refused and

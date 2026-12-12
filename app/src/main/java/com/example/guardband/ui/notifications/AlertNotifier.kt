@@ -119,7 +119,10 @@ class AlertNotifier(context: Context) {
                 )
         }
 
-        val notification = alertBuilder(channelFor(type), bandId)
+        // A guarded band's panic opens Track on that band (2026-12-12); the
+        // own band's, and every other type, Alert history.
+        val tap = if (type == AlertType.PANIC && guarded) openPanicOnTrack(bandId, alert.sequenceId) else null
+        val notification = alertBuilder(channelFor(type), bandId, tap)
             .setContentTitle(title)
             .setContentText(text)
             .setColor(ContextCompat.getColor(context, AlertFormatting.typeColor(type)))
@@ -165,7 +168,7 @@ class AlertNotifier(context: Context) {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setContentIntent(openIncident(bandId, alert.sequenceId))
+            .setContentIntent(openPanicOnTrack(bandId, alert.sequenceId))
             .addAction(acknowledge)
             .setWhen(BandStatus.parseIsoUtcMillis(alert.timestamp) ?: System.currentTimeMillis())
             .setShowWhen(true)
@@ -224,12 +227,17 @@ class AlertNotifier(context: Context) {
             .setContentIntent(openHome(HomeLaunchTarget.ALERT_NOTIFICATIONS, REQUEST_ALERT_NOTIFICATIONS))
             .build()
 
-    private fun alertBuilder(channelId: String, bandId: String): NotificationCompat.Builder =
+    /** [tap] replaces the default tap, Alert history on [bandId]. */
+    private fun alertBuilder(
+        channelId: String,
+        bandId: String,
+        tap: PendingIntent? = null
+    ): NotificationCompat.Builder =
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(channelId))
-            .setContentIntent(openAlertHistory(bandId))
+            .setContentIntent(tap ?: openAlertHistory(bandId))
             .setAutoCancel(true)
 
     /**
@@ -262,13 +270,18 @@ class AlertNotifier(context: Context) {
         ).build()
     }
 
-    /** A panic's Incident view, through the Home gate. One PendingIntent per panic. */
-    private fun openIncident(bandId: String, sequenceId: Long): PendingIntent =
+    /**
+     * Track on a guarded band's panic, through the Home gate (2026-12-12;
+     * the alarm's tap opened the Incident view before). One PendingIntent
+     * per panic, shared by its alarm and its ordinary notification, which
+     * carry the same band and panic.
+     */
+    private fun openPanicOnTrack(bandId: String, sequenceId: Long): PendingIntent =
         PendingIntent.getActivity(
             context,
             panicRequestCode(bandId, sequenceId),
-            HomeActivity.launchIntent(context, HomeLaunchTarget.INCIDENT, bandId, sequenceId)
-                .setAction(ACTION_OPEN_INCIDENT),
+            HomeActivity.launchIntent(context, HomeLaunchTarget.TRACK_PANIC, bandId, sequenceId)
+                .setAction(ACTION_OPEN_PANIC),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -362,8 +375,8 @@ class AlertNotifier(context: Context) {
         /** Only ever set by this class, on an explicit Intent to the unexported host. */
         const val ACTION_OPEN_ALERT = "com.example.guardband.action.OPEN_ALERT"
 
-        /** An alarm's tap; apart from [ACTION_OPEN_ALERT], so the two never share a PendingIntent. */
-        const val ACTION_OPEN_INCIDENT = "com.example.guardband.action.OPEN_INCIDENT"
+        /** A guarded band's panic's tap; apart from [ACTION_OPEN_ALERT], so the two never share a PendingIntent. */
+        const val ACTION_OPEN_PANIC = "com.example.guardband.action.OPEN_PANIC"
 
         /** One panic's tap and Acknowledge request code. */
         fun panicRequestCode(bandId: String, sequenceId: Long): Int = (bandId to sequenceId).hashCode()

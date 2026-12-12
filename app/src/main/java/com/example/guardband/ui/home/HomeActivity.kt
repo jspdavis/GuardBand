@@ -79,7 +79,8 @@ import kotlinx.coroutines.launch
  * and the status bar is white while it shows. The tabs follow the theme.
  *
  * **Notifications land here** ([launchIntent]): an alert opens Alert history
- * on the band that alerted, the watch's ongoing notification opens Alert
+ * on the band that alerted, a guarded band's panic opens Track on that band
+ * (2026-12-12), the watch's ongoing notification opens Alert
  * notifications over Settings, both through the gate
  * ([HomeViewModel.onLaunchTargetRequested]). Once the gate opens, the alert
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
@@ -288,6 +289,11 @@ class HomeActivity : AppCompatActivity() {
             // A tab: shown with the bar back and its item checked.
             HomeEvent.ShowContacts -> show(HomeDestinations.CONTACTS)
             HomeEvent.ShowTrack -> show(HomeDestinations.TRACK)
+            // A guarded band's panic: Track, unless it is already showing (no
+            // flicker). Any dialog stays open over it with what was typed;
+            // a pushed screen, the Incident view included, gives way.
+            is HomeEvent.ShowPanicOnTrack ->
+                if (currentTag != HomeDestinations.TRACK) show(HomeDestinations.TRACK)
             HomeEvent.ShowAlertHistory -> show(HomeDestinations.ALERT_HISTORY)
             is HomeEvent.ShowIncident -> showIncident(event.panicSequenceId)
 
@@ -334,6 +340,17 @@ class HomeActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.label_settings_alert_notifications_blocked, Toast.LENGTH_LONG).show()
                 }
         }
+    }
+
+    /** Whether the host is on screen, for a panic's jump to Track ([HomeViewModel.onHostStarted]). */
+    override fun onStart() {
+        super.onStart()
+        viewModel.onHostStarted()
+    }
+
+    override fun onStop() {
+        viewModel.onHostStopped()
+        super.onStop()
     }
 
     /**
@@ -474,11 +491,12 @@ class HomeActivity : AppCompatActivity() {
         private const val STATE_CURRENT_TAG = "state_current_tag"
         private const val STATE_LAST_TAB_TAG = "state_last_tab_tag"
         private const val STATE_INCIDENT_RETURN_TAG = "state_incident_return_tag"
-        private const val EXTRA_LAUNCH_TARGET = "com.example.guardband.extra.LAUNCH_TARGET"
+        /** Internal for AlertNotifierTest, which checks where a tap goes. */
+        internal const val EXTRA_LAUNCH_TARGET = "com.example.guardband.extra.LAUNCH_TARGET"
         /** Internal for AlertNotifierTest, which checks which band a tap opens. */
         internal const val EXTRA_LAUNCH_BAND = "com.example.guardband.extra.LAUNCH_BAND"
 
-        /** The panic an alarm's tap opens ([HomeLaunchTarget.INCIDENT]). */
+        /** The panic a guarded band's panic notification opens Track on ([HomeLaunchTarget.TRACK_PANIC]). */
         internal const val EXTRA_LAUNCH_SEQUENCE = "com.example.guardband.extra.LAUNCH_SEQUENCE"
 
         /**
@@ -490,7 +508,7 @@ class HomeActivity : AppCompatActivity() {
          * host is not exported, so only this app's own PendingIntents (all
          * immutable) can deliver it; it is still only a request, honoured
          * only for a band the account already sees. [sequenceId] is the panic
-         * an alarm's tap opens.
+         * a panic notification's tap shows on Track.
          */
         fun launchIntent(
             context: Context,

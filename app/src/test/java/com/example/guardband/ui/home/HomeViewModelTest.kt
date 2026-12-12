@@ -674,27 +674,27 @@ class HomeViewModelTest {
         assertEquals("band-before", bandStore.selected.value)
     }
 
-    // ── A panic alarm's tap (Batch C1) ────────────────────────────────────────
+    // ── A panic notification's tap (Batch C1; Track since 2026-12-12) ─────────
 
     @Test
-    fun `an alarm's tap chooses the band, counts as opening the panic and shows its incident`() = runTest {
+    fun `a panic's tap chooses the band, counts as opening the panic and shows Track`() = runTest {
         agreed("1.6")
         val opened = open()
 
-        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana", 12L)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.TRACK_PANIC, "band-ana", 12L)
         advanceUntilIdle()
 
         assertEquals("band-ana", bandStore.selected.value)
         assertEquals(setOf(com.example.guardband.ui.notifications.PanicKey("band-ana", 12L)), signals.opened.value)
-        assertEquals(listOf<HomeEvent>(HomeEvent.ShowIncident(12L)), opened.events)
+        assertEquals(listOf<HomeEvent>(HomeEvent.ShowPanicOnTrack("band-ana", 12L)), opened.events)
     }
 
     @Test
-    fun `an alarm's tap waits for the gate, and is dropped with it`() = runTest {
+    fun `a panic's tap waits for the gate, and is dropped with it`() = runTest {
         val held = CompletableDeferred<Unit>()
         profiles.readsHeldUntil = held
         val opened = open(settle = false)
-        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana", 12L)
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.TRACK_PANIC, "band-ana", 12L)
 
         held.complete(Unit)
         advanceUntilIdle()
@@ -704,11 +704,11 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `an alarm's tap without its panic opens alert history`() = runTest {
+    fun `a panic's tap without its panic opens alert history`() = runTest {
         agreed("1.6")
         val opened = open()
 
-        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.INCIDENT, "band-ana")
+        opened.vm.onLaunchTargetRequested(HomeLaunchTarget.TRACK_PANIC, "band-ana")
         advanceUntilIdle()
 
         assertEquals(listOf<HomeEvent>(HomeEvent.ShowAlertHistory), opened.events)

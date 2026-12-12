@@ -2,6 +2,7 @@ package com.example.guardband.data.repository
 
 import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.CheckIn
 import com.example.guardband.data.model.PanicRecords
 import com.google.firebase.auth.FirebaseAuth
@@ -121,6 +122,15 @@ class FirebaseAlertRepository(
             }
         }.distinctUntilChanged()
     }
+
+    /**
+     * The newest panic: `orderByChild("type").equalTo("PANIC").limitToLast(1)`,
+     * one child at most, on the `type` index (database-rules.md §16). A
+     * malformed newest panic reads as none, as [AlertParser] skips it.
+     */
+    override fun observeLatestPanic(): Flow<Result<Alert?>> =
+        deviceRef.child(PATH_HISTORY).orderByChild(KEY_TYPE).equalTo(AlertType.PANIC.name).limitToLast(1)
+            .asFlow { snapshot -> Result.success(snapshot.toHistory().alerts.firstOrNull()) }
 
     /**
      * `latest`, then [LatestLocatedFinder] for when it has no location. A

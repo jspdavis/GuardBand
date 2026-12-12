@@ -84,7 +84,9 @@ appears when the phone's lock screen is set to **hide sensitive content**; on
 is kept free of anything sensitive.
 
 **Tap.** Opens `HomeActivity` at Alert history **on the band that alerted**
-(2026-12-06), and the watch's own notification opens the Alert notifications
+(2026-12-06), except a **guarded band's panic**, alarm or ordinary
+notification, which opens **Track on that band** (2026-12-12,
+`HomeLaunchTarget.TRACK_PANIC`, §14), and the watch's own notification opens the Alert notifications
 screen over Settings, so Back lands on Settings. The band id is an extra of
 the tap's PendingIntent, never in the words: `FLAG_IMMUTABLE`, an explicit
 Intent to the unexported host, one PendingIntent per band (the band's request
@@ -131,7 +133,8 @@ high-water mark, the newest `sequenceId` it has handled, per device id.
   one history listener per band with its own high-water mark. It ignores
   the Track switcher's choice. A change of the list restarts the listeners
   (the marks make that harmless); a failed Circles read keeps the last list.
-  A tap opens Alert history on the band that alerted (§2, "Tap").
+  A tap opens Alert history on the band that alerted, or Track on it for a
+  guarded band's panic (§2, "Tap").
 - **Started only from foreground code** (`AlertWatch.start`): the
   switch, and `HomeActivity` once its gate opens, if the switch is on, the
   user is signed in and the phone allows the app's notifications
@@ -222,7 +225,8 @@ a column to fill in, are [`notifications-test-cases.md`](notifications-test-case
    setting and with §6's setting.
 5. Lock screen with "hide sensitive content": only "New alert from your band.
    Unlock to see it." With "show all": the full text, still with no location.
-6. Tap a notification: Home → Alert history. Signed out: Login, not the app.
+6. Tap a notification: Home → Alert history (a guarded band's panic: Track on
+   that band, §14). Signed out: Login, not the app.
 7. Swipe GuardBand from recents with the switch on: does the watch survive?
 8. Reopen the app: old alerts are not posted again.
 9. Clear `devices/guardband-001/history` in the Console (only on purpose),
@@ -291,7 +295,7 @@ alarm.
 
 | Viewer | Ends the alarm (or, for a supporting guardian, the pending state) |
 |---|---|
-| primary | its own Acknowledge; **any primary's** Acknowledge; opening that incident on this phone; a Resolved by the wearer or a primary **as the slots stand when the alarm is decided**; 30 minutes from the panic |
+| primary | its own Acknowledge; **any primary's** Acknowledge; opening that incident, or tapping its notification, on this phone; a Resolved by the wearer or a primary **as the slots stand when the alarm is decided**; 30 minutes from the panic |
 | supporting | its own Acknowledge; anyone's Acknowledge; opening the incident; the same Resolved; 30 minutes |
 
 A supporting guardian's Acknowledge shows "<name> is on it" to everyone but
@@ -308,8 +312,11 @@ marks the panic acknowledged in memory (`PanicAlarmSignals`: the service
 stops the sound and re-posts calmly at once) and writes
 `incidentAcks/{band}/{seq}/{uid}` with the server's time (8 s budget; an
 offline write queues in the SDK and lands later; a refusal changes nothing
-else). Tapping the notification opens the Incident view through the Home
-gate (`HomeLaunchTarget.INCIDENT`), which counts as opening it.
+else). Tapping the notification opens **Track on that band** through the
+Home gate (`HomeLaunchTarget.TRACK_PANIC`, 2026-12-12; it opened the
+Incident view before), which still counts as opening the panic and stops
+the alarm on this phone. The Incident view is a tap away on Track
+("Track incident").
 
 **"<name> is on it"** shows on the Incident view, Alert history's panic rows
 and Track's signal stub: the first acknowledging member's first name,
@@ -391,7 +398,7 @@ dex). Without notification permission only the sound plays.
   an Acknowledge on this phone stops it at once.
 - **Lock-screen actions** are drawn by the phone: some skins may not show
   Acknowledge on a redacted lock-screen notification. Tapping it then opens
-  the incident after unlocking, which also stops the alarm.
+  Track on that band after unlocking, which also stops the alarm.
 
 ## 11. Offered during setup (2026-12-11)
 
@@ -555,3 +562,125 @@ the reminder, and no dialog then or on the next open).
 36. A wearer with no contacts who is primary for someone else: the alert
     card in the contact prompt's place; once alerts are on, the contact
     prompt is back.
+
+## 14. Panic auto-navigation (2026-12-12, `feature/panic-autonav`)
+
+**Why.** A guardian on the Safety or Device tab, or on Track with another
+band selected, heard the alarm but the screen stayed where it was: only
+the alert watch knew a panic had arrived, and it has no way to the screen.
+
+**What happens.** While the app is open, a new panic on a band the account
+**guards** takes it to **Track on that band**, red, from whichever screen of
+the Home host is showing. Primary and supporting guardians alike; the alarm
+is unchanged (primary only). The account's own band never moves its own
+phone: a wearer's screen stays put, as before. A tapped panic notification
+(guarded band, alarm or ordinary) lands in the same place, from a cold
+start, a warm start or the foreground (§2, "Tap").
+
+**How.** `HomeViewModel`, from the open gate on, reads each guarded band's
+newest panic (`AlertRepository.observeLatestPanic`:
+`orderByChild("type").equalTo("PANIC").limitToLast(1)`, on the `type`
+index of database-rules.md §16, so **no rules change**). Check-ins, low
+battery, tracking updates and status changes are not in that query and can
+never move the screen. It does not need the alert watch: it works with the
+switch off, while the app is open. `PanicAutoNav` (pure) decides:
+
+- **The first read** after a listener starts (opening the app, a Circle
+  joined) jumps only for a panic under **5 minutes** old: opening the app
+  from the launcher during a live panic goes to it; an older one never does.
+- **A newer panic** jumps, unless it is over 30 minutes old (the alarm's
+  own end). A band whose history restarted reads like a first read.
+- **Answered panics never jump:** one read of the panic's acknowledgements
+  and statuses first (3 s budget). If it cannot be read, a live arrival
+  still jumps (a panic comes first) and a first-read one does not.
+- **Once per panic** (band + `sequenceId`): a panic jumped to, tapped in a
+  notification or opened in the Incident view on this phone never jumps
+  again, across rotation, a restarted listener and process death
+  (`PanicNavStore`, SharedPreferences `panic_nav`, per account: band ids and
+  panic numbers only, the newest 20). A guardian who navigates away after
+  the jump is not pulled back.
+
+The jump writes the Circle and the band into `CircleSelectionStore` and
+`BandSelectionStore`, the stores the Safety tab's View Map writes: Track's
+one selection follows and its red state with it (no second selection
+state). It closes Track's switcher and sends `HomeEvent.ShowPanicOnTrack`.
+**It does not stop the alarm**: being moved to Track is not answering the
+panic. Tapping the notification does stop it, as opening the incident did.
+
+**Where the guardian is when it arrives.**
+
+- **A tab, Settings, Notifications, Alert history, an Incident view:** Track
+  is shown (an Incident view is removed, as on any other switch). Already on
+  Track: nothing is re-shown, only the band changes if it must.
+- **A dialog** (a contact, the phone number, the display name, a member, the
+  alert offer): Track is switched in underneath and the dialog stays, with
+  what was typed. Closing it shows the red Track.
+- **A screen over the host** (Account information, Delete account included;
+  Alert notifications, Display, About, Changelog; onboarding's pair or join
+  step; the phone's contact picker), **or the app in the background:** not
+  interrupted. The host reports `onStart`/`onStop` (`onHostStarted`,
+  `onHostStopped`); a jump decided while it is hidden waits, and when the
+  host is back it is made only if the panic is still unanswered, under 30
+  minutes old and not opened since. The alarm or notification still says
+  so at once, and tapping it brings the host forward (closing what is above
+  it, as every notification tap does).
+- **Sign-up, consent, the verification gate, onboarding at setup:** the Home
+  host does not exist yet; nothing jumps, and a tap meets the gate and is
+  dropped as before.
+
+**Back.** Track is a tab, and Back on a tab leaves the app, as everywhere in
+the host (there is no back stack by design). Back never returns to the
+panic, and the panic never returns by itself (once per panic).
+
+**Known limitations.**
+
+- **No queue: a later panic wins.** A second wearer's panic moves the
+  guardian to that band, off the first one, even while the first is still
+  unanswered. The first keeps its alarm or notification, and Track shows
+  it red again once its band is picked in the switcher.
+- **Only while the app is open.** With the app closed, a guardian is told
+  only through the alert watch (§10's first point), and a tap on that
+  notification is the way to Track.
+- **Notifications posted by a build before this one** still carry the old
+  `INCIDENT` target, which this build does not know: tapping one opens the
+  app with no target. They go with the next alert.
+- **After process death** a jump that was waiting behind another screen is
+  lost (it was already counted as handled).
+
+**Tests:** `PanicAutoNavTest` (every rule), `PanicNavStoreTest`
+(Robolectric: per account, survives a new store, newest 20),
+`HomeViewModelPanicNavTest` (the jump and the stores, once per panic,
+check-ins and low battery, first read old and fresh, acknowledged or
+resolved, an unreadable answer, process death, opened on this phone, the
+own band, a later panic winning, a second panic on one band, stale, a band
+left, the switcher, hidden and back, a waiting jump answered or gone stale,
+before the gate, the tap's path from a cold start and while a jump waits),
+the tap's cases in `HomeViewModelTest`, and `AlertNotifierTest` (a guarded
+panic and an alarm open Track on their band and panic; the own band's panic
+and other types still open Alert history).
+
+**Device checks** (two phones: A wears the band with the Mock Sender, B
+guards it; add to §7's table when run):
+
+37. B on the Safety tab, panic from A: B jumps to Track, red, on A's band.
+38. B on the Device tab: the same.
+39. B on Track with another Circle selected: Track switches to A's band, red.
+40. B already on Track on A's band: no flicker, no second jump.
+41. B in the background (Home pressed), watch on: the notification's tap
+    opens Track on A's band, red. Reopening from the launcher instead also
+    lands there (the waiting jump).
+42. B swiped from recents, watch on: the same tap, from a cold start.
+43. During the panic, A double-presses (check-in), then holds 5 s (cancel,
+    which sends a check-in), and a guardian resolves: no jump on B for any
+    of them.
+44. After the jump, B goes to the Safety tab: not pulled back for that
+    panic; a new panic from A jumps again.
+45. B rotated during the panic (and the theme changed, which recreates the
+    screen): no second jump.
+46. B primary: jumps and rings. B supporting: jumps, no alarm.
+47. B force-stopped, then opened from the launcher within 5 minutes of an
+    unanswered panic: lands on Track on A's band. After 5 minutes, or once
+    acknowledged: opens where it always does.
+48. B typing in the contact editor when the panic comes: the dialog stays
+    with what was typed; Track is red behind it.
+49. A's own phone: its own panic never moves its screen.
