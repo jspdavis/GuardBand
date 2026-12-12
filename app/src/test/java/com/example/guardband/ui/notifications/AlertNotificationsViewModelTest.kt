@@ -1,7 +1,9 @@
 package com.example.guardband.ui.notifications
 
+import com.example.guardband.testing.FakeAlarmSoundPrefs
 import com.example.guardband.testing.FakeAlertNotificationPrefs
 import com.example.guardband.testing.MainDispatcherRule
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -22,7 +24,8 @@ class AlertNotificationsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val prefs = FakeAlertNotificationPrefs()
-    private val viewModel = AlertNotificationsViewModel(prefs)
+    // Lazy: the ViewModel launches in init, so it must be built after the rule sets Main.
+    private val viewModel by lazy { AlertNotificationsViewModel(prefs, FakeAlarmSoundPrefs(), MutableStateFlow(false)) }
 
     @Test
     fun `alert notifications are off by default`() {

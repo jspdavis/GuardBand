@@ -1264,7 +1264,8 @@ The product is for parents and their children. On this branch:
   PANIC on a guarded band, through the alert watch. `PanicAlertDecider`
   (pure, every row tested) decides; `PanicAlarmReconciler` (pure) latches a
   stopped alarm and caps the sound at 5 minutes; `AlertWatchService.BandAlarm`
-  applies it; `AlarmPlayer` loops the phone's alarm sound on the **alarm
+  applies it; `AlarmPlayer` loops the sound chosen on the phone (the phone's
+  alarm sound by default; see "Alert notifications") on the **alarm
   stream, never touching a volume**; channel `alert_panic_alarm` (high,
   insistent, repeating vibration; private, "New band alert" on the lock
   screen). It stops on Acknowledge (own, or any primary's), on opening the
@@ -1284,7 +1285,7 @@ The product is for parents and their children. On this branch:
   after its leave or removal (3 s read, deletes not awaited) and never block
   it; Delete account's band step deletes every entry it could read.
 - **Debug only:** the Mock Sender's **Test alarm** (`TestAlarm`, 5 s, real
-  channel, nothing sent). The release dex has no trace of it, and the
+  channel, nothing sent; it plays the chosen alarm sound). The release dex has no trace of it, and the
   release manifest still has exactly seven permissions.
 
 ## Alert notifications
@@ -1319,6 +1320,24 @@ pairing and roles.
   silent** (one short vibration, no heads-up), because the wearer may be next
   to the person they fear. Channels cannot be changed after creation; a
   change means a new channel id.
+- **The panic alarm sound (2026-12-12, `feature/alarm-sound`,
+  [docs/notifications.md](docs/notifications.md) §15)** is chosen on the
+  same screen, by everyone: the phone's alarm sound (first, the default) or
+  one of five bundled tones (`AlarmSound`; `res/raw/alarm_*.wav`, generated
+  by `tools/alarm-sounds/generate.py`, own work, CC0; retune loudness
+  there and regenerate). Saved per phone (`AlarmSoundPrefs`, SharedPreferences
+  `alarm_sound`, the sound's stable key, never a resource id), never in
+  Firebase. **A panic is never silent because of it:** an unknown or
+  unreadable choice is the default, and the phone's alarm, ringtone and
+  notification sounds stay behind every tone (`AlarmSoundCandidates`). The
+  alarm reads the choice when it starts, so a ringing alarm never changes.
+  **The preview is `AlarmPlayer` in preview mode** (same stream and
+  attributes), driven by ViewModel state, never an event: 4 s, stopped by
+  `onStop`, another sound or a real alarm (`AlarmPlayback` stops previews
+  before an alarm starts), and refused while one rings. A preview never
+  touches a real alarm. Notification channels and the supporting guardian's
+  sound are untouched; keep it that way (a channel's sound cannot change
+  after creation).
 - **Offered during setup (2026-12-11, docs/notifications.md §11):** after a
   join (every mode) and after a wearer's pairing in the gate mode,
   onboarding asks "Turn on alert notifications?" (`AlertOffer`) unless the

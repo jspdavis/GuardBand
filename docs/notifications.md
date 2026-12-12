@@ -7,12 +7,15 @@ locked. Opt-in, from **Settings → Alert notifications**. Added 2026-10-19 on
 
 Since 2026-12-10 (`feature/single-circle`, Batch C1) a **primary guardian**
 also gets a **panic alarm**: a looping alarm sound and a repeating vibration
-until someone deals with it (§9). Its known limits are §10.
+until someone deals with it (§9). Its known limits are §10. Since
+2026-12-12 (`feature/alarm-sound`) each phone chooses which sound that alarm
+loops, on the same screen (§15).
 
 The code is `ui/notifications/` (`AlertWatchService`, `AlertWatch`,
 `AlertNotifier`, `AlertNotificationDecider`, `AlertNotificationPrefs`, and for
 the alarm `PanicAlertDecider`, `PanicAlarmReconciler`, `AlarmPlayer`,
-`PanicAlarmSignals`, `PanicAckReceiver`), the
+`PanicAlarmSignals`, `PanicAckReceiver`, and for its sound `AlarmSound`,
+`AlarmSoundPrefs`, `AlarmSoundCandidates`, `AlarmPlayback`), the
 switch on its own screen (`AlertNotificationsActivity` + `AlertNotificationsViewModel`,
 opened from the Settings row; it was a switch on the Settings list until
 2026-10-20), and the tap route through the Home host
@@ -175,6 +178,11 @@ playing with the screen off; not yet checked on a device), the vibration is the
 channel's, and `PanicAckReceiver` is an unexported receiver with no
 permission of its own. Checked with `assembleRelease`: still exactly seven.
 
+**The alarm sound picker (2026-12-12, §15) added none either:** the tones
+are bundled raw resources played by the same `MediaPlayer`, the choice is a
+SharedPreferences value, and the preview uses transient audio focus like the
+alarm. No manifest change.
+
 Not added, on purpose: `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`,
 `USE_FULL_SCREEN_INTENT`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE`,
 any location or SMS permission. Below API 26 there are no channels, so the
@@ -260,8 +268,19 @@ the 5-minute cap, upgrade from normal to alarm), `PanicRecordParserTest`,
 in `HomeViewModelTest`, `AlertViewModelTest`, `IncidentViewModelTest` and
 `WatchedBandAlertRepositoryTest`.
 
+**The alarm sound (§15):** `AlarmSoundTest` (the list, the default, the
+fixed keys, unknown keys), `AlarmSoundPrefsTest` (Robolectric: saved,
+replaced, unknown and wrong-type values), `AlarmSoundCandidatesTest` (the
+phone's chain behind every sound), `AlarmPlaybackTest` (a real alarm stops
+previews and blocks new ones), `AlarmPlayerTest` (Robolectric's
+`MediaPlayer`: the saved tone is what plays, the fallback when it cannot
+load, a real alarm stopping a preview, a preview never stopping an alarm)
+and `AlertNotificationsAlarmSoundTest` (the picker's state: selection,
+preview start, stop, switch and timeout, a hidden screen, a real alarm).
+
 **Not covered by tests:** the service itself, `ServiceCompat.startForeground`,
-the permission prompt and the system settings pages, `AlarmPlayer`, the
+the permission prompt and the system settings pages, real audio output and
+audio focus (`AlarmPlayer` runs only against Robolectric's shadow), the
 alarm channel's vibration and `PanicAckReceiver`. They need a device.
 
 ## 9. The panic alarm (primary guardians, 2026-12-10)
@@ -283,8 +302,11 @@ alarm.
   the private text, and an **Acknowledge** action. On a lock screen that
   hides sensitive content it reads "New band alert" and still carries
   Acknowledge (the action names nothing).
-- `AlarmPlayer`: the phone's default alarm sound (else its ringtone, else
-  its notification sound), **looping on the alarm stream**, with transient
+- `AlarmPlayer`: the sound chosen in Settings → Alert notifications (§15),
+  by default the phone's alarm sound; behind every choice the phone's alarm
+  sound, else its ringtone, else its notification sound, so a tone that
+  cannot load never leaves the alarm silent. **Looping on the alarm
+  stream**, with transient
   audio focus. **It never changes a volume**: the alarm stream's own volume
   is what plays. The sound stops after **5 minutes** (`SOUND_CAP_MS`); the
   notification then stays, still ongoing, but no longer insistent.
@@ -326,7 +348,10 @@ guardian who left) reads "A guardian is on it", never a blank.
 **Debug: Test alarm.** The Mock Sender's "Test alarm" plays the alarm and
 posts an insistent notification on the real channel for 5 s, on that one
 phone, sending nothing (`app/src/debug/…/TestAlarm.kt`; not in the release
-dex). Without notification permission only the sound plays.
+dex). Without notification permission only the sound plays. Since
+2026-12-12 it plays the **sound chosen on that phone** (§15), and while it
+plays the picker's previews are blocked like for a real alarm: handy for
+checking a tone on the alarm path.
 
 **Device checks** (add to §7's table when run):
 
@@ -684,3 +709,131 @@ guards it; add to §7's table when run):
 48. B typing in the contact editor when the panic comes: the dialog stays
     with what was typed; Track is red behind it.
 49. A's own phone: its own panic never moves its screen.
+
+## 15. Panic alarm sound (2026-12-12, `feature/alarm-sound`)
+
+**What.** Settings → Alert notifications has a **Panic alarm sound**
+section: which sound a primary guardian's panic alarm (§9) loops on this
+phone. The phone's alarm sound, the sound the alarm always played, is first
+and the default, so nothing changes for anyone who never opens it. Only the
+looping alarm changes: the supporting guardian's ordinary panic
+notification, every notification channel and the 5-minute cap are untouched.
+
+**Who sees it: everyone,** switch on or off. The screen has no role logic,
+and anyone can be made a primary guardian at any time. The help line says
+when it plays: "Plays when you're a primary guardian and a band you guard
+sends a panic."
+
+**Stored on the phone only.** `AlarmSoundPrefs`, SharedPreferences
+`alarm_sound`, key `choice`, value the sound's stable key
+(`phone_default`, `siren`, `pulse`, `two_tone`, `chime`, `buzzer`), never a
+resource id, which changes between builds. Per phone, not per account, like
+the theme, so it survives a sign-out. Never in Firebase: no node, no rules
+change, and nothing about a person, so no notice change.
+
+**Never silent because of it.** Nothing saved, an unknown key (a renamed
+or removed sound) or a value of the wrong type reads as the default
+(`AlarmSound.fromKey`). The real alarm reads the choice each time it starts,
+so a new choice applies to the **next** alarm and never to one already
+ringing. Whatever is chosen, `AlarmSoundCandidates` puts the phone's alarm
+sound, ringtone and notification sound behind it, the chain the alarm used
+before, so a bundled tone that fails to load still rings.
+
+**The preview.** A row tap selects the sound, saves it and plays it; the
+play/stop button plays it without changing the choice, or stops it. The
+same `AlarmPlayer`, in preview mode, plays it: the same stream
+(`USAGE_ALARM`), attributes, looping and fallback, so it sounds the way a
+real panic will. It is ViewModel state
+(`AlertNotificationsUiState.previewing`) that the screen's player follows,
+never an event, so a hidden screen can never start one later. It stops:
+
+| When | How |
+|---|---|
+| after 4 s (`PREVIEW_MS`) | the ViewModel's timer clears the state |
+| another sound is tapped | the new one replaces it, with its own 4 s |
+| the screen leaves the foreground (another screen, Home, a rotation, a theme change) | `onStop` stops the player at once and clears the state; `onDestroy` releases it |
+| a real alarm starts | `AlarmPlayback` (one per process) stops every preview **before** the alarm starts, with or without the screen; the ViewModel also clears the state and disables the play buttons ("An alarm is ringing. Previews are paused.") |
+| other audio takes focus (a call) | the preview gives up when it loses audio focus |
+
+No preview starts while a real alarm sounds (refused by the ViewModel and
+by the player), and a preview never stops or changes a real alarm: it is
+its own `MediaPlayer` and gives up only its own focus. A sound can still be
+chosen while an alarm rings; it applies to the next one.
+
+**The Mock Sender's Test alarm** (§9) plays the chosen sound and blocks
+previews while it plays, like a real alarm. Expected, and useful for QA.
+
+**The tones.** Generated by `tools/alarm-sounds/generate.py`: synthesised
+from sine waves with the Python standard library, no samples, no downloads,
+no third-party audio. **Own work, dedicated to the public domain (CC0
+1.0).** 16-bit mono PCM WAV at 22,050 Hz in `app/src/main/res/raw/`, 290 KB
+in all. Each file is one loop: tone segments hold whole cycles and start at
+zero, with no leading silence; any silence is part of the pattern.
+
+| Label | File | Sound | Loop | Gap between loops |
+|---|---|---|---|---|
+| Siren | `alarm_siren.wav` | smooth rise and fall, 600 to 1400 Hz | 1.6 s, 68 KB | none (phase-continuous) |
+| Pulse | `alarm_pulse.wav` | four 100 ms beeps at 1 kHz, 80 ms apart | 1.2 s, 51 KB | **480 ms pause**, deliberate |
+| Two-tone | `alarm_two_tone.wav` | high-low, 880 / 660 Hz, 250 ms each, twice | 1.0 s, 43 KB | none |
+| Chime | `alarm_chime.wav` | C6, E6, G6 struck 300 ms apart, bell decay | 1.8 s, 77 KB | **soft decay tail**, heard as a short gap |
+| Buzzer | `alarm_buzzer.wav` | 440 Hz with odd harmonics, 400 ms on, 200 ms off | 1.2 s, 51 KB | **200 ms pause** after each buzz, deliberate |
+
+**Retuning loudness** is a one-line edit at the top of the script:
+`TARGET_PEAK_DBFS` (every tone, now -3.0) or one entry of `TONE_GAIN_DB`
+(one tone, in dB), then `python tools/alarm-sounds/generate.py` and commit
+the regenerated WAVs with the script. The output is deterministic.
+
+**Known limits.**
+- **The Stop button can stay up to 4 s after a call.** When other audio
+  takes focus (a phone call, another app's alarm) the preview stops at once,
+  but the screen is not told, so its button reads "Stop" until the 4 s
+  timer clears it. Silence is never at risk; only the icon lags.
+- **WAV loops** may leave a very short gap at the loop point on some
+  phones (`MediaPlayer`'s looping). Acceptable for an alarm; OGG would loop
+  more tightly but needs an encoder the project does not have.
+- **Loudness** of the generated tones against each phone's own alarm sound
+  is only judged by ear (checklist below).
+- **The alarm stream follows the alarm volume,** not the media or ring
+  volume: a phone on silent or vibrate still plays it (alarms are allowed),
+  and an alarm volume of zero silences both the real alarm and the preview.
+  The app never changes a volume (§9).
+
+**Device checks** (add to §7's table when run):
+
+50. Settings → Alert notifications: the Panic alarm sound section is there
+    with the help line, "Phone's alarm sound" checked, whether the switch
+    is on or off; the same on a wearer's and a guardian's account.
+51. Preview each sound with its play button: it plays, stops by itself
+    after about 4 s, and the choice does not move. Tap another mid-preview:
+    the first stops, the second plays cleanly. Tap Stop: silence at once.
+52. Compare each tone's loudness with the phone's own alarm sound (the
+    first row) at the same alarm volume; note any that need
+    `TONE_GAIN_DB`.
+53. Pulse, buzzer and chime have gaps between loops: expected (pulse 480 ms,
+    buzzer 200 ms, chime's decay tail). Siren and two-tone loop with no gap.
+54. Tap a row: it is checked, saved and played. Leave the screen mid-preview
+    (Back), press Home mid-preview, rotate mid-preview, turn the screen off
+    mid-preview: silence at once each time, and nothing plays on return.
+55. Pick Chime, force-stop the app, reopen the screen: Chime is still
+    checked.
+56. Fresh install (or Clear storage): "Phone's alarm sound" checked, and a
+    panic plays the phone's own alarm sound.
+57. Primary guardian's phone, watch on, Buzzer chosen: a panic from the
+    Mock Sender loops the buzzer; Acknowledge stops it. The sound still
+    stops at 5 minutes when nobody acts.
+58. Start a preview, then trigger a real panic (or the Mock Sender's Test
+    alarm): the preview stops, the alarm plays the chosen sound, the play
+    buttons are greyed with "An alarm is ringing. Previews are paused.",
+    and tapping them does nothing. Once it stops, previews work again.
+59. Change the choice while an alarm rings: the ringing alarm keeps its
+    sound; the next one uses the new sound.
+60. Mock Sender → Test alarm: it plays the chosen sound (expected), and
+    previews are blocked for its 5 s.
+61. Alarm volume at zero: neither the real alarm nor the preview makes a
+    sound (expected; the vibration still comes with a real alarm). Phone
+    on silent or vibrate with the alarm volume up: note that both still
+    play on the alarm stream. Media volume at zero: no effect on either.
+62. A supporting guardian on the same panic: the ordinary silent panic
+    notification, unchanged, whatever sound that phone has chosen.
+63. During a preview, take a phone call (or start another app's audio):
+    the preview stops; the Stop icon may stay up to 4 s (known limit).
