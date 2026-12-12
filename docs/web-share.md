@@ -11,9 +11,10 @@ the band until the ESP32 + Air780E firmware does the same writes. Its
 implementations, under `app/src/debug/.../ui/mocksender/`. If this document
 and those two disagree, report it; don't pick one silently.
 
-**Status (2026-12-12):** Hosting is deployed (`/live`, its headers, notice
-1.9). The rules are [database-rules.md](database-rules.md) §18, in
-`RTDBS-RULES-CONSOLE.json`, published from the Console by hand.
+**Status (2026-12-12): live.** The rules ([database-rules.md](database-rules.md)
+§18) are published and Hosting is deployed (`/live`, its headers, notice
+1.9), both by James, confirmed that day; the `/live` headers checked with
+`curl -sI`.
 
 ---
 

@@ -1390,8 +1390,8 @@ Nothing: they never write `displayName`, and they ignore it when reading.
 
 ## 18. The live incident page (`feature/web-share`, 2026-12-12)
 
-**In `RTDBS-RULES.md` and `RTDBS-RULES-CONSOLE.json`; published from the
-Console by hand** (not diffed by an agent). Until it is published, the
+**Published by James from the Console and confirmed on 2026-12-12** (the
+stripped file of this branch; not diffed by an agent). Until it is published, the
 token write is refused (quietly: pairing, the Home gate and Delete account
 carry on, and the Safety tab's card says it couldn't load the link), the
 band cannot write its share, and the page reads nothing. Nothing else
