@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Stitch Notifications: title-md top bar, filter pills, alert rows,
+     empty state. Dark tokens come from values-night/colors.xml.
+     DESIGN: Stitch -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -10,9 +13,6 @@
     android:focusable="true"
     tools:context=".ui.notifications.NotificationsFragment">
 
-    <!-- ── Top bar: back arrow + title ─────────────────────────────────────── -->
-    <!-- DESIGN: Jul -->
-
     <LinearLayout
         android:id="@+id/ll_notifications_top_bar"
         android:layout_width="0dp"
@@ -21,7 +21,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="4dp"
-        android:paddingEnd="16dp"
+        android:paddingEnd="8dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -37,26 +37,42 @@
 
         <TextView
             android:id="@+id/tv_notifications_title"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:text="@string/label_notifications_title"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleLarge"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
             android:textColor="@color/text_primary" />
 
-    </LinearLayout>
+        <!-- Stitch Clear action. Hidden until NotificationsFragment wires it. -->
+        <Button
+            android:id="@+id/btn_notifications_clear"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:contentDescription="@string/cd_notifications_clear"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="@string/btn_notifications_clear"
+            android:textAllCaps="false"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/button_pill_bg"
+            android:visibility="gone"
+            tools:visibility="visible" />
 
-    <!-- ── Filter chips (2026-12-11): All, Panic, Check-in, Low battery.
-         Shown only while there are alerts to filter; scrolls sideways when
-         a large font makes them wider than the screen. ── -->
+    </LinearLayout>
 
     <HorizontalScrollView
         android:id="@+id/hsv_notifications_filter"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:clipToPadding="false"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingTop="@dimen/spacing_xs"
+        android:paddingEnd="@dimen/spacing_md"
+        android:paddingBottom="@dimen/spacing_xs"
         android:scrollbars="none"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
@@ -70,7 +86,7 @@
             android:layout_height="wrap_content"
             android:contentDescription="@string/cd_notifications_filter"
             app:checkedChip="@id/chip_notifications_filter_all"
-            app:chipSpacingHorizontal="8dp"
+            app:chipSpacingHorizontal="4dp"
             app:selectionRequired="true"
             app:singleLine="true"
             app:singleSelection="true">
@@ -102,10 +118,56 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/label_notifications_filter_low_battery" />
+
+            <!-- Stitch Inbox (developer messages). Hidden: InboxFilter has
+                 no matching value yet. -->
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_notifications_filter_inbox"
+                style="@style/Widget.GuardBand.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_filter_inbox"
+                android:visibility="gone" />
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
 
-    <!-- ── Loading spinner ─────────────────────────────────────────────────── -->
+    <!-- Stitch unread panic bar. Hidden until a ViewModel exposes a count. -->
+    <LinearLayout
+        android:id="@+id/ll_notifications_unread"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingEnd="@dimen/spacing_md"
+        android:paddingBottom="@dimen/spacing_xs"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter"
+        tools:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_notifications_unread"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+            android:textColor="@color/text_secondary"
+            tools:text="3 unread panic alerts" />
+
+        <Button
+            android:id="@+id/btn_notifications_mark_all_read"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="36dp"
+            android:text="@string/btn_notifications_mark_all_read"
+            android:textAllCaps="false"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+            android:textColor="@color/button_pill_bg" />
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/notifications_progress"
@@ -116,9 +178,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/ll_notifications_top_bar"
-        tools:visibility="visible" />
-
-    <!-- ── Error state ──────────────────────────────────────────────────────── -->
+        tools:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/notifications_error_view"
@@ -139,7 +199,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
             android:textColor="@color/text_secondary"
             tools:text="Couldn\'t load your notifications." />
 
@@ -160,44 +220,118 @@
 
     </LinearLayout>
 
-    <!-- ── Inbox list ───────────────────────────────────────────────────────── -->
-
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/notifications_list"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="@dimen/spacing_md"
         android:paddingTop="12dp"
-        android:paddingBottom="16dp"
+        android:paddingBottom="@dimen/spacing_md"
         android:visibility="gone"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter"
+        app:layout_constraintTop_toBottomOf="@id/ll_notifications_unread"
         tools:listitem="@layout/item_alert"
         tools:visibility="visible" />
 
-    <!-- ── Empty state ──────────────────────────────────────────────────────── -->
-
-    <TextView
-        android:id="@+id/tv_notifications_empty"
+    <!-- Stitch Inbox (developer messages). Hidden until a repository exists. -->
+    <LinearLayout
+        android:id="@+id/ll_notifications_inbox"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginStart="32dp"
-        android:layout_marginEnd="32dp"
-        android:drawablePadding="12dp"
-        android:gravity="center"
-        android:text="@string/label_notifications_empty"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-        android:textColor="@color/text_secondary"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/spacing_md"
         android:visibility="gone"
-        app:drawableTint="@color/text_hint"
-        app:drawableTopCompat="@drawable/ic_notifications"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter" />
+        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter">
+
+        <LinearLayout
+            android:id="@+id/ll_notifications_inbox_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/spacing_xs"
+            android:paddingBottom="@dimen/spacing_sm">
+
+            <TextView
+                android:id="@+id/tv_notifications_inbox_header"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/label_notifications_inbox_header"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_notifications_inbox_readonly"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_notifications_inbox_readonly"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                android:textColor="@color/text_secondary" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/notifications_inbox_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingBottom="@dimen/spacing_md"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:listitem="@layout/item_inbox_message" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ll_notifications_empty"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/spacing_lg"
+        android:paddingEnd="@dimen/spacing_lg"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/hsv_notifications_filter">
+
+        <ImageView
+            android:id="@+id/iv_notifications_empty"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_empty_icon"
+            android:importantForAccessibility="no"
+            android:padding="16dp"
+            android:src="@drawable/ic_notifications"
+            app:tint="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/tv_notifications_empty_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:gravity="center"
+            android:text="@string/label_notifications_empty_title"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            android:textColor="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tv_notifications_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:gravity="center"
+            android:maxWidth="260dp"
+            android:text="@string/label_notifications_empty_body"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+            android:textColor="@color/text_secondary" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

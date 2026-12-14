@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Display's concentric light emblem. DESIGN: Stitch -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/green_tint" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/green_tint_strong" />
+        </shape>
+    </item>
+    <item
+        android:bottom="24dp"
+        android:left="24dp"
+        android:right="24dp"
+        android:top="24dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/brand_green" />
+        </shape>
+    </item>
+    <item
+        android:bottom="40dp"
+        android:left="40dp"
+        android:right="40dp"
+        android:top="40dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/brand_primary_dark" />
+        </shape>
+    </item>
+</layer-list>

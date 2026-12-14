@@ -22,7 +22,7 @@
         android:fontFamily="@font/inter_regular"
         android:minHeight="56dp"
         android:paddingStart="16dp"
-        android:textAppearance="@style/TextAppearance.GuardBand.BodyLarge"
+        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
         android:textColor="@color/text_primary"
         tools:text="Siren" />
 

@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
  * chip_notifications_filter_checkin, chip_notifications_filter_low_battery,
  * notifications_progress, notifications_error_view,
  * notifications_error_message, notifications_retry_button,
- * notifications_list, tv_notifications_empty.
+ * notifications_list, ll_notifications_empty, tv_notifications_empty.
  */
 class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
@@ -54,6 +54,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     private lateinit var tvErrorMessage: TextView
     private lateinit var btnRetry: Button
     private lateinit var recyclerView: RecyclerView
+    private lateinit var emptyView: View
     private lateinit var tvEmpty: TextView
     private lateinit var filterRow: View
     private lateinit var filterGroup: ChipGroup
@@ -74,6 +75,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         tvErrorMessage = view.findViewById(R.id.notifications_error_message)
         btnRetry       = view.findViewById(R.id.notifications_retry_button)
         recyclerView   = view.findViewById(R.id.notifications_list)
+        emptyView      = view.findViewById(R.id.ll_notifications_empty)
         tvEmpty        = view.findViewById(R.id.tv_notifications_empty)
 
         recyclerView.adapter = adapter
@@ -120,7 +122,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             items.isEmpty() -> getString(emptyTextOf(filter))
             else -> null
         }
-        tvEmpty.visibility = if (empty != null) View.VISIBLE else View.GONE
+        emptyView.visibility = if (empty != null) View.VISIBLE else View.GONE
         if (empty != null) tvEmpty.text = empty
 
         val showList = hasAlerts && items.isNotEmpty()
