@@ -20,6 +20,7 @@ googleid = "1.1.1"
 robolectric = "4.12.2"
 osmdroid = "6.1.20"
 coil = "2.7.0"
+filament = "1.54.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -51,6 +52,11 @@ osmdroid-android = { group = "org.osmdroid", name = "osmdroid-android", version.
 # fetcher; Coil 3 splits networking into a separate artifact. Pinned to an
 # exact release, never a range.
 coil = { group = "io.coil-kt", name = "coil", version.ref = "coil" }
+
+# Filament - real-time 3D .glb viewer for the Device tab band model
+filament-android = { group = "com.google.android.filament", name = "filament-android", version.ref = "filament" }
+gltfio-android = { group = "com.google.android.filament", name = "gltfio-android", version.ref = "filament" }
+filament-utils-android = { group = "com.google.android.filament", name = "filament-utils-android", version.ref = "filament" }
 
 # Firebase — the BoM pins every firebase-* version, so they carry no version of their own
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }

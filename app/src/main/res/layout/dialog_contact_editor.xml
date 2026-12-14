@@ -17,186 +17,193 @@
         btn_dialog_contact_pick, btn_dialog_contact_cancel,
         btn_dialog_contact_save
 -->
-<LinearLayout
+<!-- Scrolls when the dialog is taller than the screen (a large font
+     size on a small phone, 2026-12-15), so nothing at its foot is cut off. -->
+<ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@drawable/bg_dialog_card"
-    android:orientation="vertical"
-    android:padding="@dimen/spacing_lg">
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/tv_dialog_contact_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:accessibilityHeading="true"
-            android:text="@string/dialog_contact_add_title"
-            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
-            tools:targetApi="28" />
-
-        <ImageButton
-            android:id="@+id/ib_dialog_contact_close"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="-12dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_dialog_close"
-            android:src="@drawable/ic_close"
-            app:tint="@color/text_secondary" />
-    </LinearLayout>
-
-    <!-- First and last name, side by side -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_md"
-        android:orientation="horizontal">
+        android:background="@drawable/bg_dialog_card"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_lg">
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="@dimen/spacing_xs"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tv_contact_first_name_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:labelFor="@id/contact_first_name_input"
-                android:text="@string/label_contact_first_name"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/til_contact_first_name"
-                style="@style/Widget.GuardBand.TextInputLayout.Stitch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_xs"
-                app:placeholderText="@string/label_contact_first_name">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/contact_first_name_input"
-                    style="@style/Widget.GuardBand.TextInputEditText.Stitch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:autofillHints="personGivenName"
-                    android:inputType="textPersonName|textCapWords"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/spacing_xs"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tv_contact_last_name_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:labelFor="@id/contact_last_name_input"
-                android:text="@string/label_contact_last_name"
-                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/til_contact_last_name"
-                style="@style/Widget.GuardBand.TextInputLayout.Stitch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_xs"
-                app:placeholderText="@string/label_contact_last_name">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/contact_last_name_input"
-                    style="@style/Widget.GuardBand.TextInputEditText.Stitch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:autofillHints="personFamilyName"
-                    android:inputType="textPersonName|textCapWords"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </LinearLayout>
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/tv_contact_phone_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_md"
-        android:labelFor="@id/contact_phone_input"
-        android:text="@string/label_mobile_number"
-        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
-
-    <!-- The helper says what the number will be stored as (ContactDialogs).
-         The flag leads the field, as on onboarding's phone step (2026-12-12);
-         white in multiply mode keeps its colours. -->
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_contact_phone_input"
-        style="@style/Widget.GuardBand.TextInputLayout.Stitch"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_xs"
-        app:placeholderText="@string/hint_phone_placeholder"
-        app:startIconContentDescription="@string/cd_phone_country_ph"
-        app:startIconDrawable="@drawable/ic_flag_ph"
-        app:startIconTint="@color/white"
-        app:startIconTintMode="multiply">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/contact_phone_input"
-            style="@style/Widget.GuardBand.TextInputEditText.Stitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:importantForAutofill="no"
-            android:inputType="phone"
-            android:maxLines="1" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_dialog_contact_pick"
-        style="@style/Widget.GuardBand.Button.PillTonal"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/input_height"
-        android:layout_marginTop="@dimen/spacing_md"
-        android:text="@string/btn_contact_pick_phone"
-        android:visibility="gone"
-        app:icon="@drawable/ic_contacts" />
+            <TextView
+                android:id="@+id/tv_dialog_contact_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:text="@string/dialog_contact_add_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                tools:targetApi="28" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_lg"
-        android:orientation="horizontal">
+            <ImageButton
+                android:id="@+id/ib_dialog_contact_close"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="-12dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_dialog_close"
+                android:src="@drawable/ic_close"
+                app:tint="@color/text_secondary" />
+        </LinearLayout>
+
+        <!-- First and last name, side by side -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_contact_first_name_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/contact_first_name_input"
+                    android:text="@string/label_contact_first_name"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/til_contact_first_name"
+                    style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    app:placeholderText="@string/label_contact_first_name">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/contact_first_name_input"
+                        style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:autofillHints="personGivenName"
+                        android:inputType="textPersonName|textCapWords"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_contact_last_name_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/contact_last_name_input"
+                    android:text="@string/label_contact_last_name"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/til_contact_last_name"
+                    style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    app:placeholderText="@string/label_contact_last_name">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/contact_last_name_input"
+                        style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:autofillHints="personFamilyName"
+                        android:inputType="textPersonName|textCapWords"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_contact_phone_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:labelFor="@id/contact_phone_input"
+            android:text="@string/label_mobile_number"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+
+        <!-- The helper says what the number will be stored as (ContactDialogs).
+             The flag leads the field, as on onboarding's phone step (2026-12-12);
+             white in multiply mode keeps its colours. -->
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/til_contact_phone_input"
+            style="@style/Widget.GuardBand.TextInputLayout.Stitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            app:placeholderText="@string/hint_phone_placeholder"
+            app:startIconContentDescription="@string/cd_phone_country_ph"
+            app:startIconDrawable="@drawable/ic_flag_ph"
+            app:startIconTint="@color/white"
+            app:startIconTintMode="multiply">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/contact_phone_input"
+                style="@style/Widget.GuardBand.TextInputEditText.Stitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:importantForAutofill="no"
+                android:inputType="phone"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_dialog_contact_cancel"
-            style="@style/Widget.GuardBand.Button.PillOutlined"
-            android:layout_width="0dp"
+            android:id="@+id/btn_dialog_contact_pick"
+            style="@style/Widget.GuardBand.Button.PillTonal"
+            android:layout_width="match_parent"
             android:layout_height="@dimen/input_height"
-            android:layout_marginEnd="@dimen/spacing_xs"
-            android:layout_weight="1"
-            android:text="@string/btn_cancel" />
+            android:layout_marginTop="@dimen/spacing_md"
+            android:text="@string/btn_contact_pick_phone"
+            android:visibility="gone"
+            app:icon="@drawable/ic_contacts" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_dialog_contact_save"
-            style="@style/Widget.GuardBand.Button.Pill"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/input_height"
-            android:layout_marginStart="@dimen/spacing_xs"
-            android:layout_weight="1"
-            android:text="@string/btn_contact_save" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_lg"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_dialog_contact_cancel"
+                style="@style/Widget.GuardBand.Button.PillOutlined"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/input_height"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:layout_weight="1"
+                android:text="@string/btn_cancel" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_dialog_contact_save"
+                style="@style/Widget.GuardBand.Button.Pill"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/input_height"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:layout_weight="1"
+                android:text="@string/btn_contact_save" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</ScrollView>

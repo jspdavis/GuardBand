@@ -1,25 +1,32 @@
 # The band viewer
 
-The band "on a turntable" at the top of the Device tab: drag sideways to
-turn it, fling to spin it, tap to stop, and when left alone it turns slowly
-by itself. It plays a folder of pre-rendered frames of the band. **The real
-frames do not exist yet**: until Jul renders them, the viewer shows the
-band's still picture, `art_band` (since 2026-12-12; a vector placeholder
-before). Dropping the frames in needs no code change.
+The band at the top of the Device tab. **Since 2026-12-14
+(`feat/stitch-ui`) it is a real-time 3D model** (`ModelBandView`, §9):
+drag sideways to turn it, pinch to zoom, double-tap to reset. Where the
+model cannot load (no `guardband.glb`, or Filament's native libraries
+missing, as on a JVM test host), `BandViewer.create` falls back to the
+**turntable**: a folder of pre-rendered frames of the band, which with no
+frames (today) is the band's still picture, `art_band`. §1 to §8 describe
+the turntable; §9 the 3D model.
+
+**Onboarding's role step ("Have a GuardBand?") keeps `art_band`**, a plain
+`ImageView`, by decision (2026-12-14): the 3D model is the Device tab's only.
 
 | | |
 |---|---|
-| **Branch** | `feature/band-viewer`, merged into `mvvm-main` |
-| **Code** | `ui/bandviewer/`: `BandViewer` (the interface and its factory), `TurntableBandView` (the view), `TurntableMotion` (the maths), `TurntableFrames` + `AssetFrameSource` (the frame folder) |
+| **Branch** | `feature/band-viewer`, merged into `mvvm-main` (the turntable); `feat/stitch-ui` (the 3D model, 2026-12-14, Jehan; not merged) |
+| **Code** | `ui/bandviewer/`: `BandViewer` (the interface and its factory), `ModelBandView` (the 3D view), `TurntableBandView` (the turntable), `TurntableMotion` (its maths), `TurntableFrames` + `AssetFrameSource` (the frame folder) |
+| **3D model** | `app/src/main/assets/guardband.glb` (5 MB) |
+| **Dependencies** | Filament 1.54.5: `filament-android`, `gltfio-android`, `filament-utils-android` (3D model only) |
 | **Placeholder** | `app/src/main/res/drawable-nodpi/art_band.png` (the user's transparent band picture, 2026-12-12; also onboarding's role step). `band_placeholder.xml`, the vector before it, is deleted. |
 | **Frames go in** | `app/src/main/assets/band_turntable/` (does not exist yet) |
-| **Tests** | `TurntableMotionTest` (25), `TurntableFramesTest` (4), `TurntableBandViewTest` (9, Robolectric) |
+| **Tests** | `TurntableMotionTest` (25), `TurntableFramesTest` (4), `TurntableBandViewTest` (9, Robolectric). None for `ModelBandView` (it needs a GPU). |
 | **Related** | [device-tab.md](device-tab.md), [handoff.md](handoff.md) §3 and §4 ("Band model and turntable frames") |
 
 **Purely visual.** It shows no data and collects nothing. It has no
 repository, no Firebase, no network and no storage (not even the hint),
-and adds no permission and no dependency. The Privacy Notice and
-`CONSENT_VERSION` are unaffected.
+and adds no permission. Filament is its one dependency (§9). The Privacy
+Notice and `CONSENT_VERSION` are unaffected.
 
 ---
 
@@ -27,7 +34,11 @@ and adds no permission and no dependency. The Privacy Notice and
 
 ```
 DeviceFragment ── knows only ──► BandViewer (interface)
-                                     │ create(context)
+                                     │ create(context, interactive, zoomEnabled)
+                                     ▼
+                     ModelBandView.isAvailable? ── yes ──► ModelBandView (Filament)
+                                     │                     assets/guardband.glb
+                                     no
                                      ▼
                               TurntableBandView ── TurntableMotion (pure maths)
                                      │
@@ -36,13 +47,14 @@ DeviceFragment ── knows only ──► BandViewer (interface)
 ```
 
 - **`BandViewer`** is all the Device tab sees: `view`, `setActive(Boolean)`,
-  `release()`, and `BandViewer.create(context)`. A real-time 3D (`.glb`)
-  viewer could implement the same interface and be returned from `create`
-  without touching the tab. That would need a dependency check against
-  compileSdk 34 and a release manifest re-check first.
+  `release()`, `resetView()` (a no-op by default; the 3D model's front-facing
+  pose), and `BandViewer.create(context)`. The 3D model came in behind this
+  interface (§9) after the dependency check against compileSdk 34 and the
+  release manifest re-check.
 - **`TurntableBandView`** is a custom `View` built in code (never from XML),
-  added to `fl_device_band_viewer` (220 dp, the screen's own `surface_bg`,
-  between the account header and the band card).
+  added to `fl_device_band_viewer` (full width × 220 dp since 2026-12-14,
+  176 dp square before; the screen's own `surface_bg`, between the account
+  header and the band card).
 - **`TurntableMotion`** holds every rule: position in frames, drag, fling,
   auto-rotation, wrap-around. Time is passed in, so it is a plain JVM test.
 - **How many frames there are is never written down.** `AssetFrameSource`
@@ -79,7 +91,7 @@ picture, shared with onboarding.
 | **Direction** | Each next frame has the band turned so that **its front moves to the viewer's right**. In Blender, with the camera on −Y looking along +Y and Z up, that is a **positive** Z rotation. Get it backwards and the band turns against the finger. |
 | **Framing** | The same camera, scale and centre in every frame; the band standing upright, its base near the bottom edge (the viewer stands it on a drawn shadow, so render no floor and no shadow). |
 | **Background** | Transparent (alpha). The viewer's surroundings are the theme's own colour, so one set works in light and dark mode. |
-| **Size** | About 400 to 600 px square (the view is 176 dp square since 2026-12-12; 600 px is sharp on xxhdpi). Every frame the same size. |
+| **Size** | About 400 to 600 px square (the view is 220 dp tall since 2026-12-14, and the frame is drawn to fit its height; 600 px is sharp on xxhdpi). Every frame the same size. |
 | **Format** | WebP with alpha, lossy at about quality 80 or lossless if it is small enough. |
 | **Total** | About 1 to 2 MB for the set. |
 
@@ -177,10 +189,13 @@ activate, pause, release and detach.
 
 ## 8. Phone checks
 
-**With the placeholder (today's build):**
+The 3D model's checks are §9.6. These are the turntable's, which shows only
+when the model cannot load.
+
+**With the placeholder:**
 
 - [ ] The Device tab loads; the band picture is centred under the header,
-      176 dp, with no shadow under it, and no hint shows.
+      with no shadow under it, and no hint shows.
 - [ ] Swiping up or down starting on the band scrolls the tab.
 - [ ] Dark mode: the picture reads well on the dark surface; switching
       the theme with the tab open brings it back without a crash.
@@ -210,3 +225,104 @@ activate, pause, release and detach.
       still turns it.
 - [ ] Rename one frame to break it (e.g. a 0-byte `band_turn_010.webp`): that
       angle shows the placeholder; nothing crashes.
+
+---
+
+## 9. The 3D model (`ModelBandView`, 2026-12-14)
+
+Jehan's model and viewer on `feat/stitch-ui` (`095db49`, `d196afa`), with
+three fixes the same day (the teardown crash, scrolling from the band, and
+drawing on demand). Not merged.
+
+| | |
+|---|---|
+| **View** | `ModelBandView`, a translucent `TextureView` drawn by Filament's `ModelViewer` |
+| **Model** | `assets/guardband.glb`, 5 MB, loaded once when the view is made |
+| **Chosen by** | `BandViewer.create`: `ModelBandView.isAvailable` (Filament's native libraries load **and** the asset opens), else the turntable |
+| **Where** | The Device tab only. Onboarding's role step keeps `art_band` (decided 2026-12-14). |
+
+### 9.1 Dependency and manifest checks (2026-12-14)
+
+- **Filament 1.54.5** (`filament-android`, `gltfio-android`,
+  `filament-utils-android`, in `gradle/libs.versions.toml`) builds against
+  compileSdk 34, and declares minSdk 21 (the app's is 24).
+- **No permission and no `uses-feature`** in any of the three AARs'
+  manifests, so the release manifest's seven permissions are unchanged.
+- Filament draws with OpenGL ES 3.0. `isAvailable` does not check for it;
+  every phone the app is likely to meet has it.
+
+### 9.2 Interaction
+
+| Input | What happens |
+|---|---|
+| Horizontal drag | Turns it around its vertical axis; vertical movement during the drag tilts it (clamped to ±1.25 rad). One full turn per 1.15 view widths. |
+| Pinch | Zooms, 0.75× to 2.2×, around the centre. |
+| Double-tap | Back to the front-facing pose at 1×. |
+| Vertical swipe starting on the band | Scrolls the Device tab. |
+| Coming back to the tab | Back to the front-facing pose (`resetView`, from `onResume` and `onHiddenChanged`). |
+| TalkBack | Reads `cd_band_viewer` ("GuardBand band, interactive view. Drag to rotate."). No accessibility actions yet (the turntable's Next and Previous angle are not there). |
+
+- **Only sideways drags and pinches are claimed**, as on the turntable:
+  `requestDisallowInterceptTouchEvent` only once the finger has moved past
+  the touch slop and more sideways than up or down, or a second finger goes
+  down. Until then the `ScrollView` may take the gesture.
+- No fling, no auto-turn, no hint.
+
+### 9.3 Drawing, battery and lifecycle
+
+- **On demand, never a loop.** A change (a touch, a reset, a resize,
+  `setActive(true)`) asks for `SETTLE_FRAMES` (4) frames on the
+  `Choreographer`, one callback at a time. It keeps asking each frame while
+  the surface is not ready (`UiHelper.isReadyToRender`) or the model's
+  resources are still loading (`ModelViewer.progress` under 1), at no GPU
+  cost. A band standing still draws nothing.
+- **Active only while visible**, driven by `DeviceFragment` exactly as the
+  turntable is (§5).
+- **Filament tears itself down on detach.** `ModelViewer` destroys its
+  engine, renderer, scene and model when the view leaves the window, and a
+  Fragment removes its view **before** `onDestroyView`. So `release()` after
+  a detach touches nothing of Filament's (a destroyed `Scene` throws
+  `IllegalStateException`); the view's own detach listener frees the two
+  light entities' ids. Called while still attached, `release()` does the
+  full cleanup. Either way the viewer is not reused: a theme change makes a
+  new one.
+- **The engine and the model stay in memory while the tab is hidden**, until
+  the view is destroyed (Log Out, a theme change). Only drawing stops.
+
+### 9.4 Size
+
+The debug APK was **50.8 MB** on 2026-12-14, about 34 MB of it the 3D
+model's: Filament's native libraries for all four ABIs (about 29 MB:
+`libgltfio-jni.so` 4 to 5 MB, `libfilament-jni.so` about 2 MB and
+`libfilament-utils-jni.so` about 0.4 MB, per ABI) and `guardband.glb`
+(5 MB). The build cannot strip their debug symbols. There are no
+`abiFilters`; keeping only `arm64-v8a` and `armeabi-v7a` would save about
+12 MB.
+
+### 9.5 Open items
+
+- **The model loads on the main thread** (read, parse, engine set-up) when
+  the Device tab's view is made: a short stall the first time the tab opens.
+- **APK size** (§9.4).
+- **TalkBack actions** to turn it, like the turntable's.
+- **What the model shows.** The question in [handoff.md](handoff.md) §3,
+  item 14 (three round elements labelled an HR/SpO2 sensor array on the
+  concept) still applies to the model: nothing on screen may suggest health
+  data the app does not collect.
+
+### 9.6 Phone checks
+
+- [ ] The Device tab shows the 3D band, front-facing, under the header.
+- [ ] Drag sideways: it turns. Drag up or down during a drag: it tilts.
+- [ ] Swipe up or down starting on the band: the tab scrolls, the band does
+      not turn.
+- [ ] Pinch: it zooms, within limits. Double-tap: it resets.
+- [ ] Switch tabs and back: it is front-facing again, never blank.
+- [ ] Leave it still: no redraws ("Show surface updates" or the GPU
+      profiler stay quiet).
+- [ ] Open the Device tab, then Log Out: no crash. Again with Settings →
+      Display → a theme change: no crash, and the band is back.
+- [ ] Dark mode: the band reads on the dark surface (the view is
+      transparent).
+- [ ] Onboarding's "Have a GuardBand?" step shows the flat `art_band`
+      picture, not the model.

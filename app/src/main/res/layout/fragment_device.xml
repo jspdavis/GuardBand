@@ -158,14 +158,16 @@
             </LinearLayout>
 
             <!-- ── The band's picture: a BandViewer (ui/bandviewer) added in
-                 code. Without turntable frames it is art_band, transparent, so
+                 code. The 3D model (ModelBandView, 2026-12-14), full width so
+                 it can be turned and pinched; where the model cannot load, the
+                 turntable, which without frames is art_band, transparent, so
                  one file serves both themes. Purely visual. ───────────────── -->
             <FrameLayout
                 android:id="@+id/fl_device_band_viewer"
-                android:layout_width="176dp"
-                android:layout_height="176dp"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="28dp" />
+                android:layout_marginTop="20dp" />
 
             <!-- ── The band card ───────────────────────────────────────────── -->
             <LinearLayout

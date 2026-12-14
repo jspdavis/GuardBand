@@ -196,7 +196,8 @@
         <item name="android:background">?attr/selectableItemBackground</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
-        <item name="android:textAppearance">@style/TextAppearance.GuardBand.BodyLarge</item>
+        <!-- 16 sp, like every other row's title in the app (2026-12-15). -->
+        <item name="android:textAppearance">@style/TextAppearance.GuardBand.Stitch.BodyLg</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="drawableEndCompat">@drawable/ic_chevron_right</item>
         <item name="drawableTint">@color/text_hint</item>

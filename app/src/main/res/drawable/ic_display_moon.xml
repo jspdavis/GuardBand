@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Display dark-mode crescent moon emblem from display_redesigned_dark. DESIGN: Stitch -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="112dp"
+    android:height="112dp"
+    android:viewportWidth="112"
+    android:viewportHeight="112">
+    <path android:pathData="M51.85,14.21A42,42 0 1,0 97.02,65.02A34,34 0 1,1 51.85,14.21Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="94"
+                android:endY="96"
+                android:startX="18"
+                android:startY="16"
+                android:type="linear">
+                <item
+                    android:color="#FF87C76F"
+                    android:offset="0" />
+                <item
+                    android:color="#FF5E9E46"
+                    android:offset="0.55" />
+                <item
+                    android:color="#FF3D6F2C"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

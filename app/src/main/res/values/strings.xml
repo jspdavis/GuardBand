@@ -78,6 +78,7 @@
     <string name="label_settings_changelog">Changelog</string>
     <string name="label_changelog_title">Changelog</string>
     <string name="label_changelog_commit">Commit %1$s</string>
+    <string name="label_changelog_latest">Latest</string>
     <string name="cd_user_avatar">Profile picture</string>
     <!-- The round target button: takes the map back to the band. -->
     <string name="cd_track_navigate">Center on band</string>
@@ -441,6 +442,19 @@
     <string name="label_notifications_filter_empty_low_battery">No low battery alerts.</string>
     <string name="label_notifications_title">Notifications</string>
     <string name="label_notifications_empty">No notifications yet.</string>
+    <string name="label_notifications_empty_title">No alerts yet</string>
+    <string name="label_notifications_empty_body">Alerts from your circle\'s bands, check-ins, and battery updates will appear here.</string>
+    <string name="btn_notifications_clear">Clear</string>
+    <string name="cd_notifications_clear">Clear notifications</string>
+    <string name="label_notifications_unread">%1$d unread panic alerts</string>
+    <string name="btn_notifications_mark_all_read">Mark all read</string>
+    <string name="label_notifications_inbox_header">Messages from the Developers</string>
+    <string name="label_notifications_inbox_readonly">Read-only</string>
+    <!-- The Notifications menu (2026-12-15): Inbox, then Alerts; each opens its page. -->
+    <string name="label_notifications_inbox_title">Inbox</string>
+    <string name="label_notifications_alerts_title">Alerts</string>
+    <string name="label_notifications_inbox_empty_title">No messages yet</string>
+    <string name="label_notifications_inbox_empty_body">News and updates from the GuardBand team will appear here.</string>
 
     <!-- Alert notifications (the system shade). Never a location, a name or
          a contact: the type, the time and the battery only. -->

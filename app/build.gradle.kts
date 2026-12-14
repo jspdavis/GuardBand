@@ -154,6 +154,11 @@ dependencies {
     // ui/track/AvatarPhoto for which URLs it is ever given.
     implementation(libs.coil)
 
+    // Device tab 3D band viewer (real-time .glb renderer)
+    implementation(libs.filament.android)
+    implementation(libs.gltfio.android)
+    implementation(libs.filament.utils.android)
+
     // OkHttp — the debug-only MockSender harness (src/debug) calls it directly.
     // Release still ships OkHttp, transitively, as Coil's network fetcher.
     debugImplementation(libs.okhttp)

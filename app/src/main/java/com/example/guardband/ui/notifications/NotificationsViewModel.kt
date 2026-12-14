@@ -54,6 +54,11 @@ import kotlinx.coroutines.launch
  * apart from [uiState] because that is the alert screens' shared
  * [AlertUiState]. The Fragment narrows the list with it; nothing is read
  * again.
+ *
+ * **Pages** (2026-12-15): [page], a [NotificationsPage]. The screen opens
+ * on a menu (Inbox, then Alerts); the chips and the list are the Alerts
+ * page's. The history is read from the moment the screen opens, so Alerts
+ * shows at once.
  */
 class NotificationsViewModel(
     private val alertRepository: AlertRepository,
@@ -67,6 +72,9 @@ class NotificationsViewModel(
 
     private val _filter = MutableStateFlow(InboxFilter.ALL)
     val filter: StateFlow<InboxFilter> = _filter.asStateFlow()
+
+    private val _page = MutableStateFlow(NotificationsPage.MENU)
+    val page: StateFlow<NotificationsPage> = _page.asStateFlow()
 
     private val _events = Channel<NotificationsEvent>(Channel.BUFFERED)
     val events: Flow<NotificationsEvent> = _events.receiveAsFlow()
@@ -91,6 +99,26 @@ class NotificationsViewModel(
 
     fun onFilterSelected(filter: InboxFilter) {
         _filter.value = filter
+    }
+
+    /** A menu row: Inbox or Alerts. */
+    fun onPageSelected(page: NotificationsPage) {
+        _page.value = page
+    }
+
+    /**
+     * Back (the key or the top bar's arrow). True when it took a page back
+     * to the menu; false on the menu, where Back leaves the screen.
+     */
+    fun onBack(): Boolean {
+        if (_page.value == NotificationsPage.MENU) return false
+        _page.value = NotificationsPage.MENU
+        return true
+    }
+
+    /** The screen was left (hidden by the host): the bell reopens on the menu. */
+    fun onLeft() {
+        _page.value = NotificationsPage.MENU
     }
 
     fun onRetryClicked() {
