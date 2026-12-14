@@ -29,18 +29,31 @@ interface BandViewer {
     /** Frees everything for good. Call when the view is destroyed. */
     fun release()
 
+    /** Resets rotation, zoom, and position back to the centered front-facing pose. */
+    fun resetView() {}
+
     companion object {
         /**
-         * The viewer for this build: a turntable of the frames in
-         * [TurntableFrames.FOLDER], which with fewer than two frames is a
-         * still image, and with none the band's picture (`R.drawable.art_band`,
-         * transparent, so one file serves both themes; onboarding's role step
-         * shows the same picture).
+         * The viewer for this build: the real-time `.glb` [ModelBandView] when
+         * `guardband.glb` and Filament are available, falling back to [TurntableBandView].
          */
-        fun create(context: Context): BandViewer = TurntableBandView(
-            context,
-            AssetFrameSource(context.assets),
-            checkNotNull(ContextCompat.getDrawable(context, R.drawable.art_band))
-        )
+        fun create(
+            context: Context,
+            interactive: Boolean = true,
+            zoomEnabled: Boolean = interactive
+        ): BandViewer {
+            if (ModelBandView.isAvailable(context)) {
+                return ModelBandView(
+                    context = context,
+                    interactive = interactive,
+                    zoomEnabled = zoomEnabled
+                )
+            }
+            return TurntableBandView(
+                context,
+                AssetFrameSource(context.assets),
+                checkNotNull(ContextCompat.getDrawable(context, R.drawable.art_band))
+            )
+        }
     }
 }

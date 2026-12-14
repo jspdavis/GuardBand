@@ -147,7 +147,11 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         btnPair.setOnClickListener(openPairing)
         btnSwitch.setOnClickListener(openPairing)
 
-        bandViewer = BandViewer.create(requireContext()).also { viewer ->
+        bandViewer = BandViewer.create(
+            requireContext(),
+            interactive = true,
+            zoomEnabled = true
+        ).also { viewer ->
             view.findViewById<FrameLayout>(R.id.fl_device_band_viewer).addView(
                 viewer.view,
                 FrameLayout.LayoutParams(
@@ -192,6 +196,9 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
     // resumed (not in the background).
     override fun onResume() {
         super.onResume()
+        if (!isHidden) {
+            bandViewer?.resetView()
+        }
         bandViewer?.setActive(!isHidden)
     }
 
@@ -202,6 +209,9 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
+        if (!hidden && isResumed) {
+            bandViewer?.resetView()
+        }
         bandViewer?.setActive(!hidden && isResumed)
     }
 

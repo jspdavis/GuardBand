@@ -160,12 +160,13 @@
             <!-- ── The band's picture: a BandViewer (ui/bandviewer) added in
                  code. Without turntable frames it is art_band, transparent, so
                  one file serves both themes. Purely visual. ───────────────── -->
+            <!-- 3D band viewer container sized for orbit and pinch-zoom inspection by ishi -->
             <FrameLayout
                 android:id="@+id/fl_device_band_viewer"
-                android:layout_width="176dp"
-                android:layout_height="176dp"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="28dp" />
+                android:layout_marginTop="20dp" />
 
             <!-- ── The band card ───────────────────────────────────────────── -->
             <LinearLayout

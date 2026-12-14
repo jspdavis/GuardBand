@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +35,8 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.SafetyContactRules
+import com.example.guardband.ui.bandviewer.BandViewer
+import com.example.guardband.ui.bandviewer.ModelBandView
 import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.contacts.PhoneContactPicker
@@ -152,10 +155,32 @@ open class OnboardingActivity : AppCompatActivity() {
 
     /** Whether the status bar is in the hero's green, for "You're all set". */
     private var statusBarHero = false
+    private var roleBandViewer: BandViewer? = null
+    private var isRoleScreenVisible = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_onboarding)
+
+        val roleBandContainer = findViewById<FrameLayout>(R.id.fl_onboarding_band_viewer)
+        val roleBandFallback = findViewById<ImageView>(R.id.iv_onboarding_band)
+        if (ModelBandView.isAvailable(this)) {
+            roleBandViewer = BandViewer.create(
+                this,
+                interactive = false,
+                zoomEnabled = false
+            ).also { viewer ->
+                roleBandContainer.addView(
+                    viewer.view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            roleBandContainer.isVisible = true
+            roleBandFallback.isVisible = false
+        }
 
         backButton = findViewById(R.id.btn_onboarding_back)
         stepCaption = findViewById(R.id.tv_onboarding_step)
@@ -265,6 +290,16 @@ open class OnboardingActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        roleBandViewer?.setActive(isRoleScreenVisible)
+    }
+
+    override fun onPause() {
+        roleBandViewer?.setActive(false)
+        super.onPause()
+    }
+
     /** How a step's heading reads: its words, caption, badge and alignment. */
     private data class Heading(
         @StringRes val title: Int,
@@ -321,6 +356,10 @@ open class OnboardingActivity : AppCompatActivity() {
 
         progress.isVisible = state.screen == OnboardingScreen.CHECKING
         panels.forEach { (screen, views) -> views.forEach { it.isVisible = screen == state.screen } }
+        isRoleScreenVisible = state.screen == OnboardingScreen.ROLE
+        roleBandViewer?.setActive(
+            isRoleScreenVisible && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        )
         renderDone(state.screen == OnboardingScreen.DONE)
 
         busyProgress.isVisible = state.isBusy && state.screen != OnboardingScreen.CHECKING
@@ -405,6 +444,8 @@ open class OnboardingActivity : AppCompatActivity() {
      * recreated screen (a theme change) shows it again from state.
      */
     override fun onDestroy() {
+        roleBandViewer?.release()
+        roleBandViewer = null
         replaceDialog?.setOnDismissListener(null)
         replaceDialog?.dismiss()
         replaceDialog = null
