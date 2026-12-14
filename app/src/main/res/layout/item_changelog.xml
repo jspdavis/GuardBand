@@ -45,8 +45,8 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
         android:layout_weight="1"
-        app:cardBackgroundColor="@color/surface_bg"
-        app:cardCornerRadius="@dimen/radius_md"
+        app:cardBackgroundColor="@color/surface_elevated"
+        app:cardCornerRadius="@dimen/radius_lg"
         app:cardElevation="0dp"
         app:strokeColor="@color/outline"
         app:strokeWidth="1dp">
@@ -70,7 +70,7 @@
                     android:layout_weight="1"
                     android:fontFeatureSettings="tnum"
                     android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
-                    android:textColor="@color/brand_primary"
+                    android:textColor="@color/brand_text"
                     tools:text="14 Oct 2026" />
 
                 <TextView
@@ -109,11 +109,18 @@
                 android:textColor="@color/text_secondary"
                 tools:text="• The Track avatar shows the Google profile photo.\n• Coil 2.7.0 added as the image loader." />
 
+            <View
+                android:id="@+id/v_item_changelog_commit_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:background="@color/outline"
+                android:importantForAccessibility="no" />
+
             <TextView
                 android:id="@+id/tv_item_changelog_commit"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_sm"
                 android:paddingTop="@dimen/spacing_sm"
                 android:fontFeatureSettings="tnum"
                 android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"

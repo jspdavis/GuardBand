@@ -42,8 +42,8 @@
         android:layout_height="56dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="16dp"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingEnd="@dimen/spacing_md"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -109,8 +109,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_md"
-                app:cardBackgroundColor="@color/surface_bg"
-                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/outline"
                 app:strokeWidth="1dp">
@@ -126,14 +126,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_display_theme_option"
-                        android:fontFamily="@font/inter_medium"
+                        android:fontFamily="@font/inter_regular"
                         android:layoutDirection="rtl"
                         android:minHeight="56dp"
                         android:paddingStart="@dimen/spacing_md"
                         android:paddingEnd="@dimen/spacing_md"
                         android:text="@string/label_display_theme_system"
                         android:textAlignment="viewStart"
-                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
                         android:textColor="@color/text_primary" />
 
                     <View

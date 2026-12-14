@@ -7,8 +7,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="@dimen/spacing_sm"
-    app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="@dimen/radius_md"
+    app:cardBackgroundColor="@color/inbox_card_bg"
+    app:cardCornerRadius="@dimen/radius_lg"
     app:cardElevation="0dp"
     app:strokeColor="@color/outline"
     app:strokeWidth="1dp">
@@ -29,11 +29,11 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/bg_alert_type_badge"
+                android:backgroundTint="@color/green_tint"
                 android:importantForAccessibility="no"
                 android:padding="10dp"
                 android:src="@drawable/ic_info"
-                app:tint="@color/button_pill_bg"
-                tools:backgroundTint="@color/green_tint" />
+                app:tint="@color/brand_text" />
 
             <View
                 android:id="@+id/v_item_inbox_unread"
@@ -41,7 +41,7 @@
                 android:layout_height="10dp"
                 android:layout_gravity="top|end"
                 android:background="@drawable/bg_version_chip"
-                android:backgroundTint="@color/button_pill_bg"
+                android:backgroundTint="@color/brand_text"
                 android:visibility="gone"
                 tools:visibility="visible" />
         </FrameLayout>

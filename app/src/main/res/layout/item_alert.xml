@@ -30,17 +30,33 @@
         android:orientation="horizontal"
         android:padding="16dp">
 
-        <!-- The type's symbol on its badge, tinted in code by AlertCardViews. -->
-        <ImageView
-            android:id="@+id/iv_item_alert_icon"
+        <!-- The type's symbol on its badge, tinted in code by AlertCardViews,
+             with an optional unread dot (Stitch notifications mockup). -->
+        <FrameLayout
             android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_alert_type_badge"
-            android:importantForAccessibility="no"
-            android:padding="10dp"
-            tools:backgroundTint="#29D32F2F"
-            tools:src="@drawable/ic_alert_panic"
-            tools:tint="@color/alert_panic" />
+            android:layout_height="40dp">
+
+            <ImageView
+                android:id="@+id/iv_item_alert_icon"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_alert_type_badge"
+                android:importantForAccessibility="no"
+                android:padding="10dp"
+                tools:backgroundTint="#29D32F2F"
+                tools:src="@drawable/ic_alert_panic"
+                tools:tint="@color/alert_panic" />
+
+            <View
+                android:id="@+id/v_item_alert_unread"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_gravity="top|end"
+                android:background="@drawable/bg_version_chip"
+                android:backgroundTint="@color/alert_panic"
+                android:visibility="gone"
+                tools:visibility="gone" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"

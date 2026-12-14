@@ -76,8 +76,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                app:cardBackgroundColor="@color/surface_bg"
-                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/outline"
                 app:strokeWidth="1dp">
@@ -171,7 +171,7 @@
                             android:text="@string/btn_account_resend"
                             android:textAllCaps="false"
                             android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
-                            android:textColor="@color/button_pill_bg"
+                            android:textColor="@color/brand_text"
                             android:visibility="gone"
                             tools:visibility="visible" />
                     </LinearLayout>
@@ -220,8 +220,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    app:cardBackgroundColor="@color/surface_bg"
-                    app:cardCornerRadius="@dimen/radius_md"
+                    app:cardBackgroundColor="@color/surface_elevated"
+                    app:cardCornerRadius="@dimen/radius_lg"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/outline"
                     app:strokeWidth="1dp">
@@ -301,10 +301,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                app:cardBackgroundColor="@color/surface_bg"
-                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="@color/danger_card_bg"
+                app:cardCornerRadius="@dimen/radius_lg"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/error_red"
+                app:strokeColor="@color/danger_card_stroke"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -322,7 +322,7 @@
                         android:paddingBottom="8dp"
                         android:text="@string/label_account_danger_explainer"
                         android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
-                        android:textColor="@color/text_secondary" />
+                        android:textColor="@color/danger_card_text" />
 
                     <View style="@style/Widget.GuardBand.SettingsDivider" />
 
@@ -342,10 +342,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:visibility="gone"
-                app:cardBackgroundColor="@color/surface_bg"
-                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="@color/danger_card_bg"
+                app:cardCornerRadius="@dimen/radius_lg"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/error_red"
+                app:strokeColor="@color/danger_card_stroke"
                 app:strokeWidth="1dp"
                 tools:visibility="visible">
 

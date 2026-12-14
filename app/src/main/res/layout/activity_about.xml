@@ -95,12 +95,12 @@
                 android:paddingEnd="@dimen/spacing_sm"
                 android:paddingBottom="2dp"
                 android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
-                android:textColor="@color/button_pill_bg"
+                android:textColor="@color/brand_text"
                 tools:text="Version 1.0" />
 
             <TextView
                 android:id="@+id/tv_about_tagline"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_sm"
                 android:gravity="center_horizontal"
@@ -118,8 +118,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_lg"
-                app:cardBackgroundColor="@color/surface_bg"
-                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/outline"
                 app:strokeWidth="1dp">

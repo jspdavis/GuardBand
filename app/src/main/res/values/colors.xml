@@ -131,4 +131,13 @@
     <!-- Safety, Add from your Circle (Stitch, 2026-12-12): a picked row's
          fill, green tint at 60% on the surface. DESIGN: Stitch -->
     <color name="circle_pick_selected">#F5F9F2</color>
+
+    <!-- Notifications & Settings Stitch tokens (light vs dark parity). -->
+    <color name="brand_text">@color/brand_primary_dark</color>
+    <color name="settings_badge_bg">@color/brand_primary</color>
+    <color name="inbox_card_bg">@color/surface_card</color>
+    <color name="empty_icon_bg">@color/surface_card</color>
+    <color name="danger_card_bg">@color/surface_elevated</color>
+    <color name="danger_card_stroke">@color/error_red</color>
+    <color name="danger_card_text">@color/text_secondary</color>
 </resources>

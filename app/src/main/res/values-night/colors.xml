@@ -91,4 +91,13 @@
     <color name="on_panic">#1A1F19</color>
     <color name="circle_pick_selected">#1E2A1B</color>
     <color name="on_action_amber">#101410</color>
+
+    <!-- Notifications & Settings Stitch dark tokens (from *_dark mockups). -->
+    <color name="brand_text">@color/brand_primary</color>
+    <color name="settings_badge_bg">@color/brand_primary_dark</color>
+    <color name="inbox_card_bg">@color/surface_elevated</color>
+    <color name="empty_icon_bg">@color/surface_elevated</color>
+    <color name="danger_card_bg">#2B1A17</color>
+    <color name="danger_card_stroke">#D93025</color>
+    <color name="danger_card_text">@color/text_primary</color>
 </resources>

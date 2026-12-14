@@ -63,7 +63,7 @@ class ChangelogAdapter :
                 node.setBackgroundResource(R.drawable.bg_changelog_rail_latest)
                 node.imageTintList = ContextCompat.getColorStateList(context, R.color.brand_primary)
             } else {
-                card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_bg))
+                card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_elevated))
                 card.strokeColor = ContextCompat.getColor(context, R.color.outline)
                 node.setBackgroundResource(R.drawable.bg_changelog_rail)
                 node.imageTintList = ContextCompat.getColorStateList(context, R.color.text_secondary)

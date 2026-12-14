@@ -373,9 +373,9 @@
             <!-- ── Log Out Button ────────────────────────────────────────────────── -->
 
             <androidx.cardview.widget.CardView
-                            android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="@dimen/spacing_lg"
                 app:cardBackgroundColor="@android:color/transparent"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="5dp"
@@ -390,7 +390,7 @@
                     android:text="@string/btn_logout"
                     android:textAllCaps="false"
                     android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
-                    android:textColor="@color/on_primary"
+                    android:textColor="@color/white"
                     app:backgroundTint="@null"
                     app:strokeWidth="0dp" />
 

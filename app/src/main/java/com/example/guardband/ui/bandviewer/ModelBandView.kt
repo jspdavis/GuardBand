@@ -106,7 +106,7 @@ internal class ModelBandView(
         override fun doFrame(frameTimeNanos: Long) {
             if (!active) return
             choreographer.postFrameCallback(this)
-            ,modelViewer.render(frameTimeNanos)
+            modelViewer.render(frameTimeNanos)
         }
     }
 
