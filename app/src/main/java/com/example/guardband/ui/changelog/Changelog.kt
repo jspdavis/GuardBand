@@ -37,6 +37,18 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-15",
+            title = "The band in 3D, the Stitch designs for Settings and Notifications, and screens that fit large text",
+            changes = listOf(
+                "The Device tab shows the band as a 3D model (by Jehan): drag sideways to turn it, pinch to zoom. It returns to its starting view each time you come back to the tab, and the page still scrolls when you drag up or down on it.",
+                "Settings, About, Account information, Alert notifications, Display and the Changelog follow the Stitch designs (by Ishi). The Changelog is a timeline with the newest day marked Latest.",
+                "Notifications opens on two rows, Inbox and Alerts. Alerts is the list you had, with its All, Panic, Check-in and Low battery filters. Inbox is for messages from the GuardBand team; none have been sent yet. Back returns from either to the two rows.",
+                "With a large font size on a small phone, the consent screen now scrolls instead of hiding its checkbox, so you can always agree. The email screens and the editing dialogs scroll the same way.",
+                "Settings rows and the other rows that had shrunk are back to the size used across the app."
+            ),
+            commit = "5e8beb2"
+        ),
+        ChangelogEntry(
             date = "2026-12-12",
             title = "The Stitch designs for sign-up, Track, Safety and Device, Track's sheet per band, display names, panics that open Track, a choice of alarm sound, and a live tracking page",
             changes = listOf(
