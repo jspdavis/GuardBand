@@ -220,9 +220,13 @@ Timestamps go through `AlertFormatting.formatTimestamp`. It parses ISO 8601 UTC 
 - ✅ **Danger zone** at the very bottom: a red heading, a red-outlined card saying what deleting removes, and the **Delete account** row. Below it, the failure card with Retry and the progress spinner. Everything the flow had in Settings came with it unchanged: the confirmation modal (focus on Cancel), re-authentication, the retry guards and the Back block while it runs. See CLAUDE.md, "Account deletion".
 
 ### Notifications (pushed), `ui/notifications/`
-- 🟡 Static empty inbox: "No notifications yet."
-- It has **no ViewModel**, like `ResetSuccessActivity`, the other static navigation-only screen. Add one when the inbox gets data.
-- **System notifications are separate** (2026-10-19): Settings' **Alert notifications** switch, the alert watch service in the same package, and a tapped notification opening Alert history (or Settings, from the watch's own notification) through the Home gate (`HomeLaunchTarget`). The inbox still shows nothing. See [`notifications.md`](notifications.md).
+- *(History: a static empty inbox until 2026-11-05; then the band's alerts, with filter chips from 2026-12-11.)*
+- ✅ **A menu, then two pages** (2026-12-15, `feat/stitch-ui`, `NotificationsPage`). The bell opens a menu of two rows, **Inbox** then **Alerts**, in the Settings rows' style. The top bar's title names the page: Notifications, Inbox or Alerts.
+  - **Alerts:** the band's non-tracking alerts by day, with place names and the filter chips (All, Panic, Check-in, Low battery; `InboxFilter`). `NotificationsViewModel` reads the history from the moment the screen opens, so the page shows at once.
+  - **Inbox:** messages from the GuardBand team, under Jehan's Stitch header ("Messages from the Developers", Read-only). **Nothing sends any yet**, so it shows its empty state; the list (`notifications_inbox_list`, `item_inbox_message`) stays gone. A real source is a decision first: where the messages live, who writes them, and the rules.
+  - **Back** (the key or the arrow) on a page returns to the menu; on the menu it is the host's, back to the last tab. The page's callback (`backToMenu`) is added in `onResume` and removed in `onPause`, not with the view's lifecycle: the host's Back is re-added whenever the Activity starts, after the Fragment's view has started, and the newest callback is asked first. Hiding the screen puts it back on the menu; the filter is kept.
+  - Still hidden and unwired from the Stitch mockup: Clear, the unread panic count with Mark all read, and the rows' unread dot.
+- **System notifications are separate** (2026-10-19): Settings' **Alert notifications** switch, the alert watch service in the same package, and a tapped notification opening Alert history (or Settings, from the watch's own notification) through the Home gate (`HomeLaunchTarget`). See [`notifications.md`](notifications.md).
 
 ---
 

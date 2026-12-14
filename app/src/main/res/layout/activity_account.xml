@@ -159,7 +159,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:accessibilityLiveRegion="polite"
-                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
                             android:textColor="@color/text_primary"
                             tools:text="@string/label_account_not_verified" />
 

@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -92,5 +94,45 @@ class NotificationsViewModelTest {
 
         assertEquals(InboxFilter.CHECKIN, vm.filter.value)
         assertEquals(2, state.history.size)
+    }
+
+    @Test
+    fun `the screen opens on the menu`() = runTest {
+        val vm = NotificationsViewModel(FakeAlertRepository(), ticks = emptyFlow())
+
+        assertEquals(NotificationsPage.MENU, vm.page.value)
+    }
+
+    @Test
+    fun `a menu row opens its page and Back returns to the menu`() = runTest {
+        for (page in listOf(NotificationsPage.INBOX, NotificationsPage.ALERTS)) {
+            val vm = NotificationsViewModel(FakeAlertRepository(), ticks = emptyFlow())
+
+            vm.onPageSelected(page)
+            assertEquals(page, vm.page.value)
+
+            assertTrue("Back on $page is handled", vm.onBack())
+            assertEquals(NotificationsPage.MENU, vm.page.value)
+        }
+    }
+
+    @Test
+    fun `Back on the menu is left to the host`() = runTest {
+        val vm = NotificationsViewModel(FakeAlertRepository(), ticks = emptyFlow())
+
+        assertFalse(vm.onBack())
+        assertEquals(NotificationsPage.MENU, vm.page.value)
+    }
+
+    @Test
+    fun `leaving the screen reopens it on the menu, filter kept`() = runTest {
+        val vm = NotificationsViewModel(FakeAlertRepository(), ticks = emptyFlow())
+        vm.onPageSelected(NotificationsPage.ALERTS)
+        vm.onFilterSelected(InboxFilter.PANIC)
+
+        vm.onLeft()
+
+        assertEquals(NotificationsPage.MENU, vm.page.value)
+        assertEquals(InboxFilter.PANIC, vm.filter.value)
     }
 }

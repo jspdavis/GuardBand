@@ -7,6 +7,7 @@ import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -22,9 +23,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Notifications inbox: the band's non-tracking alert history, newest first,
- * grouped under day headings. Pushed from the Track tab's bell icon; the
- * Home host hides the bottom bar while it is visible.
+ * Notifications, pushed from the Track tab's bell icon; the Home host hides
+ * the bottom bar while it is visible.
+ *
+ * **Three pages** (2026-12-15, [NotificationsPage]): it opens on a menu of
+ * two rows, Inbox then Alerts. Alerts is the band's non-tracking alert
+ * history, newest first, grouped under day headings, with the filter chips.
+ * Inbox is messages from the GuardBand team: nothing sends any yet, so it
+ * shows its empty state. The top bar's title names the page. Back (the key
+ * or the arrow) on a page returns to the menu, through [backToMenu], which
+ * is enabled only while a page shows and the screen is not hidden, and is
+ * registered on resume so it is asked before the host's; Back on the menu
+ * is the host's. Hiding the screen puts it back on the menu.
  *
  * Uses its own fragment-scoped [NotificationsViewModel] so the subscription
  * is released the moment the user navigates back, rather than persisting
@@ -40,6 +50,8 @@ import kotlinx.coroutines.launch
  * no alert loses its heading, and a filter with nothing in it says so.
  *
  * View ids: ib_notifications_back, tv_notifications_title,
+ * sv_notifications_menu, row_notifications_inbox, row_notifications_alerts,
+ * ll_notifications_inbox, ll_notifications_inbox_empty,
  * hsv_notifications_filter, cg_notifications_filter,
  * chip_notifications_filter_all, chip_notifications_filter_panic,
  * chip_notifications_filter_checkin, chip_notifications_filter_low_battery,
@@ -58,6 +70,16 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     private lateinit var tvEmpty: TextView
     private lateinit var filterRow: View
     private lateinit var filterGroup: ChipGroup
+    private lateinit var tvTitle: TextView
+    private lateinit var menuView: View
+    private lateinit var inboxView: View
+
+    /** Back on the Inbox or Alerts page: to the menu, not out of the screen. */
+    private val backToMenu = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            viewModel.onBack()
+        }
+    }
 
     private val viewModel: NotificationsViewModel by viewModels { NotificationsViewModel.Factory }
 
@@ -68,6 +90,15 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         view.findViewById<ImageButton>(R.id.ib_notifications_back).setOnClickListener {
             requireActivity().onBackPressedDispatcher.onBackPressed()
+        }
+        tvTitle   = view.findViewById(R.id.tv_notifications_title)
+        menuView  = view.findViewById(R.id.sv_notifications_menu)
+        inboxView = view.findViewById(R.id.ll_notifications_inbox)
+        view.findViewById<View>(R.id.row_notifications_inbox).setOnClickListener {
+            viewModel.onPageSelected(NotificationsPage.INBOX)
+        }
+        view.findViewById<View>(R.id.row_notifications_alerts).setOnClickListener {
+            viewModel.onPageSelected(NotificationsPage.ALERTS)
         }
 
         progressBar    = view.findViewById(R.id.notifications_progress)
@@ -90,8 +121,8 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(viewModel.uiState, viewModel.filter, ::Pair)
-                    .collect { (state, filter) -> render(state, filter) }
+                combine(viewModel.uiState, viewModel.filter, viewModel.page, ::Triple)
+                    .collect { (state, filter, page) -> render(state, filter, page) }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -101,15 +132,53 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         }
     }
 
-    private fun render(state: AlertUiState, filter: InboxFilter) {
-        progressBar.visibility = if (state.isLoading) View.VISIBLE else View.GONE
+    /**
+     * [backToMenu] is added here, not with the view's lifecycle: the host's
+     * Back is re-added each time the Activity starts, after the Fragment's
+     * view has started, and the newest callback is asked first. Added on
+     * resume, it always comes after the host's.
+     */
+    override fun onResume() {
+        super.onResume()
+        requireActivity().onBackPressedDispatcher.addCallback(backToMenu)
+        updateBackToMenu()
+    }
 
-        val error = state.errorMessage
+    override fun onPause() {
+        backToMenu.remove()
+        super.onPause()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        // Hidden, Back belongs to whatever the host shows now.
+        if (hidden) viewModel.onLeft()
+        updateBackToMenu()
+    }
+
+    private fun updateBackToMenu() {
+        backToMenu.isEnabled = !isHidden && viewModel.page.value != NotificationsPage.MENU
+    }
+
+    private fun render(state: AlertUiState, filter: InboxFilter, page: NotificationsPage) {
+        tvTitle.setText(titleOf(page))
+        menuView.visibility = if (page == NotificationsPage.MENU) View.VISIBLE else View.GONE
+        inboxView.visibility = if (page == NotificationsPage.INBOX) View.VISIBLE else View.GONE
+        updateBackToMenu()
+        renderAlerts(state, filter, page == NotificationsPage.ALERTS)
+    }
+
+    /** The Alerts page: every view of it is gone while another page shows. */
+    private fun renderAlerts(state: AlertUiState, filter: InboxFilter, shown: Boolean) {
+        progressBar.visibility = if (shown && state.isLoading) View.VISIBLE else View.GONE
+
+        val error = state.errorMessage?.takeIf { shown }
         errorView.visibility = if (error != null) View.VISIBLE else View.GONE
         if (error != null) tvErrorMessage.text = error
 
         // There are alerts to filter: the chips show, whatever is selected.
-        val hasAlerts = !state.isLoading && error == null && state.emptyMessage == null
+        val hasAlerts = shown && !state.isLoading && state.errorMessage == null &&
+            state.emptyMessage == null
         filterRow.visibility = if (hasAlerts) View.VISIBLE else View.GONE
         val chipId = chipOf(filter)
         if (filterGroup.checkedChipId != chipId) filterGroup.check(chipId)
@@ -117,7 +186,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         // historyItems() groups the non-tracking history under day headings.
         val items = state.historyItems(include = filter::matches)
         val empty = when {
-            state.isLoading || error != null -> null
+            !shown || state.isLoading || error != null -> null
             state.emptyMessage != null -> state.emptyMessage
             items.isEmpty() -> getString(emptyTextOf(filter))
             else -> null
@@ -128,6 +197,12 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         val showList = hasAlerts && items.isNotEmpty()
         recyclerView.visibility = if (showList) View.VISIBLE else View.GONE
         adapter.submitList(items)
+    }
+
+    private fun titleOf(page: NotificationsPage): Int = when (page) {
+        NotificationsPage.MENU -> R.string.label_notifications_title
+        NotificationsPage.INBOX -> R.string.label_notifications_inbox_title
+        NotificationsPage.ALERTS -> R.string.label_notifications_alerts_title
     }
 
     private fun filterOf(chipId: Int): InboxFilter? = when (chipId) {

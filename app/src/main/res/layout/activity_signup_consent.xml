@@ -5,13 +5,14 @@
     title, two disclosures with filled icon circles, the statement on the
     checkbox, the notice link under it, and Decline / Agree as a pair.
 
-    One screen, never scrolled (2026-12-12): the content fills the space
-    above the buttons. Every gap has a fixed minimum; the two flexible gaps
+    One screen (2026-12-12): the content fills the space above the buttons.
+    Every gap has a fixed minimum; the two flexible gaps
     (sp_signup_consent_gap_top, fl_signup_consent_gap) share whatever height
     is left over, so a tall phone spreads out and a short one closes up. The
     spinner shown while Agree saves sits in the second gap, so it moves
-    nothing. A very large font scale on a small phone can clip the bottom of
-    the statement: there is no scrolling to fall back on.
+    nothing. When even the minimum does not fit (a large font size on a
+    small phone, which hid the checkbox), the content scrolls
+    (sv_signup_consent, 2026-12-15) and the buttons stay put.
 
     The layout keeps sign-up's name and ids: the statement, the checkbox and
     the notice button are the ones CONSENT_VERSION refers to.
@@ -25,17 +26,26 @@
     android:layout_height="match_parent"
     tools:context=".ui.consent.ConsentRequiredActivity">
 
-    <LinearLayout
-        android:id="@+id/ll_signup_consent_content"
+    <!-- Scrolls only when the content does not fit (a large font size on a
+         small phone); fillViewport stretches it to the space otherwise, so
+         the two flexible gaps still share the spare height. -->
+    <ScrollView
+        android:id="@+id/sv_signup_consent"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/page_margin"
-        android:paddingTop="@dimen/consent_padding_top"
+        android:fillViewport="true"
         app:layout_constraintBottom_toTopOf="@id/ll_signup_consent_buttons"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
+
+    <LinearLayout
+        android:id="@+id/ll_signup_consent_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/page_margin"
+        android:paddingTop="@dimen/consent_padding_top">
 
         <TextView
             android:id="@+id/tv_signup_consent_title"
@@ -199,6 +209,7 @@
             android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
             android:textColor="@color/brand_primary_dark" />
     </LinearLayout>
+    </ScrollView>
 
     <!-- Decline (outlined) and Agree (filled), side by side. Agree and Retry
          share the second slot: render() shows exactly one. Retry resumes at

@@ -35,7 +35,10 @@ tab's account details and phone number, the Mock Sender in Settings).
   Watching.
 - [x] 🟩 **Notification filters: All, Panic, Check-in, Low battery** · *app team on `feature/ui-design`*
   Done on `feature/ui-design` (2026-12-11, not merged): chips over the
-  bell's list (`InboxFilter`). App-only: no data or rules change.
+  bell's list (`InboxFilter`). App-only: no data or rules change. Since
+  2026-12-15 (`feat/stitch-ui`) the bell opens a menu, Inbox then Alerts,
+  and the chips are the Alerts page's. The Inbox page has no messages yet:
+  a source for them is still to be decided.
 - [x] 🟩 **The band on the Device tab as a 3D model** · *Jehan (model and viewer)*
   Done on `feat/stitch-ui` (2026-12-14, not merged): a real-time `.glb`
   viewer (`ModelBandView`, Filament) behind `BandViewer`; the dependency

@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12; the same 1866 all passing on `feat/stitch-ui` with the 3D band on 2026-12-14), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12; the same 1866 all passing on `feat/stitch-ui` with the 3D band on 2026-12-14; 1870, all passing, there with the Notifications menu on 2026-12-15), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -176,9 +176,11 @@ com/example/guardband/
 │   │                 empty state (Change password was removed 2026-12-05); Delete account sits in its
 │   │                 danger zone (DeleteAccountViewModel)
 │   ├── changelog/      ChangelogActivity, opened from Settings; Changelog.entries is the progress log
-│   └── notifications/  pushed from Track's bell: the inbox, the band's non-tracking alerts by day with place
+│   └── notifications/  pushed from Track's bell: a menu, Inbox then Alerts (NotificationsPage, 2026-12-15;
+│                     Back on a page returns to the menu). Alerts: the band's non-tracking alerts by day with place
 │                     names (NotificationsViewModel, Fragment-scoped, its own history subscription),
-│                     filtered by chips: All, Panic, Check-in, Low battery (InboxFilter, 2026-12-11). Also the opt-in alert watch:
+│                     filtered by chips: All, Panic, Check-in, Low battery (InboxFilter, 2026-12-11). Inbox:
+│                     messages from the team, empty (no source yet). Also the opt-in alert watch:
 │                     AlertNotificationsActivity (the switch, opened from Settings),
 │                     AlertWatchService (foreground service, one listener per band in AlertWatchTargets)
 │                     + AlertWatch (start/stop), AlertNotifier (channels, wording, one tap intent per band),
@@ -1548,6 +1550,7 @@ every start, because AppCompat keeps it in memory only.
 - The agent does NOT: tune spacing, colors, typography, or icons beyond placeholders. Mark such spots with `<!-- DESIGN: Jul -->`.
 - Each screen's KDoc lists its view IDs so the layout XML can be restyled without touching logic.
 - **On `feature/ui-design` the Stitch mockups are the source of truth, and the agent implements them**: spacing, colour, type, corner radii and icons included. A `<!-- DESIGN: Jul -->` marker is removed once its spot matches a mockup and stays everywhere else. Data, rules, permissions and dependencies are still out of scope there.
+- **Text sizes and small screens (2026-12-15).** Text is in `sp` through the Stitch type styles, so it follows the phone's font size; there are no per-screen-size values, and there should not be. **Never shrink a size to make a screen fit one phone**: a screen whose text can outgrow it scrolls instead (a `ScrollView` with `fillViewport="true"`, which looks the same when everything fits). The consent screen did not, and at a large font size its checkbox was cut off, so nobody could agree (Jedd, 2026-12-15). The dialogs and the verify and reset screens scroll the same way. Login and Welcome do not need to: their artwork shrinks (`0dp`) to make room. **A row's title is 16 sp** (`Stitch.BodyLg`, `Widget.GuardBand.SettingsRow`), its second line 14 sp (`Stitch.BodyMd`), on every screen; buttons are 14 sp and a pushed screen's top-bar title 20 sp (`Stitch.TitleMd`).
 
 ## Changing the launcher icon
 

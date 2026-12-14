@@ -104,7 +104,7 @@
                             android:fontFamily="@font/inter_medium"
                             android:minHeight="48dp"
                             android:text="@string/label_alert_notifications_switch"
-                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
                             android:textColor="@color/text_primary" />
                     </LinearLayout>
 
@@ -166,7 +166,7 @@
                     style="@style/Widget.GuardBand.SettingsRow"
                     android:fontFamily="@font/inter_medium"
                     android:text="@string/label_settings_alert_battery"
-                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg" />
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
