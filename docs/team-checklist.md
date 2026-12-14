@@ -36,11 +36,12 @@ tab's account details and phone number, the Mock Sender in Settings).
 - [x] 🟩 **Notification filters: All, Panic, Check-in, Low battery** · *app team on `feature/ui-design`*
   Done on `feature/ui-design` (2026-12-11, not merged): chips over the
   bell's list (`InboxFilter`). App-only: no data or rules change.
-- [ ] 🟩 **The band on the Device tab as a 3D model** · *Jul (modelling)*
-  The turntable viewer is built and shows a flat placeholder until the
-  frames exist. A real 3D (`.glb`) viewer is a later option and needs a
-  dependency check.
-  Where: [`band-viewer.md`](band-viewer.md) §2 and §3
+- [x] 🟩 **The band on the Device tab as a 3D model** · *Jehan (model and viewer)*
+  Done on `feat/stitch-ui` (2026-12-14, not merged): a real-time `.glb`
+  viewer (`ModelBandView`, Filament) behind `BandViewer`; the dependency
+  check is done. Onboarding keeps the flat picture. Open: APK size, the
+  model loading on the main thread, TalkBack actions.
+  Where: [`band-viewer.md`](band-viewer.md) §9
 - [ ] 🗳️ **Pair a band by scanning a QR code** · *James (owner), then app team + firmware*
   Today the band id is typed. `BandIdInput` is ready to parse a scanned
   payload, but there is no scanner: it needs the camera permission (owner's

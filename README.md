@@ -172,7 +172,7 @@ app/src/main/java/.../guardband/
 │   ├── track/          # Track tab (default): MapTiler map, band marker, alert pins, recent-alerts sheet
 │   ├── contacts/       # Contacts tab: emergency contacts
 │   ├── device/         # Device tab: account, band status and battery, pairing placeholder
-│   ├── bandviewer/     # The band on a turntable, at the top of the Device tab
+│   ├── bandviewer/     # The band at the top of the Device tab: a 3D model (Filament), else a turntable
 │   ├── alert/          # Alert history (pushed from Track)
 │   ├── incident/       # Incident view: a panic and its tracking path
 │   ├── notifications/  # Inbox (the bell) and the opt-in alert notifications service

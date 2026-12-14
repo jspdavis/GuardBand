@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12; the same 1866 all passing on `feat/stitch-ui` with the 3D band on 2026-12-14), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -45,7 +45,7 @@ Each branch holds a deliberately different architecture. Check which one you are
 | `feature/alert-offer` | Cut from `mvvm-main` at `86fc2f8` (2026-12-11). Alert notifications offered: after a join and a wearer's pairing in setup, once on a promotion to primary guardian (Batch A), and a reminder card on Track for a primary guardian whose alerts are off (Batch B); docs/notifications.md §11 to §13. The wearer-side "alerts off" indicator (Batch C) is deferred (§10). No permission, dependency or rules change. Device-tested by James (checks 25 to 36) and **merged into `mvvm-main` on 2026-12-11**. |
 | `feature/track-sheet-views` | Cut from `mvvm-main` at `35dd196` (2026-12-11). Track's sheet per view: the own band keeps the members and recent alerts and gains the invite plus (Safety → Circles); a guarded band shows the wearer's profile card (status in the Device tab's words, never "Online"; the address by `BandPosition.of`, no new geocoding). [docs/circles.md](docs/circles.md) §18. **Merged into `mvvm-main` and pushed on 2026-12-12.** |
 | `feature/display-name` | Cut from `mvvm-main` at `5169593` (2026-12-12). A display name: a nickname of up to 20 characters, set on the Device tab in place of the emergency contacts count, shown to the account's Circles instead of its name (the first name until one is chosen; the full name only to its own account; the band's text keeps the first name). `users/{uid}/displayName` plus a copy in every member record, one write. Notice 1.8, `CONSENT_VERSION` 1.8, `MINIMUM_VERSION` still 1.6. Its rules (database-rules.md §17) **are published** (confirmed 2026-12-12); notice 1.8 was deployed with 1.9 on 2026-12-12. [docs/circles.md](docs/circles.md) §19, [docs/device-tab.md](docs/device-tab.md) §5a. **Merged into `mvvm-main` on 2026-12-12**, not pushed. |
-| `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). **Stitch work continues here** (2026-12-12): fast-forwarded to `mvvm-main` at `14b6ff7` for the Device tab mockups, the shared band picture (`art_band`), Track's 5% larger sheet text and the switcher's dim over the bottom bar; committed as `6010049`, **merged into `mvvm-main` and pushed on 2026-12-12**. Fast-forwarded again to `ce68939` the same day for the Safety tab's Add from your Circle dialog (multi-pick, `CirclePick`; [docs/circles.md](docs/circles.md) §17.4), committed as `feb16f7` and **merged into `mvvm-main` on 2026-12-12** (`ed4c57b`) and pushed to `dev`; the branch itself is pushed at `feb16f7`. |
+| `feat/stitch-ui` | Cut from `mvvm-main` at `ef59596` (2026-12-12) as `fix/ui-fixes`, renamed when it was pushed. The Stitch mockups for sign-up, Track and the Safety tab (Members and Invite, hold for the member and contact dialogs, Watching cards with the wearer's photo, a Reporting dot and a band strip read only while Watching shows). **Merged into `mvvm-main` and pushed on 2026-12-12**; the branch itself is pushed too, at `4ef9556`. The Safety illustrations and the dialogs' own surface came after, on `mvvm-main` directly (`711b9fa`). **Stitch work continues here** (2026-12-12): fast-forwarded to `mvvm-main` at `14b6ff7` for the Device tab mockups, the shared band picture (`art_band`), Track's 5% larger sheet text and the switcher's dim over the bottom bar; committed as `6010049`, **merged into `mvvm-main` and pushed on 2026-12-12**. Fast-forwarded again to `ce68939` the same day for the Safety tab's Add from your Circle dialog (multi-pick, `CirclePick`; [docs/circles.md](docs/circles.md) §17.4), committed as `feb16f7` and **merged into `mvvm-main` on 2026-12-12** (`ed4c57b`) and pushed to `dev`; the branch itself is pushed at `feb16f7`. **2026-12-14:** Jehan pushed the Device tab's 3D band on top of `ad88a65` (`095db49`, `d196afa`: `ModelBandView`, Filament, `assets/guardband.glb`); fixed the same day (a stray comma that broke the build, the teardown crash, scrolling from the band, drawing on demand) and onboarding's role step put back to `art_band`. Not merged. [docs/band-viewer.md](docs/band-viewer.md) §9. |
 | `feature/panic-autonav` | Cut from `mvvm-main` at `8562a63` (2026-12-12). Panic auto-navigation: a guarded band's new panic takes the guardian to Track on that band while the app is open (once per panic, never the own band, never an answered panic), and a guarded band's panic notification, the alarm included, opens Track on it ([docs/notifications.md](docs/notifications.md) §14). No permission, dependency or rules change. **Merged into `mvvm-main` on 2026-12-12** (`959a498`), not pushed. |
 | `feature/alarm-sound` | Cut from `mvvm-main` at `08fe360` (2026-12-12). A choice of panic alarm sound on Settings → Alert notifications, for everyone: the phone's alarm sound (the default) or five generated tones (`tools/alarm-sounds/generate.py`, CC0), saved per phone; a 4 s preview on the alarm stream that a real alarm stops ([docs/notifications.md](docs/notifications.md) §15). No permission, dependency, channel or rules change. **Merged into `mvvm-main` on 2026-12-12** (`c1985bd`), not pushed. |
 | `feature/circles-roles` | Cut from `mvvm-main` (2026-12-05). Circles and roles in four batches ([docs/circles.md](docs/circles.md)); **merged into `mvvm-main` and pushed on 2026-12-07**. Its rules **are published** (confirmed 2026-12-07), so builds older than this branch lose Circles, watching and pairing. |
@@ -162,8 +162,10 @@ com/example/guardband/
 │   │                 phone number, Pair a band / Switch to a new band → onboarding's pair step
 │   │                 (OnboardingMode.PAIR); both editors are Stitch dialogs.
 │   │                 (The Connect dialog and the watcher classes were deleted 2026-12-06.)
-│   ├── bandviewer/     BandViewer (the interface the Device tab knows) + TurntableBandView: the band
-│   │                 on a turntable of frames from assets/band_turntable/; TurntableMotion (pure maths)
+│   ├── bandviewer/     BandViewer (the interface the Device tab knows) + ModelBandView: the band as a
+│   │                 3D model (assets/guardband.glb, Filament; feat/stitch-ui, 2026-12-14), else
+│   │                 TurntableBandView: a turntable of frames from assets/band_turntable/;
+│   │                 TurntableMotion (pure maths)
 │   ├── settings/       pushed from Track's gear; holds Log Out, the Account information row and, on debug builds only, the Mock Sender row (utils/MockSenderLink).
 │   │                 A chevron means another screen of the app (no Device information row since 2026-10-28)
 │   ├── display/        DisplayActivity, opened from Settings: the theme (ThemeChoice, DisplayPrefs)
@@ -216,7 +218,7 @@ Conventions (copy `ui/login/*` as the reference):
   - A pushed screen's back arrow calls `requireActivity().onBackPressedDispatcher.onBackPressed()`.
 - **Lists** use `ListAdapter` + `DiffUtil` with `findViewById` in the ViewHolder (`ContactAdapter`, `AlertHistoryAdapter`).
 
-Declared dependencies: AppCompat, Material, ConstraintLayout, CardView (the redesigned pill buttons), activity-ktx, fragment-ktx 1.8.2, RecyclerView 1.3.2, lifecycle-viewmodel-ktx and lifecycle-runtime-ktx 2.8.7, kotlinx-coroutines-android 1.9.0, kotlinx-coroutines-play-services 1.9.0, and the Firebase BoM 32.8.1 with **Auth** and Database (Analytics was dropped: no code called it, and it collected an advertising id on its own). The Track map adds **osmdroid-android 6.1.20** (see "Track and map"). Tests add kotlinx-coroutines-test and Robolectric. The Profile avatar adds **Coil 2.7.0** (pinned; the 2.x line works on a plain `ImageView`). OkHttp is declared `debugImplementation` for the mock sender, but release builds still ship it, transitively, as Coil's network fetcher. Everything except CardView now lives in `gradle/libs.versions.toml`. Google sign-in adds **androidx.credentials 1.3.0**, **credentials-play-services-auth 1.3.0** and **googleid 1.1.1** — pinned there because newer versions need compileSdk 35 (see "Google sign-in" below).
+Declared dependencies: AppCompat, Material, ConstraintLayout, CardView (the redesigned pill buttons), activity-ktx, fragment-ktx 1.8.2, RecyclerView 1.3.2, lifecycle-viewmodel-ktx and lifecycle-runtime-ktx 2.8.7, kotlinx-coroutines-android 1.9.0, kotlinx-coroutines-play-services 1.9.0, and the Firebase BoM 32.8.1 with **Auth** and Database (Analytics was dropped: no code called it, and it collected an advertising id on its own). The Track map adds **osmdroid-android 6.1.20** (see "Track and map"). Tests add kotlinx-coroutines-test and Robolectric. The Profile avatar adds **Coil 2.7.0** (pinned; the 2.x line works on a plain `ImageView`). On `feat/stitch-ui` (2026-12-14) the Device tab's 3D band adds **Filament 1.54.5** (`filament-android`, `gltfio-android`, `filament-utils-android`: compileSdk 34 fine, no permissions, about 29 MB of native libraries across four ABIs; [docs/band-viewer.md](docs/band-viewer.md) §9). OkHttp is declared `debugImplementation` for the mock sender, but release builds still ship it, transitively, as Coil's network fetcher. Everything except CardView now lives in `gradle/libs.versions.toml`. Google sign-in adds **androidx.credentials 1.3.0**, **credentials-play-services-auth 1.3.0** and **googleid 1.1.1** — pinned there because newer versions need compileSdk 35 (see "Google sign-in" below).
 
 ## Firebase
 
@@ -1110,21 +1112,35 @@ Profile. Four things are easy to break:
 **The band viewer (2026-10-28,
 [docs/band-viewer.md](docs/band-viewer.md))** sits at the top of the tab,
 and is visual only: no data, no network, nothing stored. Keep it that way:
-- **The tab knows only `BandViewer`.** A 3D (`.glb`) viewer goes behind
-  `BandViewer.create`, after a dependency check against compileSdk 34 and a
-  release manifest re-check. No 3D library and no WebView until then.
+- **The tab knows only `BandViewer`.** On `feat/stitch-ui` (2026-12-14) the
+  3D model is behind `BandViewer.create`: `ModelBandView` (Filament,
+  `assets/guardband.glb`) when `ModelBandView.isAvailable`, else the
+  turntable below (so JVM tests, with no native libraries, get the
+  turntable). The dependency and release manifest checks were done
+  (docs/band-viewer.md §9.1). Still no WebView. **The 3D model is the Device
+  tab's only:** onboarding's role step keeps `art_band` in a plain
+  `ImageView` (decided 2026-12-14).
+- **Filament destroys its own engine when the view detaches**, and a
+  Fragment detaches its view before `onDestroyView`. So `ModelBandView.release()`
+  after a detach must touch nothing of Filament's (a destroyed `Scene`
+  throws); it checks `engineGone`. Keep that, or Log Out and a theme change
+  crash once the Device tab has been opened.
+- **The 3D model draws on demand:** a few frames (`SETTLE_FRAMES`) after a
+  touch, a reset, a resize or `setActive(true)`, plus while the surface or
+  the model is not ready. Never a frame callback per vsync while still.
 - **Frames are `app/src/main/assets/band_turntable/band_turn_NNN.webp`,
   counted at run time.** Never hard-code a frame count, and never commit
   stand-in frames as if they were the real ones. Today the folder does not
   exist and `res/drawable-nodpi/art_band.png` shows (2026-12-12: the user's
   transparent picture, also onboarding's role step; drawn centred with no
   shadow while there are no frames). The vector placeholder is gone.
-- **No loop, no timer:** redraws come from `postInvalidateOnAnimation` or one
+- **No loop, no timer** (the turntable): redraws come from `postInvalidateOnAnimation` or one
   `postDelayed`, and only between `setActive(true)` and `setActive(false)`,
   which `DeviceFragment` drives from `onResume`/`onPause`/`onHiddenChanged`.
   Inactive, it holds no decoded frame.
 - **It claims only clearly horizontal drags** (`requestDisallowInterceptTouchEvent`
   after the slop), so the tab's vertical scroll still starts on the band.
+  Both viewers; the 3D model also claims a pinch.
 - **Three round elements on the concept** are labelled an HR/SpO2 sensor
   array. Showing one as a sensor would imply health data the app does not
   collect: a notice change first (handoff §3, item 14).

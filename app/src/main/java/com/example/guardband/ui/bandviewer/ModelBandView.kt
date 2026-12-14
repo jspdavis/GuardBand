@@ -8,14 +8,17 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.TextureView
 import android.view.View
+import android.view.ViewConfiguration
 import com.example.guardband.R
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.View.BlendMode
+import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -29,13 +32,23 @@ import kotlin.math.sin
  *
  * When [interactive] is true (Device tab):
  * - **Drag (1 finger):** Orbits/rotates the centered model strictly in response to user touch.
+ *   The drag is claimed from the parent only once the finger has clearly moved sideways
+ *   (past the touch slop), so the Device tab's vertical scroll still starts on the band.
  * - **Pinch (2 fingers):** Scales smoothly around the centered pivot when [zoomEnabled] is true,
  *   clamped to `[MIN_ZOOM, MAX_ZOOM]` without shifting the center anchor or clipping.
  * - **Double-tap:** Resets rotation and zoom to the centered front-facing resting pose.
  * - No automatic idle spinning or continuous rotation; no panning drift.
  *
- * When [interactive] is false ("Have a GuardBand?" onboarding step):
- * - Displays the static, centered front-facing 3D model with zoom and rotation disabled.
+ * When [interactive] is false, it shows the static, centered front-facing model.
+ *
+ * **It draws on demand, never in a loop.** A frame is drawn only after something changed
+ * (a touch, a reset, a resize, becoming active), for [SETTLE_FRAMES] frames, plus while the
+ * surface is not ready yet or the model is still loading. A band standing still costs nothing.
+ *
+ * **Filament tears itself down on detach.** `ModelViewer` destroys its engine, scene and
+ * renderer when this view leaves the window, and a Fragment detaches its view *before*
+ * `onDestroyView`. So [release] after a detach touches nothing of the engine's: calling into
+ * a destroyed Scene throws `IllegalStateException`. Once detached, the viewer cannot be reused.
  */
 @SuppressLint("ViewConstructor")
 internal class ModelBandView(
@@ -48,7 +61,9 @@ internal class ModelBandView(
     override val view: View get() = this
 
     private val choreographer = Choreographer.getInstance()
-    private val modelViewer: ModelViewer = ModelViewer(this)
+    // Ours, not ModelViewer's default, so a frame can ask whether the surface is ready.
+    private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
+    private val modelViewer: ModelViewer = ModelViewer(this, uiHelper = uiHelper)
     private var keyLightEntity: Int = 0
     private var fillLightEntity: Int = 0
     private var indirectLight: IndirectLight? = null
@@ -59,14 +74,25 @@ internal class ModelBandView(
     private var unitScale = 1f
 
     private var active = false
+    /** True once Filament has destroyed its engine on detach; nothing may call into it. */
+    private var engineGone = false
+    /** A frame callback is posted and not yet run, so another is never posted on top. */
+    private var framePending = false
+    /** Frames still to draw after the last change, once the surface is ready and loaded. */
+    private var framesLeft = 0
     private var yawRad = DEFAULT_YAW_RAD
     private var pitchRad = DEFAULT_PITCH_RAD
     private var zoomScale = 1f
 
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    private var downX = 0f
+    private var downY = 0f
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var isScaling = false
+    /** The gesture is ours: a clear sideways drag, or a pinch. Until then the parent may scroll. */
+    private var claimed = false
 
     private val scaleDetector = ScaleGestureDetector(
         context,
@@ -74,6 +100,7 @@ internal class ModelBandView(
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 if (!zoomEnabled) return false
                 isScaling = true
+                claim()
                 return true
             }
 
@@ -104,9 +131,20 @@ internal class ModelBandView(
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!active) return
-            choreographer.postFrameCallback(this)
-            ,modelViewer.render(frameTimeNanos)
+            framePending = false
+            if (!active || engineGone) return
+            val ready = uiHelper.isReadyToRender
+            // Returns at once while the surface is not ready, so this costs nothing then.
+            modelViewer.render(frameTimeNanos)
+            val loading = modelViewer.asset != null && modelViewer.progress < 1f
+            if (!ready || loading) {
+                // Waiting on the surface or the model: ask again next frame, the change
+                // that asked for a render is still owed in full.
+                scheduleFrame()
+                return
+            }
+            framesLeft--
+            if (framesLeft > 0) scheduleFrame()
         }
     }
 
@@ -117,6 +155,46 @@ internal class ModelBandView(
         configureScene()
         loadGlbFromAssets(assetName)
         resetView()
+
+        // Added after ModelViewer's own detach listener, which destroys the engine.
+        addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+
+            override fun onViewDetachedFromWindow(v: View) {
+                setActive(false)
+                engineGone = true
+                // The engine freed the light components and the IBL; only the entity ids,
+                // which belong to the process-wide EntityManager, are still ours to free.
+                if (keyLightEntity != 0) EntityManager.get().destroy(keyLightEntity)
+                if (fillLightEntity != 0) EntityManager.get().destroy(fillLightEntity)
+                keyLightEntity = 0
+                fillLightEntity = 0
+                indirectLight = null
+            }
+        })
+    }
+
+    /** Draws the next [SETTLE_FRAMES] frames, after something on screen changed. */
+    private fun requestRender() {
+        framesLeft = SETTLE_FRAMES
+        scheduleFrame()
+    }
+
+    private fun scheduleFrame() {
+        if (!active || engineGone || framePending) return
+        framePending = true
+        choreographer.postFrameCallback(frameCallback)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        requestRender()
+    }
+
+    private fun claim() {
+        if (claimed) return
+        claimed = true
+        parent?.requestDisallowInterceptTouchEvent(true)
     }
 
     private fun configureScene() {
@@ -187,6 +265,7 @@ internal class ModelBandView(
     }
 
     private fun applyModelTransform() {
+        if (engineGone) return
         val asset = modelViewer.asset ?: return
         val tm = modelViewer.engine.transformManager
         val rootInstance = tm.getInstance(asset.root)
@@ -232,6 +311,7 @@ internal class ModelBandView(
         val rotated = multiply4x4(rotX, multiply4x4(rotY, centerAndScale))
         val finalTransform = multiply4x4(zoomAndPlace, rotated)
         tm.setTransform(rootInstance, finalTransform)
+        requestRender()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -245,20 +325,34 @@ internal class ModelBandView(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
+                // Not claimed yet: a vertical drag is the parent ScrollView's, which
+                // intercepts it and sends this view a cancel.
+                claimed = false
                 activePointerId = event.getPointerId(0)
+                downX = event.x
+                downY = event.y
                 lastTouchX = event.x
                 lastTouchY = event.y
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
+                if (zoomEnabled) claim()
             }
 
             MotionEvent.ACTION_MOVE -> {
                 if (!isScaling && !scaleDetector.isInProgress && event.pointerCount == 1) {
                     val idx = event.findPointerIndex(activePointerId)
-                    if (idx >= 0) {
+                    if (idx >= 0 && !claimed) {
+                        val x = event.getX(idx)
+                        val y = event.getY(idx)
+                        val fromDownX = x - downX
+                        if (abs(fromDownX) > touchSlop && abs(fromDownX) > abs(y - downY)) {
+                            claim()
+                            // Start rotating from here, so the slop is not a jump.
+                            lastTouchX = x
+                            lastTouchY = y
+                        }
+                    } else if (idx >= 0) {
                         val x = event.getX(idx)
                         val y = event.getY(idx)
                         val dx = x - lastTouchX
@@ -296,24 +390,30 @@ internal class ModelBandView(
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL -> {
                 activePointerId = MotionEvent.INVALID_POINTER_ID
-                parent?.requestDisallowInterceptTouchEvent(false)
+                if (claimed) parent?.requestDisallowInterceptTouchEvent(false)
+                claimed = false
             }
         }
         return true
     }
 
     override fun setActive(active: Boolean) {
+        if (engineGone && active) return
         if (this.active == active) return
         this.active = active
         if (active) {
-            choreographer.postFrameCallback(frameCallback)
+            requestRender()
         } else {
             choreographer.removeFrameCallback(frameCallback)
+            framePending = false
         }
     }
 
     override fun release() {
         setActive(false)
+        // Detached first (the Fragment case): Filament already destroyed the engine and
+        // everything in it, and the detach listener freed the light entities.
+        if (engineGone) return
         val engine = modelViewer.engine
         if (keyLightEntity != 0) {
             modelViewer.scene.removeEntity(keyLightEntity)
@@ -349,6 +449,10 @@ internal class ModelBandView(
         private const val MAX_ZOOM = 2.2f
         private const val MAX_PITCH_RAD = 1.25f
         private const val DEFAULT_ROTATE_SENSITIVITY = 0.008f
+        // Frames drawn after a change. More than one, because Filament may skip a frame
+        // (beginFrame returns false while the GPU is behind) and a TextureView can show the
+        // first frame late; a few at 60 fps is still under a tenth of a second.
+        private const val SETTLE_FRAMES = 4
 
         /**
          * Returns true when `guardband.glb` is bundled in assets and Filament's native

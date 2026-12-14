@@ -7,9 +7,9 @@ import com.example.guardband.R
 
 /**
  * A view of the GuardBand band the user can turn. **The Device tab depends on
- * this and nothing else**: it does not know whether frames, a still image or
- * (later) a real-time 3D model are behind it. A `.glb` viewer would implement
- * this interface and be returned from [create]; the tab would not change.
+ * this and nothing else**: it does not know whether a real-time 3D model
+ * ([ModelBandView]), turntable frames or a still image are behind it; [create]
+ * decides. Onboarding's role step does not use it: it shows `art_band` itself.
  *
  * Purely visual: no data, no repository, no network, and nothing is stored.
  */
