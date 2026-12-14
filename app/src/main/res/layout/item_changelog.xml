@@ -1,60 +1,131 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    One changelog milestone: date, title, bullet list of changes, commit ref.
-    DESIGN: Jul (card styling copied from item_alert.xml as a placeholder)
+    One changelog milestone from the Stitch changelog mockup: a timeline
+    node, then a hairline card (date, Latest chip on the first row, title,
+    bullets, commit). Dark tokens from values-night. DESIGN: Stitch
 -->
-<com.google.android.material.card.MaterialCardView
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
-    app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
-    app:strokeWidth="0dp">
+    android:orientation="horizontal"
+    android:paddingBottom="@dimen/spacing_lg">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_width="36dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tv_item_changelog_date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.GuardBand.LabelMedium"
-            android:textColor="@color/brand_green"
-            tools:text="14 Oct 2026" />
+        <ImageView
+            android:id="@+id/iv_item_changelog_node"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_changelog_rail"
+            android:importantForAccessibility="no"
+            android:padding="8dp"
+            android:src="@drawable/ic_history"
+            app:tint="@color/text_secondary" />
 
-        <TextView
-            android:id="@+id/tv_item_changelog_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleMedium"
-            android:textColor="@color/text_primary"
-            tools:text="Google profile photo on Track" />
-
-        <TextView
-            android:id="@+id/tv_item_changelog_changes"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:lineSpacingExtra="4dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-            android:textColor="@color/text_primary"
-            tools:text="• The Track avatar shows the Google profile photo.\n• Coil 2.7.0 added as the image loader." />
-
-        <TextView
-            android:id="@+id/tv_item_changelog_commit"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.GuardBand.LabelSmall"
-            android:textColor="@color/text_secondary"
-            tools:text="Commit b75156b" />
+        <View
+            android:id="@+id/v_item_changelog_rail"
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="@dimen/spacing_sm"
+            android:layout_weight="1"
+            android:background="@color/outline"
+            android:importantForAccessibility="no" />
     </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_item_changelog"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        app:cardBackgroundColor="@color/surface_elevated"
+        app:cardCornerRadius="@dimen/radius_lg"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/outline"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_md">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_item_changelog_date"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFeatureSettings="tnum"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                    android:textColor="@color/brand_text"
+                    tools:text="14 Oct 2026" />
+
+                <TextView
+                    android:id="@+id/tv_item_changelog_latest"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_version_chip"
+                    android:backgroundTint="@color/button_pill_bg"
+                    android:paddingStart="@dimen/spacing_sm"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="@dimen/spacing_sm"
+                    android:paddingBottom="2dp"
+                    android:text="@string/label_changelog_latest"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                    android:textColor="@color/on_primary"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_item_changelog_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/text_primary"
+                tools:text="Google profile photo on Track" />
+
+            <TextView
+                android:id="@+id/tv_item_changelog_changes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:lineSpacingExtra="4dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                android:textColor="@color/text_secondary"
+                tools:text="• The Track avatar shows the Google profile photo.\n• Coil 2.7.0 added as the image loader." />
+
+            <View
+                android:id="@+id/v_item_changelog_commit_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:background="@color/outline"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/tv_item_changelog_commit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="@dimen/spacing_sm"
+                android:fontFeatureSettings="tnum"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                android:textColor="@color/text_secondary"
+                tools:text="Commit b75156b" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</LinearLayout>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    About (opened from its row in Settings): the app's logo, name and version,
-    then its documents. The Privacy Notice row opens a web page, not a screen
-    of the app, so it has no chevron. White, with the shared top bar.
+    About from the Stitch about mockup: title-md top bar, logo in a green
+    tile, version chip, tagline, then the Privacy Notice as an outlined
+    action row (no chevron: it opens a web page). Existing ids.
+    Dark tokens from values-night. DESIGN: Stitch
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -12,9 +13,6 @@
     android:layout_height="match_parent"
     android:background="@color/surface_bg"
     tools:context=".ui.about.AboutActivity">
-
-    <!-- Top bar: back arrow + title. Matches fragment_settings.xml's. -->
-    <!-- DESIGN: Jul -->
 
     <LinearLayout
         android:id="@+id/ll_about_top_bar"
@@ -44,7 +42,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/label_settings_about"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleLarge"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
             android:textColor="@color/text_primary" />
     </LinearLayout>
 
@@ -60,78 +58,84 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingTop="32dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_xl"
+            android:paddingEnd="@dimen/page_margin"
+            android:paddingBottom="@dimen/spacing_xl">
 
-            <!-- The app: logo, name, version. DESIGN: Jul -->
-            <!-- Transparent logo asset blends seamlessly in dark mode - ishi -->
             <ImageView
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_gravity="center_horizontal"
+                android:layout_width="80dp"
+                android:layout_height="80dp"
+                android:background="@drawable/bg_about_logo"
                 android:importantForAccessibility="no"
+                android:padding="16dp"
                 android:src="@drawable/logo_mark" />
 
             <TextView
                 android:id="@+id/tv_about_app_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:fontFamily="@font/inter_semibold"
+                android:layout_marginTop="@dimen/spacing_sm"
                 android:gravity="center_horizontal"
                 android:text="@string/app_name"
-                android:textAppearance="@style/TextAppearance.GuardBand.HeadlineSmall"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
                 android:textColor="@color/text_primary" />
 
             <TextView
                 android:id="@+id/tv_about_version"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_horizontal"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodyMedium"
-                android:textColor="@color/text_secondary"
+                android:layout_marginTop="@dimen/spacing_xs"
+                android:background="@drawable/bg_version_chip"
+                android:fontFeatureSettings="tnum"
+                android:paddingStart="@dimen/spacing_sm"
+                android:paddingTop="2dp"
+                android:paddingEnd="@dimen/spacing_sm"
+                android:paddingBottom="2dp"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                android:textColor="@color/brand_text"
                 tools:text="Version 1.0" />
 
             <TextView
                 android:id="@+id/tv_about_tagline"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="32dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginEnd="32dp"
+                android:layout_marginTop="@dimen/spacing_sm"
                 android:gravity="center_horizontal"
+                android:maxWidth="260dp"
                 android:text="@string/label_about_tagline"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
                 android:textColor="@color/text_secondary" />
 
-            <!-- Documents: the same rows as Settings', flat on the white
-                 screen. DESIGN: Jul -->
-            <LinearLayout
+            <View
+                style="@style/Widget.GuardBand.SettingsDivider"
+                android:layout_marginStart="0dp"
+                android:layout_marginTop="@dimen/spacing_lg" />
+
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="24dp"
-                android:layout_marginEnd="16dp"
-                android:orientation="vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                android:layout_marginTop="@dimen/spacing_lg"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
 
-                <View
-                    style="@style/Widget.GuardBand.SettingsDivider"
-                    android:layout_marginStart="0dp" />
-
-                <!-- Privacy Notice Row: opens the hosted page. -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:minHeight="56dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/spacing_md"
+                    android:paddingEnd="@dimen/spacing_md">
 
                     <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
                         android:layout_marginEnd="12dp"
                         android:background="@drawable/bg_settings_icon_badge"
                         android:importantForAccessibility="no"
@@ -145,10 +149,13 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:fontFamily="@font/inter_regular"
-                        android:text="@string/label_settings_privacy_notice" />
+                        android:background="@null"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="@string/label_settings_privacy_notice"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg" />
                 </LinearLayout>
-            </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
 

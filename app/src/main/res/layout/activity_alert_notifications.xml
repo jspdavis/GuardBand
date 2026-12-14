@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Alert notifications (opened from its row in Settings): the switch, what it
-    does, the phone's notification page when GuardBand is blocked, and the
-    battery page while it is on. White, with the shared top bar, like
-    Settings and Account information.
+    Alert notifications, restyled from the Stitch settings_notifications
+    mockup: outlined cards, existing ids and copy. Dark tokens from
+    values-night. DESIGN: Stitch
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -13,9 +12,6 @@
     android:layout_height="match_parent"
     android:background="@color/surface_bg"
     tools:context=".ui.notifications.AlertNotificationsActivity">
-
-    <!-- Top bar: back arrow + title. Matches fragment_settings.xml's. -->
-    <!-- DESIGN: Jul -->
 
     <LinearLayout
         android:id="@+id/ll_alert_notifications_top_bar"
@@ -45,7 +41,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/label_settings_alert_notifications"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleLarge"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
             android:textColor="@color/text_primary" />
     </LinearLayout>
 
@@ -58,144 +54,203 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/ll_alert_notifications_top_bar">
 
-        <!-- The same geometry as Settings' rows, so the switch sits where its
-             row did: the help, the button and the battery row line up under
-             the switch's text (12 + 36 + 12 + 16 dp). DESIGN: Jul -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="28dp"
-            android:paddingTop="24dp"
-            android:paddingEnd="28dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_lg"
+            android:paddingEnd="@dimen/page_margin"
+            android:paddingBottom="@dimen/spacing_xl">
 
-            <LinearLayout
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
 
-                <ImageView
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_settings_icon_badge"
-                    android:importantForAccessibility="no"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_notifications"
-                    app:tint="@color/white" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/sw_alert_notifications"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/inter_regular"
-                    android:minHeight="56dp"
-                    android:paddingStart="16dp"
-                    android:text="@string/label_alert_notifications_switch"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyLarge"
-                    android:textColor="@color/text_primary" />
-            </LinearLayout>
+                    android:orientation="vertical"
+                    android:paddingTop="@dimen/spacing_md">
 
-            <TextView
-                android:id="@+id/tv_alert_notifications_help"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="64dp"
-                android:layout_marginBottom="12dp"
-                android:text="@string/label_settings_alert_notifications_help"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md">
 
-            <!-- Only while the phone blocks GuardBand's notifications. -->
-            <Button
-                android:id="@+id/btn_alert_notifications_system_settings"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="52dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/btn_settings_notification_settings"
-                android:textAllCaps="false"
-                android:visibility="gone"
-                tools:visibility="visible" />
+                        <ImageView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:layout_marginEnd="12dp"
+                            android:background="@drawable/bg_settings_icon_badge"
+                            android:importantForAccessibility="no"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_notifications"
+                            app:tint="@color/white" />
 
-            <!-- Only while it is on. Opens a system page, not a screen of the
-                 app, so the row has no chevron. -->
-            <LinearLayout
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/sw_alert_notifications"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter_medium"
+                            android:minHeight="48dp"
+                            android:text="@string/label_alert_notifications_switch"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                            android:textColor="@color/text_primary" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_alert_notifications_help"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingTop="12dp"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:paddingBottom="@dimen/spacing_md"
+                        android:text="@string/label_settings_alert_notifications_help"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                        android:textColor="@color/text_secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_alert_notifications_system_settings"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_top_border"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:gravity="start|center_vertical"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/btn_settings_notification_settings"
+                        android:textAllCaps="false"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                        android:textColor="@color/brand_text"
+                        android:visibility="gone"
+                        app:backgroundTint="@null"
+                        app:cornerRadius="0dp"
+                        app:icon="@drawable/ic_open_in_new"
+                        app:iconGravity="end"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/brand_text"
+                        tools:visibility="visible" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/ll_alert_notifications_battery"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
+                android:layout_marginTop="@dimen/spacing_md"
                 android:visibility="gone"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp"
                 tools:visibility="visible">
-
-                <View
-                    style="@style/Widget.GuardBand.SettingsDivider"
-                    android:layout_marginStart="64dp" />
 
                 <TextView
                     android:id="@+id/tv_alert_notifications_battery"
-                    style="@style/Widget.GuardBand.SettingsRow.Action"
-                    android:layout_marginStart="48dp"
-                    android:fontFamily="@font/inter_regular"
-                    android:text="@string/label_settings_alert_battery" />
-            </LinearLayout>
+                    style="@style/Widget.GuardBand.SettingsRow"
+                    android:fontFamily="@font/inter_medium"
+                    android:text="@string/label_settings_alert_battery"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd" />
+            </com.google.android.material.card.MaterialCardView>
 
-            <!-- Panic alarm sound: always shown (anyone can be made a primary
-                 guardian), switch on or off. Title and help on the same 64 dp
-                 inset as the switch's text; one item_alarm_sound row per
-                 AlarmSound goes into ll_alert_notifications_sounds.
-                 DESIGN: Jul -->
-            <View
-                style="@style/Widget.GuardBand.SettingsDivider"
-                android:layout_marginStart="64dp"
-                android:layout_marginTop="8dp" />
-
-            <TextView
-                android:id="@+id/tv_alert_notifications_sound_title"
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="64dp"
-                android:layout_marginTop="16dp"
-                android:accessibilityHeading="true"
-                tools:targetApi="p"
-                android:text="@string/label_alarm_sound_title"
-                android:textAppearance="@style/TextAppearance.GuardBand.TitleSmall"
-                android:textColor="@color/text_primary" />
+                android:layout_marginTop="@dimen/spacing_md"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
 
-            <TextView
-                android:id="@+id/tv_alert_notifications_sound_help"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="64dp"
-                android:layout_marginTop="4dp"
-                android:text="@string/label_alarm_sound_help"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="@dimen/spacing_md"
+                    android:paddingBottom="@dimen/spacing_sm">
 
-            <!-- Only while a real panic alarm rings. -->
-            <TextView
-                android:id="@+id/tv_alert_notifications_sound_ringing"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="64dp"
-                android:layout_marginTop="4dp"
-                android:text="@string/label_alarm_sound_ringing"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
-                android:textColor="@color/text_secondary"
-                android:visibility="gone"
-                tools:visibility="visible" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md">
 
-            <LinearLayout
-                android:id="@+id/ll_alert_notifications_sounds"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="48dp"
-                android:layout_marginTop="8dp"
-                android:orientation="vertical" />
+                        <TextView
+                            android:id="@+id/tv_alert_notifications_sound_title"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:accessibilityHeading="true"
+                            android:text="@string/label_alarm_sound_title"
+                            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                            android:textColor="@color/text_primary"
+                            tools:targetApi="p" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginStart="8dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_volume_up"
+                            app:tint="@color/text_secondary" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_alert_notifications_sound_help"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/label_alarm_sound_help"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                        android:textColor="@color/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tv_alert_notifications_sound_ringing"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:drawablePadding="8dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/label_alarm_sound_ringing"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
+                        android:textColor="@color/alert_panic"
+                        android:visibility="gone"
+                        app:drawableStartCompat="@drawable/ic_notifications_active"
+                        app:drawableTint="@color/alert_panic"
+                        tools:visibility="visible" />
+
+                    <LinearLayout
+                        android:id="@+id/ll_alert_notifications_sounds"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
 

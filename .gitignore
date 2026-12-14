@@ -27,3 +27,6 @@ firmware/guardband_band/secrets.h
 
 # A stray copy of the project; committed by mistake as an embedded repo
 /Guardband-MVVM/
+
+# Stitch HTML mockup exports (local reference; not part of the product)
+/stitch/

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Display (opened from its row in Settings): the app's theme, as three
-    radio options. The shared top bar, on the screen's own surface.
+    Display, restyled from the Stitch display_redesigned mockup: green blobs,
+    a hero emblem, outlined theme radios. Existing radio ids. DESIGN: Stitch
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -10,29 +10,49 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface_bg"
+    android:clipChildren="false"
     tools:context=".ui.display.DisplayActivity">
 
-    <!-- Top bar: back arrow + title. Matches fragment_settings.xml's. -->
-    <!-- DESIGN: Jul -->
+    <View
+        android:id="@+id/v_display_blob_start"
+        android:layout_width="288dp"
+        android:layout_height="288dp"
+        android:layout_marginStart="-64dp"
+        android:layout_marginTop="-112dp"
+        android:background="@drawable/bg_display_blob"
+        android:importantForAccessibility="no"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/v_display_blob_end"
+        android:layout_width="256dp"
+        android:layout_height="256dp"
+        android:layout_marginTop="-96dp"
+        android:layout_marginEnd="-48dp"
+        android:alpha="0.7"
+        android:background="@drawable/bg_display_blob_strong"
+        android:importantForAccessibility="no"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <LinearLayout
         android:id="@+id/ll_display_top_bar"
         android:layout_width="0dp"
         android:layout_height="56dp"
-        android:background="@drawable/bg_top_bar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="16dp"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingEnd="@dimen/spacing_md"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
         <ImageButton
             android:id="@+id/ib_display_back"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_round_icon_button"
             android:contentDescription="@string/cd_back"
             android:src="@drawable/ic_arrow_back"
             app:tint="@color/text_primary" />
@@ -43,7 +63,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/label_settings_display"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleLarge"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
             android:textColor="@color/text_primary" />
     </LinearLayout>
 
@@ -56,71 +76,118 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/ll_display_top_bar">
 
-        <!-- The same side margins as Settings' rows (16 + 12 dp). DESIGN: Jul -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="28dp"
-            android:paddingTop="24dp"
-            android:paddingEnd="28dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_lg"
+            android:paddingEnd="@dimen/page_margin"
+            android:paddingBottom="@dimen/spacing_xl">
+
+            <ImageView
+                android:id="@+id/iv_display_hero"
+                android:layout_width="160dp"
+                android:layout_height="160dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bg_display_hero" />
 
             <TextView
                 android:id="@+id/tv_display_theme_label"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="@dimen/spacing_lg"
                 android:accessibilityHeading="true"
+                android:gravity="center"
                 android:text="@string/label_display_theme"
-                android:textAppearance="@style/TextAppearance.GuardBand.LabelLarge"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleLg"
+                android:textColor="@color/text_primary"
                 tools:ignore="UnusedAttribute" />
 
-            <RadioGroup
-                android:id="@+id/rg_display_theme"
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginTop="@dimen/spacing_md"
+                app:cardBackgroundColor="@color/surface_elevated"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/rb_display_theme_system"
+                <RadioGroup
+                    android:id="@+id/rg_display_theme"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_regular"
-                    android:minHeight="56dp"
-                    android:text="@string/label_display_theme_system"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyLarge"
-                    android:textColor="@color/text_primary" />
+                    android:orientation="vertical">
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/rb_display_theme_light"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_regular"
-                    android:minHeight="56dp"
-                    android:text="@string/label_display_theme_light"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyLarge"
-                    android:textColor="@color/text_primary" />
+                    <com.google.android.material.radiobutton.MaterialRadioButton
+                        android:id="@+id/rb_display_theme_system"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_display_theme_option"
+                        android:fontFamily="@font/inter_regular"
+                        android:layoutDirection="rtl"
+                        android:minHeight="56dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/label_display_theme_system"
+                        android:textAlignment="viewStart"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
+                        android:textColor="@color/text_primary" />
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/rb_display_theme_dark"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_regular"
-                    android:minHeight="56dp"
-                    android:text="@string/label_display_theme_dark"
-                    android:textAppearance="@style/TextAppearance.GuardBand.BodyLarge"
-                    android:textColor="@color/text_primary" />
-            </RadioGroup>
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/outline" />
+
+                    <com.google.android.material.radiobutton.MaterialRadioButton
+                        android:id="@+id/rb_display_theme_light"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_display_theme_option"
+                        android:fontFamily="@font/inter_regular"
+                        android:layoutDirection="rtl"
+                        android:minHeight="56dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/label_display_theme_light"
+                        android:textAlignment="viewStart"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
+                        android:textColor="@color/text_primary" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/outline" />
+
+                    <com.google.android.material.radiobutton.MaterialRadioButton
+                        android:id="@+id/rb_display_theme_dark"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_display_theme_option"
+                        android:fontFamily="@font/inter_regular"
+                        android:layoutDirection="rtl"
+                        android:minHeight="56dp"
+                        android:paddingStart="@dimen/spacing_md"
+                        android:paddingEnd="@dimen/spacing_md"
+                        android:text="@string/label_display_theme_dark"
+                        android:textAlignment="viewStart"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyLg"
+                        android:textColor="@color/text_primary" />
+                </RadioGroup>
+            </com.google.android.material.card.MaterialCardView>
 
             <TextView
                 android:id="@+id/tv_display_theme_help"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:gravity="center"
+                android:paddingStart="@dimen/spacing_sm"
+                android:paddingEnd="@dimen/spacing_sm"
                 android:text="@string/label_display_theme_help"
-                android:textAppearance="@style/TextAppearance.GuardBand.BodySmall"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.Caption"
                 android:textColor="@color/text_secondary" />
         </LinearLayout>
     </ScrollView>

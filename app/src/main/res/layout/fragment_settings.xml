@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Settings hub from the Stitch settings mockup: title-md top bar, icon
+    rows with chevrons, gradient Log Out. Existing ids. Dark tokens from
+    values-night. DESIGN: Stitch
+-->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -41,7 +46,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/label_settings_title"
-            android:textAppearance="@style/TextAppearance.GuardBand.TitleLarge"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
             android:textColor="@color/text_primary" />
     </LinearLayout>
 
@@ -60,8 +65,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingTop="16dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="@dimen/page_margin"
+            android:paddingTop="@dimen/spacing_md"
+            android:paddingEnd="@dimen/page_margin"
+            android:paddingBottom="@dimen/spacing_xl">
 
             <!-- ── Rows (Figma Green Icon Badges) ───────────────────────── -->
             <!-- Flat and the same white as the screen, so the rows read as part
@@ -95,12 +102,12 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="32dp"
-                        android:paddingEnd="32dp">
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_marginEnd="12dp"
                             android:background="@drawable/bg_settings_icon_badge"
                             android:importantForAccessibility="no"
@@ -140,12 +147,12 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="32dp"
-                        android:paddingEnd="32dp">
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_marginEnd="12dp"
                             android:background="@drawable/bg_settings_icon_badge"
                             android:importantForAccessibility="no"
@@ -184,12 +191,12 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="32dp"
-                        android:paddingEnd="32dp">
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_marginEnd="12dp"
                             android:background="@drawable/bg_settings_icon_badge"
                             android:importantForAccessibility="no"
@@ -228,12 +235,12 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="32dp"
-                        android:paddingEnd="32dp">
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_marginEnd="12dp"
                             android:background="@drawable/bg_settings_icon_badge"
                             android:importantForAccessibility="no"
@@ -273,12 +280,12 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="32dp"
-                        android:paddingEnd="32dp">
+                        android:paddingStart="@dimen/spacing_xs"
+                        android:paddingEnd="@dimen/spacing_xs">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_marginEnd="12dp"
                             android:background="@drawable/bg_settings_icon_badge"
                             android:importantForAccessibility="no"
@@ -330,12 +337,12 @@
                             android:focusable="true"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingStart="32dp"
-                            android:paddingEnd="32dp">
+                            android:paddingStart="@dimen/spacing_xs"
+                            android:paddingEnd="@dimen/spacing_xs">
 
                             <ImageView
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
                                 android:layout_marginEnd="12dp"
                                 android:background="@drawable/bg_settings_icon_badge"
                                 android:importantForAccessibility="no"
@@ -367,10 +374,8 @@
 
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginEnd="16dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="@dimen/spacing_lg"
                 app:cardBackgroundColor="@android:color/transparent"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="5dp"
@@ -381,11 +386,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_signup_continue"
-                    android:fontFamily="@font/inter_regular"
+                    android:fontFamily="@font/inter_medium"
                     android:text="@string/btn_logout"
                     android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="16sp"
+                    android:textAppearance="@style/TextAppearance.GuardBand.Stitch.LabelMd"
+                    android:textColor="@color/white"
                     app:backgroundTint="@null"
                     app:strokeWidth="0dp" />
 

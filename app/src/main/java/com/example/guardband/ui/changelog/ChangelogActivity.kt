@@ -2,9 +2,11 @@ package com.example.guardband.ui.changelog
 
 import android.os.Bundle
 import android.widget.ImageButton
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.guardband.BuildConfig
 import com.example.guardband.R
 
 /**
@@ -21,7 +23,8 @@ import com.example.guardband.R
  * host's auth gate, which is fine for a page that shows nothing about the
  * user.
  *
- * View ids: ib_changelog_back, tv_changelog_title, rv_changelog.
+ * View ids: ib_changelog_back, tv_changelog_title, tv_changelog_version,
+ * rv_changelog.
  *
  * Flow: Settings → ChangelogActivity → (Back) Settings
  */
@@ -34,6 +37,8 @@ class ChangelogActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.ib_changelog_back).setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
+        findViewById<TextView>(R.id.tv_changelog_version).text =
+            getString(R.string.label_about_version, BuildConfig.VERSION_NAME)
 
         val adapter = ChangelogAdapter()
         findViewById<RecyclerView>(R.id.rv_changelog).apply {
