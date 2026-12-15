@@ -2,6 +2,7 @@ package com.example.guardband.ui.notifications
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ProgressBar
@@ -10,10 +11,14 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.RecyclerView
+import androidx.transition.AutoTransition
+import androidx.transition.Fade
+import androidx.transition.TransitionManager
 import com.example.guardband.R
 import com.example.guardband.ui.alert.AlertHistoryAdapter
 import com.example.guardband.ui.alert.AlertTimeStyle
@@ -73,6 +78,9 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     private lateinit var tvTitle: TextView
     private lateinit var menuView: View
     private lateinit var inboxView: View
+    private var rootContainer: ViewGroup? = null
+    private var lastRenderedPage: NotificationsPage? = null
+    private var lastRenderedFilter: InboxFilter? = null
 
     /** Back on the Inbox or Alerts page: to the menu, not out of the screen. */
     private val backToMenu = object : OnBackPressedCallback(false) {
@@ -92,6 +100,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             requireActivity().onBackPressedDispatcher.onBackPressed()
         }
         tvTitle   = view.findViewById(R.id.tv_notifications_title)
+        rootContainer = view as? ViewGroup
         menuView  = view.findViewById(R.id.sv_notifications_menu)
         inboxView = view.findViewById(R.id.ll_notifications_inbox)
         view.findViewById<View>(R.id.row_notifications_inbox).setOnClickListener {
@@ -161,6 +170,29 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     }
 
     private fun render(state: AlertUiState, filter: InboxFilter, page: NotificationsPage) {
+        val root = rootContainer
+        if (root != null && lastRenderedPage != null) {
+            when {
+                lastRenderedPage != page -> TransitionManager.beginDelayedTransition(
+                    root,
+                    Fade().apply {
+                        duration = PAGE_TRANSITION_MS
+                        interpolator = FastOutSlowInInterpolator()
+                    }
+                )
+                page == NotificationsPage.ALERTS && lastRenderedFilter != filter ->
+                    TransitionManager.beginDelayedTransition(
+                        root,
+                        AutoTransition().apply {
+                            duration = FILTER_TRANSITION_MS
+                            interpolator = FastOutSlowInInterpolator()
+                        }
+                    )
+            }
+        }
+        lastRenderedPage = page
+        lastRenderedFilter = filter
+
         tvTitle.setText(titleOf(page))
         menuView.visibility = if (page == NotificationsPage.MENU) View.VISIBLE else View.GONE
         inboxView.visibility = if (page == NotificationsPage.INBOX) View.VISIBLE else View.GONE
@@ -233,5 +265,10 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             is NotificationsEvent.ShowMessage ->
                 Toast.makeText(requireContext(), event.text, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private companion object {
+        const val PAGE_TRANSITION_MS = 180L
+        const val FILTER_TRANSITION_MS = 150L
     }
 }

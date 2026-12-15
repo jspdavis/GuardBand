@@ -21,7 +21,7 @@ Single-module Gradle project (`:app`). AGP 8.3.2, Kotlin 1.9.24, compileSdk/targ
 ./gradlew lint
 ```
 
-On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12; the same 1866 all passing on `feat/stitch-ui` with the 3D band on 2026-12-14; 1870, all passing, there with the Notifications menu on 2026-12-15, and on `mvvm-main` once it merged that day), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
+On Windows, use `gradlew.bat` (or `./gradlew` from Git Bash), with `JAVA_HOME` pointing at Android Studio's bundled JBR. There are 1825 JVM unit tests on `mvvm-main` (1813 passing on 2026-12-12 with `feature/alarm-sound` merged; the Add from your Circle dialog added 12, its package's suite passing; 1866, all passing, with `feature/web-share` merged on 2026-12-12; the same 1866 all passing on `feat/stitch-ui` with the 3D band on 2026-12-14; 1870, all passing, there with the Notifications menu on 2026-12-15, and on `mvvm-main` once it merged that day; 1903, all passing, with the band's gestures and the edge swipe on 2026-12-16, on both), under `app/src/test` (and the debug-only Mock Sender's and mock band's in `app/src/testDebug`); the test doubles are in `app/src/test/.../testing/`. Instrumented tests are still only the template. `./gradlew lintDebug` last passed with no errors (warnings only) on 2026-12-12. The rules' emulator suite (`tools/rules-tests`, `firebase emulators:exec`) passes 434 of 434 (with the `type` index, database-rules.md §16), and 461 of 461 with the display name rules (§17), and 516 of 516 with the web share rules (§18). The live page's logic has its own `node --test tools/web-share/state.test.mjs` (27 cases). On Windows the CLI leaves the database emulator's `java` running after `emulators:exec`, holding port 9000: stop that process (its command line names `firebase-database-emulator`) before the next run.
 
 `app/google-services.json` is required for the `com.google.gms.google-services` plugin. It points at the Firebase project `guardband-aae65` (RTDB only, `asia-southeast1`, Spark plan, so there are no Cloud Functions).
 
@@ -211,6 +211,7 @@ Conventions (copy `ui/login/*` as the reference):
 
 - **No Navigation Component.** `HomeActivity` drives a `BottomNavigationView` (`menu_home_bottom_nav.xml`) with a manual `FragmentManager`: each Fragment is added once by tag, then shown or hidden, so tab state survives switches. Don't add `replace()`, a back stack, or a nav graph. The tags, and how a saved one is read back, are `HomeDestinations`. **The one exception is the Incident view** (`HomeDestinations.INCIDENT`, 2026-10-27): `HomeActivity.showIncident` adds a new `IncidentFragment` (panic number in its arguments) each time one opens, and `show()` **removes** it whenever anything else is shown, so its live RTDB listener ends with it. Back from it returns to the screen that opened it (`incidentReturnTag`: Track or Alert history), not to the last tab. Don't make it added-once-and-hidden: its listener would then run until Log Out.
 - **Tabs (three, labelled with an indicator since the Stitch Track mockups, 2026-12-12; icon-only before):** Track (default), Safety (Contacts until 2026-12-05), Device (Profile until 2026-10-27; a saved `home_profile` restores to Track). **Pushed screens:** Settings (gear) and Notifications (bell), opened from any tab's top bar, and **Alert history**, opened from "See all" on Track's recent-alerts panel. While one is showing, the bottom bar is hidden, and Back (or the screen's back arrow) returns to the last tab and brings the bar back. Back on a tab exits. There is no Alert tab (removed 2026-10-19): Track shows the newest alerts, and the full history is the pushed screen. A restored tag the host no longer has (the old `home_alert`) falls back to Track.
+- **Edge swipe between tabs (2026-12-15, `ui/home/EdgeSwipe`, docs/home-host-and-bottom-nav.md §4):** a swipe in from a 24 dp strip at the right edge goes to the next tab, from the left edge to the previous one, no wrap-around, only on a tab. The strip sits **just inside the system's Back zone** (the `systemGestures` inset); never exclude that zone, or the edges lose Back. Watched in `HomeActivity.dispatchTouchEvent`, claimed only past the slop and clearly sideways, so taps and the map's pans elsewhere are untouched. **It moves like a pager** (both tabs' views translated with the finger, then a glide); the fade in `show()` is for bar taps only, so a swipe never goes through `show()`.
 - **Auth gate (two checks):** `SplashViewModel` routes on `isLoggedIn()`, and `HomeViewModel` re-checks in `init` and emits `NavigateToLogin`. The second check used to be the load-bearing one, because the in-memory session died with the process; now that the session is `FirebaseAuth.currentUser` it rarely fires, and it is kept for a restore after the account was signed out or disabled elsewhere. Settings, Notifications and Alert history are inside the host, so they're covered too. Since 2026-10-14 the host also keeps the tabs covered until the account's record has been read (see "Consent gate").
 - **Fragments follow the Activity conventions,** with these differences:
   - Use `Fragment(R.layout.x)`, and bind views in `onViewCreated` with `view.findViewById`.
@@ -1119,9 +1120,11 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
   `assets/guardband.glb`) when `ModelBandView.isAvailable`, else the
   turntable below (so JVM tests, with no native libraries, get the
   turntable). The dependency and release manifest checks were done
-  (docs/band-viewer.md §9.1). Still no WebView. **The 3D model is the Device
-  tab's only:** onboarding's role step keeps `art_band` in a plain
-  `ImageView` (decided 2026-12-14).
+  (docs/band-viewer.md §9.1). Still no WebView. **Onboarding's role step
+  shows the same model, still** (`BandViewer.createModel`, not interactive;
+  2026-12-15, reversing 2026-12-14's `art_band`, whose strap is white while
+  the model's band is black), made on the step's first show and drawn only
+  while it shows; `art_band` stays under it as the fallback.
 - **Filament destroys its own engine when the view detaches**, and a
   Fragment detaches its view before `onDestroyView`. So `ModelBandView.release()`
   after a detach must touch nothing of Filament's (a destroyed `Scene`
@@ -1129,7 +1132,15 @@ and is visual only: no data, no network, nothing stored. Keep it that way:
   crash once the Device tab has been opened.
 - **The 3D model draws on demand:** a few frames (`SETTLE_FRAMES`) after a
   touch, a reset, a resize or `setActive(true)`, plus while the surface or
-  the model is not ready. Never a frame callback per vsync while still.
+  the model is not ready, and while it coasts or zooms (`ModelMotion`).
+  Never a frame callback per vsync while still.
+- **Tap, double-tap and coast (2026-12-15, docs/band-viewer.md §9.2):** a
+  tap focuses it (the Device tab grows its space to 78% of the page and
+  centres it; tap or Back undoes), a double-tap toggles 1.8× and 1×, and a
+  released drag coasts and slows. **The focus never resizes the GL
+  surface:** `ModelBandView.view` is a clipping frame, the surface is sized
+  once (`setLargestHeight`) and the focal length follows the frame. Don't
+  make the TextureView itself follow the frame.
 - **Frames are `app/src/main/assets/band_turntable/band_turn_NNN.webp`,
   counted at run time.** Never hard-code a frame count, and never commit
   stand-in frames as if they were the real ones. Today the folder does not

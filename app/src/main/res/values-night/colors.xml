@@ -85,7 +85,6 @@
     <color name="offline_tint">#232722</color>
     <color name="track_top_scrim">#D9101410</color>
     <color name="track_top_scrim_panic">#40F28B82</color>
-    <color name="switcher_scrim">#66E6E6E6</color>
     <color name="switcher_row_active">#B31E2A1B</color>
     <color name="switcher_row">#B3232922</color>
     <color name="on_panic">#1A1F19</color>

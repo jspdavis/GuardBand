@@ -117,8 +117,9 @@
     <!-- The fade under Track's top row, and its red one during a panic. -->
     <color name="track_top_scrim">#CCFFFFFF</color>
     <color name="track_top_scrim_panic">#40D93025</color>
-    <!-- The dim behind Track's open switcher. -->
-    <color name="switcher_scrim">#661A1A1A</color>
+    <!-- The dim behind Track's open switcher (and over the bottom bar): black
+         at 60% in both themes, so no night value (2026-12-15). -->
+    <color name="switcher_scrim">#99000000</color>
     <!-- The switcher's rows: the active one green, the others grey, at 70%. -->
     <color name="switcher_row_active">#B3EEF5EA</color>
     <color name="switcher_row">#B3F5F7F4</color>

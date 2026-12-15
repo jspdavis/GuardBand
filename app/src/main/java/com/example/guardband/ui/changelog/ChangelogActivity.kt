@@ -1,9 +1,11 @@
 package com.example.guardband.ui.changelog
 
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.guardband.BuildConfig
@@ -41,10 +43,14 @@ class ChangelogActivity : AppCompatActivity() {
             getString(R.string.label_about_version, BuildConfig.VERSION_NAME)
 
         val adapter = ChangelogAdapter()
-        findViewById<RecyclerView>(R.id.rv_changelog).apply {
+        val recyclerView = findViewById<RecyclerView>(R.id.rv_changelog).apply {
             layoutManager = LinearLayoutManager(this@ChangelogActivity)
             this.adapter = adapter
         }
-        adapter.submitList(Changelog.entries)
+        val emptyView = findViewById<View>(R.id.ll_changelog_empty)
+        val entries = Changelog.entries
+        recyclerView.isVisible = entries.isNotEmpty()
+        emptyView.isVisible = entries.isEmpty()
+        adapter.submitList(entries)
     }
 }

@@ -25,7 +25,10 @@ data class AccountUiState(
     val resendSecondsRemaining: Int = 0,
 
     /** The Password section: Google's empty state, or none. */
-    val password: PasswordOption = PasswordOption.NONE
+    val password: PasswordOption = PasswordOption.NONE,
+
+    /** Non-null when refreshing the session on screen open/retry failed. */
+    val reloadError: String? = null
 ) {
     /** Whether the Resend button is shown at all. */
     val showResend: Boolean get() = canResend

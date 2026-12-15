@@ -79,6 +79,8 @@
     <string name="label_changelog_title">Changelog</string>
     <string name="label_changelog_commit">Commit %1$s</string>
     <string name="label_changelog_latest">Latest</string>
+    <string name="label_changelog_empty_title">No updates yet</string>
+    <string name="label_changelog_empty_body">Release notes and milestones will appear here.</string>
     <string name="cd_user_avatar">Profile picture</string>
     <!-- The round target button: takes the map back to the band. -->
     <string name="cd_track_navigate">Center on band</string>
@@ -300,6 +302,8 @@
     <string name="btn_device_switch_band">Switch to a new band</string>
     <!-- The band viewer at the top of the Device tab -->
     <string name="cd_band_viewer">GuardBand band, interactive view. Drag to rotate.</string>
+    <string name="action_band_viewer_enlarge">Enlarge band</string>
+    <string name="action_band_viewer_restore">Restore band size</string>
     <string name="cd_band_viewer_still">GuardBand band</string>
     <string name="label_band_viewer_hint">Drag to rotate</string>
     <string name="action_band_viewer_next">Next angle</string>
@@ -381,6 +385,8 @@
 
     <!-- Account information (opened from Settings) -->
     <string name="label_account_name">Name</string>
+    <string name="label_account_name_empty">Not set</string>
+    <string name="label_account_reload_error">Couldn\'t refresh your account status.</string>
     <string name="label_account_email">Email</string>
     <string name="label_account_verification">Email verification</string>
     <string name="label_account_verified">Verified</string>
@@ -455,6 +461,10 @@
     <string name="label_notifications_alerts_title">Alerts</string>
     <string name="label_notifications_inbox_empty_title">No messages yet</string>
     <string name="label_notifications_inbox_empty_body">News and updates from the GuardBand team will appear here.</string>
+    <string name="label_notifications_error_title">Unable to load alerts</string>
+    <string name="label_notifications_inbox_error_title">Unable to load inbox</string>
+    <string name="label_notifications_inbox_error_body">Couldn\'t load messages from the GuardBand team. Please try again.</string>
+    <string name="msg_settings_mock_sender_unavailable">Mock Sender is not available in this build.</string>
 
     <!-- Alert notifications (the system shade). Never a location, a name or
          a contact: the type, the time and the battery only. -->

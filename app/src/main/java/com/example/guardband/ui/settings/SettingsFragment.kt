@@ -1,11 +1,13 @@
 package com.example.guardband.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -121,8 +123,15 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 startActivity(Intent(requireContext(), AboutActivity::class.java))
 
             // Debug builds only; the row that sends this is gone otherwise.
-            SettingsEvent.OpenMockSender ->
+            SettingsEvent.OpenMockSender -> try {
                 startActivity(MockSenderLink.intent(requireContext().packageName))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(
+                    requireContext(),
+                    R.string.msg_settings_mock_sender_unavailable,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 }

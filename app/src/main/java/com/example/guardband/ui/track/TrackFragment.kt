@@ -16,6 +16,8 @@ import androidx.activity.OnBackPressedCallback
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
+import androidx.interpolator.view.animation.FastOutLinearInInterpolator
+import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -106,7 +108,8 @@ import org.osmdroid.views.overlay.Overlay
  * unanswered panic ([TrackUiState.panicChrome]) the top fade, the pill's
  * dot and ring, the bell, the round controls, the signal stub and the
  * sheet's edge turn red ([renderPanicChrome]). The switcher is a sheet from
- * the top over a dim ([showSwitcher]), not a dropdown. The dim cannot reach
+ * the top over a dim ([showSwitcher]), not a dropdown; it drops in and
+ * goes back up with [SwitcherMotion] (2026-12-15). The dim cannot reach
  * the host's bottom bar, so [HomeViewModel.trackSwitcherOpen] has the host
  * dim the bar too, and a tap there closes the switcher (2026-12-12).
  *
@@ -229,6 +232,11 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
 
     // The switcher: a sheet from the top over a dim (Stitch, 2026-12-12).
     private lateinit var switcherOverlay: View
+    private lateinit var switcherScrim: View
+    private lateinit var switcherCard: View
+
+    /** The switcher is on its way up ([closeSwitcher]); it is still on screen. */
+    private var switcherClosing = false
     private lateinit var switcherItems: LinearLayout
     private lateinit var tvSwitcherName: TextView
     private lateinit var btnSwitcherManage: View
@@ -369,10 +377,12 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // The switcher sheet: the dim and the open pill close it, its bell
         // and gear do what the top row's do, and Back closes it too.
         switcherOverlay = view.findViewById(R.id.fl_track_switcher)
+        switcherScrim = view.findViewById(R.id.view_track_switcher_scrim)
+        switcherCard = view.findViewById(R.id.card_track_switcher)
         switcherItems = view.findViewById(R.id.ll_circle_switcher_items)
         tvSwitcherName = view.findViewById(R.id.tv_track_switcher_name)
         btnSwitcherManage = view.findViewById(R.id.btn_switcher_manage_circle)
-        view.findViewById<View>(R.id.view_track_switcher_scrim).setOnClickListener { closeSwitcher() }
+        switcherScrim.setOnClickListener { closeSwitcher() }
         view.findViewById<View>(R.id.card_track_switcher_pill).setOnClickListener { closeSwitcher() }
         view.findViewById<View>(R.id.btn_track_switcher_notifications).setOnClickListener {
             closeSwitcher()
@@ -610,7 +620,7 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // and closes the switcher.
         if (hidden) {
             viewModel.onTrackHidden()
-            closeSwitcher()
+            closeSwitcher(animate = false)
         } else {
             // Back on Track: the signal stub shows again, for its full time.
             stubTimer.reset()
@@ -656,6 +666,9 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         // Detaches every overlay too: the face, the pin folder and each pin.
         releaseSwitcherAvatars()
         switcherBack.isEnabled = false
+        switcherScrim.animate().cancel()
+        switcherCard.animate().cancel()
+        switcherClosing = false
         // A new view starts with the switcher closed: so must the host's dim.
         homeViewModel.onTrackSwitcherClosed()
         sheetPeekPx = 0
@@ -1812,9 +1825,28 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         }
 
         switcherOverlay.isVisible = true
+        animateSwitcherIn()
         switcherBack.isEnabled = true
         // The host dims the bottom bar too (the overlay cannot reach it).
         homeViewModel.onTrackSwitcherOpened()
+    }
+
+    /**
+     * The sheet drops [SwitcherMotion.DROP_DP] into place as it fades in, and
+     * the dim fades in under it. Also stops a close still on its way.
+     */
+    private fun animateSwitcherIn() {
+        switcherScrim.animate().cancel()
+        switcherCard.animate().cancel()
+        switcherClosing = false
+        switcherScrim.alpha = 0f
+        switcherCard.alpha = 0f
+        switcherCard.translationY = -SwitcherMotion.DROP_DP * resources.displayMetrics.density
+        val ease = LinearOutSlowInInterpolator()
+        switcherScrim.animate().alpha(1f)
+            .setDuration(SwitcherMotion.OPEN_MS).setInterpolator(ease).start()
+        switcherCard.animate().alpha(1f).translationY(0f)
+            .setDuration(SwitcherMotion.OPEN_MS).setInterpolator(ease).start()
     }
 
     /** The chosen row green in a brand ring with a filled radio; the others grey. */
@@ -1849,13 +1881,46 @@ class TrackFragment : Fragment(R.layout.fragment_track) {
         else -> state.markerFace
     }
 
-    private fun closeSwitcher() {
+    /**
+     * Closes the switcher: back up and faded out, or at once when [animate]
+     * is false (Track is being hidden, so nobody would see it). The host's
+     * dim is told first, so it fades out alongside. A close already on its
+     * way is left to finish, unless this one is immediate.
+     */
+    private fun closeSwitcher(animate: Boolean = true) {
         if (view == null) return
         switcherBack.isEnabled = false
         if (!switcherOverlay.isVisible) return
-        switcherOverlay.isVisible = false
-        releaseSwitcherAvatars()
+        if (switcherClosing) {
+            if (!animate) finishCloseSwitcher()
+            return
+        }
+        switcherClosing = true
         homeViewModel.onTrackSwitcherClosed()
+        if (!animate) {
+            finishCloseSwitcher()
+            return
+        }
+        val ease = FastOutLinearInInterpolator()
+        switcherScrim.animate().alpha(0f)
+            .setDuration(SwitcherMotion.CLOSE_MS).setInterpolator(ease).start()
+        switcherCard.animate().alpha(0f)
+            .translationY(-SwitcherMotion.DROP_DP * resources.displayMetrics.density)
+            .setDuration(SwitcherMotion.CLOSE_MS).setInterpolator(ease)
+            .withEndAction { finishCloseSwitcher() }
+            .start()
+    }
+
+    /** The switcher gone, its views back at rest for the next open. */
+    private fun finishCloseSwitcher() {
+        switcherScrim.animate().cancel()
+        switcherCard.animate().cancel()
+        switcherOverlay.isVisible = false
+        switcherScrim.alpha = 1f
+        switcherCard.alpha = 1f
+        switcherCard.translationY = 0f
+        switcherClosing = false
+        releaseSwitcherAvatars()
     }
 
     private fun releaseSwitcherAvatars() {

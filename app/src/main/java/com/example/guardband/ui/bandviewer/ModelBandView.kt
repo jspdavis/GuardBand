@@ -5,10 +5,15 @@ import android.content.Context
 import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.animation.ValueAnimator
+import android.os.Build
+import android.provider.Settings
 import android.view.ScaleGestureDetector
 import android.view.TextureView
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import com.example.guardband.R
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
@@ -34,10 +39,19 @@ import kotlin.math.sin
  * - **Drag (1 finger):** Orbits/rotates the centered model strictly in response to user touch.
  *   The drag is claimed from the parent only once the finger has clearly moved sideways
  *   (past the touch slop), so the Device tab's vertical scroll still starts on the band.
+ *   **Let go while moving and it coasts** that way, slowing to a stop ([ModelMotion]).
  * - **Pinch (2 fingers):** Scales smoothly around the centered pivot when [zoomEnabled] is true,
  *   clamped to `[MIN_ZOOM, MAX_ZOOM]` without shifting the center anchor or clipping.
- * - **Double-tap:** Resets rotation and zoom to the centered front-facing resting pose.
- * - No automatic idle spinning or continuous rotation; no panning drift.
+ * - **Double-tap:** Eases the zoom in to [ModelMotion.ZOOMED_IN], or back out to 1×.
+ * - **Tap:** a click on [view], which the host handles (the Device tab enlarges the band).
+ * - No automatic idle spinning; no panning drift.
+ *
+ * **[view] is a clipping frame around the TextureView** (2026-12-15), so the host can grow
+ * or shrink the band's space every frame without resizing the GL surface (which would
+ * reallocate its buffers and stall on Filament's resize each frame). The TextureView stays
+ * at [setLargestHeight], centred in the frame and clipped by it; the camera's focal length
+ * is scaled by frame height / surface height, which scales the whole picture about its
+ * centre, so the band looks exactly as it would on a surface the frame's size.
  *
  * When [interactive] is false, it shows the static, centered front-facing model.
  *
@@ -58,7 +72,8 @@ internal class ModelBandView(
     private val zoomEnabled: Boolean = interactive
 ) : TextureView(context), BandViewer {
 
-    override val view: View get() = this
+    /** What the host puts on screen: this TextureView inside its clipping frame. */
+    override val view: View get() = frame
 
     private val choreographer = Choreographer.getInstance()
     // Ours, not ModelViewer's default, so a frame can ask whether the surface is ready.
@@ -80,9 +95,18 @@ internal class ModelBandView(
     private var framePending = false
     /** Frames still to draw after the last change, once the surface is ready and loaded. */
     private var framesLeft = 0
-    private var yawRad = DEFAULT_YAW_RAD
-    private var pitchRad = DEFAULT_PITCH_RAD
-    private var zoomScale = 1f
+    private val motion = ModelMotion(
+        defaultYaw = DEFAULT_YAW_RAD,
+        defaultPitch = DEFAULT_PITCH_RAD,
+        maxPitch = MAX_PITCH_RAD,
+        minZoom = MIN_ZOOM,
+        maxZoom = MAX_ZOOM
+    )
+    /** ModelViewer's own focal length, for a frame as tall as the surface. */
+    private val baseFocalLength = modelViewer.cameraFocalLength
+    /** The frame's height over the surface's: the share of the surface on screen. */
+    private var frameFraction = 1f
+    private var velocityTracker: VelocityTracker? = null
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
@@ -93,6 +117,8 @@ internal class ModelBandView(
     private var isScaling = false
     /** The gesture is ours: a clear sideways drag, or a pinch. Until then the parent may scroll. */
     private var claimed = false
+    /** The band turned under the finger since the last pinch (or since it went down). */
+    private var rotating = false
 
     private val scaleDetector = ScaleGestureDetector(
         context,
@@ -100,13 +126,14 @@ internal class ModelBandView(
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 if (!zoomEnabled) return false
                 isScaling = true
+                rotating = false
                 claim()
                 return true
             }
 
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 if (!zoomEnabled) return false
-                zoomScale = (zoomScale * detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                motion.scaleBy(detector.scaleFactor)
                 applyModelTransform()
                 return true
             }
@@ -122,8 +149,16 @@ internal class ModelBandView(
     private val gestureDetector = GestureDetector(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
+            // Confirmed, so the first tap of a double-tap is not also a tap.
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                frame.performClick()
+                return true
+            }
+
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                resetView()
+                if (!zoomEnabled) return false
+                motion.toggleZoom(animatorsEnabled())
+                applyModelTransform()
                 return true
             }
         }
@@ -133,6 +168,9 @@ internal class ModelBandView(
         override fun doFrame(frameTimeNanos: Long) {
             framePending = false
             if (!active || engineGone) return
+            // A coast or a zoom on its way: move it on, which asks for the frames after.
+            if (motion.step(frameTimeNanos)) applyModelTransform()
+            syncFocalLength()
             val ready = uiHelper.isReadyToRender
             // Returns at once while the surface is not ready, so this costs nothing then.
             modelViewer.render(frameTimeNanos)
@@ -148,9 +186,16 @@ internal class ModelBandView(
         }
     }
 
+    /** Created in init, after everything it reads. */
+    private val frame: Frame
+
     init {
         isOpaque = false
-        contentDescription = context.getString(R.string.cd_band_viewer)
+        // The frame is what TalkBack reads and clicks; the surface inside it is not.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        frame = Frame(context).apply {
+            contentDescription = context.getString(R.string.cd_band_viewer)
+        }
 
         configureScene()
         loadGlbFromAssets(assetName)
@@ -258,10 +303,35 @@ internal class ModelBandView(
     }
 
     override fun resetView() {
-        yawRad = DEFAULT_YAW_RAD
-        pitchRad = DEFAULT_PITCH_RAD
-        zoomScale = 1f
+        motion.reset()
         applyModelTransform()
+    }
+
+    override fun setLargestHeight(px: Int) {
+        if (px == frame.largestHeight) return
+        frame.largestHeight = px
+        frame.requestLayout()
+    }
+
+    /** The frame was laid out at [frameHeight] with the surface [surfaceHeight] tall. */
+    private fun onFrameLaidOut(frameHeight: Int, surfaceHeight: Int) {
+        if (frameHeight <= 0 || surfaceHeight <= 0) return
+        val fraction = (frameHeight.toFloat() / surfaceHeight).coerceIn(0.05f, 1f)
+        if (fraction == frameFraction) return
+        frameFraction = fraction
+        requestRender()
+    }
+
+    /**
+     * Scales the picture to the frame (see the class comment). Only once Filament has a
+     * viewport: the setter recomputes the projection from it, and ModelViewer's own resize
+     * then reuses the value set here.
+     */
+    private fun syncFocalLength() {
+        val viewport = modelViewer.view.viewport
+        if (viewport.width <= 0 || viewport.height <= 0) return
+        val focal = baseFocalLength * frameFraction
+        if (modelViewer.cameraFocalLength != focal) modelViewer.cameraFocalLength = focal
     }
 
     private fun applyModelTransform() {
@@ -280,8 +350,8 @@ internal class ModelBandView(
         )
 
         // 2. Orbit around origin (yaw around Y, pitch around X).
-        val cy = cos(yawRad)
-        val sy = sin(yawRad)
+        val cy = cos(motion.yaw)
+        val sy = sin(motion.yaw)
         val rotY = floatArrayOf(
             cy, 0f, -sy, 0f,
             0f, 1f, 0f, 0f,
@@ -289,8 +359,8 @@ internal class ModelBandView(
             0f, 0f, 0f, 1f
         )
 
-        val cp = cos(pitchRad)
-        val sp = sin(pitchRad)
+        val cp = cos(motion.pitch)
+        val sp = sin(motion.pitch)
         // Positive pitch tilts the top of the band toward the viewer (+Z).
         val rotX = floatArrayOf(
             1f, 0f, 0f, 0f,
@@ -300,7 +370,7 @@ internal class ModelBandView(
         )
 
         // 3. Apply zoom scale around origin and place centered in front of ModelViewer's camera (0, 0, 0).
-        val effectiveZoom = if (zoomEnabled) zoomScale else 1f
+        val effectiveZoom = if (zoomEnabled) motion.zoom else 1f
         val zoomAndPlace = floatArrayOf(
             effectiveZoom, 0f, 0f, 0f,
             0f, effectiveZoom, 0f, 0f,
@@ -322,9 +392,17 @@ internal class ModelBandView(
             scaleDetector.onTouchEvent(event)
         }
         gestureDetector.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            velocityTracker?.recycle()
+            velocityTracker = VelocityTracker.obtain()
+        }
+        velocityTracker?.addMovement(event)
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A finger on the band catches a coast where it is.
+                motion.hold()
+                rotating = false
                 // Not claimed yet: a vertical drag is the parent ScrollView's, which
                 // intercepts it and sends this view a cancel.
                 claimed = false
@@ -360,9 +438,9 @@ internal class ModelBandView(
                         lastTouchX = x
                         lastTouchY = y
 
-                        val scale = if (width > 0) (2f * Math.PI.toFloat()) / (width * 1.15f) else DEFAULT_ROTATE_SENSITIVITY
-                        yawRad += dx * scale
-                        pitchRad = (pitchRad + dy * scale).coerceIn(-MAX_PITCH_RAD, MAX_PITCH_RAD)
+                        val scale = radiansPerPixel()
+                        motion.rotateBy(dx * scale, dy * scale)
+                        rotating = true
                         applyModelTransform()
                     }
                 }
@@ -387,15 +465,48 @@ internal class ModelBandView(
                 }
             }
 
-            MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_CANCEL -> {
-                activePointerId = MotionEvent.INVALID_POINTER_ID
-                if (claimed) parent?.requestDisallowInterceptTouchEvent(false)
-                claimed = false
+            MotionEvent.ACTION_UP -> {
+                // A rotating drag lets go into a coast; a pinch, a tap or a scroll does not.
+                val tracker = velocityTracker
+                if (rotating && !isScaling && !scaleDetector.isInProgress && tracker != null) {
+                    tracker.computeCurrentVelocity(1000)
+                    val scale = radiansPerPixel()
+                    motion.release(
+                        tracker.getXVelocity(activePointerId) * scale,
+                        tracker.getYVelocity(activePointerId) * scale,
+                        animatorsEnabled()
+                    )
+                    if (motion.isMoving) requestRender()
+                }
+                endGesture()
             }
+
+            MotionEvent.ACTION_CANCEL -> endGesture()
         }
         return true
     }
+
+    private fun endGesture() {
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        if (claimed) parent?.requestDisallowInterceptTouchEvent(false)
+        claimed = false
+        rotating = false
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
+
+    /** One full turn per 1.15 view widths. */
+    private fun radiansPerPixel(): Float =
+        if (width > 0) (2f * Math.PI.toFloat()) / (width * 1.15f) else DEFAULT_ROTATE_SENSITIVITY
+
+    private fun animatorsEnabled(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ValueAnimator.areAnimatorsEnabled()
+        } else {
+            Settings.Global.getFloat(
+                context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            ) != 0f
+        }
 
     override fun setActive(active: Boolean) {
         if (engineGone && active) return
@@ -406,11 +517,15 @@ internal class ModelBandView(
         } else {
             choreographer.removeFrameCallback(frameCallback)
             framePending = false
+            // Nothing coasts on unseen.
+            motion.hold()
         }
     }
 
     override fun release() {
         setActive(false)
+        velocityTracker?.recycle()
+        velocityTracker = null
         // Detached first (the Fragment case): Filament already destroyed the engine and
         // everything in it, and the detach listener freed the light entities.
         if (engineGone) return
@@ -433,6 +548,42 @@ internal class ModelBandView(
             indirectLight = null
         }
         modelViewer.destroyModel()
+    }
+
+    /**
+     * Clips the TextureView to the host's space for the band. The surface is laid out at
+     * [largestHeight] (or the frame's own height, if taller), centred, so a frame that grows
+     * or shrinks only changes what is clipped and the focal length, never the surface.
+     */
+    private inner class Frame(context: Context) : ViewGroup(context) {
+
+        var largestHeight = 0
+
+        init {
+            clipChildren = true
+            addView(this@ModelBandView)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            getChildAt(0).measure(
+                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(max(h, largestHeight), MeasureSpec.EXACTLY)
+            )
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val child = getChildAt(0)
+            val h = b - t
+            val surfaceHeight = child.measuredHeight
+            val top = (h - surfaceHeight) / 2
+            child.layout(0, top, r - l, top + surfaceHeight)
+            onFrameLaidOut(h, surfaceHeight)
+        }
+
+        override fun shouldDelayChildPressedState(): Boolean = false
     }
 
     companion object {
