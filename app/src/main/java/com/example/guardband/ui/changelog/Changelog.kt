@@ -37,6 +37,18 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-16",
+            title = "Swipe between tabs, a band you can tap and flick, and clearer empty screens",
+            changes = listOf(
+                "Swipe in from the left or right edge of the screen to move between Track, Safety and Device. The tabs slide along under your finger. Tapping the bar works as before.",
+                "On the Device tab, tap the band to make it larger in the middle of the screen; tap again, or press Back, to put it back. Double-tap to zoom in or out. Let go of the band while turning it and it keeps turning a little before it stops.",
+                "Track's band switcher drops in smoothly, and the screen behind it now darkens instead of turning pale, in light and dark mode alike.",
+                "The \"Have a GuardBand?\" step in setup shows the same black band as the Device tab.",
+                "Account information says when it could not refresh your account and offers Try again, the Changelog has an empty state, and tapping the bar or moving between Notifications pages fades smoothly (by Ishi)."
+            ),
+            commit = "a719d6e"
+        ),
+        ChangelogEntry(
             date = "2026-12-15",
             title = "The band in 3D, the Stitch designs for Settings and Notifications, and screens that fit large text",
             changes = listOf(
