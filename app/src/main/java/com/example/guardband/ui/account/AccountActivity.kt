@@ -92,6 +92,9 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var tvVerification: TextView
     private lateinit var tvVerificationHint: TextView
     private lateinit var btnResend: Button
+    private lateinit var llReloadError: View
+    private lateinit var tvReloadError: TextView
+    private lateinit var btnReloadRetry: Button
     private lateinit var llPasswordSection: View
     private lateinit var llPasswordGoogle: View
     private lateinit var tvDeleteAccount: TextView
@@ -123,6 +126,10 @@ class AccountActivity : AppCompatActivity() {
         tvVerificationHint = findViewById(R.id.tv_account_verification_hint)
         btnResend = findViewById(R.id.btn_account_resend_verification)
         btnResend.setOnClickListener { viewModel.onResendClicked() }
+        llReloadError = findViewById(R.id.ll_account_reload_error)
+        tvReloadError = findViewById(R.id.tv_account_reload_error)
+        btnReloadRetry = findViewById(R.id.btn_account_reload_retry)
+        btnReloadRetry.setOnClickListener { viewModel.onRetryReloadClicked() }
 
         llPasswordSection = findViewById(R.id.ll_account_password_section)
         llPasswordGoogle = findViewById(R.id.ll_account_password_google)
@@ -169,8 +176,18 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun render(state: AccountUiState) {
-        tvName.text = state.name
+        if (state.name.isBlank()) {
+            tvName.setText(R.string.label_account_name_empty)
+            tvName.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        } else {
+            tvName.text = state.name
+            tvName.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
         tvEmail.text = state.email
+
+        val reloadError = state.reloadError
+        llReloadError.visibility = if (reloadError != null) View.VISIBLE else View.GONE
+        if (reloadError != null) tvReloadError.text = reloadError
 
         tvVerification.setText(
             if (state.emailVerified) R.string.label_account_verified

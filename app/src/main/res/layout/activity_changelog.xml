@@ -75,4 +75,50 @@
         app:layout_constraintTop_toBottomOf="@id/ll_changelog_top_bar"
         tools:listitem="@layout/item_changelog" />
 
+    <LinearLayout
+        android:id="@+id/ll_changelog_empty"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/spacing_lg"
+        android:paddingEnd="@dimen/spacing_lg"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/ll_changelog_top_bar">
+
+        <ImageView
+            android:id="@+id/iv_changelog_empty"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_empty_icon"
+            android:importantForAccessibility="no"
+            android:padding="16dp"
+            android:src="@drawable/ic_info"
+            app:tint="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/tv_changelog_empty_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:gravity="center"
+            android:text="@string/label_changelog_empty_title"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            android:textColor="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tv_changelog_empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:gravity="center"
+            android:maxWidth="260dp"
+            android:text="@string/label_changelog_empty_body"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+            android:textColor="@color/text_secondary" />
+    </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

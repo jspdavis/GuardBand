@@ -300,29 +300,47 @@
         app:layout_constraintTop_toBottomOf="@id/ll_notifications_top_bar"
         tools:visibility="gone">
 
+        <ImageView
+            android:id="@+id/iv_notifications_error"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_empty_icon"
+            android:importantForAccessibility="no"
+            android:padding="16dp"
+            android:src="@drawable/ic_warning"
+            app:tint="@color/error_red" />
+
+        <TextView
+            android:id="@+id/tv_notifications_error_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:gravity="center"
+            android:text="@string/label_notifications_error_title"
+            android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+            android:textColor="@color/text_primary" />
+
         <TextView
             android:id="@+id/notifications_error_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
             android:gravity="center"
+            android:maxWidth="280dp"
             android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
             android:textColor="@color/text_secondary"
             tools:text="Couldn\'t load your notifications." />
 
         <Button
             android:id="@+id/notifications_retry_button"
+            style="@style/Widget.GuardBand.Button.Pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_retry_gradient"
-            android:fontFamily="@font/inter_regular"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:minHeight="44dp"
             android:paddingStart="24dp"
             android:paddingEnd="24dp"
-            android:text="@string/btn_retry"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="14sp"
-            app:backgroundTint="@null" />
+            android:text="@string/btn_retry" />
 
     </LinearLayout>
 
@@ -437,6 +455,61 @@
                 android:text="@string/label_notifications_inbox_empty_body"
                 android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
                 android:textColor="@color/text_secondary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ll_notifications_inbox_error"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/spacing_md"
+            android:paddingEnd="@dimen/spacing_md"
+            android:visibility="gone"
+            tools:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_notifications_inbox_error"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/bg_empty_icon"
+                android:importantForAccessibility="no"
+                android:padding="16dp"
+                android:src="@drawable/ic_warning"
+                app:tint="@color/error_red" />
+
+            <TextView
+                android:id="@+id/tv_notifications_inbox_error_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:gravity="center"
+                android:text="@string/label_notifications_inbox_error_title"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.TitleMd"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tv_notifications_inbox_error"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xs"
+                android:gravity="center"
+                android:maxWidth="280dp"
+                android:text="@string/label_notifications_inbox_error_body"
+                android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                android:textColor="@color/text_secondary" />
+
+            <Button
+                android:id="@+id/btn_notifications_inbox_retry"
+                style="@style/Widget.GuardBand.Button.Pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:minHeight="44dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:text="@string/btn_retry" />
         </LinearLayout>
     </LinearLayout>
 

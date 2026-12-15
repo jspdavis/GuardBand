@@ -88,8 +88,24 @@ class AccountViewModel(
     fun onScreenShown() {
         if (authRepository.currentUser() == null) return
         viewModelScope.launch {
-            if (authRepository.reloadUser().isSuccess) publishSession()
+            val result = authRepository.reloadUser()
+            if (result.isSuccess) {
+                _uiState.update { it.copy(reloadError = null) }
+                publishSession()
+            } else {
+                val failure = result.exceptionOrNull()
+                if (failure == AuthError.NotSignedIn) {
+                    _events.send(AccountEvent.NavigateToLogin)
+                } else {
+                    _uiState.update { it.copy(reloadError = MSG_RELOAD_FAILED) }
+                }
+            }
         }
+    }
+
+    fun onRetryReloadClicked() {
+        _uiState.update { it.copy(reloadError = null) }
+        onScreenShown()
     }
 
     fun onResendClicked() {
@@ -162,6 +178,7 @@ class AccountViewModel(
             "We've sent several emails already. Wait a little, then try again."
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
         const val MSG_SEND_FAILED = "Could not send the verification email. Please try again."
+        const val MSG_RELOAD_FAILED = "Couldn't refresh your account status. Check your connection and try again."
 
         private fun defaultCooldownTicks(): Flow<Unit> = flow {
             while (true) {
