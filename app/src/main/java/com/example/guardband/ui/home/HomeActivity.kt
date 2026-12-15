@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentTransaction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -401,7 +402,9 @@ class HomeActivity : AppCompatActivity() {
             show(incidentReturnTag)
             return
         }
-        val transaction = fragmentManager.beginTransaction().setReorderingAllowed(true)
+        val transaction = fragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
 
         fragmentManager.fragments
             .filter { it.tag != tag && !it.isHidden && it !== incident }
@@ -429,7 +432,9 @@ class HomeActivity : AppCompatActivity() {
             incidentReturnTag = HomeDestinations.restoreIncidentReturn(currentTag)
         }
         val fragmentManager = supportFragmentManager
-        val transaction = fragmentManager.beginTransaction().setReorderingAllowed(true)
+        val transaction = fragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
         fragmentManager.fragments.forEach { fragment ->
             if (fragment.tag == HomeDestinations.INCIDENT) transaction.remove(fragment)
             else if (!fragment.isHidden) transaction.hide(fragment)

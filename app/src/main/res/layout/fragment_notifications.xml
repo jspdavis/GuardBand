@@ -368,6 +368,7 @@
         android:id="@+id/ll_notifications_inbox"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:animateLayoutChanges="true"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/spacing_md"
         android:paddingTop="@dimen/spacing_sm"
