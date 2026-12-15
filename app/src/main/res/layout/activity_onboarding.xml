@@ -154,7 +154,10 @@
                          corners clip nothing now.
                          Stitch band_role (2026-12-12): up to
                          onboarding_band_size (336dp) square, narrower on a
-                         narrow phone (the height follows the width). -->
+                         narrow phone (the height follows the width).
+                         Since 2026-12-15 the 3D model, still, is added over
+                         it in code and the picture goes invisible, keeping
+                         its box; it shows only where the model cannot load. -->
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/iv_onboarding_band"
                         android:layout_width="match_parent"

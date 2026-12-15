@@ -9,8 +9,13 @@ missing, as on a JVM test host), `BandViewer.create` falls back to the
 frames (today) is the band's still picture, `art_band`. §1 to §8 describe
 the turntable; §9 the 3D model.
 
-**Onboarding's role step ("Have a GuardBand?") keeps `art_band`**, a plain
-`ImageView`, by decision (2026-12-14): the 3D model is the Device tab's only.
+**Onboarding's role step ("Have a GuardBand?") shows the 3D model, still**
+(2026-12-15; it kept `art_band` from 2026-12-14, but that picture's strap is
+white and the model's band is black). `BandViewer.createModel` (not
+interactive, no touch) is made the first time the step shows, active only
+while it shows and the screen is resumed, and released with the Activity.
+`iv_onboarding_band` (`art_band`) stays laid out, invisible, to give the
+model its box, and shows instead where the model cannot load.
 
 | | |
 |---|---|
@@ -239,7 +244,7 @@ drawing on demand). Not merged.
 | **View** | `ModelBandView`, a translucent `TextureView` drawn by Filament's `ModelViewer` |
 | **Model** | `assets/guardband.glb`, 5 MB, loaded once when the view is made |
 | **Chosen by** | `BandViewer.create`: `ModelBandView.isAvailable` (Filament's native libraries load **and** the asset opens), else the turntable |
-| **Where** | The Device tab only. Onboarding's role step keeps `art_band` (decided 2026-12-14). |
+| **Where** | The Device tab, and onboarding's role step, still (2026-12-15). |
 
 ### 9.1 Dependency and manifest checks (2026-12-14)
 
@@ -256,17 +261,33 @@ drawing on demand). Not merged.
 | Input | What happens |
 |---|---|
 | Horizontal drag | Turns it around its vertical axis; vertical movement during the drag tilts it (clamped to ±1.25 rad). One full turn per 1.15 view widths. |
+| Letting go mid-drag | It coasts on the way it was going and slows to a stop (`v·e^(−t/τ)`, τ = 250 ms, so about `v·τ` further), the tilt too, stopping at its limit. Under 0.3 rad/s (a finger that stopped) nothing; capped at 5 rad/s (about 70° at most). A finger down catches it. |
 | Pinch | Zooms, 0.75× to 2.2×, around the centre. |
-| Double-tap | Back to the front-facing pose at 1×. |
+| Double-tap | Eases the zoom in to 1.8×, or back out to 1× when above 1.05× (320 ms, ease-out cubic). The pose is kept. |
+| Tap | Focuses it: its space grows from 220 dp to 78% of the visible page while the page scrolls to centre it, pushing the header and the band card aside (380 ms, the standard curve). Another tap, or Back, puts it back. Confirmed after the double-tap window, so a double-tap is never also a tap. |
 | Vertical swipe starting on the band | Scrolls the Device tab. |
-| Coming back to the tab | Back to the front-facing pose (`resetView`, from `onResume` and `onHiddenChanged`). |
-| TalkBack | Reads `cd_band_viewer` ("GuardBand band, interactive view. Drag to rotate."). No accessibility actions yet (the turntable's Next and Previous angle are not there). |
+| Coming back to the tab | Back to the front-facing pose at 1× (`resetView`, from `onResume` and `onHiddenChanged`), and at rest, not focused. |
+| TalkBack | Reads `cd_band_viewer` ("GuardBand band, interactive view. Drag to rotate."); its click is labelled "Enlarge band" or "Restore band size". No turning actions yet (the turntable's Next and Previous angle are not there). |
 
 - **Only sideways drags and pinches are claimed**, as on the turntable:
   `requestDisallowInterceptTouchEvent` only once the finger has moved past
   the touch slop and more sideways than up or down, or a second finger goes
   down. Until then the `ScrollView` may take the gesture.
-- No fling, no auto-turn, no hint.
+- No auto-turn, no hint.
+- **The motion is `ModelMotion`** (2026-12-15), pure and unit-tested
+  (`ModelMotionTest`): the pose, the coast and the zoom's easing, stepped
+  by the frame clock. With "Remove animations" on there is no coast and the
+  zoom changes at once; the focus animation follows the animator scale.
+- **The focus never resizes the GL surface.** `ModelBandView.view` is a
+  clipping frame around the TextureView; the surface is laid out once at the
+  focused height (`BandViewer.setLargestHeight`, from the page's height),
+  centred and clipped, and the camera's focal length is scaled by frame
+  height / surface height, which scales the picture about its centre. So
+  growing the frame each animation frame only redraws the model. (Resizing a
+  TextureView each frame reallocates its buffers and waits on Filament's
+  resize every time.) The cost: the surface is about 2.3 times the pixels of
+  a 220 dp one even at rest, drawn only on demand. The turntable just
+  resizes.
 
 ### 9.3 Drawing, battery and lifecycle
 
@@ -316,7 +337,15 @@ model's: Filament's native libraries for all four ABIs (about 29 MB:
 - [ ] Drag sideways: it turns. Drag up or down during a drag: it tilts.
 - [ ] Swipe up or down starting on the band: the tab scrolls, the band does
       not turn.
-- [ ] Pinch: it zooms, within limits. Double-tap: it resets.
+- [ ] Pinch: it zooms, within limits. Double-tap: it eases in; again: back
+      out to 1×, the pose kept.
+- [ ] Flick it sideways and let go: it carries on that way and slows to a
+      stop; a harder flick goes further, never wildly. Drag, stop, then
+      lift: no coast. Touch it while it coasts: it stops.
+- [ ] Tap it: it grows to most of the page, centred, the card pushed down,
+      smoothly; the band stays sharp-edged and the same shape. Tap again, or
+      Back: it shrinks back. A double-tap never also enlarges it.
+- [ ] Focused, switch tabs and back: it is at rest again.
 - [ ] Switch tabs and back: it is front-facing again, never blank.
 - [ ] Leave it still: no redraws ("Show surface updates" or the GPU
       profiler stay quiet).
@@ -324,5 +353,6 @@ model's: Filament's native libraries for all four ABIs (about 29 MB:
       Display → a theme change: no crash, and the band is back.
 - [ ] Dark mode: the band reads on the dark surface (the view is
       transparent).
-- [ ] Onboarding's "Have a GuardBand?" step shows the flat `art_band`
-      picture, not the model.
+- [ ] Onboarding's "Have a GuardBand?" step shows the black 3D band, still
+      and front-facing, the same as the Device tab's; it does not turn.
+      Go on to the next step and back: still there, no stall the second time.

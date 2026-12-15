@@ -1,14 +1,21 @@
 package com.example.guardband.ui.home
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
@@ -16,8 +23,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.interpolator.view.animation.FastOutLinearInInterpolator
+import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentTransaction
 import androidx.lifecycle.Lifecycle
@@ -41,10 +52,12 @@ import com.example.guardband.ui.onboarding.OnboardingGateActivity
 import com.example.guardband.ui.onboarding.OnboardingMode
 import com.example.guardband.ui.registration.RegistrationActivity
 import com.example.guardband.ui.settings.SettingsFragment
+import com.example.guardband.ui.track.SwitcherMotion
 import com.example.guardband.ui.track.TrackFragment
 import com.example.guardband.ui.verify.VerifyRequiredActivity
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Post-auth host: three tab Fragments (Track, Contacts, Device) under a
@@ -86,6 +99,16 @@ import kotlinx.coroutines.launch
  * ([HomeViewModel.onLaunchTargetRequested]). Once the gate opens, the alert
  * watch is started if the user turned it on ([AlertWatch.startIfEnabled]).
  *
+ * **A swipe in from a screen edge changes tab** (2026-12-15, [EdgeSwipe]):
+ * from the right edge to the next tab, from the left edge to the previous
+ * one, only in a narrow strip just inside the system's Back zone, so the map
+ * and every other drag keep the rest of the screen. Watched here, in
+ * [dispatchTouchEvent], before any tab sees the touch; once claimed, the
+ * tab's own touch is cancelled. **It has its own motion, like a pager:** the
+ * tab beyond is shown beside the current one and both follow the finger
+ * one to one, then glide on to it or back. The bar's fade
+ * (`TRANSIT_FRAGMENT_FADE` in [show]) is for taps on the bar only.
+ *
  * **A promotion to primary guardian** (Batch A, 2026-12-11) may bring up the
  * alert-notifications offer ([HomeViewModel.alertOffer]), drawn by
  * [AlertOfferDialog] as onboarding's is, with its permission request here.
@@ -103,6 +126,27 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var gateCover: View
     private lateinit var gateProgress: View
     private lateinit var gateFailed: View
+    private lateinit var fragmentContainer: View
+
+    private val edgeSwipe by lazy {
+        val density = resources.displayMetrics.density
+        EdgeSwipe(
+            zonePx = EDGE_ZONE_DP * density,
+            slopPx = ViewConfiguration.get(this).scaledTouchSlop.toFloat(),
+            commitPx = resources.displayMetrics.widthPixels * EDGE_COMMIT_SHARE,
+            flingPxPerS = EDGE_FLING_DP_PER_S * density
+        )
+    }
+    private var edgeVelocity: VelocityTracker? = null
+
+    /** The two tabs a claimed swipe moves side by side, until it settles. */
+    private var swipeFrom: Fragment? = null
+    private var swipeTo: Fragment? = null
+    /** +1 when the finger moves right (from the left edge), −1 when it moves left. */
+    private var swipeSign = 1f
+    /** How far in the finger was when the swipe was claimed, so the tabs do not jump. */
+    private var swipeClaimedAt = 0f
+    private var swipeAnimator: ValueAnimator? = null
 
     /** True once the gate has opened and the first tab has been shown. */
     private var tabsShown = false
@@ -149,6 +193,7 @@ class HomeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_home)
 
         bottomNav = findViewById(R.id.bottom_nav_home)
+        fragmentContainer = findViewById(R.id.fragment_container_home)
         navDivider = findViewById(R.id.view_home_nav_divider)
         // Track's switcher dim, continued over the bar; a tap closes the switcher.
         val navScrim = findViewById<View>(R.id.view_home_nav_scrim)
@@ -201,7 +246,7 @@ class HomeActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.trackSwitcherOpen.collect { open -> navScrim.isVisible = open }
+                viewModel.trackSwitcherOpen.collect { open -> fadeNavScrim(navScrim, open) }
             }
         }
 
@@ -363,6 +408,237 @@ class HomeActivity : AppCompatActivity() {
         checkNotifications()
     }
 
+    /**
+     * Track's switcher dim over the bottom bar, faded in and out on the
+     * switcher's own timings ([SwitcherMotion]) so the two dims read as one.
+     */
+    private fun fadeNavScrim(navScrim: View, open: Boolean) {
+        navScrim.animate().cancel()
+        if (open) {
+            if (!navScrim.isVisible) {
+                navScrim.alpha = 0f
+                navScrim.isVisible = true
+            }
+            navScrim.animate().alpha(1f).setDuration(SwitcherMotion.OPEN_MS)
+                .setInterpolator(LinearOutSlowInInterpolator()).start()
+        } else if (navScrim.isVisible) {
+            navScrim.animate().alpha(0f).setDuration(SwitcherMotion.CLOSE_MS)
+                .setInterpolator(FastOutLinearInInterpolator())
+                .withEndAction {
+                    navScrim.isVisible = false
+                    navScrim.alpha = 1f
+                }
+                .start()
+        }
+    }
+
+    // ── The edge swipe between tabs ───────────────────────────────────────────
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        onEdgeSwipeTouch(ev) || super.dispatchTouchEvent(ev)
+
+    /** Returns true when the touch is the edge swipe's and the screen must not see it. */
+    private fun onEdgeSwipeTouch(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                releaseEdgeVelocity()
+                // A new touch lands the last swipe at once, where it was going.
+                swipeAnimator?.end()
+                val tab = currentTag
+                if (!edgeSwipeAllowed()) {
+                    edgeSwipe.reset()
+                    return false
+                }
+                val gestures = ViewCompat.getRootWindowInsets(window.decorView)
+                    ?.getInsets(WindowInsetsCompat.Type.systemGestures())
+                val tracked = edgeSwipe.down(
+                    x = ev.x,
+                    y = ev.y,
+                    width = window.decorView.width,
+                    leftInsetPx = gestures?.left ?: 0,
+                    rightInsetPx = gestures?.right ?: 0,
+                    hasPrevious = EdgeSwipe.tabBeyond(tab, EdgeSwipe.Edge.LEFT) != null,
+                    hasNext = EdgeSwipe.tabBeyond(tab, EdgeSwipe.Edge.RIGHT) != null
+                )
+                if (tracked) edgeVelocity = VelocityTracker.obtain().also { it.addMovement(ev) }
+                return false
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!edgeSwipe.claimed) {
+                    edgeSwipe.reset()
+                    releaseEdgeVelocity()
+                }
+                return edgeSwipe.claimed
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!edgeSwipe.isTracking) return false
+                edgeVelocity?.addMovement(ev)
+                return when (edgeSwipe.move(ev.x, ev.y)) {
+                    EdgeSwipe.Move.PASS -> {
+                        if (!edgeSwipe.isTracking) releaseEdgeVelocity()
+                        false
+                    }
+                    EdgeSwipe.Move.CLAIM -> {
+                        // The tab under the finger lets go of its touch (a map pan, a press).
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        startSwipePages()
+                        true
+                    }
+                    EdgeSwipe.Move.DRAG -> {
+                        followSwipe()
+                        true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!edgeSwipe.isTracking) return false
+                val claimed = edgeSwipe.claimed
+                val tracker = edgeVelocity
+                tracker?.addMovement(ev)
+                tracker?.computeCurrentVelocity(1000)
+                val edge = if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                    edgeSwipe.up(tracker?.xVelocity ?: 0f)
+                } else {
+                    edgeSwipe.reset()
+                    null
+                }
+                val velocity = tracker?.xVelocity ?: 0f
+                releaseEdgeVelocity()
+                if (!claimed) return false
+                settleSwipe(commit = edge != null && edgeSwipeAllowed(), velocityX = velocity)
+                return true
+            }
+        }
+        return edgeSwipe.claimed
+    }
+
+    /** Only over a tab, with the gate open and Track's switcher closed. */
+    private fun edgeSwipeAllowed(): Boolean =
+        tabsShown && !gateCover.isVisible && HomeDestinations.isTab(currentTag) &&
+            !viewModel.trackSwitcherOpen.value
+
+    /**
+     * The swipe is claimed: shows the tab beyond beside the current one, with
+     * no transition (it is placed off screen first), so both can follow the
+     * finger. A tab not made yet is made now.
+     */
+    private fun startSwipePages() {
+        val edge = edgeSwipe.edge ?: return
+        val targetTag = EdgeSwipe.tabBeyond(currentTag, edge) ?: return
+        val fragmentManager = supportFragmentManager
+        val from = fragmentManager.findFragmentByTag(currentTag) ?: return
+        val existing = fragmentManager.findFragmentByTag(targetTag)
+        val transaction = fragmentManager.beginTransaction().setReorderingAllowed(true)
+        if (existing == null) {
+            transaction.add(R.id.fragment_container_home, createFragment(targetTag), targetTag)
+        } else {
+            transaction.show(existing)
+        }
+        transaction.commitNow()
+        val to = fragmentManager.findFragmentByTag(targetTag)
+        if (from.view == null || to?.view == null) return
+        swipeFrom = from
+        swipeTo = to
+        swipeSign = if (edge == EdgeSwipe.Edge.LEFT) 1f else -1f
+        swipeClaimedAt = edgeSwipe.inwardPx
+        placeSwipePages(0f)
+    }
+
+    /** Both tabs follow the finger one to one. */
+    private fun followSwipe() {
+        if (swipeFrom == null) return
+        val width = fragmentContainer.width.toFloat()
+        val travelled = (edgeSwipe.inwardPx - swipeClaimedAt).coerceIn(0f, width)
+        placeSwipePages(swipeSign * travelled)
+    }
+
+    /**
+     * The current tab at [offset] (px, signed) and the tab beyond right next
+     * to it, a page width further along.
+     */
+    private fun placeSwipePages(offset: Float) {
+        val width = fragmentContainer.width.toFloat()
+        swipeFrom?.view?.translationX = offset
+        swipeTo?.view?.translationX = offset - swipeSign * width
+    }
+
+    /**
+     * Glides on to the tab beyond ([commit]) or back, from where the finger
+     * let go. The time is the distance left, at least as fast as the finger
+     * was moving, so a flick lands quickly and a slow release eases in.
+     */
+    private fun settleSwipe(commit: Boolean, velocityX: Float) {
+        val from = swipeFrom ?: return
+        val to = swipeTo ?: return
+        val width = fragmentContainer.width.toFloat()
+        val start = from.view?.translationX ?: 0f
+        val end = if (commit) swipeSign * width else 0f
+        val distance = abs(end - start)
+        val byDistance = (distance / width * EDGE_SETTLE_MAX_MS).toLong()
+        val bySpeed = if (abs(velocityX) > 1f) (distance / abs(velocityX) * 1000f * 2f).toLong() else byDistance
+        val duration = minOf(byDistance, bySpeed).coerceIn(EDGE_SETTLE_MIN_MS, EDGE_SETTLE_MAX_MS)
+
+        // The bar and Back follow at once, so a tap during the glide is on the new tab.
+        if (commit) showChrome(to.tag ?: return)
+
+        swipeAnimator = ValueAnimator.ofFloat(start, end).apply {
+            this.duration = duration
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { placeSwipePages(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (swipeAnimator === animation) swipeAnimator = null
+                    if (!cancelled) finishSwipe(hide = if (commit) from else to)
+                }
+            })
+            start()
+        }
+    }
+
+    /** Hides the tab the swipe left behind and puts both views back in place. */
+    private fun finishSwipe(hide: Fragment) {
+        val from = swipeFrom
+        val to = swipeTo
+        swipeFrom = null
+        swipeTo = null
+        // Allowing state loss: a glide can end just after the app went to the
+        // background, and a hidden flag lost then only shows a tab the host
+        // re-hides on its next show().
+        if (!isFinishing && !isDestroyed && hide.isAdded) {
+            supportFragmentManager.beginTransaction().setReorderingAllowed(true)
+                .hide(hide).commitNowAllowingStateLoss()
+        }
+        from?.view?.translationX = 0f
+        to?.view?.translationX = 0f
+    }
+
+    /**
+     * Something else changed the screen mid-swipe (a bar tap, a panic): the
+     * swipe is dropped and every tab put back in place; [show] hides the rest.
+     */
+    private fun abandonSwipe() {
+        swipeAnimator?.cancel()
+        swipeAnimator = null
+        if (swipeFrom == null && swipeTo == null) return
+        swipeFrom?.view?.translationX = 0f
+        swipeTo?.view?.translationX = 0f
+        swipeFrom = null
+        swipeTo = null
+        edgeSwipe.reset()
+    }
+
+    private fun releaseEdgeVelocity() {
+        edgeVelocity?.recycle()
+        edgeVelocity = null
+    }
+
     /** What the phone says now about notifications, for [HomeViewModel.onNotificationsChecked]. */
     private fun checkNotifications() {
         viewModel.onNotificationsChecked(
@@ -372,6 +648,7 @@ class HomeActivity : AppCompatActivity() {
 
     /** The offer's dialog goes with the Activity without counting as Not now. */
     override fun onDestroy() {
+        releaseEdgeVelocity()
         alertOfferDialog.release()
         super.onDestroy()
     }
@@ -396,6 +673,7 @@ class HomeActivity : AppCompatActivity() {
      * it), this shows the screen it would have returned to.
      */
     private fun show(tag: String) {
+        abandonSwipe()
         val fragmentManager = supportFragmentManager
         val incident = fragmentManager.findFragmentByTag(HomeDestinations.INCIDENT)
         if (tag == HomeDestinations.INCIDENT && incident == null) {
@@ -428,6 +706,7 @@ class HomeActivity : AppCompatActivity() {
      * open is removed first, and Back still returns to the screen before it.
      */
     private fun showIncident(panicSequenceId: Long) {
+        abandonSwipe()
         if (currentTag != HomeDestinations.INCIDENT) {
             incidentReturnTag = HomeDestinations.restoreIncidentReturn(currentTag)
         }
@@ -503,6 +782,15 @@ class HomeActivity : AppCompatActivity() {
 
         /** The panic a guarded band's panic notification opens Track on ([HomeLaunchTarget.TRACK_PANIC]). */
         internal const val EXTRA_LAUNCH_SEQUENCE = "com.example.guardband.extra.LAUNCH_SEQUENCE"
+
+        /** The edge strip's width, just inside the system's Back zone. */
+        private const val EDGE_ZONE_DP = 24f
+        /** How far across a swipe must go to change tab (of the screen's width), unless flicked. */
+        private const val EDGE_COMMIT_SHARE = 0.3f
+        private const val EDGE_FLING_DP_PER_S = 900f
+        /** The glide on or back: a whole page at most this long, never shorter than the minimum. */
+        private const val EDGE_SETTLE_MAX_MS = 300L
+        private const val EDGE_SETTLE_MIN_MS = 120L
 
         /**
          * Opens the host at [target], for a notification's tap. Brings an

@@ -130,6 +130,15 @@ It then updates three pieces of host state:
 - `setOnItemSelectedListener` → `show(tag for item)`.
 - No reselect listener: it only existed for "in Settings, tap the tab I came from", and the bar is now hidden there.
 
+### Edge swipe between tabs (2026-12-15)
+
+A swipe in from a screen edge changes tab: from the **right** edge (swiping left) to the next tab, Track → Safety → Device; from the **left** edge (swiping right) to the previous one. No wrap-around, so there is nothing to swipe to from Track's left edge or Device's right edge, and those edges stay the screen's. The rules are `ui/home/EdgeSwipe` (pure, `EdgeSwipeTest`); `HomeActivity.dispatchTouchEvent` watches before any tab sees the touch.
+
+- **Only a 24 dp strip,** so the map, the band and every list keep the rest of the screen. **It sits just inside the system's Back zone** (the window's `systemGestures` inset): with gesture navigation a swipe from the very edge is the system's Back, and the app never sees it, so the strip starts where that zone ends. With three-button navigation the inset is 0 and the strip is at the very edge. The app does not exclude the system's zone (`setSystemGestureExclusionRects`): that would take Back away from the edges.
+- **A tap in the strip is never taken.** It is claimed only once the finger has moved past the touch slop, inward, and 1.5× more sideways than up or down; then the tab under the finger gets a cancel. A scroll or an outward drag lets it go.
+- **Its own motion, like a pager** (the bar's fade, `TRANSIT_FRAGMENT_FADE` in `show()`, is for bar taps only). Once claimed, the tab beyond is shown beside the current one (made then, if never opened) and both follow the finger one to one. Letting go past 30% of the width, or flicking inward at 900 dp/s, glides on to it; anything less glides back. The glide is the distance left, at least as quick as the finger was moving, 120 to 300 ms, decelerating. The bar and Back move to the new tab as the glide starts; the tab left behind is hidden when it ends. A touch during the glide lands it at once; a bar tap or a panic mid-swipe drops it (`abandonSwipe`).
+- **Only on a tab,** with the gate open and Track's switcher closed: never on a pushed screen, the Incident view or under a dialog.
+
 ### State restore
 
 `currentTag` and `lastTabTag` are saved in `onSaveInstanceState`. On recreation the `FragmentManager` restores the Fragments and their hidden flags itself, and `show(currentTag)` runs once **the gate opens** to re-apply the bar and Back state; until then the gate's cover hides everything, so a restore never skips the verification, consent or deletion check.
@@ -421,6 +430,14 @@ Run `gradlew.bat assembleDebug`, then on a device:
 **Track**
 - [✓] The chip shows "Alex Rivera" / "San Francisco, CA".
 - [✓] Check-in, layers and recenter each show their toast.
+
+**Edge swipe (2026-12-15)**
+- [ ] Track: swipe left from just inside the right edge → Safety, sliding in from the right. Again → Device. From Device's right edge, nothing.
+- [ ] Device: swipe right from the left edge → Safety → Track. From Track's left edge, nothing (with gesture navigation, the system's Back).
+- [ ] Both tabs move together under the finger, no fade. A short, slow swipe glides back; a short flick still changes tab. Tapping the bar still fades.
+- [ ] Pan the map from a little further in: it pans, no tab change. Scroll a tab starting at its edge: it scrolls.
+- [ ] Tap a control near the edge (the gear): it still works.
+- [ ] With Track's switcher open, on Settings or Notifications, or in an Incident view: no swipe.
 
 **Pushed screens**
 - [✓] Gear → Settings. The bar stays visible with **no** tab green.

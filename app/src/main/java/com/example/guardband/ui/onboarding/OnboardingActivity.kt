@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +35,7 @@ import com.example.guardband.data.model.EmergencyContact
 import com.example.guardband.data.model.UserRole
 import com.example.guardband.data.repository.InviteCode
 import com.example.guardband.data.repository.SafetyContactRules
+import com.example.guardband.ui.bandviewer.BandViewer
 import com.example.guardband.ui.contacts.ContactAdapter
 import com.example.guardband.ui.contacts.ContactDialogs
 import com.example.guardband.ui.contacts.PhoneContactPicker
@@ -116,6 +118,15 @@ open class OnboardingActivity : AppCompatActivity() {
     private lateinit var busyProgress: View
     private lateinit var error: TextView
     private lateinit var panels: Map<OnboardingScreen, List<View>>
+
+    /**
+     * The role step's band: the Device tab's 3D model, still (2026-12-15), made
+     * the first time the step shows and drawn only while it shows. Null where
+     * the model cannot load; `iv_onboarding_band` (art_band) shows then.
+     */
+    private var roleBand: BandViewer? = null
+    private var roleBandTried = false
+    private var roleShowing = false
     private lateinit var done: View
     private lateinit var bandId: TextInputEditText
     private lateinit var phone: TextInputEditText
@@ -321,6 +332,7 @@ open class OnboardingActivity : AppCompatActivity() {
 
         progress.isVisible = state.screen == OnboardingScreen.CHECKING
         panels.forEach { (screen, views) -> views.forEach { it.isVisible = screen == state.screen } }
+        showRoleBand(state.screen == OnboardingScreen.ROLE)
         renderDone(state.screen == OnboardingScreen.DONE)
 
         busyProgress.isVisible = state.isBusy && state.screen != OnboardingScreen.CHECKING
@@ -400,11 +412,48 @@ open class OnboardingActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        roleBand?.setActive(roleShowing)
+    }
+
+    override fun onPause() {
+        roleBand?.setActive(false)
+        super.onPause()
+    }
+
+    /**
+     * The role step's band, made on first show. It takes the picture's place:
+     * the picture stays laid out, invisible, so the band gets its box (square,
+     * up to onboarding_band_size) without a size of its own.
+     */
+    private fun showRoleBand(showing: Boolean) {
+        if (showing == roleShowing) return
+        roleShowing = showing
+        if (showing && !roleBandTried) {
+            roleBandTried = true
+            roleBand = BandViewer.createModel(this)?.also { band ->
+                band.view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                findViewById<FrameLayout>(R.id.ll_onboarding_role).addView(
+                    band.view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                findViewById<View>(R.id.iv_onboarding_band).visibility = View.INVISIBLE
+            }
+        }
+        roleBand?.setActive(showing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
     /**
      * The dialog goes with the Activity without counting as a Cancel, so a
      * recreated screen (a theme change) shows it again from state.
      */
     override fun onDestroy() {
+        roleBand?.release()
+        roleBand = null
         replaceDialog?.setOnDismissListener(null)
         replaceDialog?.dismiss()
         replaceDialog = null

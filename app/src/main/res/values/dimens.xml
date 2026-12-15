@@ -69,4 +69,7 @@
     <dimen name="onboarding_band_size">336dp</dimen>
     <dimen name="onboarding_empty_top">48dp</dimen>
     <dimen name="onboarding_empty_text_width">240dp</dimen>
+
+    <!-- The Device tab's band at rest; a tap grows it (DeviceFragment). -->
+    <dimen name="device_band_viewer_height">220dp</dimen>
 </resources>

@@ -302,6 +302,8 @@
     <string name="btn_device_switch_band">Switch to a new band</string>
     <!-- The band viewer at the top of the Device tab -->
     <string name="cd_band_viewer">GuardBand band, interactive view. Drag to rotate.</string>
+    <string name="action_band_viewer_enlarge">Enlarge band</string>
+    <string name="action_band_viewer_restore">Restore band size</string>
     <string name="cd_band_viewer_still">GuardBand band</string>
     <string name="label_band_viewer_hint">Drag to rotate</string>
     <string name="action_band_viewer_next">Next angle</string>

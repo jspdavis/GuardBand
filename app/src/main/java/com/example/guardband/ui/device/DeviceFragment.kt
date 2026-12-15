@@ -1,19 +1,27 @@
 package com.example.guardband.ui.device
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -34,6 +42,7 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Device tab (the Profile tab until 2026-10-27), from the Stitch device
@@ -51,10 +60,14 @@ import kotlinx.coroutines.launch
  * Nothing on this screen shows a coordinate, or a place.
  *
  * The band's picture (`fl_device_band_viewer`) is a [BandViewer], visual only.
+ * **A tap on it focuses it** (2026-12-15): its space grows to most of the
+ * visible page ([FOCUSED_SHARE]) while the page scrolls to keep it centred,
+ * so the header and the band card are pushed aside; another tap, or Back,
+ * puts it back. Coming back to the tab finds it at rest.
  *
  * View ids: ib_device_settings, ib_device_notifications, tv_device_title,
  * ll_device_header, iv_device_avatar, tv_device_avatar_initials,
- * tv_device_name, tv_device_email, fl_device_band_viewer, card_device_band,
+ * tv_device_name, tv_device_email, sv_device, fl_device_band_viewer, card_device_band,
  * tv_device_band_name, tv_device_band_status, ll_device_paired_chip,
  * progress_device_band, ll_device_band_strip, view_device_reporting_dot,
  * tv_device_reporting, iv_device_battery_icon, tv_device_battery,
@@ -98,6 +111,21 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
      * is on screen and resumed; released with the view.
      */
     private var bandViewer: BandViewer? = null
+
+    private lateinit var scrollView: ScrollView
+    private lateinit var bandFrame: FrameLayout
+    /** Whether the band has been tapped large (see the class comment). */
+    private var bandFocused = false
+    private var bandAnimator: ValueAnimator? = null
+
+    /**
+     * Back puts a focused band back first. Added in onResume and removed in
+     * onPause, so it is asked before the host's own Back (the Notifications
+     * screen's pattern).
+     */
+    private val backToRest = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = setBandFocused(false, animate = true)
+    }
 
     private val viewModel: DeviceViewModel by viewModels { DeviceViewModel.Factory }
     private val homeViewModel: HomeViewModel by activityViewModels { HomeViewModel.Factory }
@@ -147,18 +175,32 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         btnPair.setOnClickListener(openPairing)
         btnSwitch.setOnClickListener(openPairing)
 
+        scrollView = view.findViewById(R.id.sv_device)
+        bandFrame = view.findViewById(R.id.fl_device_band_viewer)
         bandViewer = BandViewer.create(
             requireContext(),
             interactive = true,
             zoomEnabled = true
         ).also { viewer ->
-            view.findViewById<FrameLayout>(R.id.fl_device_band_viewer).addView(
+            bandFrame.addView(
                 viewer.view,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
+            viewer.view.setOnClickListener { setBandFocused(!bandFocused, animate = true) }
+        }
+        labelBandClick()
+        // The page's height decides how large a focused band grows. Posted:
+        // a new size asks for a layout, which may not be asked for during one.
+        scrollView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
+            scrollView.post {
+                if (bandViewer == null) return@post
+                bandViewer?.setLargestHeight(focusedBandHeight())
+                if (bandFocused && bandAnimator == null) snapBandHeight()
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -198,12 +240,16 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         super.onResume()
         if (!isHidden) {
             bandViewer?.resetView()
+            setBandFocused(false, animate = false)
         }
         bandViewer?.setActive(!isHidden)
+        requireActivity().onBackPressedDispatcher.addCallback(backToRest)
+        updateBackToRest()
     }
 
     override fun onPause() {
         bandViewer?.setActive(false)
+        backToRest.remove()
         super.onPause()
     }
 
@@ -212,14 +258,113 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
         if (!hidden && isResumed) {
             bandViewer?.resetView()
         }
+        if (hidden) setBandFocused(false, animate = false)
         bandViewer?.setActive(!hidden && isResumed)
+        updateBackToRest()
     }
 
     override fun onDestroyView() {
+        bandAnimator?.cancel()
+        bandAnimator = null
+        bandFocused = false
+        backToRest.isEnabled = false
         bandViewer?.release()
         bandViewer = null
         avatarImage.dispose()
         super.onDestroyView()
+    }
+
+    // ── The band's focus ──────────────────────────────────────────────────
+
+    private fun restingBandHeight(): Int =
+        resources.getDimensionPixelSize(R.dimen.device_band_viewer_height)
+
+    /** Most of the visible page, never less than at rest. */
+    private fun focusedBandHeight(): Int =
+        (scrollView.height * FOCUSED_SHARE).roundToInt().coerceAtLeast(restingBandHeight())
+
+    private fun targetBandHeight(): Int =
+        if (bandFocused) focusedBandHeight() else restingBandHeight()
+
+    /**
+     * Grows the band to most of the page, or puts it back, moving the page so
+     * the band ends up centred (as near as the page's ends allow). Both the
+     * height and the scroll follow one standard-curve animation, so the band
+     * swells in place while the rest is pushed away.
+     */
+    private fun setBandFocused(focused: Boolean, animate: Boolean) {
+        if (!::bandFrame.isInitialized) return
+        bandFocused = focused
+        updateBackToRest()
+        bandAnimator?.cancel()
+        bandAnimator = null
+        if (!animate || scrollView.height == 0) {
+            snapBandHeight()
+            return
+        }
+        val fromHeight = bandFrame.height
+        val toHeight = targetBandHeight()
+        val fromScroll = scrollView.scrollY
+        val toScroll = centredScroll(toHeight)
+        if (fromHeight == toHeight && fromScroll == toScroll) return
+        bandAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FOCUS_MS
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { animator ->
+                val t = animator.animatedValue as Float
+                setBandHeight(fromHeight + ((toHeight - fromHeight) * t).roundToInt())
+                scrollView.scrollTo(0, fromScroll + ((toScroll - fromScroll) * t).roundToInt())
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (bandAnimator === animation) bandAnimator = null
+                }
+            })
+            start()
+        }
+    }
+
+    /** Straight to the height the focus asks for, no animation. */
+    private fun snapBandHeight() {
+        val height = targetBandHeight()
+        setBandHeight(height)
+        if (bandFocused) scrollView.post { scrollView.scrollTo(0, centredScroll(height)) }
+    }
+
+    private fun setBandHeight(px: Int) {
+        val params = bandFrame.layoutParams
+        if (params.height == px) return
+        params.height = px
+        bandFrame.layoutParams = params
+    }
+
+    /** The scroll that centres a band [bandHeight] tall, within the page once it is that tall. */
+    private fun centredScroll(bandHeight: Int): Int {
+        val content = scrollView.getChildAt(0) ?: return 0
+        val contentHeight = content.height - bandFrame.height + bandHeight
+        val maxScroll = (contentHeight + scrollView.paddingTop + scrollView.paddingBottom -
+            scrollView.height).coerceAtLeast(0)
+        val bandTop = content.top + bandFrame.top
+        return (bandTop + bandHeight / 2 - scrollView.height / 2).coerceIn(0, maxScroll)
+    }
+
+    private fun updateBackToRest() {
+        backToRest.isEnabled = bandFocused && !isHidden
+        labelBandClick()
+    }
+
+    /** TalkBack says what a click on the band will do. */
+    private fun labelBandClick() {
+        val band = bandViewer?.view ?: return
+        ViewCompat.replaceAccessibilityAction(
+            band,
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            getString(
+                if (bandFocused) R.string.action_band_viewer_restore
+                else R.string.action_band_viewer_enlarge
+            ),
+            null
+        )
     }
 
     private fun render(state: DeviceUiState) {
@@ -405,4 +550,10 @@ class DeviceFragment : Fragment(R.layout.fragment_device) {
 
     private fun quantity(resId: Int, value: Long): String =
         resources.getQuantityString(resId, value.toInt(), value.toInt())
+
+    private companion object {
+        /** A focused band's share of the visible page: the rest peeks above and below. */
+        const val FOCUSED_SHARE = 0.78f
+        const val FOCUS_MS = 380L
+    }
 }

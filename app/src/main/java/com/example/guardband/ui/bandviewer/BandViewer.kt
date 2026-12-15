@@ -9,7 +9,8 @@ import com.example.guardband.R
  * A view of the GuardBand band the user can turn. **The Device tab depends on
  * this and nothing else**: it does not know whether a real-time 3D model
  * ([ModelBandView]), turntable frames or a still image are behind it; [create]
- * decides. Onboarding's role step does not use it: it shows `art_band` itself.
+ * decides. Onboarding's role step shows the same 3D model, still
+ * ([createModel], 2026-12-15), over `art_band` where the model cannot load.
  *
  * Purely visual: no data, no repository, no network, and nothing is stored.
  */
@@ -31,6 +32,14 @@ interface BandViewer {
 
     /** Resets rotation, zoom, and position back to the centered front-facing pose. */
     fun resetView() {}
+
+    /**
+     * The tallest the host will make [view] (px), so a viewer that draws on a
+     * GPU surface can size it once and only clip it while the host grows or
+     * shrinks the view, frame by frame. A viewer that redraws cheaply at any
+     * size ignores it. A tap on the band is a click on [view].
+     */
+    fun setLargestHeight(px: Int) {}
 
     companion object {
         /**
@@ -55,5 +64,17 @@ interface BandViewer {
                 checkNotNull(ContextCompat.getDrawable(context, R.drawable.art_band))
             )
         }
+
+        /**
+         * The 3D model alone, or null where it cannot load (no Filament, as in
+         * JVM tests): for a screen with a picture of its own to fall back on.
+         * Not [interactive]: a still, front-facing band that takes no touch.
+         */
+        fun createModel(context: Context, interactive: Boolean = false): BandViewer? =
+            if (ModelBandView.isAvailable(context)) {
+                ModelBandView(context = context, interactive = interactive)
+            } else {
+                null
+            }
     }
 }
