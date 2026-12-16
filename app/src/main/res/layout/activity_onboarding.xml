@@ -217,7 +217,8 @@
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
 
-                <!-- Pair a band: the band id. No QR scanning (not built). -->
+                <!-- Pair a band: scan the QR code on the band's screen (2026-12-16),
+                     or type the band id under it. -->
                 <LinearLayout
                     android:id="@+id/ll_onboarding_pair"
                     android:layout_width="match_parent"
@@ -225,6 +226,24 @@
                     android:layout_marginTop="@dimen/spacing_lg"
                     android:orientation="vertical"
                     android:visibility="gone">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_onboarding_scan_band"
+                        style="@style/Widget.GuardBand.Button.PillTonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/input_height"
+                        android:text="@string/btn_onboarding_scan_band"
+                        app:icon="@drawable/ic_qr_code_scanner"
+                        app:iconGravity="textStart" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginVertical="@dimen/spacing_md"
+                        android:text="@string/label_onboarding_or_type_band_id"
+                        android:textAppearance="@style/TextAppearance.GuardBand.Stitch.BodyMd"
+                        android:textColor="@color/text_secondary" />
 
                     <TextView
                         android:layout_width="wrap_content"

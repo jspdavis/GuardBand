@@ -13,6 +13,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Scanning the band's QR code on the pair step (2026-12-16,
+         ui/onboarding/BandQrScanner). zxing-android-embedded declares it too;
+         it is stated here so the release list is read in one place. Asked at
+         runtime by the scanning screen, only when Scan is tapped; the image
+         is decoded on the phone and never sent anywhere. A phone without a
+         camera still installs the app and types the band id instead. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <application
         android:name=".GuardBandApplication"
         android:allowBackup="true"
@@ -253,6 +264,12 @@
 
         <!-- Circle management moved to the Safety tab (2026-12-10). -->
 
+        <!-- ZXing's scanning screen (BandQrScanner), locked to portrait like
+             every Activity here; the library's own entry uses fullSensor. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="portrait"
+            tools:replace="android:screenOrientation" />
     </application>
 
 </manifest>

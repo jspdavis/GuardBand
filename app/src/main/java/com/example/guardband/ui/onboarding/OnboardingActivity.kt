@@ -70,7 +70,8 @@ import kotlinx.coroutines.launch
  * ll_onboarding_role_actions, btn_onboarding_role_wearer,
  * btn_onboarding_role_guardian, ll_onboarding_phone, et_onboarding_phone,
  * ll_onboarding_phone_actions, btn_onboarding_phone_continue,
- * btn_onboarding_phone_skip, ll_onboarding_pair, et_onboarding_band_id,
+ * btn_onboarding_phone_skip, ll_onboarding_pair, btn_onboarding_scan_band,
+ * et_onboarding_band_id,
  * btn_onboarding_mock_band, ll_onboarding_mock_tools,
  * btn_onboarding_reset_mock_band, btn_onboarding_open_mock_sender,
  * ll_onboarding_pair_actions, btn_onboarding_pair, ll_onboarding_invite,
@@ -227,6 +228,7 @@ open class OnboardingActivity : AppCompatActivity() {
             click(R.id.btn_onboarding_phone_continue, viewModel::onPhoneContinueClicked),
             click(R.id.btn_onboarding_phone_skip, viewModel::onPhoneSkipClicked),
             click(R.id.btn_onboarding_pair, viewModel::onPairClicked),
+            click(R.id.btn_onboarding_scan_band, viewModel::onScanBandClicked),
             click(R.id.btn_onboarding_mock_band, viewModel::onUseMockBandClicked),
             click(R.id.btn_onboarding_reset_mock_band, viewModel::onResetMockBandClicked),
             click(R.id.btn_onboarding_open_mock_sender, viewModel::onOpenMockSenderClicked),
@@ -510,6 +512,7 @@ open class OnboardingActivity : AppCompatActivity() {
                     onSave = viewModel::onContactSubmitted
                 )
             OnboardingEvent.LaunchContactPicker -> launchPicker()
+            OnboardingEvent.LaunchBandScanner -> bandScanner.scan()
             // Sent only when AlertWatch.canAskPermission said yes, so API 33+.
             OnboardingEvent.RequestNotificationPermission ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -534,6 +537,13 @@ open class OnboardingActivity : AppCompatActivity() {
             }
         }
     }
+
+    /** The band's QR code; registered before the Activity starts, like [pickContact]. */
+    private val bandScanner = BandQrScanner(
+        activity = this,
+        prompt = R.string.prompt_onboarding_scan_band,
+        onResult = { result -> viewModel.onBandScanned(result) }
+    )
 
     /** Registered before the Activity starts, as the Activity Result API requires. */
     private val pickContact: ActivityResultLauncher<Unit> =

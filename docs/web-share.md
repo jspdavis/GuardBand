@@ -5,8 +5,10 @@ from the band during a panic. They have no app and no account. This page
 lets them open a link in the text and watch where the wearer is, live, for
 as long as the incident lasts: no install, no login.
 
-**This document is the firmware's contract.** The Mock Sender stands in for
-the band until the ESP32 + Air780E firmware does the same writes. Its
+**This document is the firmware's contract.** The Wi-Fi prototype firmware
+(`firmware/guardband_band/`, `feature/band-live-tracking`, 2026-12-16) now
+makes these writes; §15 is how it does them. The Mock Sender still makes
+them too, for demos without the band. Its
 `ShareWire` (payloads) and `PanicSmsText` (the text) are the reference
 implementations, under `app/src/debug/.../ui/mocksender/`. If this document
 and those two disagree, report it; don't pick one silently.
@@ -59,9 +61,12 @@ GET https://guardband-aae65-default-rtdb.asia-southeast1.firebasedatabase.app/de
 → null                           (no token yet: write no share, send the text without the live link)
 ```
 
-Keep it in flash, like the contacts. If a read returns `null` or a 401 after
-a successful read earlier, the token is gone (the account was deleted, or
-the band re-paired): forget it and stop writing the share.
+Keep it in flash, like the contacts. If a read returns `null` after a
+successful read earlier, the token is gone (the account was deleted, or
+the band re-paired): forget it and stop writing the share. (A 401 on this
+read is an expired ID token, not a gone token: the rules always let the
+band read its own `shareToken`, so a deleted one reads `null`. Refresh the
+sign-in and keep the one in flash. The firmware does this; §15.)
 
 **The token is a credential.** Never print it to Serial, never put it in a
 log line, and never send it anywhere except the share path and the SMS.
@@ -108,8 +113,11 @@ from `hostingHost` and `livePath` in `app/build.gradle.kts`.
   a full write and on a partial one alike (proved in the emulator, §18 of
   the rules doc).
 - **The trail ring** holds the last 60 positions: the last hour at FR-09's
-  60 s, or the last 5 minutes at the Mock Sender's 5 s. The band keeps no
-  trail of its own, and a retried update lands on the same slot.
+  60 s, but **only about the last 5 minutes at the 5 s demo pace** that the
+  Mock Sender and the prototype firmware both use (60 slots × 5 s). Older
+  points are overwritten, so the page's line never shows more than that
+  stretch of the walk. The band keeps no trail of its own, and a retried
+  update lands on the same slot.
 
 ## 5. The writes
 
@@ -171,7 +179,7 @@ Coordinates: six decimals, a dot as the separator whatever the locale.
 | Event | Write | Notes |
 |---|---|---|
 | Panic (hold 1.5 s) | §5.1 PUT | **After** the alert's `history` and `latest` writes and after the texts are on their way. The share must never delay the alert or the SMS. |
-| Each FR-09 tracking update (every 60 s, 30 min) | §5.2 PATCH | After that update's `devices/` writes. |
+| Each FR-09 tracking update (every 60 s, 30 min) | §5.2 PATCH | After that update's `devices/` writes. One PATCH per update, an unchanged position included: `updatedAt` is what keeps the page out of its 3-minute amber. The prototype firmware and the Mock Sender track every 5 s for demos; the firmware's `SHARE_WRITE_INTERVAL_MS` (5 s) is the least time between two update PATCHes, and 60 s is FR-09's real pace. |
 | Cancel (hold 5 s during a panic) | §5.3 PATCH | Before the CHECKIN the cancel sends. |
 | Tracking's 30 minutes run out | §5.3 PATCH | |
 | Band switched off, battery dead, no signal | nothing | The page goes amber after 3 min without an update, fades the pin at 30 min, and the server refuses the read 2 h after the last write. |
@@ -358,6 +366,26 @@ node --test tools/web-share/state.test.mjs      # the page's logic (27 cases)
 
 The rules' cases are in `tools/rules-tests` (§18 of the rules doc).
 
+**The firmware's bodies** (§15) have two checks of their own, from the repo
+root, no board needed (g++ from MSYS2 on Windows):
+
+```
+g++ -std=c++17 -Wall -Wextra -I firmware/guardband_band -o share_wire_test firmware/tests/share_wire_test.cpp
+./share_wire_test                    # bodies byte for byte against ShareWireTest, names, tokens, the session (64 checks)
+./share_wire_test --bodies > bodies.json
+cd tools/web-share                   # JAVA_HOME unset: the emulator wants the Java on PATH
+firebase emulators:exec --only database --project demo-guardband "node firmware-bodies.mjs ../../bodies.json"
+```
+
+`firmware-bodies.mjs` writes those exact bodies as the band through the real
+rules (start, updates with and without a fix, slot 59, end, a fixless and
+nameless start, a 40-character accented name, quotes in a name), checks the
+page reads each with no sign-in and that an ended share holds no position,
+and checks that an unsigned reader is refused `shares` itself and everything
+under `devices/`, `users` and `circles` (57 checks, all passing on
+2026-12-16). Delete `share_wire_test` and `bodies.json` afterwards; neither
+is tracked.
+
 ## 13. Deploying
 
 1. **Rules:** paste the whole of `RTDBS-RULES-CONSOLE.json` into Firebase
@@ -409,3 +437,145 @@ back.
 16. The simulated texts on the Mock Sender contain the live link and the
     Maps link; its Logcat line shows `<tracking link>`, never the token.
 17. A link with the token cut short: "This link is not complete."
+
+## 15. The band firmware (as built, 2026-12-16)
+
+`feature/band-live-tracking`. The Wi-Fi prototype (`firmware/guardband_band/`,
+the circuit of [device-pairing.md](device-pairing.md) §11) makes the writes
+of §5 and §6. The bodies and the timing rules are
+`firmware/guardband_band/share_wire.h`, plain C++ with no Arduino header, so
+`firmware/tests/share_wire_test.cpp` checks them on a laptop (§12). No rules
+change, no app change, no new library.
+
+**Inputs.** The band reads `devices/{band}/shareToken` and
+`devices/{band}/contacts/wearerName` with its own ID token:
+
+- once, while idle, as soon as it learns an account has paired it;
+- the token again on **every panic**, after the panic's `devices/` writes
+  land and before the start (and the name too, if it has none).
+
+Both are kept in flash (NVS namespace `gb_share`), so a panic whose reads
+fail still has them. A `null` token forgets the one in flash; a failed read
+keeps it. `RESETID` forgets both (a new band has neither). The name is cut
+to its first word and 40 UTF-16 units, as the app's
+`BandContactsCopy.wearerFirstName` already did. **Neither is ever printed**:
+Serial says only "held" or "none".
+
+**The session** (`share::Session`):
+
+| State | What it means | Next write |
+|---|---|---|
+| `off` | No incident on the page | A landed panic: §5.1 PUT |
+| `starting` | A panic landed; its start has not | The next tracking update is sent as a §5.1 PUT, until one lands |
+| `live` | The page shows the panic | Each tracking update: §5.2 PATCH, at most one per `SHARE_WRITE_INTERVAL_MS`; a failed one is dropped |
+| `ending` | The panic is over; its end has not landed | §5.3 PATCH now, then after 5 s, 15 s, then every 60 s, for 5 minutes in all; then given up |
+
+- **Start:** after the panic's `history` row lands (the alert always goes
+  first). With no fix the start has no position and the page says "Waiting
+  for the band's location". With no share link the panic still goes; Serial
+  says there is no live page, and the OLED says `NO LINK`.
+- **Updates:** one PATCH per landed tracking update, unchanged positions
+  included, after that update's `devices/` writes. `SHARE_WRITE_INTERVAL_MS`
+  (5 s, the demo pace; FR-09's real pace is 60 s) is measured between the
+  updates' own capture times, so at 5 s every update goes; the start and the
+  end are never held back. A tracking update that did not land writes
+  nothing to the page.
+- **End:** the cancel (hold 5 s) queues the end **ahead of** its check-in,
+  and tracking's 30-minute end queues it too. A cancel before the panic has
+  even landed still sends the start and then the end, in the queue's order,
+  so the page never stays on ACTIVE. A new panic replaces an end still being
+  retried (the start PUT overwrites the node).
+- **401:** the band refreshes its ID token and tries once more; a second 401
+  forgets the token (it is read again at the next panic).
+- **Wi-Fi lost:** the writes happen on the sender task, never in `loop()`,
+  so the button, the LED and the OLED keep working. Tracking updates that
+  cannot land write nothing; the page turns amber after 3 min. When Wi-Fi
+  returns, the next update lands and the page is live again (a start that
+  never landed is sent then). An end waits for Wi-Fi within its 5 minutes.
+- **Position:** the alert's own, in the usual order: the NEO-6M fix, then
+  the laptop's `GPS,` line, then the simulated point near Cebu City
+  (`SIMULATE_WITHOUT_FIX`). **The page cannot tell a simulated point from
+  a real one**, so turn `SIMULATE_WITHOUT_FIX` off before the band is used
+  anywhere a contact might act on the page.
+- **Not kept across a reboot:** a band restarted mid-panic forgets the
+  session; the page goes amber, fades at 30 min and expires at 2 h.
+
+**On the band:**
+
+- **OLED**, at the right of the `4G: not used` line: `LIVE` (lit) while
+  the page is live and the last write landed, `LIVE !` after a dropped
+  update, `LIVE..` while the start has not landed, `ENDING` while the end
+  is retried, `NO LINK` during a panic with no share link, nothing outside
+  an incident.
+- **Serial:** `LIVE` prints the session, whether a link and a name are held,
+  the pace, the last write (kind, HTTP code, age), the counts, the next end
+  try and whether Wi-Fi is down. `STATUS` has a one-line summary. A share
+  write prints as `PATCH shares/<token> -> 200`, never the path itself.
+
+**Size (2026-12-16):** 1,144,315 bytes of flash (87%, +10 KB) and 53,400
+bytes of RAM (16%, +1.6 KB) with arduino-cli and esp32 core 3.3.12.
+
+### 15.1 Device checklist (Phase C)
+
+On the paired band (device-pairing.md §11), with the wearer's app having
+shown the Live tracking link once (Safety → Contacts), Serial Monitor open
+at 115200.
+
+**Before a panic**
+
+1. `LIVE`: "Share link: held", "Wearer name: held", state `off`. "none"
+   means the app has not made the link yet: open Safety → Contacts on the
+   wearer's phone, then reboot the band (or wait for the next panic).
+2. Open the wearer's link on another phone (no app, not signed in): "No live
+   location right now".
+
+**Panic start writes a session**
+
+3. Hold the button 1.5 s. Serial: the PANIC's two PUTs, then
+   `PUT shares/<token> -> 200` and "Live page: started". No line shows the
+   token.
+4. The OLED shows `LIVE..` briefly, then a lit `LIVE`.
+5. On the link: PANIC ACTIVE with the wearer's first name and the battery,
+   and the pin (outdoors with a fix, or at the laptop's `GPS,` point).
+   Without any position: "Waiting for the band's location".
+6. `LIVE`: state `live`, last write `start, landed (HTTP 200)`.
+
+**Position updates arrive at the page**
+
+7. Every 5 s Serial shows `PATCH shares/<token> -> 200` after each
+   TRACKING_UPDATE; the pin moves (walk outdoors, or send new `GPS,` lines)
+   and the trail grows, about the last 5 minutes of it.
+8. Standing still, the page still says it was updated just now (the band
+   writes every update).
+9. `NOFIX` with no NEO-6M fix and `SIMULATE_WITHOUT_FIX` false: updates
+   carry no position, the pin stays and its age grows.
+
+**Wi-Fi drop and recovery**
+
+10. Switch the hotspot off for 4 minutes during tracking. The button, the
+    LED and the OLED keep responding; tracking updates fail on Serial.
+11. On the link: amber "No update for 3 min…" after 3 minutes.
+12. Hotspot back: within one update, `PATCH shares/<token> -> 200`, the
+    page live again, the OLED `LIVE` lit.
+13. Panic with the hotspot off: when it lands later, the start is sent then;
+    if the start fails, `LIVE..` stays until an update's start lands.
+
+**Panic cancel ends the session**
+
+14. Hold 5 s during tracking. Serial: `PATCH shares/<token> -> 200` and
+    "Live page: ended" **before** the CHECKIN's PUTs.
+15. The OLED's live indicator goes; `LIVE` says state `off`.
+16. On the link: "Incident ended", no map, no pin.
+17. Cancel with the hotspot off: the OLED says `ENDING`; Serial retries at
+    5 s, 15 s, then every 60 s. Hotspot back within 5 minutes: the end
+    lands and the page says "Incident ended".
+
+**The page after the session ends**
+
+18. Reload the link after the end: still "Incident ended", no location.
+19. A new panic on the same band: the same link shows the new incident (the
+    start replaced the old node, trail included).
+20. Let tracking run its 30 minutes: "Tracking finished (30 min): ending the
+    live page", and the page says "Incident ended".
+21. Two hours after the last write the link reads "No live location right
+    now" (the server refuses the read).

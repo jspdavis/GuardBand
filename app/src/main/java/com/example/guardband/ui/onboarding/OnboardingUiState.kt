@@ -127,6 +127,9 @@ sealed interface OnboardingEvent {
     /** Open the system contact picker (`PhoneContactPicker`). */
     object LaunchContactPicker : OnboardingEvent
 
+    /** Open the QR scanner on the band's code ([BandQrScanner]); the answer goes to `onBandScanned`. */
+    object LaunchBandScanner : OnboardingEvent
+
     /** Ask for `POST_NOTIFICATIONS` (API 33+); the answer goes to `onNotificationPermissionResult`. */
     object RequestNotificationPermission : OnboardingEvent
 

@@ -508,3 +508,74 @@ is `DESIGN: Jul`.
 and its divider out of `fragment_track.xml`, `renderWearerSwitcher` setting a
 tint and a description instead of a tint and a text, and CLAUDE.md's
 "Safe/Panic/Offline" line reworded. No data, no rules, no Privacy Notice.
+
+---
+
+## 11. As built: the band's QR code (2026-12-16)
+
+`feature/band-pairing-qr`. Pairing a real band, with no rules change: the
+claim is the one §9 and the Circles work built
+(`FirebaseBandRepository.claimBand`, first account wins); what is new is how
+the wearer gets the band id into the app, and how the band learns it is
+paired. §3's one-time code was **not** built.
+
+**The band** (`firmware/guardband_band`, the circuit of 2026-12-16: one LED,
+a NEO-6M, an SSD1306 OLED; README "Band firmware (prototype)"):
+
+- **It always writes to its own id.** `WRITE_TO_OWN_ID` and the
+  `guardband-001` default are gone: the live rules let only `auth.uid ==
+  $deviceId` write a band's `history` and `latest`, so `guardband-001` is
+  writable by nobody. Without `FIREBASE_API_KEY` the sketch does not compile.
+- **While unpaired, the OLED shows a QR code of `GB:<band id>`** (Espressif's
+  `qrcode` component from the esp32 core; byte mode, ECC low, version 2 at
+  2 px a module for a 28-character uid) beside "NOT PAIRED" and the id's
+  last six characters. `PAIR` on Serial prints the id.
+- **It learns it is paired by reading `devices/<id>/ownerUid`** every 15 s
+  while unpaired (`PAIR_CHECK_MS`): the rule lets anyone signed in read it
+  while it is empty, and otherwise only its owner, who is never the band.
+  `200 null` is unpaired; `401 Permission denied` is paired; any other 401
+  is the token, and the band signs in afresh. A pairing is never undone
+  (`ownerUid` is write-once), so the band stops asking; `RESETID` makes a
+  new, unpaired band.
+
+**The app** (onboarding's pair step, so Device → Pair a band too):
+
+- **Scan the band's QR code** above the band id field.
+  `ui/onboarding/BandQrScanner` is the only class that touches the scanner
+  (**zxing-android-embedded 4.3.0**, zxing core 3.5.3): decoded on the phone,
+  nothing sent anywhere. It returns a `BandQrScanResult` (`Scanned`,
+  `Cancelled`, `NoCameraPermission`); `OnboardingViewModel.onBandScanned`
+  takes it.
+- **`BandIdInput.fromScan` requires the `GB:` prefix**, so a stray QR code
+  holding a short word is refused ("That isn't a GuardBand code."). A typed
+  or pasted id may carry the prefix too (`deviceIdOf` drops it).
+- **A scan pairs at once**, through the same path as Pair with code: a worn
+  band is still asked about first, and the claim's errors are worded as
+  before. Cancelled is silent.
+- **The `CAMERA` permission** is the eighth release permission, asked by the
+  scanning screen only when Scan is tapped. `android.hardware.camera` and the
+  library's other features are `required="false"`, so a phone without a
+  camera installs and types the id. ZXing's `CaptureActivity` is locked to
+  portrait in the app's manifest (`tools:replace`).
+- **Google's code scanner was turned down** (2026-12-16): ML Kit sends Google
+  "diagnostics and usage analytics" (device model, OS, app version, a
+  per-installation identifier, latency, errors) with no documented opt-out,
+  and the Privacy Notice says the app has no analytics.
+
+**Not built:** proof of holding the band (the QR code is the band id, which
+is not a secret); the live share mirror (`shares/{token}`,
+[web-share.md](web-share.md) §5 and §6), which the firmware still does not
+write.
+
+**Device checklist:**
+
+1. A freshly flashed band shows its QR code and NOT PAIRED; `PAIR` prints
+   the id, and its last six characters match the OLED's.
+2. Device → Pair a band → Scan: the camera permission is asked once; the
+   OLED's code pairs the band, and within 15 s the OLED reads PAIRED.
+3. Refusing the camera says so and leaves the field to type in; Back from
+   the scanner says nothing.
+4. Any other QR code (a URL, a Circle invite) is refused before a write.
+5. A band already worn by the account, scanned again, pairs with no
+   question; another band asks before replacing it.
+6. After pairing, a double-press shows on Track as "Check-in · now".

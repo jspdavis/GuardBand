@@ -95,10 +95,13 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
   itself, and write each alert straight to Firebase Realtime Database over
   REST. **The real firmware does not exist yet.** A **Wi-Fi prototype**
   does (2026-10-28, [`../README.md`](../README.md#band-firmware-prototype)): an
-  ESP32 with three LEDs and one button that writes the same payloads over
-  Wi-Fi, with the Mock Sender's gestures and timings, its position fed from
-  the laptop's Windows location over Serial (no GPS module, modem or SMS
-  yet). A debug-only "Mock Sender" screen on a second phone also plays the
+  ESP32 with one LED, one button, a NEO-6M GPS and an OLED (the circuit of
+  2026-12-16) that writes the same payloads over Wi-Fi, with the Mock
+  Sender's gestures and timings, is paired by scanning the QR code on its
+  OLED, and during a panic feeds the live incident page (`shares/{token}`,
+  [`web-share.md`](web-share.md) §15, `feature/band-live-tracking`). The
+  laptop's Windows location can still stand in for the GPS over Serial; the
+  Air780E is wired but unpowered, so no modem or SMS yet. A debug-only "Mock Sender" screen on a second phone also plays the
   band, using that phone's real GPS.
 - **The app** is for the people watching: a guardian sees the band's
   position on a map, its alerts as they arrive, the wearer's check-ins, and
@@ -171,8 +174,9 @@ These are hard rules, from CLAUDE.md and from decisions already taken.
   on 2026-12-05. Delete or generate it, so they cannot drift again.
 - **No phone-location permission in the release app, ever.** The band's GPS
   is the location. (Only the debug mock sender asks.)
-- **Release permissions are fixed at seven**, approved by James on
-  2026-10-27. Any new one (`SEND_SMS`, boot receiver, wake lock, full-screen
+- **Release permissions are fixed at eight**: seven approved by James on
+  2026-10-27, and `CAMERA` for scanning the band's QR code (2026-12-16,
+  device-pairing.md §11). Any new one (`SEND_SMS`, boot receiver, wake lock, full-screen
   intents, battery-optimisation exemption) needs his approval first.
 - **The Privacy Notice states only what the code does.** Collecting a new kind
   of data, sending data to a new third party, or adding analytics means
@@ -449,7 +453,7 @@ says what it depends on and what it would touch.
 | **Check the old `Guardband-MVVM` copy** | Jehan | The stray gitlink (to `9448b3c`, which exists only on her machine) was removed from the repo on 2 Nov (`1132d70`). Still to do: check nothing is stranded in that inner copy on her machine ([`guardband-mvvm-folder.md`](guardband-mvvm-folder.md)). |
 | **Each teammate's fingerprints** | each developer | Debug **SHA-1** in the Firebase Console (else Google sign-in fails on their build, now reported as "not set up for this build" rather than a missing account); debug **SHA-256** in `hosting/public/.well-known/assetlinks.json` and Hosting redeployed (else reset and verification links open the browser). Four SHA-256s are live (James's and three teammates'). Release keystore's before any signed build. |
 | **Band model and turntable frames** | Jul (design and modelling) | The Device tab's band viewer plays a placeholder. Jul models the band in Blender from the concept image (charcoal gray composite strap, neon green perforated liner, brushed steel double-ring clasp, three round buttons with green LEDs, OLED strip) and renders 36 to 72 transparent WebP frames into the viewer's frame folder; no code change is needed. Decide first what the three round elements on the concept are: the concept labels them an HR/SpO2 sensor array, but the requirements and SCHEMA.md contain no heart-rate or blood-oxygen data, and showing one would imply collecting health data (Privacy Notice change and a CONSENT_VERSION bump). Folder and frame spec: [`band-viewer.md`](band-viewer.md) §2 and §3. Frames not started. **A real-time .glb model exists since 2026-12-14** (Jehan, `feat/stitch-ui`, not merged; [`band-viewer.md`](band-viewer.md) §9), so the frames are now only the fallback. |
-| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. Still to do: the NEO-6M, the Air780E (4G and SMS, FR-05: read `devices/{band}/contacts` and text it as [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10 specifies), a real battery reading, and claiming over Serial (pairing step 3). |
+| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. On 2026-12-16 it moved to the new circuit (one LED, the NEO-6M wired in, an OLED showing the pairing QR code; `feature/band-pairing-qr`, [`device-pairing.md`](device-pairing.md) §11) and began feeding the live incident page during a panic (`feature/band-live-tracking`, [`web-share.md`](web-share.md) §15). Still to do: the Air780E (4G and SMS, FR-05: read `devices/{band}/contacts` and text it as [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10 specifies; it needs its own 3.8-4.2 V supply) and a real battery reading. |
 
 ### Phone checks
 
@@ -853,11 +857,11 @@ with "Filename too long" on Gradle output.
 
 Then read the merged `AndroidManifest.xml` under
 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/`.
-Expect exactly the seven approved permissions (`INTERNET`,
+Expect exactly the eight approved permissions (`INTERNET`,
 `ACCESS_NETWORK_STATE`, `READ_GSERVICES`, the app's own
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, `POST_NOTIFICATIONS`,
-`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) and no location
-permission. [`notifications.md`](notifications.md) §5 says why each is there.
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and since 2026-12-16
+`CAMERA`, for the band's QR code) and no location permission. [`notifications.md`](notifications.md) §5 says why each is there.
 
 **Deploy Hosting.** From `hosting/`, never `firebase init`:
 

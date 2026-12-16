@@ -649,7 +649,10 @@
     <string name="hint_onboarding_phone">Mobile number</string>
     <string name="label_onboarding_phone_helper">Optional. You can add or change it any time on the Device tab.</string>
     <string name="title_onboarding_pair">Connect your GuardBand</string>
-    <string name="subtitle_onboarding_pair">Enter the band id your band shows, below.</string>
+    <string name="subtitle_onboarding_pair">Scan the code on your band\'s screen, or enter the band id it shows.</string>
+    <string name="btn_onboarding_scan_band">Scan the band\'s QR code</string>
+    <string name="label_onboarding_or_type_band_id">or type the band id</string>
+    <string name="prompt_onboarding_scan_band">Point the camera at the QR code on your band\'s screen</string>
     <string name="hint_onboarding_band_id">Band id</string>
     <string name="btn_onboarding_pair">Pair with code</string>
     <string name="btn_onboarding_mock_band">Use this phone\'s mock band</string>

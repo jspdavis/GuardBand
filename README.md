@@ -188,11 +188,14 @@ docs/                     # Design notes per feature; start with handoff.md
 
 ## Band firmware (prototype)
 
-`firmware/guardband_band/` is an Arduino sketch for the ESP32 prototype: three LEDs and
-one button, sending alerts to Firebase Realtime Database over **Wi-Fi**. It
-does what the app's debug Mock Sender does, on real hardware. The laptop
-supplies the GPS position and battery level over Serial until the NEO-6M and
-a battery gauge are wired in. The Air780E (4G and SMS) is not used yet.
+`firmware/guardband_band/` is an Arduino sketch for the ESP32 prototype: one
+button, one LED, a NEO-6M GPS and a 128×64 OLED, sending alerts to Firebase
+Realtime Database over **Wi-Fi** as its own band. An account pairs it by
+scanning the QR code on the OLED. During a panic it also feeds the wearer's
+**live tracking link** (the `/live` page anyone with the link can watch). The
+Air780E (4G and SMS) sits in the circuit but is not powered or used yet. The
+laptop can still stand in for the GPS indoors, and for the battery level,
+over Serial.
 
 `SCHEMA.md` is the authority for the payload. The Mock Sender
 (`app/src/debug/.../ui/mocksender/`) is the reference for every timing and
@@ -200,15 +203,16 @@ rule. If any of the three changes, change the others to match.
 
 ### Firmware setup
 
-1. **Arduino IDE 2** with the **esp32 by Espressif** boards package (built
-   written for 3.3.12). No extra libraries are needed.
+1. **Arduino IDE 2** with the **esp32 by Espressif** boards package (written
+   for 3.3.12), and from the Library Manager: **Adafruit SSD1306**,
+   **Adafruit GFX Library** and **TinyGPSPlus**. The QR code comes with the
+   esp32 package (Espressif's `qrcode`), so it needs no library.
 2. Copy `firmware/guardband_band/secrets.example.h` to
    `firmware/guardband_band/secrets.h` and put in your Wi-Fi name and password
-   (**2.4 GHz only**). `secrets.h` is gitignored, so it stays on your machine.
-   For the band to sign in as itself (see "Band identity" below), also add the
-   `#define FIREBASE_API_KEY` line from `secrets.example.h`, with the
-   `current_key` from `app/google-services.json`. Without it the band works
-   as before, unsigned.
+   (**2.4 GHz only**) and the `FIREBASE_API_KEY` line, with the `current_key`
+   from `app/google-services.json`. `secrets.h` is gitignored, so it stays on
+   your machine. Without the key the sketch does not compile: the band cannot
+   write anywhere without signing in.
 3. In the IDE: **File → Open → `firmware/guardband_band/guardband_band.ino`**,
    board **ESP32 Dev Module** (or your board), then pick the port and Upload.
 4. Open the **Serial Monitor** at **115200** baud. Any line ending works; a
@@ -219,12 +223,13 @@ move the file.
 
 ### Wiring
 
-| Part | GPIO | Other leg |
+| Part | ESP32 | Notes |
 |---|---|---|
-| Red LED (through a resistor) | 25 | GND |
-| Yellow LED (through a resistor) | 26 | GND |
-| Green LED (through a resistor) | 27 | GND |
-| Button | 33 | GND (internal pull-up, pressed reads LOW) |
+| Button | GPIO14 | Other leg to GND (internal pull-up, pressed reads LOW) |
+| LED (through a resistor) | GPIO25 | Other leg to GND |
+| NEO-6M GPS | TX → GPIO32, RX ← GPIO33 | 9600 baud |
+| SSD1306 OLED | SDA GPIO21, SCL GPIO22 | I2C address 0x3C |
+| Air780E | TX/RX on GPIO27/26, GND | **Not powered and not used.** Both pins stay inputs, so the ESP32 never feeds the module through them. The Air780E draws bursts of about 2 A, which the board's 5 V pin cannot supply: it needs its own 3.8–4.2 V supply before it can work |
 
 ### What the band does
 
@@ -240,45 +245,101 @@ A check-in does **not** cancel a panic, because a double-press can be forced.
 Tracking every 5 s is the Mock Sender's demo pace (FR-09 says 60 s), so a path
 shows on the map within a minute. It is `TRACKING_INTERVAL_MS`.
 
-### LEDs
+### The LED and the OLED
 
-| LED | Steady | Blinking |
-|---|---|---|
-| Red | 3 s: panic pressed | Fast: a send failed (stops at the next good send) |
-| Yellow | Button held | Slow: tracking |
-| Green | 1.5 s: check-in pressed. Short flash at boot: Wi-Fi OK | |
+| LED | Means |
+|---|---|
+| Steady | The button is held, or for 3 s after a panic |
+| Two short blinks | A check-in was pressed |
+| Fast blink | A send failed (stops at the next good send) |
+| Slow blink | Tracking |
+| One short flash at boot | Wi-Fi connected |
+
+The OLED shows the **pairing QR code** while no account owns the band (with
+the last six characters of the band id, to match against the app), and
+otherwise the band's status: paired or not, Wi-Fi and its signal, the GPS
+(satellites and whether it has a fix, or the laptop's), tracking and the
+minutes left, the last alert sent or failed, the battery and the id's end.
+"GPS: no data/wiring?" means nothing has come from the NEO-6M at all.
+
+At the right of the `4G: not used` line, the **live tracking link**: `LIVE`
+(lit) while the page shows the panic and the last write landed, `LIVE !`
+after a dropped update, `LIVE..` while the page's start has not landed,
+`ENDING` while its end is being retried, `NO LINK` during a panic with no
+link to feed. Nothing outside a panic.
 
 ### Serial commands (laptop → band)
 
 | Command | Effect |
 |---|---|
-| `GPS,10.3157,123.8854` or `GPS,10.3157,123.8854,8.5` | Sets the fix (the last number is accuracy in metres, default 10) |
-| `NOFIX` | Forgets the fix |
-| `BATT,85` | Battery percent, used by every alert from then on |
-| `STATUS` | Wi-Fi, clock, fix, battery, panic or tracking state, and the band id |
-| `RESETID` | Forgets the band identity and makes a new one: from then on it is a new band |
+| `GPS,10.3157,123.8854` or `GPS,10.3157,123.8854,8.5` | A laptop fix (the last number is accuracy in metres, default 10). A NEO-6M fix still comes first |
+| `NOFIX` | Forgets the laptop fix |
+| `BATT,85` | Battery percent, used by every alert from then on (the circuit has no battery gauge yet) |
+| `STATUS` | Wi-Fi, clock, GPS, battery, panic or tracking state, the band id and whether it is paired |
+| `PAIR` | The band id and whether it is paired, and how to pair it; an unpaired band asks again at once |
+| `LIVE` | The live tracking link: whether the band holds a link and the wearer's name (never printed), the session (off, starting, live, ending), the pace, the last write and its HTTP code, the next end try |
+| `RESETID` | Forgets the band identity and makes a new one: from then on it is a new band, to pair again |
 
 ### Band identity
 
-With `FIREBASE_API_KEY` in `secrets.h`, the band signs in to Firebase as
-itself ([docs/device-pairing.md](docs/device-pairing.md) §2, step 2 of
-pairing):
+The band signs in to Firebase as itself
+([docs/device-pairing.md](docs/device-pairing.md) §2):
 
 - **Once Wi-Fi and the clock are ready, it signs up as a Firebase anonymous
   user.** That user's uid is the band's own id, printed as `Band identity
-  created. Band id: …` and shown by `STATUS`. The identity is kept in the
-  ESP32's flash, so a reboot or a new upload is the same band; `RESETID`
-  makes a new one.
-- **Every write carries the sign-in** (`?auth=`), renewed before its hour
-  runs out. Each send says `signed in` or `not signed in`.
-- **It still writes to `guardband-001`**, which the app reads, and a failed
-  sign-in only means that alert goes out unsigned. Set `WRITE_TO_OWN_ID` to
-  `true` to write to `devices/<band id>` instead. Under the proposed rules
-  only this band can write there, and the app does not read it until a band
-  can be paired, so check it in the Firebase Console.
+  created. Band id: …` and shown by `STATUS` and `PAIR`. The identity is
+  kept in the ESP32's flash, so a reboot or a new upload is the same band;
+  `RESETID` makes a new one.
+- **It writes only to `devices/<band id>`,** which the rules let only this
+  band write, and every write carries the sign-in (`?auth=`), renewed before
+  its hour runs out. (`guardband-001`, the old shared demo band, is retired:
+  nobody can write it any more.)
 - **Anonymous sign-in must be on** in the Firebase Console (Authentication →
   Sign-in method → Anonymous). If it is off, the band says so on Serial.
-- Tokens are never printed. The band id is, because pairing will need it.
+- Tokens are never printed. The band id is, because pairing needs it.
+
+### Pairing the band
+
+1. Flash the band. Once it has signed in, the OLED shows a QR code and
+   **NOT PAIRED** (`PAIR` on Serial prints the id too).
+2. In the app, as the wearer: **Device → Pair a band** (or the pair step of
+   setup) → **Scan the band's QR code**, and point the camera at the OLED.
+   The app asks for the camera the first time. Or type the band id under the
+   button.
+3. Within 15 s the OLED switches to its status screen and reads **PAIRED**.
+   The band learns it by reading its own `devices/<id>/ownerUid`, which the
+   rules let it read only while no account owns it.
+
+The QR code holds `GB:` and the band id. The first account to pair a band id
+owns it for good; to pair the band to another account, send `RESETID`,
+which makes it a new band. Alerts sent before pairing are kept, and the
+account sees them once it pairs the band.
+
+### The live tracking link
+
+The wearer's app has a **Live tracking link** (Safety → Contacts): a page
+anyone holding the link can open, with no app, to watch the wearer during a
+panic ([docs/web-share.md](docs/web-share.md), §15 for the band).
+
+- **The link's key** (a share token) is made by the app after pairing. The
+  band reads it with its own sign-in once it learns it is paired, and again
+  at every panic, and keeps it in flash with the wearer's first name. It is
+  **never printed**; Serial shows a share write as `PATCH shares/<token> -> 200`.
+- **Panic:** once the panic has landed, the band puts the incident on the
+  page (`PUT`). **Each tracking update** then moves it (`PATCH`, every 5 s,
+  the demo pace; FR-09's real pace is 60 s, `SHARE_WRITE_INTERVAL_MS`). At
+  5 s the page's trail covers about the last 5 minutes.
+- **Cancel (hold 5 s) or tracking's 30 minutes:** the band marks the page
+  ended and removes the position from it, before the cancel's check-in. If
+  that fails it tries again after 5 s, 15 s, then every minute, for up to
+  5 minutes.
+- **Wi-Fi lost:** the button, LED and OLED keep working; the page turns
+  amber after 3 minutes without an update and is live again with the next
+  update after Wi-Fi returns.
+- The page shows whatever position the alert carries, **a simulated one
+  included**: turn `SIMULATE_WITHOUT_FIX` off before anyone relies on it.
+- No link (the band was never paired, or the app has not made one yet): the
+  panic still goes to the app; the OLED says `NO LINK`.
 
 ### The laptop's own position
 
@@ -286,7 +347,8 @@ pairing):
 `GPS,` line every 5 s, and stands in for the Serial Monitor meanwhile: the
 board's output shows in the terminal, and anything you type and Enter goes to
 the board. **Close the Arduino Serial Monitor first,** because only one program
-can hold the port.
+can hold the port. Indoors, where the NEO-6M rarely gets a fix, it keeps the
+map honest; outdoors, the NEO-6M's own fix wins.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File firmware\tools\laptop-gps.ps1            # one COM port: found by itself
@@ -303,39 +365,36 @@ powershell -ExecutionPolicy Bypass -File firmware\tools\laptop-gps.ps1 -Port COM
   you start the script after boot you miss the boot messages. Type `STATUS`.
 - It never prints the coordinates.
 
-**With no fix**, the band copies the Mock Sender: an alert gets a random point
-near Cebu City, and tracking walks a ~165 m loop, so a desk demo still shows
-something on the map. Set `SIMULATE_WITHOUT_FIX` to `false` to leave the
-location out instead. Do that once real GPS is wired in. Each send says which
-it used: `CHECKIN sent as #N (GPS fix)` or `(SIMULATED position: ...)`. The
-fix lasts until `NOFIX` or a reset, so send `GPS,` again after every upload.
+**Where a position comes from, in order:** a fresh NEO-6M fix (accuracy
+estimated from its HDOP), then the laptop's fix, then, with neither, the
+Mock Sender's stand-in: a random point near Cebu City, and a ~165 m loop
+while tracking, so a desk demo still shows something on the map. Set
+`SIMULATE_WITHOUT_FIX` to `false` to leave the location out instead. Each
+send says which it used: `CHECKIN sent as #N (GPS fix)`, `(laptop fix)` or
+`(SIMULATED position: ...)`.
 
 ### How sending works
 
-- **One alert at a time, in order,** from a background task, so the button
-  and LEDs keep working while HTTPS calls are in flight.
+- **One alert at a time, in order,** from a background task, so the button,
+  the GPS and the OLED keep working while HTTPS calls are in flight.
 - **History first, then `latest`:** one `PUT` to
-  `/devices/guardband-001/history/{sequenceId}.json`, then one to
+  `/devices/<band id>/history/{sequenceId}.json`, then one to
   `/latest.json`. If the history write fails, `latest` is not written.
 - **The `sequenceId` comes from the server.** Before its first send, the band
-  reads the keys already in history (`?shallow=true`) and continues after the
-  highest one, so it never overwrites the Mock Sender's rows or those of an
-  earlier run. **Don't run the Mock Sender and the band at the same time:**
-  both would use the same next id, and the live rules allow the overwrite.
+  reads the keys already in its history (`?shallow=true`) and continues after
+  the highest one, so it never overwrites the rows of an earlier run.
 - **A panic, check-in or low-battery alert is tried up to 5 times, 5 s
   apart** (`MAX_ATTEMPTS`), then dropped. A tracking update is tried once,
-  because the next one replaces it. A failed send blinks the red LED until
+  because the next one replaces it. A failed send blinks the LED fast until
   the next good one, so a dropped alert keeps it blinking. After a dropped
   panic, the next 1.5 s hold sends a new one.
 - **Nothing is sent until the clock has synced over NTP.** The timestamp is
   the time of the press, not of the send, so a retried panic keeps its time.
-- **Writes are signed in when the band can sign in** (see "Band identity").
-  Writes to `guardband-001` still rely on its open rules (`RTDBS-RULES.md`)
-  until bands can be paired.
 - **Every HTTPS call checks the server's certificate** against Google's four
   root certificates in `gts_roots.h` (valid until 2036). The check needs the
   clock, which is one more reason nothing is sent before NTP has synced.
-- **No coordinates on Serial.** `STATUS` only says whether there is a fix.
+- **No coordinates on Serial or the OLED.** `STATUS` only says whether there
+  is a fix.
 
 ### Wi-Fi log
 
@@ -353,28 +412,32 @@ Every line about the connection starts with `Wi-Fi:`.
 
 ### Checking an alert end to end
 
-1. Open the Serial Monitor and wait for `GuardBand ready as guardband-001`.
+1. Open the Serial Monitor and wait for `GuardBand ready`, then `Band id: …`.
    `STATUS` should read `Wi-Fi connected, clock synced`.
-2. Optionally type `GPS,<your lat>,<your lng>`.
-3. Double-press. The Serial Monitor should show `PUT /devices/guardband-001/history/N -> 200`,
-   then the same for `/latest`, then `CHECKIN sent as #N (…, signed in)`
-   (`not signed in` without `FIREBASE_API_KEY`, or with anonymous sign-in off).
-4. In the Firebase Console (Realtime Database), `devices/guardband-001/history/N`
-   should be there. In the app, the Track tab's check-in card should read
-   "Last check-in: just now".
-5. Hold for 1.5 s: the red LED lights and `PANIC` is sent. Then the yellow LED
-   blinks, and a `TRACKING_UPDATE` follows every 5 s. In the app, the panic
-   shows in the recent alerts, and its Incident view draws the path.
-6. Hold for 5 s: tracking stops, the yellow LED goes dark, and a `CHECKIN` is
-   sent.
+2. Pair the band if the OLED shows its QR code (see "Pairing the band").
+   `PAIR` should then say `paired to an account`.
+3. Double-press. The Serial Monitor should show `PUT /devices/<band id>/history/N -> 200`,
+   then the same for `/latest`, then `CHECKIN sent as #N (…)`.
+4. In the app, the Track tab's signal should read "Check-in · now".
+5. Hold for 1.5 s: the LED lights for 3 s and `PANIC` is sent. Then the LED
+   blinks slowly, and a `TRACKING_UPDATE` follows every 5 s. In the app, the
+   panic shows in the recent alerts, and its Incident view draws the path.
+   On another phone, the wearer's live tracking link shows the panic and the
+   pin moving; the OLED shows a lit `LIVE` and `LIVE` on Serial says `live`.
+6. Hold for 5 s: tracking stops, the LED goes dark, the link says "Incident
+   ended" with no map, and a `CHECKIN` is sent.
 7. `BATT,15` sends a `LOW_BATTERY`. `BATT,50` then re-arms it.
-8. Turn the Wi-Fi off and double-press: the red LED blinks fast, and the
+8. Turn the Wi-Fi off and double-press: the LED blinks fast, and the
    check-in goes through once the Wi-Fi is back.
+
+The full live-link checklist (Wi-Fi drop and recovery, a cancel while
+offline, the page afterwards) is [docs/web-share.md](docs/web-share.md) §15.1.
 
 ## Demo day checklist
 
-For presenting the ESP32 band prototype, the laptop feeding it a position,
-and the app on the phone. What the LEDs mean: [LEDs](#leds).
+For presenting the ESP32 band prototype, the laptop feeding it a position
+indoors, and the app on the phone. What the LED and the OLED mean:
+[The LED and the OLED](#the-led-and-the-oled).
 
 ### Before you leave
 
@@ -387,6 +450,11 @@ At home, while there is time to fix things.
   `firmware/guardband_band/secrets.h`, not `secrets.example.h`. After
   uploading, the Serial Monitor should say `Wi-Fi: connected to "…"`. Then
   nothing needs changing at the venue.
+- [ ] **Pair the band to the demo account now.** The OLED should read
+  **PAIRED**. Don't send `RESETID` after this: it makes a new band.
+- [ ] **Live tracking link ready.** On the wearer's phone, Safety → Contacts
+  shows the Live tracking link; copy it to the phone or laptop that will
+  show it. `LIVE` on Serial should say "Share link: held".
 - [ ] **Receiver phone ready.** Latest debug build installed; signed in and
   past the email and consent screens; the map shows tiles; mobile data on as
   a fallback.
@@ -398,13 +466,8 @@ At home, while there is time to fix things.
 - [ ] **Alert notifications on, if you will show them.** Settings → Alert
   notifications. A panic notification is silent on purpose (one short
   vibration, no pop-up), so say that out loud or it looks broken.
-- [ ] **Decide on the old test alerts.** History holds 500+ test entries;
-  they show in Alert history and as pins on the map. To start clean, delete
-  `devices/guardband-001/history` and `latest` in the Firebase Console. This
-  is safe while the band runs; the cost is losing the past alerts.
 - [ ] **Backup ready.** The Mock Sender on a second phone, and a screen
-  recording of one full run from tonight. Never run the Mock Sender and the
-  band at the same time: they would write the same alert number.
+  recording of one full run from tonight.
 - [ ] **Pack the cable and charger.** A spare USB data cable (a charge-only
   one will not work) and the laptop charger. Turn off laptop sleep: the
   laptop powers the board and runs the script.
@@ -413,8 +476,8 @@ At home, while there is time to fix things.
 
 About 15 minutes before you present.
 
-- [ ] **Hotspot on, board plugged in.** The green LED flashes once when
-  Wi-Fi connects.
+- [ ] **Hotspot on, board plugged in.** The LED flashes once when Wi-Fi
+  connects, and the OLED reads **PAIRED** with `Wi-Fi OK`.
 - [ ] **Windows Location on.** Settings → Privacy & security → Location,
   including "Let desktop apps access your location".
 - [ ] **Close the Serial Monitor, then start the GPS script.** Only one
@@ -425,10 +488,10 @@ About 15 minutes before you present.
   powershell -ExecutionPolicy Bypass -File firmware\tools\laptop-gps.ps1
   ```
 
-- [ ] **Type `STATUS`.** It should read
-  `Wi-Fi connected, clock synced, GPS fix`.
-- [ ] **Dry run: one double-press.** The app's check-in card should say
-  "just now".
+- [ ] **Type `STATUS`.** It should read `Wi-Fi connected, clock synced`, and
+  either `GPS fix` or `using the laptop fix`.
+- [ ] **Dry run: one double-press.** The app's signal should say
+  "Check-in · now".
 - [ ] **Check where the pin lands.** Indoors, Windows can be a few hundred
   metres off. To pin your real spot, stop the script (Ctrl+C) and send
   `GPS,lat,lng` from the Serial Monitor. While the script runs, it replaces a
@@ -438,19 +501,25 @@ About 15 minutes before you present.
 
 In this order; each step leaves the band ready for the next.
 
-1. [ ] **Check-in: double-press.** Green LED. The app shows
-   "Last check-in: just now".
-2. [ ] **Panic: hold 1.5 s.** Red LED, and the panic appears at the top of the
-   recent-alerts sheet. Then yellow blinks while it tracks. Open the panic's
-   Incident view. The laptop is not moving, so tracking stays on one spot
-   rather than drawing a path.
-3. [ ] **Cancel: hold 5 s.** Yellow stops and a check-in is sent. Do this
-   before moving on: otherwise tracking sends every 5 s for 30 minutes.
+1. [ ] **Check-in: double-press.** Two short blinks. The app shows
+   "Check-in · now".
+2. [ ] **Panic: hold 1.5 s.** The LED stays on, and the panic appears at the
+   top of the recent-alerts sheet. Then the LED blinks slowly while it tracks
+   and the OLED counts the minutes left. Open the panic's Incident view. A
+   band standing still tracks one spot rather than drawing a path. Open the
+   **live tracking link** on a second phone (or the laptop's browser, off the
+   projector's other screen): the OLED shows a lit `LIVE` and the page shows
+   the panic with no app.
+3. [ ] **Cancel: hold 5 s.** The blinking stops, the link says "Incident
+   ended", and a check-in is sent. Do this before moving on: otherwise
+   tracking sends every 5 s for 30 minutes.
 4. [ ] **Low battery: type `BATT,15`.** The alert shows with an orange
    battery icon. `BATT,80` re-arms it.
 5. [ ] **Optional: a failed send.** Turn the hotspot off, then double-press.
-   Red blinks fast while the band retries, up to 5 times. Turn the hotspot
-   back on within about 50 s or that check-in is dropped.
+   The LED blinks fast while the band retries, up to 5 times. Turn the
+   hotspot back on within about 50 s or that check-in is dropped.
+6. [ ] **Optional: pairing.** Show a second, unpaired band (or explain the
+   QR code): Device → Pair a band → Scan.
 
 ### Keep off the projector
 
@@ -458,29 +527,33 @@ In this order; each step leaves the band ready for the next.
   the sketch folder as a tab, so the Wi-Fi password is one click away.
 - **The Firebase Console's `devices/` data,** if you would rather not show
   raw coordinates. The app shows place names instead.
+- **The live tracking link's address.** It is the key to the page for as
+  long as the band is paired: show the page, not the link.
 
 ### Likely questions
 
 **Does it text the emergency contacts?**
-Not yet (FR-05). It needs the Air780E modem, and pairing so the band can get
-the contacts.
+Not yet (FR-05). It needs the Air780E modem, which needs a supply of its own.
+The contacts are already on the band's record (`devices/<id>/contacts`),
+written by the app when the band is paired.
 
 **Where is the GPS?**
-The NEO-6M is not wired in yet. The laptop's Windows location stands in for
-it over USB. It is about 100–150 m accurate, estimated from nearby Wi-Fi.
+The NEO-6M is wired in. Indoors it rarely gets a fix, so the laptop's
+Windows location stands in for it over USB (about 100–150 m accurate,
+estimated from nearby Wi-Fi). Outdoors its own fix wins.
 
 **Is it secure?**
-Not yet, and we know where. The band now signs in to Firebase as itself and
-checks the server's certificate, but the shared band id the demo uses
-(`guardband-001`) stays open to anyone until bands can be paired to
-accounts, which is the next step.
+Each band signs in to Firebase as itself, only that band can write its
+alerts, only its paired account and that account's guardians can read them,
+and every call checks the server's certificate. Not yet: the first account
+to scan a band owns it, with no proof of holding the band.
 
 **Why every 5 s, when FR-09 says 60 s?**
 A demo pace, so a path appears within a minute. It is one constant in the
 sketch (`TRACKING_INTERVAL_MS`).
 
 **What happens if the connection drops?**
-The band retries each alert up to 5 times, 5 s apart, and the red LED blinks
+The band retries each alert up to 5 times, 5 s apart, and the LED blinks
 fast until a send succeeds again.
 
 ## Roadmap
@@ -500,9 +573,10 @@ fast until a send succeeds again.
 - [x] Receiver screens: live map, alert history, Incident view, notifications
 - [x] Deploy Firebase Security Rules (2026-10-11)
 - [x] Wi-Fi band prototype on the ESP32 (2026-10-28)
-- [ ] Wire in the NEO-6M GPS and a real battery reading
+- [x] Wire in the NEO-6M GPS (2026-12-16); a real battery reading is still to come
 - [ ] Air780E 4G and SMS to emergency contacts (FR-05)
-- [ ] Device pairing (closes `devices/` and gets the contacts onto the band)
+- [x] Device pairing (closes `devices/` and gets the contacts onto the band); the band shows a QR code to scan (2026-12-16)
+- [x] The band feeds the live tracking link during a panic, over Wi-Fi (2026-12-16)
 - [ ] Update the Use Case Diagram to cover FR-09 to FR-11
 - [ ] Swap `MockSenderActivity` for real firmware once hardware arrives
 
@@ -514,7 +588,7 @@ fast until a send succeeds again.
 - Single predefined contact set; no location-based prioritization
 - Roughly 24–48 h standby; not water-resistant or ruggedized
 - Android only (no iOS)
-- Until pairing exists, every install watches the one band `guardband-001`
+- The first account to pair a band id owns it, with no proof of holding the band
 - The map uses MapTiler's free, non-commercial plan; a real release needs a paid one
 - Supplements, and does not replace, professional emergency services
 
