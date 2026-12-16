@@ -29,6 +29,14 @@
 // devices/{id}/ownerUid every 15 s: the rules let it read that only while it
 // is empty, so "Permission denied" means an account has paired it.
 //
+// The live incident page (docs/web-share.md): while a panic runs, the band
+// also writes shares/{token}, which anyone holding the wearer's link
+// (/live#<token>) watches with no app. The token is the app's, read from
+// devices/{id}/shareToken with the band's own sign-in and kept in flash; it is
+// never printed. A landed panic PUTs the page, each tracking update PATCHes it,
+// and a cancel or tracking's end PATCHes it ENDED with no position left. The
+// alert always goes first; the page is best effort (share_wire.h).
+//
 // Wiring (the circuit of 2026-12-16):
 //   button  GPIO14 to GND (internal pull-up)    LED  GPIO25 through a resistor to GND
 //   NEO-6M  TX -> GPIO32, RX <- GPIO33, 9600    OLED SSD1306 SDA GPIO21, SCL GPIO22, 0x3C
@@ -48,6 +56,7 @@
 //   BATT,85                      battery percent
 //   STATUS                       what the band has right now, its band id and pairing
 //   PAIR                         the band id and whether an account has paired it
+//   LIVE                         the live incident page: link held, session state, last write
 //   RESETID                      forget the band identity; a new one (a new band) is made
 //
 // See the "Band firmware (prototype)" section of the root README.md for setup and how to check an alert end to end.
@@ -66,6 +75,7 @@
 #include <time.h>
 
 #include "gts_roots.h"
+#include "share_wire.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -120,6 +130,15 @@ const uint32_t DEBOUNCE_MS = 30;
 // Every 5 s rather than FR-09's 60 s, so a demo shows a path within a minute.
 const uint32_t TRACKING_INTERVAL_MS = 5000;
 const uint32_t TRACKING_DURATION_MS = 30UL * 60UL * 1000UL;  // FR-09
+
+// ---------- Live incident page (docs/web-share.md) ----------
+// The least time between two writes of a tracking update to the page: one
+// PATCH per tracking update at the demo's 5 s pace. The real FR-09 pace is
+// 60 s. Raising this alone thins the page's updates (one per interval) while
+// devices/ keeps every tracking update; the start and the end are never held back.
+const uint32_t SHARE_WRITE_INTERVAL_MS = 5000;
+// Where the share link and the wearer's first name are kept in flash.
+const char* SHARE_NAMESPACE = "gb_share";
 
 // ---------- Battery ----------
 const int LOW_BATTERY_PERCENT = 20;  // FR-11
@@ -178,10 +197,15 @@ enum class PositionSource : uint8_t { None, Gps, Laptop, Simulated };
 // Whether an account owns this band. Unknown until the band has asked.
 enum class PairState : uint8_t { Unknown, Unpaired, Paired };
 
+// What the sender does with a queue item: send the alert, or end the live
+// page (queued by a cancel ahead of its check-in, and by tracking's end).
+enum class Job : uint8_t { SendAlert, EndShare };
+
 // One alert, captured the moment it happens. Its position and battery are the
 // ones at that moment, and atMillis becomes its timestamp when it is sent, so
 // a retried panic keeps the time it was pressed.
 struct Alert {
+  Job job;  // SendAlert unless made by endShareJob()
   AlertType type;
   uint32_t atMillis;
   PositionSource source;
@@ -208,6 +232,17 @@ std::atomic<uint32_t> sendCount{0};     // bumped on every result, so the OLED r
 // The band id for STATUS and the OLED: written by the sender, then bandIdKnown is set.
 char shownBandId[64] = "";
 std::atomic<bool> bandIdKnown{false};
+// The live page, as the sender last left it, for the OLED and LIVE. Never the token or the name.
+std::atomic<share::State> shareShownState{share::State::Off};
+std::atomic<bool> shareTokenHeld{false};
+std::atomic<bool> shareNameHeld{false};
+std::atomic<int> shareLastWrite{(int)share::Write::None};
+std::atomic<int> shareLastCode{0};
+std::atomic<bool> shareLastOk{false};
+std::atomic<uint32_t> shareLastAt{0};       // millis() of the last write tried
+std::atomic<uint32_t> shareOkCount{0}, shareFailCount{0};
+std::atomic<uint32_t> shareNextEndAt{0};    // while ending: the next try
+std::atomic<uint32_t> shareChanges{0};      // bumped on every change, so the OLED redraws
 
 // ---------- loop() only ----------
 TinyGPSPlus gps;
@@ -240,6 +275,7 @@ bool oledReady = false;
 bool oledDirty = true;
 uint32_t lastDrawAt = 0;
 uint32_t drawnSendCount = 0;
+uint32_t drawnShareChanges = 0;
 
 // The QR code of the band id, made once per id (onQrEncoded fills it).
 uint32_t qrRows[QR_MAX_SIZE];  // bit x of row y: module (x, y) is dark
@@ -262,6 +298,16 @@ String idToken;         // valid for an hour; kept in memory only
 uint32_t idTokenExpiresAt = 0;
 bool identityTried = false;  // the sender has tried to sign in at least once
 uint32_t nextSignInAt = 0;   // no sign-in before this (after a failure)
+
+// The live page (set in setup() from flash before the sender starts, then
+// the sender's alone). The token is a credential: never printed.
+String shareToken;                   // "" when the band has none
+char shareName[share::NAME_BUFFER];  // the wearer's first name; "" for none
+share::Session shareSession;
+bool shareInputsWanted = false;      // read the token and the name once the band is known paired
+// The one buffer for a share body, off the sender task's stack (the TLS
+// handshake that follows each write needs that room).
+char shareBody[share::BODY_BUFFER];
 
 // =====================================================================
 // Position (loop)
@@ -349,10 +395,21 @@ Alert makeAlert(AlertType type) {
 
 bool enqueue(const Alert& alert) {
   if (xQueueSend(alertQueue, &alert, 0) != pdTRUE) {
-    Serial.printf("Queue full: %s dropped\n", typeName(alert.type));
+    if (alert.job == Job::EndShare) Serial.println("Queue full: the live page's end dropped (it expires on its own)");
+    else Serial.printf("Queue full: %s dropped\n", typeName(alert.type));
     return false;
   }
   return true;
+}
+
+// Ends the live page, in the queue's order: after the panic and the tracking
+// updates already waiting, before anything queued after it. The sender does
+// nothing with it when no page was started.
+void endShare() {
+  Alert job{};
+  job.job = Job::EndShare;
+  job.atMillis = millis();
+  enqueue(job);
 }
 
 // =====================================================================
@@ -379,9 +436,10 @@ void onCheckIn(uint32_t now) {
 }
 
 void onCancelPanic(uint32_t now) {
-  Serial.println("Panic cancelled: tracking stopped, sending a check-in");
+  Serial.println("Panic cancelled: tracking stopped, ending the live page, sending a check-in");
   panicPending = false;
   tracking = false;
+  endShare();  // before the check-in (docs/web-share.md §6)
   onCheckIn(now);
 }
 
@@ -447,7 +505,8 @@ void updateTracking(uint32_t now) {
   if (now - trackingStartedAt >= TRACKING_DURATION_MS) {
     tracking = false;
     oledDirty = true;
-    Serial.println("Tracking finished (30 min)");
+    Serial.println("Tracking finished (30 min): ending the live page");
+    endShare();
     return;
   }
   if ((int32_t)(now - nextTrackingAt) < 0) return;
@@ -514,6 +573,43 @@ void printStatus() {
   }
   Serial.printf("Band id: %s\n", bandIdKnown ? shownBandId : "none yet (made once Wi-Fi and the clock are ready)");
   Serial.printf("Pairing: %s\n", pairStateName(pairState));
+  Serial.printf("Live page: %s, share link %s (LIVE for more)\n", share::stateName(shareShownState),
+    shareTokenHeld ? "held" : "none");
+}
+
+// LIVE: the live incident page, for the bench. Never the token, the name or a position.
+void printLive() {
+  uint32_t now = millis();
+  share::State state = shareShownState;
+  const char* meaning;
+  switch (state) {
+    case share::State::Starting: meaning = "a panic landed; the page's start has not, so the next update tries it again"; break;
+    case share::State::Live: meaning = "the page shows the panic; each tracking update moves it"; break;
+    case share::State::Ending: meaning = "the panic is over; the page's end has not landed yet and is being retried"; break;
+    default: meaning = "no incident on the page"; break;
+  }
+  Serial.printf("Live page: %s: %s\n", share::stateName(state), meaning);
+  Serial.printf("Share link: %s\n", shareTokenHeld
+    ? "held (in flash; never printed)"
+    : "none: no live page. The app makes one once the band is paired (Safety > Contacts > Live tracking link); "
+      "the band reads it at the next panic");
+  Serial.printf("Wearer name: %s\n", shareNameHeld ? "held" : "none: the page says \"a GuardBand wearer\"");
+  Serial.printf("Pace: one write per tracking update, at most one every %lu s (FR-09's real pace is 60 s)\n",
+    (unsigned long)(SHARE_WRITE_INTERVAL_MS / 1000));
+  int last = shareLastWrite;
+  if (last == (int)share::Write::None) {
+    Serial.println("Last write: none since boot");
+  } else {
+    Serial.printf("Last write: %s, %s (HTTP %d), %lu s ago\n", share::writeName((share::Write)last),
+      shareLastOk ? "landed" : "FAILED", (int)shareLastCode, (unsigned long)((now - shareLastAt) / 1000));
+  }
+  Serial.printf("Writes since boot: %lu landed, %lu failed\n", (unsigned long)shareOkCount, (unsigned long)shareFailCount);
+  if (state == share::State::Ending) {
+    int32_t wait = (int32_t)(shareNextEndAt - now);
+    if (wait > 0) Serial.printf("Next try of the end: in %ld s\n", (long)(wait / 1000));
+    else Serial.println("Next try of the end: now");
+  }
+  if (WiFi.status() != WL_CONNECTED) Serial.println("Wi-Fi is down: writes wait for it; the page turns amber after 3 min");
 }
 
 void printPair() {
@@ -559,6 +655,8 @@ void handleLine(char* line) {
     printStatus();
   } else if (strcasecmp(line, "PAIR") == 0) {
     printPair();
+  } else if (strcasecmp(line, "LIVE") == 0) {
+    printLive();
   } else if (strcasecmp(line, "RESETID") == 0) {
     if (!identityEnabled()) {
       Serial.println("Band identity is off (FIREBASE_API_KEY in secrets.h is the placeholder)");
@@ -567,7 +665,7 @@ void handleLine(char* line) {
     resetIdentityRequested = true;
     Serial.println("The band identity will be forgotten and a new one made: this is a new band now, to pair again");
   } else {
-    Serial.println("Commands: GPS,lat,lng[,acc]  NOFIX  BATT,n  STATUS  PAIR  RESETID");
+    Serial.println("Commands: GPS,lat,lng[,acc]  NOFIX  BATT,n  STATUS  PAIR  LIVE  RESETID");
   }
 }
 
@@ -698,6 +796,36 @@ void drawUnpaired() {
   else oled.printf("..%s", bandIdTail());
 }
 
+// Whether the live page is being sent, at the right of the "4G" line (which
+// leaves 8 columns free): LIVE (lit) while it is and the last write landed,
+// "LIVE !" after a dropped update, "LIVE.." while the start has not landed,
+// "ENDING" while the end is retried, "NO LINK" during a panic with no share
+// link. Nothing at all when there is no incident.
+void drawLiveIndicator() {
+  const int x = 80, y = 27;
+  share::State state = shareShownState;
+  const char* label = nullptr;
+  bool lit = false;
+  if (state == share::State::Live) {
+    lit = shareLastOk;
+    label = lit ? "LIVE" : "LIVE !";
+  } else if (state == share::State::Starting) {
+    label = "LIVE..";
+  } else if (state == share::State::Ending) {
+    label = "ENDING";
+  } else if ((tracking || panicPending) && !shareTokenHeld) {
+    label = "NO LINK";
+  }
+  if (label == nullptr) return;
+  if (lit) {
+    oled.fillRect(x - 2, y - 1, (int)strlen(label) * 6 + 3, 9, SSD1306_WHITE);
+    oled.setTextColor(SSD1306_BLACK);
+  }
+  oled.setCursor(x, y);
+  oled.print(label);
+  oled.setTextColor(SSD1306_WHITE);
+}
+
 void drawStatus(uint32_t now) {
   oled.setCursor(0, 0);
   oled.print("GuardBand ");
@@ -719,6 +847,7 @@ void drawStatus(uint32_t now) {
 
   oled.setCursor(0, 27);
   oled.print("4G: not used");
+  drawLiveIndicator();
 
   oled.setCursor(0, 36);
   if (tracking) {
@@ -748,6 +877,11 @@ void updateOled(uint32_t now) {
   uint32_t sends = sendCount;
   if (sends != drawnSendCount) {
     drawnSendCount = sends;
+    oledDirty = true;
+  }
+  uint32_t shareSeen = shareChanges;
+  if (shareSeen != drawnShareChanges) {
+    drawnShareChanges = shareSeen;
     oledDirty = true;
   }
   if (!oledDirty && now - lastDrawAt < OLED_REDRAW_MS) return;
@@ -935,23 +1069,32 @@ String query(const String& first, const String& authParam) {
   return joined.length() > 0 ? String("?") + joined : String("");
 }
 
-// Returns the HTTP code (negative when the request never got an answer).
-// Prints the path only, never the URL: the URL carries the band's sign-in.
-int putJson(const String& path, const String& body, const String& authParam) {
+// A PUT or PATCH of [body] to [path].json. Returns the HTTP code (negative
+// when the request never got an answer); a failure's reply goes to [reply].
+// Prints [label], never the URL: the URL carries the band's sign-in, and a
+// share's path carries its token.
+int writeJson(const char* method, const String& path, const String& body, const String& authParam,
+              const char* label, String* reply) {
   WiFiClientSecure client;
   HTTPClient http;
   beginHttp(http, client, String(DB_URL) + path + ".json" + query("", authParam));
   http.addHeader("Content-Type", "application/json");
-  int code = http.PUT(body);
+  int code = http.sendRequest(method, body);
   if (isSuccess(code)) {
-    Serial.printf("PUT %s -> %d\n", path.c_str(), code);
+    Serial.printf("%s %s -> %d\n", method, label, code);
   } else if (code > 0) {
-    Serial.printf("PUT %s -> %d %s\n", path.c_str(), code, http.getString().c_str());
+    String text = http.getString();
+    Serial.printf("%s %s -> %d %s\n", method, label, code, text.c_str());
+    if (reply) *reply = text;
   } else {
-    Serial.printf("PUT %s failed: %s\n", path.c_str(), http.errorToString(code).c_str());
+    Serial.printf("%s %s failed: %s\n", method, label, http.errorToString(code).c_str());
   }
   http.end();
   return code;
+}
+
+int putJson(const String& path, const String& body, const String& authParam) {
+  return writeJson("PUT", path, body, authParam, path.c_str(), nullptr);
 }
 
 // A GET of [path].json; the reply's body goes to [reply]. Returns the HTTP
@@ -1059,6 +1202,7 @@ void forgetIdentity() {
   nextSignInAt = 0;
   pairState = PairState::Unknown;  // a new band is nobody's
   nextPairCheckAt = 0;
+  forgetShare();                   // the old band's share link is not this one's
   showBandId();
   Serial.println("Band identity forgotten: a new one is made now, or once Wi-Fi is back");
 }
@@ -1194,6 +1338,7 @@ void checkPairing() {
   if (found == pairState) return;
   pairState = found;
   if (found == PairState::Paired) {
+    shareInputsWanted = true;  // the app makes the share link after pairing: read it while idle
     Serial.println("Pairing: an account has paired this band. Its alerts now reach that account.");
   } else {
     Serial.printf("Pairing: not paired yet. Band id: %s. In the app: Device > Pair a band > "
@@ -1222,7 +1367,7 @@ const char* positionName(PositionSource source) {
 // The band writes only to its own id, which needs its sign-in: the rules let
 // nobody else write there. An alert sent before the band is paired is kept,
 // and its owner sees it once an account pairs the band.
-SendResult sendAlert(const Alert& alert) {
+SendResult sendAlert(const Alert& alert, unsigned long& sentSequenceId) {
   const char* type = typeName(alert.type);
   if (!identityEnabled()) {
     Serial.printf("%s: FIREBASE_API_KEY in secrets.h is the placeholder, so the band cannot sign in or send\n", type);
@@ -1265,6 +1410,7 @@ SendResult sendAlert(const Alert& alert) {
     return SendResult::NotSent;
   }
   nextSequenceId = sequenceId + 1;
+  sentSequenceId = sequenceId;
 
   int latestCode = putJson(base + "/latest", payload, authParam);
   if (latestCode == 401) idToken = "";
@@ -1275,22 +1421,280 @@ SendResult sendAlert(const Alert& alert) {
   return latestOk ? SendResult::Sent : SendResult::HistoryOnly;
 }
 
+// =====================================================================
+// The live incident page (sender task; loadShare() runs in setup() first)
+// =====================================================================
+
+// The loop()'s copy: the OLED and LIVE read these, never the token or the name.
+void publishShare() {
+  shareShownState = shareSession.state();
+  shareTokenHeld = shareToken.length() > 0;
+  shareNameHeld = shareName[0] != 0;
+  shareNextEndAt = shareSession.nextEndAt();
+  shareChanges++;
+}
+
+void loadShare() {
+  Preferences prefs;
+  prefs.begin(SHARE_NAMESPACE, false);
+  String token = prefs.getString("token", "");
+  String name = prefs.getString("name", "");
+  prefs.end();
+  shareToken = share::validToken(token.c_str()) ? token : String("");
+  share::firstName(name.c_str(), shareName, sizeof(shareName));
+  publishShare();
+}
+
+void saveShare() {
+  Preferences prefs;
+  prefs.begin(SHARE_NAMESPACE, false);
+  prefs.putString("token", shareToken);
+  prefs.putString("name", shareName);
+  prefs.end();
+  publishShare();
+}
+
+// RESETID: a new band has no link and no wearer yet.
+void forgetShare() {
+  Preferences prefs;
+  prefs.begin(SHARE_NAMESPACE, false);
+  prefs.clear();
+  prefs.end();
+  shareToken = "";
+  shareName[0] = 0;
+  shareSession.tokenGone();
+  shareInputsWanted = false;
+  publishShare();
+}
+
+// The token is gone (docs/web-share.md §2): the account was deleted or the
+// band re-paired, or the server refused it twice. It is read again at the next panic.
+void forgetShareToken(const char* why) {
+  shareToken = "";
+  shareSession.tokenGone();
+  saveShare();
+  Serial.printf("Live page: share link forgotten (%s); the band reads it again at the next panic\n", why);
+}
+
+// devices/{id}/shareToken, with the band's own sign-in. A failed read keeps
+// the link in flash; null means there is none (any old one is forgotten).
+// False when the read failed.
+bool readShareToken() {
+  String reply;
+  int code = getJson(String("/devices/") + bandUid + "/shareToken", "", String("auth=") + idToken, reply);
+  reply.trim();
+  if (code != 200) {
+    if (code == 401) idToken = "";  // sign in afresh next time
+    Serial.printf("Live page: could not read the share link (%d); %s\n", code,
+      shareToken.length() > 0 ? "using the one in flash" : "none in flash either");
+    return false;
+  }
+  if (reply == "null") {
+    if (shareToken.length() > 0) forgetShareToken("the server has none any more");
+    return true;
+  }
+  char token[share::TOKEN_LENGTH + 8];
+  if (!share::decodeJsonString(reply.c_str(), token, sizeof(token)) || !share::validToken(token)) {
+    Serial.println("Live page: the share link on the server is not one the band can use; ignored");
+    return false;
+  }
+  if (shareToken != token) {
+    shareToken = token;
+    saveShare();
+    Serial.println("Live page: share link received (kept in flash, never printed)");
+  }
+  return true;
+}
+
+// devices/{id}/contacts/wearerName: the first name the page shows. A failed
+// read keeps the one in flash; null clears it (the page says "a GuardBand wearer").
+void readWearerName() {
+  String reply;
+  int code = getJson(String("/devices/") + bandUid + "/contacts/wearerName", "", String("auth=") + idToken, reply);
+  reply.trim();
+  if (code != 200) {
+    if (code == 401) idToken = "";
+    Serial.printf("Live page: could not read the wearer's name (%d); %s\n", code,
+      shareName[0] ? "using the one in flash" : "the page will say \"a GuardBand wearer\"");
+    return;
+  }
+  static char decoded[share::NAME_BUFFER * 2];  // off the stack (sender task only)
+  char name[share::NAME_BUFFER];
+  name[0] = 0;
+  if (reply != "null" && share::decodeJsonString(reply.c_str(), decoded, sizeof(decoded))) {
+    share::firstName(decoded, name, sizeof(name));
+  }
+  if (strcmp(name, shareName) != 0) {
+    strlcpy(shareName, name, sizeof(shareName));
+    saveShare();
+  }
+}
+
+// Wi-Fi, a synced clock and a signed-in band, as every write needs.
+bool shareReady() {
+  return identityEnabled() && ensureWifi() && clockSynced() && ensureIdToken();
+}
+
+void recordShareWrite(share::Write write, int code) {
+  bool ok = isSuccess(code);
+  shareLastWrite = (int)write;
+  shareLastCode = code;
+  shareLastOk = ok;
+  shareLastAt = millis();
+  if (ok) shareOkCount++;
+  else shareFailCount++;
+}
+
+// One write to shares/{token}. A 401 refreshes the sign-in and tries once
+// more; a second 401 forgets the token (docs/web-share.md §6). Returns the
+// HTTP code. The path is never printed: it holds the token.
+int shareWrite(const char* method, const char* body, share::Write write) {
+  if (shareToken.length() == 0) return 0;
+  String path = String("/shares/") + shareToken;
+  int code = writeJson(method, path, body, String("auth=") + idToken, "shares/<token>", nullptr);
+  if (code == 401) {
+    idToken = "";
+    if (ensureIdToken()) code = writeJson(method, path, body, String("auth=") + idToken, "shares/<token>", nullptr);
+    if (code == 401) {
+      recordShareWrite(write, code);
+      forgetShareToken("the server refused it twice");
+      return code;
+    }
+  }
+  recordShareWrite(write, code);
+  return code;
+}
+
+share::Position sharePosition(const Alert& alert) {
+  share::Position p;
+  p.has = alert.source != PositionSource::None;
+  p.lat = alert.lat;
+  p.lng = alert.lng;
+  p.accuracyMeters = alert.accuracyMeters;
+  return p;
+}
+
+// §5.1: the whole node, from this alert (the panic, or a tracking update
+// standing in for a start that has not landed).
+void shareStart(const Alert& alert, unsigned long sequenceId) {
+  char* body = shareBody;
+  if (share::startBody(body, share::BODY_BUFFER, shareName, sharePosition(alert), alert.batteryPercent, sequenceId) < 0) {
+    Serial.println("Live page: the start did not fit its buffer; not sent");
+    shareSession.startResult(false);
+  } else {
+    int code = shareWrite("PUT", body, share::Write::Start);
+    shareSession.startResult(isSuccess(code));
+    Serial.println(isSuccess(code) ? "Live page: started; the link shows the panic"
+                                   : "Live page: start not sent; the next tracking update tries it again");
+  }
+  publishShare();
+}
+
+// A panic's history row has landed: read the link (and the name, if none
+// yet), then start the page. The alert went first; this never delays it.
+void shareOnPanic(const Alert& alert, unsigned long sequenceId) {
+  shareSession.panicLanded();
+  ensureIdToken();  // the alert's own write may have just cleared an expired one
+  if (readShareToken() && shareName[0] == 0) readWearerName();
+  if (shareToken.length() == 0) {
+    shareSession.tokenGone();
+    publishShare();
+    Serial.println("Live page: this band has no share link, so no live page for this panic "
+      "(the app makes one after pairing: open it once on the wearer's phone)");
+    return;
+  }
+  shareStart(alert, sequenceId);
+}
+
+// A tracking update's history row has landed: §5.2, or a start not yet landed.
+void shareOnTracking(const Alert& alert, unsigned long sequenceId) {
+  share::Write write = shareSession.forTracking(alert.atMillis, SHARE_WRITE_INTERVAL_MS);
+  if (write == share::Write::Start) {
+    shareStart(alert, sequenceId);
+  } else if (write == share::Write::Update) {
+    char* body = shareBody;
+    shareSession.updateTried(alert.atMillis);
+    if (share::updateBody(body, share::BODY_BUFFER, sharePosition(alert), alert.batteryPercent, sequenceId) >= 0) {
+      int code = shareWrite("PATCH", body, share::Write::Update);
+      if (!isSuccess(code)) Serial.println("Live page: update dropped; the next one replaces it");
+    }
+    publishShare();
+  }
+}
+
+// The queue's end job (a cancel, or tracking's end): due at once.
+void shareOnEnd() {
+  if (shareSession.endRequested(millis())) {
+    publishShare();
+    maintainShare();
+  }
+}
+
+// An end that has not landed is retried at 5 s, 15 s, then every 60 s, for
+// up to 5 minutes (share::Session). Runs between queue items and while idle,
+// so a retry never holds back an alert.
+void maintainShare() {
+  if (!shareSession.endDue(millis())) return;
+  bool landed = false;
+  if (shareToken.length() == 0) {
+    shareSession.tokenGone();
+    publishShare();
+    return;
+  }
+  if (shareReady()) {
+    char* body = shareBody;
+    share::endBody(body, share::BODY_BUFFER);
+    landed = isSuccess(shareWrite("PATCH", body, share::Write::End));
+  } else {
+    recordShareWrite(share::Write::End, -1);
+  }
+  if (shareSession.state() == share::State::Off) {  // the token went on a second 401
+    publishShare();
+    return;
+  }
+  shareSession.endResult(landed, millis());
+  if (landed) {
+    Serial.println("Live page: ended; the link says the incident is over and shows no location");
+  } else if (shareSession.gaveUp()) {
+    Serial.println("Live page: the end never landed in 5 minutes; given up (the link stops working "
+      "2 h after the last update)");
+  } else {
+    Serial.printf("Live page: end not sent; trying again in %lu s\n",
+      (unsigned long)((shareSession.nextEndAt() - millis()) / 1000));
+  }
+  publishShare();
+}
+
+// While idle and paired: read the share link and the wearer's name once, so
+// a panic with no Wi-Fi for the read still has them from flash.
+void maintainShareInputs() {
+  if (!shareInputsWanted || pairState != PairState::Paired) return;
+  if (!idTokenFresh()) return;
+  if (readShareToken()) {
+    readWearerName();
+    shareInputsWanted = false;
+  }
+}
+
 // While idle: sign in once Wi-Fi and the clock are ready, so the band id is
 // known (and on the OLED) before the first alert; carry out a RESETID; and
-// while unpaired, ask every PAIR_CHECK_MS whether an account has paired it.
+// while unpaired, ask every PAIR_CHECK_MS whether an account has paired it;
+// once paired, read the live page's link and the wearer's name.
 void maintainIdentity() {
   if (!identityEnabled()) return;
   if (WiFi.status() != WL_CONNECTED || !clockSynced()) return;
   bool needSignIn = !identityTried || resetIdentityRequested;
   bool needPairCheck = pairState != PairState::Paired &&
     (pairCheckRequested || (int32_t)(millis() - nextPairCheckAt) >= 0);
-  if (!needSignIn && !needPairCheck) return;
+  bool needShareInputs = shareInputsWanted && pairState == PairState::Paired;
+  if (!needSignIn && !needPairCheck && !needShareInputs) return;
   if (!ensureIdToken()) return;
   if (pairState != PairState::Paired && (pairCheckRequested.exchange(false) ||
       (int32_t)(millis() - nextPairCheckAt) >= 0)) {
     nextPairCheckAt = millis() + PAIR_CHECK_MS;
     checkPairing();
   }
+  maintainShareInputs();
 }
 
 void recordResult(const Alert& alert, SendResult result) {
@@ -1301,20 +1705,30 @@ void recordResult(const Alert& alert, SendResult result) {
 
 // One alert at a time, in order. A panic, check-in or low-battery alert is
 // tried up to MAX_ATTEMPTS times, 5 s apart, then dropped; a tracking update
-// is tried once, because the next one, 5 s later, replaces it.
+// is tried once, because the next one, 5 s later, replaces it. Once a panic
+// or a tracking update has landed, the live page follows it; a check-in or a
+// low-battery alert never touches the page (docs/web-share.md §6).
 void senderTask(void*) {
   Alert alert;
   for (;;) {
     if (xQueueReceive(alertQueue, &alert, pdMS_TO_TICKS(1000)) != pdTRUE) {
       maintainIdentity();
+      maintainShare();
+      continue;
+    }
+    if (alert.job == Job::EndShare) {
+      shareOnEnd();
       continue;
     }
     if (alert.type == AlertType::TrackingUpdate) trackingQueued--;
 
+    bool landed = false;
+    unsigned long sequenceId = 0;
     for (int attempt = 1;; attempt++) {
-      SendResult result = sendAlert(alert);
+      SendResult result = sendAlert(alert, sequenceId);
       recordResult(alert, result);
-      if (result != SendResult::NotSent && alert.type == AlertType::Panic) panicLanded = true;
+      landed = result != SendResult::NotSent;
+      if (landed && alert.type == AlertType::Panic) panicLanded = true;
       if (result == SendResult::Sent) {
         sendFailing = false;
         break;
@@ -1334,6 +1748,10 @@ void senderTask(void*) {
         attempt, MAX_ATTEMPTS, (unsigned long)(RETRY_MS / 1000));
       vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
     }
+
+    if (landed && alert.type == AlertType::Panic) shareOnPanic(alert, sequenceId);
+    else if (landed && alert.type == AlertType::TrackingUpdate) shareOnTracking(alert, sequenceId);
+    maintainShare();
   }
 }
 
@@ -1390,13 +1808,16 @@ void setup() {
   configTime(0, 0, "pool.ntp.org", "time.google.com");  // UTC
 
   // Before the sender starts: from here on the identity is the sender's.
-  if (identityEnabled()) loadIdentity();
+  if (identityEnabled()) {
+    loadIdentity();
+    loadShare();
+  }
 
   alertQueue = xQueueCreate(QUEUE_LENGTH, sizeof(Alert));
   // Core 0, beside the Wi-Fi stack; loop() runs on core 1. TLS wants a big stack.
   xTaskCreatePinnedToCore(senderTask, "sender", 16384, nullptr, 1, nullptr, 0);
 
-  Serial.println("GuardBand ready. Commands: GPS,lat,lng[,acc]  NOFIX  BATT,n  STATUS  PAIR  RESETID");
+  Serial.println("GuardBand ready. Commands: GPS,lat,lng[,acc]  NOFIX  BATT,n  STATUS  PAIR  LIVE  RESETID");
   if (!identityEnabled()) {
     Serial.println("Band identity: off. FIREBASE_API_KEY in secrets.h is still the placeholder, so nothing "
       "can be sent: put in current_key from app/google-services.json.");

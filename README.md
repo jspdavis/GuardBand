@@ -191,9 +191,11 @@ docs/                     # Design notes per feature; start with handoff.md
 `firmware/guardband_band/` is an Arduino sketch for the ESP32 prototype: one
 button, one LED, a NEO-6M GPS and a 128×64 OLED, sending alerts to Firebase
 Realtime Database over **Wi-Fi** as its own band. An account pairs it by
-scanning the QR code on the OLED. The Air780E (4G and SMS) sits in the
-circuit but is not powered or used yet. The laptop can still stand in for
-the GPS indoors, and for the battery level, over Serial.
+scanning the QR code on the OLED. During a panic it also feeds the wearer's
+**live tracking link** (the `/live` page anyone with the link can watch). The
+Air780E (4G and SMS) sits in the circuit but is not powered or used yet. The
+laptop can still stand in for the GPS indoors, and for the battery level,
+over Serial.
 
 `SCHEMA.md` is the authority for the payload. The Mock Sender
 (`app/src/debug/.../ui/mocksender/`) is the reference for every timing and
@@ -260,6 +262,12 @@ otherwise the band's status: paired or not, Wi-Fi and its signal, the GPS
 minutes left, the last alert sent or failed, the battery and the id's end.
 "GPS: no data/wiring?" means nothing has come from the NEO-6M at all.
 
+At the right of the `4G: not used` line, the **live tracking link**: `LIVE`
+(lit) while the page shows the panic and the last write landed, `LIVE !`
+after a dropped update, `LIVE..` while the page's start has not landed,
+`ENDING` while its end is being retried, `NO LINK` during a panic with no
+link to feed. Nothing outside a panic.
+
 ### Serial commands (laptop → band)
 
 | Command | Effect |
@@ -269,6 +277,7 @@ minutes left, the last alert sent or failed, the battery and the id's end.
 | `BATT,85` | Battery percent, used by every alert from then on (the circuit has no battery gauge yet) |
 | `STATUS` | Wi-Fi, clock, GPS, battery, panic or tracking state, the band id and whether it is paired |
 | `PAIR` | The band id and whether it is paired, and how to pair it; an unpaired band asks again at once |
+| `LIVE` | The live tracking link: whether the band holds a link and the wearer's name (never printed), the session (off, starting, live, ending), the pace, the last write and its HTTP code, the next end try |
 | `RESETID` | Forgets the band identity and makes a new one: from then on it is a new band, to pair again |
 
 ### Band identity
@@ -305,6 +314,32 @@ The QR code holds `GB:` and the band id. The first account to pair a band id
 owns it for good; to pair the band to another account, send `RESETID`,
 which makes it a new band. Alerts sent before pairing are kept, and the
 account sees them once it pairs the band.
+
+### The live tracking link
+
+The wearer's app has a **Live tracking link** (Safety → Contacts): a page
+anyone holding the link can open, with no app, to watch the wearer during a
+panic ([docs/web-share.md](docs/web-share.md), §15 for the band).
+
+- **The link's key** (a share token) is made by the app after pairing. The
+  band reads it with its own sign-in once it learns it is paired, and again
+  at every panic, and keeps it in flash with the wearer's first name. It is
+  **never printed**; Serial shows a share write as `PATCH shares/<token> -> 200`.
+- **Panic:** once the panic has landed, the band puts the incident on the
+  page (`PUT`). **Each tracking update** then moves it (`PATCH`, every 5 s,
+  the demo pace; FR-09's real pace is 60 s, `SHARE_WRITE_INTERVAL_MS`). At
+  5 s the page's trail covers about the last 5 minutes.
+- **Cancel (hold 5 s) or tracking's 30 minutes:** the band marks the page
+  ended and removes the position from it, before the cancel's check-in. If
+  that fails it tries again after 5 s, 15 s, then every minute, for up to
+  5 minutes.
+- **Wi-Fi lost:** the button, LED and OLED keep working; the page turns
+  amber after 3 minutes without an update and is live again with the next
+  update after Wi-Fi returns.
+- The page shows whatever position the alert carries, **a simulated one
+  included**: turn `SIMULATE_WITHOUT_FIX` off before anyone relies on it.
+- No link (the band was never paired, or the app has not made one yet): the
+  panic still goes to the app; the OLED says `NO LINK`.
 
 ### The laptop's own position
 
@@ -387,10 +422,16 @@ Every line about the connection starts with `Wi-Fi:`.
 5. Hold for 1.5 s: the LED lights for 3 s and `PANIC` is sent. Then the LED
    blinks slowly, and a `TRACKING_UPDATE` follows every 5 s. In the app, the
    panic shows in the recent alerts, and its Incident view draws the path.
-6. Hold for 5 s: tracking stops, the LED goes dark, and a `CHECKIN` is sent.
+   On another phone, the wearer's live tracking link shows the panic and the
+   pin moving; the OLED shows a lit `LIVE` and `LIVE` on Serial says `live`.
+6. Hold for 5 s: tracking stops, the LED goes dark, the link says "Incident
+   ended" with no map, and a `CHECKIN` is sent.
 7. `BATT,15` sends a `LOW_BATTERY`. `BATT,50` then re-arms it.
 8. Turn the Wi-Fi off and double-press: the LED blinks fast, and the
    check-in goes through once the Wi-Fi is back.
+
+The full live-link checklist (Wi-Fi drop and recovery, a cancel while
+offline, the page afterwards) is [docs/web-share.md](docs/web-share.md) §15.1.
 
 ## Demo day checklist
 
@@ -411,6 +452,9 @@ At home, while there is time to fix things.
   nothing needs changing at the venue.
 - [ ] **Pair the band to the demo account now.** The OLED should read
   **PAIRED**. Don't send `RESETID` after this: it makes a new band.
+- [ ] **Live tracking link ready.** On the wearer's phone, Safety → Contacts
+  shows the Live tracking link; copy it to the phone or laptop that will
+  show it. `LIVE` on Serial should say "Share link: held".
 - [ ] **Receiver phone ready.** Latest debug build installed; signed in and
   past the email and consent screens; the map shows tiles; mobile data on as
   a fallback.
@@ -462,9 +506,13 @@ In this order; each step leaves the band ready for the next.
 2. [ ] **Panic: hold 1.5 s.** The LED stays on, and the panic appears at the
    top of the recent-alerts sheet. Then the LED blinks slowly while it tracks
    and the OLED counts the minutes left. Open the panic's Incident view. A
-   band standing still tracks one spot rather than drawing a path.
-3. [ ] **Cancel: hold 5 s.** The blinking stops and a check-in is sent. Do
-   this before moving on: otherwise tracking sends every 5 s for 30 minutes.
+   band standing still tracks one spot rather than drawing a path. Open the
+   **live tracking link** on a second phone (or the laptop's browser, off the
+   projector's other screen): the OLED shows a lit `LIVE` and the page shows
+   the panic with no app.
+3. [ ] **Cancel: hold 5 s.** The blinking stops, the link says "Incident
+   ended", and a check-in is sent. Do this before moving on: otherwise
+   tracking sends every 5 s for 30 minutes.
 4. [ ] **Low battery: type `BATT,15`.** The alert shows with an orange
    battery icon. `BATT,80` re-arms it.
 5. [ ] **Optional: a failed send.** Turn the hotspot off, then double-press.
@@ -479,6 +527,8 @@ In this order; each step leaves the band ready for the next.
   the sketch folder as a tab, so the Wi-Fi password is one click away.
 - **The Firebase Console's `devices/` data,** if you would rather not show
   raw coordinates. The app shows place names instead.
+- **The live tracking link's address.** It is the key to the page for as
+  long as the band is paired: show the page, not the link.
 
 ### Likely questions
 
@@ -526,6 +576,7 @@ fast until a send succeeds again.
 - [x] Wire in the NEO-6M GPS (2026-12-16); a real battery reading is still to come
 - [ ] Air780E 4G and SMS to emergency contacts (FR-05)
 - [x] Device pairing (closes `devices/` and gets the contacts onto the band); the band shows a QR code to scan (2026-12-16)
+- [x] The band feeds the live tracking link during a panic, over Wi-Fi (2026-12-16)
 - [ ] Update the Use Case Diagram to cover FR-09 to FR-11
 - [ ] Swap `MockSenderActivity` for real firmware once hardware arrives
 
