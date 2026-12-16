@@ -302,6 +302,38 @@ class OnboardingViewModel(
         if (_uiState.value.isBusy) return
         val id = BandIdInput.deviceIdOf(_uiState.value.bandIdText)
             ?: return _uiState.update { it.copy(errorMessage = MSG_BAND_ID_INVALID) }
+        pair(id)
+    }
+
+    /** "Scan the band's QR code": the Activity opens the scanner ([BandQrScanner]). */
+    fun onScanBandClicked() {
+        if (_uiState.value.isBusy) return
+        _uiState.update { it.copy(errorMessage = null) }
+        _events.trySend(OnboardingEvent.LaunchBandScanner)
+    }
+
+    /**
+     * What the scanner gave. A band's code fills the field and pairs at once,
+     * through the same path as a typed id (so a worn band is still asked
+     * about first); any other code is refused before a write. Cancelled is
+     * silent: the wearer closed the scanner on purpose.
+     */
+    fun onBandScanned(result: BandQrScanResult) {
+        if (_uiState.value.isBusy) return
+        when (result) {
+            BandQrScanResult.Cancelled -> Unit
+            BandQrScanResult.NoCameraPermission ->
+                _uiState.update { it.copy(errorMessage = MSG_SCAN_NO_CAMERA) }
+            is BandQrScanResult.Scanned -> {
+                val id = BandIdInput.fromScan(result.text)
+                    ?: return _uiState.update { it.copy(errorMessage = MSG_SCAN_NOT_A_BAND) }
+                _uiState.update { it.copy(bandIdText = id, errorMessage = null) }
+                pair(id)
+            }
+        }
+    }
+
+    private fun pair(id: String) {
         busy()
         viewModelScope.launch {
             if (replaces(wornBand(), id)) askToReplace(PendingPair.Typed(id)) else claim(id)
@@ -800,6 +832,8 @@ class OnboardingViewModel(
 
         const val MSG_NO_CONNECTION = "No connection. Check your network and try again."
         const val MSG_BAND_ID_INVALID = "Enter the band id exactly as the band shows it."
+        const val MSG_SCAN_NOT_A_BAND = "That isn't a GuardBand code. Scan the code on the band's screen."
+        const val MSG_SCAN_NO_CAMERA = "Scanning needs the camera. Allow it, or type the band id instead."
         const val MSG_BAND_TAKEN = "That band is already paired to another account."
         const val MSG_BAND_NOT_AVAILABLE = "That band id can't be paired."
         const val MSG_BAND_REFUSED = "The band couldn't be paired. Check the id and try again."

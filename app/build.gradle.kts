@@ -180,6 +180,11 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
 
+    // Scanning the band's QR code on the pair step (ui/onboarding/BandQrScanner),
+    // decoded on the phone. Brings the CAMERA permission (approved 2026-12-16).
+    implementation(libs.zxing.android.embedded)
+    implementation(libs.zxing.core)
+
     // await() on Firebase's Task<T>, so the repositories stay suspend functions
     implementation(libs.kotlinx.coroutines.play.services)
 

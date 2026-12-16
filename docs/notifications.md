@@ -200,6 +200,13 @@ the three above. `AlertWatchService` is the only foreground service
 ships.** Re-check after a dependency change by reading the `uses-permission`
 lines of `app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml`.
 
+**The eighth, `CAMERA` (2026-12-16, `feature/band-pairing-qr`),** has nothing
+to do with notifications: it scans the band's QR code on the pair step
+([device-pairing.md](device-pairing.md) §11), asked only when Scan is
+tapped. Chosen over Google's code scanner, which needs no permission but
+sends Google usage analytics. Checked that day with
+`processReleaseMainManifest`: exactly eight.
+
 ## 6. Phones that stop it anyway
 
 A foreground service is necessary but not always sufficient. Google's Doze

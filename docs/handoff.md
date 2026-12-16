@@ -171,8 +171,9 @@ These are hard rules, from CLAUDE.md and from decisions already taken.
   on 2026-12-05. Delete or generate it, so they cannot drift again.
 - **No phone-location permission in the release app, ever.** The band's GPS
   is the location. (Only the debug mock sender asks.)
-- **Release permissions are fixed at seven**, approved by James on
-  2026-10-27. Any new one (`SEND_SMS`, boot receiver, wake lock, full-screen
+- **Release permissions are fixed at eight**: seven approved by James on
+  2026-10-27, and `CAMERA` for scanning the band's QR code (2026-12-16,
+  device-pairing.md §11). Any new one (`SEND_SMS`, boot receiver, wake lock, full-screen
   intents, battery-optimisation exemption) needs his approval first.
 - **The Privacy Notice states only what the code does.** Collecting a new kind
   of data, sending data to a new third party, or adding analytics means
@@ -853,11 +854,11 @@ with "Filename too long" on Gradle output.
 
 Then read the merged `AndroidManifest.xml` under
 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/`.
-Expect exactly the seven approved permissions (`INTERNET`,
+Expect exactly the eight approved permissions (`INTERNET`,
 `ACCESS_NETWORK_STATE`, `READ_GSERVICES`, the app's own
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, `POST_NOTIFICATIONS`,
-`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) and no location
-permission. [`notifications.md`](notifications.md) §5 says why each is there.
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and since 2026-12-16
+`CAMERA`, for the band's QR code) and no location permission. [`notifications.md`](notifications.md) §5 says why each is there.
 
 **Deploy Hosting.** From `hosting/`, never `firebase init`:
 

@@ -306,6 +306,81 @@ class OnboardingViewModelTest {
         assertEquals(OnboardingViewModel.MSG_BAND_ID_INVALID, opened.state.errorMessage)
     }
 
+    // ── Scanning the band's QR code (2026-12-16) ─────────────────────────────
+
+    @Test
+    fun `Scan asks the screen to open the scanner and clears an old error`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onPairClicked()
+        opened.vm.onScanBandClicked()
+
+        assertTrue(OnboardingEvent.LaunchBandScanner in opened.events)
+        assertNull(opened.state.errorMessage)
+    }
+
+    @Test
+    fun `a scanned band code fills the field and pairs that band`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandScanned(BandQrScanResult.Scanned("GB:aB3dE5fG7hI9jK1lM3nO5pQ7rS9t"))
+        advanceUntilIdle()
+
+        assertEquals("aB3dE5fG7hI9jK1lM3nO5pQ7rS9t", opened.state.bandIdText)
+        assertEquals(listOf("aB3dE5fG7hI9jK1lM3nO5pQ7rS9t"), bands.claimed)
+        assertEquals(OnboardingScreen.INVITE, opened.state.screen)
+    }
+
+    @Test
+    fun `a code that is not a band's is refused before any write`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandScanned(BandQrScanResult.Scanned("https://example.com"))
+        opened.vm.onBandScanned(BandQrScanResult.Scanned("aB3dE5fG7hI9jK1lM3nO5pQ7rS9t"))
+        advanceUntilIdle()
+
+        assertTrue(bands.claimed.isEmpty())
+        assertEquals(OnboardingViewModel.MSG_SCAN_NOT_A_BAND, opened.state.errorMessage)
+        assertEquals("", opened.state.bandIdText)
+    }
+
+    @Test
+    fun `closing the scanner says nothing and pairs nothing`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandScanned(BandQrScanResult.Cancelled)
+        advanceUntilIdle()
+
+        assertTrue(bands.claimed.isEmpty())
+        assertNull(opened.state.errorMessage)
+        assertFalse(opened.state.isBusy)
+    }
+
+    @Test
+    fun `a refused camera says to allow it or type the id`() = runTest {
+        profiles.roles[uid] = UserRole.WEARER
+        val opened = open()
+        opened.vm.onBandScanned(BandQrScanResult.NoCameraPermission)
+
+        assertEquals(OnboardingViewModel.MSG_SCAN_NO_CAMERA, opened.state.errorMessage)
+        assertTrue(bands.claimed.isEmpty())
+    }
+
+    @Test
+    fun `a scanned band other than the worn one asks before replacing it`() = runTest {
+        val opened = wearingBandA()
+        opened.vm.onBandScanned(BandQrScanResult.Scanned("GB:bandB"))
+        advanceUntilIdle()
+
+        assertTrue(opened.state.confirmReplaceBand)
+        assertTrue(bands.claimed.isEmpty())
+
+        opened.vm.onReplaceBandConfirmed()
+        advanceUntilIdle()
+
+        assertEquals(listOf("bandB"), bands.claimed)
+    }
+
     @Test
     fun `a band someone else owns is worded as taken`() = runTest {
         profiles.roles[uid] = UserRole.WEARER

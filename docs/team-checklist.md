@@ -45,11 +45,11 @@ tab's account details and phone number, the Mock Sender in Settings).
   check is done. Onboarding keeps the flat picture. Open: APK size, the
   model loading on the main thread, TalkBack actions.
   Where: [`band-viewer.md`](band-viewer.md) §9
-- [ ] 🗳️ **Pair a band by scanning a QR code** · *James (owner), then app team + firmware*
-  Today the band id is typed. `BandIdInput` is ready to parse a scanned
-  payload, but there is no scanner: it needs the camera permission (owner's
-  approval; the release manifest is at seven) or a new scanner library
-  (dependency approval), and the band has to show a code.
+- [x] 🗳️ **Pair a band by scanning a QR code** · *16 Dec, `feature/band-pairing-qr`*
+  The band's OLED shows `GB:<band id>`; the pair step's Scan reads it with
+  ZXing, on the phone (`CAMERA`, the eighth permission; Google's code
+  scanner was turned down for its usage analytics).
+  Where: [`device-pairing.md`](device-pairing.md) §11
 - [ ] 🗳️ **Supporting guardians alerted when no primary responds** · *James*
   This is C2, escalation (after 120 s with no Acknowledge): designed, not
   built. Today a supporting guardian only ever gets a normal notification.
