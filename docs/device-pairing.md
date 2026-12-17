@@ -519,8 +519,8 @@ claim is the one §9 and the Circles work built
 the wearer gets the band id into the app, and how the band learns it is
 paired. §3's one-time code was **not** built.
 
-**The band** (`firmware/guardband_band`, the circuit of 2026-12-16: one LED,
-a NEO-6M, an SSD1306 OLED; README "Band firmware (prototype)"):
+**The band** (`firmware/guardband_band`, the circuit of 2026-12-17: one button,
+one LED, an SSD1306 OLED; README "Band firmware (prototype)"):
 
 - **It always writes to its own id.** `WRITE_TO_OWN_ID` and the
   `guardband-001` default are gone: the live rules let only `auth.uid ==

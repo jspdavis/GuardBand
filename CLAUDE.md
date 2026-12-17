@@ -1314,8 +1314,12 @@ The product is for parents and their children. On this branch:
   insistent, repeating vibration; private, "New band alert" on the lock
   screen). It stops on Acknowledge (own, or any primary's), on opening the
   incident or tapping its notification on that phone, on a Resolved **whose `by` is the wearer or a
-  current primary**, and at 30 minutes. A supporting guardian's Acknowledge
-  never stops a primary's alarm. Never a full-screen intent or a DND
+  current primary**, on **the wearer's cancel on the band** (any CHECKIN
+  with a larger `sequenceId` than the panic, `PanicAlertDecider.cancelledOnBand`,
+  read from the watch's own history listener; 2026-12-17, reversing "a
+  check-in never ends a panic": the band's cancel is two taps, which send
+  one CHECKIN, and SCHEMA.md v1.0 has no cancel type), and at 30 minutes.
+  A supporting guardian's Acknowledge never stops a primary's alarm. Never a full-screen intent or a DND
   override: both need a permission.
 - **Acknowledge** writes `incidentAcks/{band}/{seq}/{uid}` (`{ at }`, a
   guardian's, for a PANIC only). From the notification it is a broadcast to
@@ -1507,7 +1511,7 @@ For demos without hardware, Phone A runs `MockSenderActivity` and Phone B runs t
 
 - **History is written first, then `latest`.** The alert screens (Track's recent-alerts panel and Alert history) derive everything from history, so a send that got as far as history is still visible there and only leaves the Track-facing `latest` stale. The reverse would show the alert on neither and leave a permanent hole in the history. The sequence id is consumed as soon as its history row lands, so a retry cannot overwrite a good row.
 - **The sequence id is seeded from the server,** by reading the history keys with `?shallow=true` once per harness instance and taking the highest integer-parseable one, so a relaunched harness appends instead of overwriting the rows it wrote last run. `shallow` rather than an ordered `limitToLast(1)`: RTDB sorts integer-like keys *ahead* of string keys, so taking the last one would return a string key if the node ever picked one up from the Console — the one case this read exists to survive. A missing node reads as `null` (not an error) and starts at 1; a genuine read failure fails the send, because the `PUT` was about to fail the same way.
-- **It is one band button and a battery slider (2026-10-27), like the hardware.** `BandButtonDecoder` (pure, tested in `app/src/testDebug/`) holds the firmware's timings: **hold 1.5 s = PANIC**, fired while still held; **double-press within 2 s = CHECKIN**; **during a panic, hold 5 s = cancel**, which stops tracking and sends a CHECKIN; a single press sends nothing. A check-in deliberately does **not** cancel a panic, because it can be forced. Change a timing there and only there, to match the firmware. The six old buttons (Simulate Panic/Check-in/Low Battery/Tracking, Double-press, Start walk) are gone.
+- **It is one band button and a battery slider (2026-10-27), like the hardware.** `BandButtonDecoder` (pure, tested in `app/src/testDebug/`) holds the firmware's timings: **hold 1.5 s = PANIC**, fired while still held; **double-press within 2 s = CHECKIN**; **during a panic (being sent or tracked), two taps within 2 s = cancel**, which stops tracking, ends the live page and sends one CHECKIN (the firmware's rule since 2026-12-17; the 5 s hold is gone); a hold during a panic and a single tap send nothing. During a panic there is no check-in of its own, and **that CHECKIN is the cancel signal**: any CHECKIN after a panic stops its alarm ("Single Circle"). Change a timing there and only there, to match the firmware. The six old buttons (Simulate Panic/Check-in/Low Battery/Tracking, Double-press, Start walk) are gone.
 - **A panic starts tracking:** a `TRACKING_UPDATE` every 5 s for 30 min (FR-09's span; the interval is deliberately far below its real 60 s so a demo shows a path in seconds), at Phone A's GPS fix, or around a ~165 m synthetic loop without one. It starts once the panic has landed, and stops after 30 min, on a cancel, on a failed step, or in `onPause` (a loop still writing under a backgrounded harness would make a dead band look alive). There is no tracking without a panic.
 - **The battery slider** is the level every message reports (never charging). Dropping it to 20% or below sends a `LOW_BATTERY` by itself (FR-11), once until it goes back above 20%.
 - **`AlertSender` sends one message at a time** (a `Mutex`): a check-in pressed while a tracking step is in flight would otherwise read the same `nextSequenceId` and overwrite that step's history row.

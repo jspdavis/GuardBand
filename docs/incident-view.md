@@ -173,7 +173,7 @@ the Mock Sender on screen: its tracking stops when the phone locks.
 - [ ] **No updates:** send a fresh panic and open it within 5 s, before the
       first tracking step: only the pin, and "No tracking updates received
       yet".
-- [ ] **Cancel:** during a panic, hold the band button 5 s. Tracking stops, a
+- [ ] **Cancel:** during a panic, tap the band button twice. Tracking stops, a
       check-in arrives, and the incident's path stops growing.
 - [ ] **Panic pin priority:** send a panic, then drag the battery slider to
       20% without moving (a low-battery alert). Walk away: the red panic pin

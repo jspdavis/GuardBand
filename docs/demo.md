@@ -50,7 +50,6 @@ Do all flashing, credential setup, and pairing ahead of time so nothing needs co
 3. Install these libraries via **Library Manager**:
    - **Adafruit SSD1306**
    - **Adafruit GFX Library**
-   - **TinyGPSPlus**
    *(QR code generation uses Espressif's built-in `qrcode` component from the `esp32` boards package—no extra QR library is needed.)*
 
 ### 2.2 Configuring Wi-Fi and Firebase API key (`secrets.h`)
@@ -75,12 +74,11 @@ Open [`../firmware/guardband_band/guardband_band.ino`](../firmware/guardband_ban
 
 | Constant | Default | Purpose during demo |
 |---|---|---|
-| `SIMULATE_WITHOUT_FIX` | `true` | If neither NEO-6M nor laptop GPS has a fix, sends a random point near Cebu City (and walks a ~165 m loop during tracking) so the map still displays something. Set to `false` to omit location when there is no real fix. |
+| `SIMULATE_WITHOUT_FIX` | `true` | If there is no laptop fix (the band has no GPS of its own), sends a random point near Cebu City (and walks a ~165 m loop during tracking) so the map still displays something. Set to `false` to omit location when there is no real fix. |
 | `TRACKING_INTERVAL_MS` | `5000` | Sends `TRACKING_UPDATE` every **5 s** (accelerated demo pace; FR-09 real pace is 60 s) so a trail appears within a minute. |
 | `SHARE_WRITE_INTERVAL_MS` | `5000` | Updates `shares/{token}` on every tracking update at the 5 s demo pace. |
 | `PANIC_HOLD_MS` | `1500` | Hold button 1.5 s to trigger `PANIC`. |
-| `CANCEL_HOLD_MS` | `5000` | Hold button 5 s during a panic to cancel tracking and send a `CHECKIN`. |
-| `DOUBLE_PRESS_MS` | `2000` | Two presses within 2 s sends `CHECKIN`. |
+| `DOUBLE_PRESS_MS` | `2000` | Two taps within 2 s: a `CHECKIN`, or during a panic the cancel (which sends one `CHECKIN`). |
 | `LOW_BATTERY_PERCENT` | `20` | Sends `LOW_BATTERY` once when battery drops to ≤ 20%. |
 
 ### 2.4 Flashing & verifying Wi-Fi
@@ -102,9 +100,7 @@ Open [`../firmware/guardband_band/guardband_band.ino`](../firmware/guardband_ban
 |---|---|---|
 | Tactile button | `GPIO14` to `GND` | Internal pull-up; pressed = `LOW` |
 | Status LED | `GPIO25` (+ resistor) to `GND` | Single LED encodes all states |
-| NEO-6M GPS | `TX → GPIO32`, `RX ← GPIO33` | 9600 baud on UART1 |
 | SSD1306 OLED | `SDA → GPIO21`, `SCL → GPIO22` | I2C address `0x3C` (128×64) |
-| Air780E 4G LTE | `GPIO27` / `GPIO26`, `GND` | **Unpowered & unused** in Wi-Fi prototype; pins kept as high-Z inputs |
 
 ---
 
@@ -146,14 +142,14 @@ Only reset the ID if the band is currently paired to a different/old test accoun
 
 ---
 
-## 4. Testing NEO-6M GPS vs. Laptop GPS Fallback
+## 4. Testing the Laptop GPS Position
 
-The firmware selects coordinates in strict priority order for every alert:
-1. **NEO-6M GPS fix** (if valid and `< 5 s` old) → logged as `(GPS fix)`
-2. **Laptop Windows Location** (via `GPS,lat,lng,accuracy` over Serial) → logged as `(laptop fix)`
-3. **Simulated Cebu City fallback** (if `SIMULATE_WITHOUT_FIX = true`) → logged as `(SIMULATED position: no GPS fix)`
+The bench circuit has no GPS module (removed 2026-12-17), so the firmware selects coordinates in this order for every alert:
+1. **Laptop Windows Location** (via `GPS,lat,lng,accuracy` over Serial) → logged as `(laptop fix)`
+2. **Simulated Cebu City fallback** (if `SIMULATE_WITHOUT_FIX = true`) → logged as `(SIMULATED position: no laptop fix)`
+3. Otherwise no location in the payload → logged as `(no location)`
 
-### 4.1 Test if the NEO-6M GPS is working
+### 4.1 Check which position the band is using
 
 Plug the ESP32 into your laptop, open Serial Monitor at **115200 baud**, wait ~5 seconds after boot, and send:
 
@@ -165,18 +161,17 @@ Check both the Serial output and **line 3 of the OLED**:
 
 | Serial `STATUS` output | OLED line 3 | Meaning & what to do |
 |---|---|---|
-| `GPS fix (N sats, about X m)` | `GPS: fix, N sats` | **NEO-6M is working and has a fix.** No laptop GPS needed (even if `laptop-gps.ps1` runs, NEO-6M wins). |
-| `NEO-6M no fix (0 sats)` (or `N sats`) | `GPS: N sats, no fix` | **NEO-6M is wired and talking**, but has no satellite lock (normal indoors). Use the **laptop GPS script** below. |
-| `NEO-6M silent (check its TX -> GPIO32 and power)` | `GPS: no data/wiring?` | **Zero NMEA bytes received** after 5 s. Check jumper wires (`NEO-6M TX → ESP32 GPIO32`, `RX ← GPIO33`, `VCC`, `GND`). If hardware wiring cannot be fixed before presenting, use the **laptop GPS script** so location still reflects the venue. |
+| `laptop position set (about X m)` | `Pos: laptop fix` | **The laptop's position is in use.** Alerts carry it until `NOFIX`. |
+| `no laptop position, positions simulated` | `Pos: simulated` | No `GPS,` line yet: alerts carry a made-up point near Cebu City. Start the **laptop GPS script** below so location reflects the venue. |
+| `no laptop position, location left out` | `Pos: none` | `SIMULATE_WITHOUT_FIX` is `false` and there is no laptop fix: alerts carry no location. |
 
 You can also double-press the band button to send a test `CHECKIN` and check the Serial line:
-- `CHECKIN sent as #N (GPS fix)` → real GPS used.
 - `CHECKIN sent as #N (laptop fix)` → Windows laptop location used.
-- `CHECKIN sent as #N (SIMULATED position: no GPS fix)` → neither fix was active.
+- `CHECKIN sent as #N (SIMULATED position: no laptop fix)` → no laptop fix was set.
 
 ### 4.2 Setting up the PowerShell command for Laptop GPS fallback
 
-Indoors (lecture rooms / defense halls), the NEO-6M rarely gets a satellite lock. [`../firmware/tools/laptop-gps.ps1`](../firmware/tools/laptop-gps.ps1) feeds your laptop's Windows Location to the ESP32 every 5 seconds **and acts as your Serial Monitor** at the same time.
+The band has no GPS module, so this is its only real position. [`../firmware/tools/laptop-gps.ps1`](../firmware/tools/laptop-gps.ps1) feeds your laptop's Windows Location to the ESP32 every 5 seconds **and acts as your Serial Monitor** at the same time.
 
 #### Prerequisites on Windows
 1. **Close the Arduino Serial Monitor** (and any other serial terminal). Only one program can open the ESP32 COM port at a time.
@@ -202,12 +197,12 @@ powershell -ExecutionPolicy Bypass -File firmware\tools\laptop-gps.ps1 -Port COM
 ```text
 [laptop-gps] Connected to COM9 at 115200 baud. Type a command for the board and press Enter; Ctrl+C quits.
 [laptop-gps] Windows location: Ready
-Laptop fix set (135.0 m); a NEO-6M fix still comes first
+Laptop fix set (135.0 m); alerts carry it until NOFIX
 [laptop-gps] Sending this laptop's position every 5 s (accuracy 135 m)
 ```
 - Opening the port keeps DTR and RTS low, so **it will not reboot the ESP32**.
 - Because you missed boot messages if you started the script after plugging in, type `STATUS` and press `Enter` inside the PowerShell window to confirm:
-  `Wi-Fi connected, clock synced, NEO-6M ..., using the laptop fix, battery 100%, idle`
+  `Wi-Fi connected, clock synced, laptop position set (about 135 m), battery 100%, idle`
 - **All Serial commands work directly inside this PowerShell window** (`STATUS`, `PAIR`, `LIVE`, `BATT,15`, `NOFIX`, `RESETID`).
 - **Indoors accuracy tip:** Windows Wi-Fi geolocation can sometimes land 100–300 m off. Test where the pin drops on the app's Track map before the demo. If you want an exact custom venue pin instead of Windows Location, press `Ctrl+C` to stop the script and type `GPS,<lat>,<lng>,10` directly in Serial Monitor (while the script is running, it overwrites manual `GPS,` lines every 5 s).
 
@@ -219,10 +214,13 @@ Laptop fix set (135.0 m); a NEO-6M fix still comes first
 
 | Action | Behavior |
 |---|---|
-| **Double-press** (two presses within 2 s) | Sends `CHECKIN` |
-| **Hold 1.5 s** | Fires `PANIC` immediately at 1.5 s (without waiting for release), starts `TRACKING_UPDATE` every 5 s for 30 min, and starts the live tracking page |
-| **Hold 5 s during a panic** | Cancels tracking, marks the live page `Incident ended`, and sends a `CHECKIN` |
-| **Single press** | Nothing sent (`Single press: nothing sent`) |
+| **Double tap** (two taps within 2 s), no panic running | Sends `CHECKIN` |
+| **Hold 1.5 s**, no panic running | Fires `PANIC` immediately at 1.5 s (without waiting for release), starts `TRACKING_UPDATE` every 5 s for 30 min, and starts the live tracking page |
+| **Double tap during a panic** (pending or tracking) | Cancels tracking, marks the live page `Incident ended`, and sends one `CHECKIN` (`Panic cancelled by double tap: ...`) |
+| **Hold during a panic** | Nothing (no second panic, no cancel) |
+| **Single tap** | Nothing sent (`Single press: nothing sent`) |
+
+A tap is a press let go before 1.5 s. During a panic a double tap is the cancel, not a separate check-in.
 
 ### 5.2 LED meanings (GPIO25)
 
@@ -234,7 +232,7 @@ Laptop fix set (135.0 m); a NEO-6M fix still comes first
 | **Slow blink** (0.5 s) | Active `PANIC` tracking in progress |
 | **Fast blink** (0.1 s) | Send failed (retries up to 5 times, 5 s apart; clears on next successful send) |
 
-### 5.3 OLED indicators (Live page status on `4G: not used` line)
+### 5.3 OLED indicators (Live page status on the `Live page:` line)
 
 | Indicator | Meaning |
 |---|---|
@@ -248,12 +246,12 @@ Laptop fix set (135.0 m); a NEO-6M fix still comes first
 
 | Command | Effect |
 |---|---|
-| `STATUS` | Wi-Fi, NTP clock, GPS/laptop/simulated source, battery, idle/tracking, band ID, pairing, live link summary |
+| `STATUS` | Wi-Fi, NTP clock, laptop/simulated source, battery, idle/tracking, band ID, pairing, live link summary |
 | `PAIR` | Prints band ID and pairing state; triggers an immediate pairing check if unpaired |
 | `LIVE` | Prints live page state (`off` / `starting` / `live` / `ending`), whether link & wearer name are held, last HTTP code |
 | `BATT,<0-100>` | Sets simulated battery % (≤ 20 triggers `LOW_BATTERY` once; set > 20 e.g. `BATT,80` to re-arm) |
 | `GPS,<lat>,<lng>[,acc]` | Sets manual laptop fix (metres accuracy default `10`) |
-| `NOFIX` | Clears laptop fix (falls back to NEO-6M or simulated Cebu loop) |
+| `NOFIX` | Clears laptop fix (falls back to the simulated Cebu loop, or no location) |
 | `RESETID` | Wipes NVS band identity & share link and generates a brand-new band ID (requires re-pairing) |
 
 ---
@@ -271,7 +269,7 @@ Laptop fix set (135.0 m); a NEO-6M fix still comes first
   ```powershell
   powershell -ExecutionPolicy Bypass -File firmware\tools\laptop-gps.ps1
   ```
-- [ ] Type `STATUS` and confirm: `Wi-Fi connected, clock synced`, `GPS fix` or `using the laptop fix`, `paired to an account`, `share link held`.
+- [ ] Type `STATUS` and confirm: `Wi-Fi connected, clock synced`, `laptop position set`, `paired to an account`, `share link held`.
 - [ ] Type `LIVE` and confirm `Share link: held`, `Wearer name: held`, `Live page: off`.
 - [ ] **Dry run:** double-press the band button once and confirm the app's Track signal updates to `"Check-in · now"` and the pin lands in the right area.
 - [ ] **Backup ready:** second phone with Debug **Settings → Mock Sender** signed in, plus a pre-recorded screen recording of a full run in case venue cellular data drops.
@@ -287,7 +285,7 @@ Laptop fix set (135.0 m); a NEO-6M fix still comes first
    - Point out the slow-blinking LED and OLED countdown (`TRACKING 30m left`) + inverted `LIVE` badge.
    - Open the panic's **Incident view** in the app (and open the **Live tracking page** on a second phone or browser off the projector) to show updates arriving every 5 s.
 3. **Cancel Panic:**
-   - Hold the button for **5 s** while tracking is active.
+   - **Tap the button twice within 2 s** while tracking is active.
    - Confirm tracking stops, LED turns off, the live web page switches to **"Incident ended"** with no map/location, and a `CHECKIN` lands. *(Always do this before moving on so the band does not keep sending every 5 s for 30 minutes.)*
 4. **Low Battery Alert (`LOW_BATTERY`):**
    - In the PowerShell/Serial terminal, enter `BATT,15`.

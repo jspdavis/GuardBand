@@ -1,5 +1,6 @@
 package com.example.guardband.ui.notifications
 
+import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
 import com.example.guardband.data.model.PanicRecords
 import com.example.guardband.data.model.StatusRecord
@@ -11,6 +12,7 @@ import com.example.guardband.ui.notifications.PanicAlertLevel.HANDLED
 import com.example.guardband.ui.notifications.PanicAlertLevel.PENDING
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,16 +28,16 @@ class PanicAlertDeciderTest {
     // ── The whole table ──────────────────────────────────────────────────────
 
     /**
-     * Every tier, every combination of the five flags, at four ages: just
+     * Every tier, every combination of the six flags, at four ages: just
      * sent, in the window, one millisecond before its end, at its end and
-     * after, and a band clock running ahead. 2 x 32 x 6 = 384 rows, each
+     * after, and a band clock running ahead. 2 x 64 x 6 = 768 rows, each
      * checked against the rule written out as a table.
      */
     @Test
     fun `the whole table`() {
         val ages = listOf(-60_000L, 0L, 10 * 60_000L, window - 1, window, window + 60 * 60_000L)
         var rows = 0
-        for (tier in GuardianTier.entries) for (bits in 0 until 32) for (age in ages) {
+        for (tier in GuardianTier.entries) for (bits in 0 until 64) for (age in ages) {
             val facts = PanicAlertFacts(
                 tier = tier,
                 ownAck = bits and 1 != 0,
@@ -43,10 +45,12 @@ class PanicAlertDeciderTest {
                 anyAck = bits and 4 != 0,
                 opened = bits and 8 != 0,
                 resolvedByRightPerson = bits and 16 != 0,
+                cancelledOnBand = bits and 32 != 0,
                 panicAgeMs = age
             )
             val expected = when {
                 age >= window -> ENDED
+                facts.cancelledOnBand -> HANDLED
                 tier == PRIMARY && !(facts.ownAck || facts.anyPrimaryAck || facts.opened || facts.resolvedByRightPerson) -> ALARM
                 tier == PRIMARY -> HANDLED
                 facts.ownAck || facts.anyAck || facts.opened || facts.resolvedByRightPerson -> HANDLED
@@ -55,7 +59,7 @@ class PanicAlertDeciderTest {
             assertEquals("$facts", expected, decide(facts))
             rows++
         }
-        assertEquals(384, rows)
+        assertEquals(768, rows)
     }
 
     // ── The rows that matter, by name ────────────────────────────────────────
@@ -178,6 +182,55 @@ class PanicAlertDeciderTest {
         val byWearer = facts(PanicRecords(statuses = mapOf(7L to StatusRecord(AlertStatus.RESOLVED, owner))))
         assertTrue(byWearer.resolvedByRightPerson)
         assertEquals(HANDLED, PanicAlertDecider.decide(byWearer))
+    }
+
+    // ── The wearer's cancel on the band (2026-12-17) ─────────────────────────
+
+    @Test
+    fun `a check-in after the panic stops a primary guardian's alarm`() {
+        assertEquals(ALARM, PanicAlertDecider.decide(facts()))
+
+        val cancelled = PanicAlertDecider.factsFor(
+            7, PanicRecords(), "uid-p1", owner, listOf("uid-p1"), opened = false, ackedHere = false,
+            panicAgeMs = 1_000, newestCheckInSequenceId = 9
+        )
+        assertTrue(cancelled.cancelledOnBand)
+        assertEquals(HANDLED, PanicAlertDecider.decide(cancelled))
+    }
+
+    @Test
+    fun `a check-in after the panic ends a supporting guardian's wait too`() {
+        assertEquals(HANDLED, decide(PanicAlertFacts(tier = SUPPORTING, cancelledOnBand = true)))
+    }
+
+    @Test
+    fun `a check-in before the panic, or none, does not cancel it`() {
+        assertFalse(PanicAlertDecider.cancelledOnBand(7, null))
+        assertFalse(PanicAlertDecider.cancelledOnBand(7, 6))
+        assertFalse(PanicAlertDecider.cancelledOnBand(7, 7))
+        assertTrue(PanicAlertDecider.cancelledOnBand(7, 8))
+    }
+
+    @Test
+    fun `a cancelled panic past its window is still ENDED`() {
+        assertEquals(ENDED, decide(PanicAlertFacts(tier = PRIMARY, cancelledOnBand = true, panicAgeMs = window)))
+    }
+
+    @Test
+    fun `the newest check-in is read from check-ins only`() {
+        fun alert(type: String, seq: Long) = Alert(type = type, sequenceId = seq)
+        assertNull(PanicAlertDecider.newestCheckIn(emptyList()))
+        assertNull(
+            PanicAlertDecider.newestCheckIn(
+                listOf(alert("PANIC", 5), alert("TRACKING_UPDATE", 6), alert("LOW_BATTERY", 7))
+            )
+        )
+        assertEquals(
+            9L,
+            PanicAlertDecider.newestCheckIn(
+                listOf(alert("TRACKING_UPDATE", 10), alert("CHECKIN", 9), alert("PANIC", 8), alert("CHECKIN", 3))
+            )
+        )
     }
 
     @Test

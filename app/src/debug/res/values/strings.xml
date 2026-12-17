@@ -7,12 +7,12 @@
     <!-- The band's one button (BandButtonDecoder): its timings are the
          firmware's. -->
     <string name="mock_sender_band_button">BAND</string>
-    <string name="mock_sender_band_button_cd">Band button. Double-press to check in, hold to send a panic.</string>
-    <string name="mock_sender_gestures">Hold 1.5 s: panic, then tracking every 5 s for 30 min\nDouble-press: check-in\nDuring a panic, hold 5 s: cancel it (sends a check-in)\nSingle press: nothing</string>
+    <string name="mock_sender_band_button_cd">Band button. Tap twice to check in, hold to send a panic. During a panic, tap twice to cancel it.</string>
+    <string name="mock_sender_gestures">Hold 1.5 s: panic, then tracking every 5 s for 30 min\nTap twice: check-in\nDuring a panic, tap twice: cancel it (sends a check-in, stops the guardians\' alarm)\nSingle tap: nothing</string>
     <string name="mock_sender_first_press">Press again within 2 s to check in…</string>
+    <string name="mock_sender_first_press_cancel">Tap again within 2 s to cancel the panic…</string>
     <string name="mock_sender_single_press">Single press: no action</string>
-    <string name="mock_sender_cancel_hint">Keep holding to 5 s to cancel the panic…</string>
-    <string name="mock_sender_cancel_too_short">Hold to 5 s to cancel the panic</string>
+    <string name="mock_sender_hold_during_panic">A panic is already running: tap twice to cancel it</string>
 
     <!-- Accessibility actions on the band button, for TalkBack users who
          cannot time a hold or a double-press. -->

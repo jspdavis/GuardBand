@@ -13,6 +13,7 @@ import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.Circle
 import com.example.guardband.data.model.PanicRecords
+import com.example.guardband.data.repository.AlertHistory
 import com.example.guardband.data.repository.AlertRepository
 import com.example.guardband.data.repository.BandSelection
 import com.example.guardband.ui.track.BandStatus
@@ -174,6 +175,9 @@ class AlertWatchService : Service() {
                     mark, emission, firstSinceStart, Clock.SYSTEM.nowMillis()
                 )
                 if (emission.isSuccess) firstSinceStart = false
+                // Before a new panic is tracked, so one already cancelled
+                // on the band (its CHECKIN in the same window) never rings.
+                emission.getOrNull()?.let { alarm?.onHistory(it) }
 
                 plan.toPost.forEach { alert ->
                     if (alarm != null && alert.alertType() == AlertType.PANIC) alarm.track(alert)
@@ -196,7 +200,9 @@ class AlertWatchService : Service() {
      * One guarded band's panic alarm (Batch C1): the panics this run posted,
      * each re-decided ([PanicAlertDecider]) whenever the band's statuses or
      * acknowledgements, the Circle (who is primary), what this phone opened or
-     * acknowledged, or the clock changes, and applied by
+     * acknowledged, the band's newest CHECKIN (the wearer's cancel,
+     * 2026-12-17: [onHistory], from [watchBand]'s history listener, so no
+     * listener of its own), or the clock changes, and applied by
      * [PanicAlarmReconciler]. The Circle is the one whose `bandId` is this
      * band (its id, since one Circle per band). Main thread only.
      */
@@ -210,6 +216,9 @@ class AlertWatchService : Service() {
         private var tracked = mapOf<Long, TrackedPanic>()
         private var records = PanicRecords()
         private val tracking = MutableStateFlow(false)
+
+        /** The newest CHECKIN in the band's history window; a later one than a panic cancels it. */
+        private var newestCheckIn: Long? = null
 
         /** Listens while the band is watched; the state above outlives a restart. */
         suspend fun run() = coroutineScope {
@@ -231,6 +240,18 @@ class AlertWatchService : Service() {
                     }
                 }
             }
+        }
+
+        /**
+         * A successful read of the band's history window. Read from this
+         * window alone, never kept from an earlier one, so a band whose
+         * history restarts at 1 does not cancel its new panics.
+         */
+        fun onHistory(history: AlertHistory) {
+            val newest = PanicAlertDecider.newestCheckIn(history.alerts)
+            if (newest == newestCheckIn) return
+            newestCheckIn = newest
+            if (tracked.isNotEmpty()) reconcile()
         }
 
         fun track(alert: Alert) {
@@ -256,7 +277,8 @@ class AlertWatchService : Service() {
                         primaryUids = primaries,
                         opened = PanicKey(bandId, seq) in opened,
                         ackedHere = PanicKey(bandId, seq) in acknowledged,
-                        panicAgeMs = now - sent
+                        panicAgeMs = now - sent,
+                        newestCheckInSequenceId = newestCheckIn
                     )
                 )
             }

@@ -180,7 +180,7 @@ Coordinates: six decimals, a dot as the separator whatever the locale.
 |---|---|---|
 | Panic (hold 1.5 s) | §5.1 PUT | **After** the alert's `history` and `latest` writes and after the texts are on their way. The share must never delay the alert or the SMS. |
 | Each FR-09 tracking update (every 60 s, 30 min) | §5.2 PATCH | After that update's `devices/` writes. One PATCH per update, an unchanged position included: `updatedAt` is what keeps the page out of its 3-minute amber. The prototype firmware and the Mock Sender track every 5 s for demos; the firmware's `SHARE_WRITE_INTERVAL_MS` (5 s) is the least time between two update PATCHes, and 60 s is FR-09's real pace. |
-| Cancel (hold 5 s during a panic) | §5.3 PATCH | Before the CHECKIN the cancel sends. |
+| Cancel (two taps during a panic; a 5 s hold before 2026-12-17) | §5.3 PATCH | Before the CHECKIN the cancel sends. |
 | Tracking's 30 minutes run out | §5.3 PATCH | |
 | Band switched off, battery dead, no signal | nothing | The page goes amber after 3 min without an update, fades the pin at 30 min, and the server refuses the read 2 h after the last write. |
 
@@ -433,7 +433,7 @@ back.
     seconds; off: it recovers.
 14. Leave the Mock Sender during tracking (no end is sent): amber after
     3 min; "Last known location", faded, after 30 min.
-15. Hold 5 s to cancel: "Incident ended", no map.
+15. Tap twice to cancel: "Incident ended", no map.
 16. The simulated texts on the Mock Sender contain the live link and the
     Maps link; its Logcat line shows `<tracking link>`, never the token.
 17. A link with the token cut short: "This link is not complete."
@@ -480,7 +480,8 @@ Serial says only "held" or "none".
   updates' own capture times, so at 5 s every update goes; the start and the
   end are never held back. A tracking update that did not land writes
   nothing to the page.
-- **End:** the cancel (hold 5 s) queues the end **ahead of** its check-in,
+- **End:** the cancel (two taps within 2 s during a panic, since
+  2026-12-17, like the Mock Sender) queues the end **ahead of** its check-in,
   and tracking's 30-minute end queues it too. A cancel before the panic has
   even landed still sends the start and then the end, in the queue's order,
   so the page never stays on ACTIVE. A new panic replaces an end still being
@@ -492,8 +493,8 @@ Serial says only "held" or "none".
   cannot land write nothing; the page turns amber after 3 min. When Wi-Fi
   returns, the next update lands and the page is live again (a start that
   never landed is sent then). An end waits for Wi-Fi within its 5 minutes.
-- **Position:** the alert's own, in the usual order: the NEO-6M fix, then
-  the laptop's `GPS,` line, then the simulated point near Cebu City
+- **Position:** the alert's own, in the usual order: the laptop's `GPS,`
+  line, then the simulated point near Cebu City
   (`SIMULATE_WITHOUT_FIX`). **The page cannot tell a simulated point from
   a real one**, so turn `SIMULATE_WITHOUT_FIX` off before the band is used
   anywhere a contact might act on the page.
@@ -543,11 +544,11 @@ at 115200.
 **Position updates arrive at the page**
 
 7. Every 5 s Serial shows `PATCH shares/<token> -> 200` after each
-   TRACKING_UPDATE; the pin moves (walk outdoors, or send new `GPS,` lines)
+   TRACKING_UPDATE; the pin moves (send new `GPS,` lines, or let `laptop-gps.ps1` send them)
    and the trail grows, about the last 5 minutes of it.
 8. Standing still, the page still says it was updated just now (the band
    writes every update).
-9. `NOFIX` with no NEO-6M fix and `SIMULATE_WITHOUT_FIX` false: updates
+9. `NOFIX` with `SIMULATE_WITHOUT_FIX` false: updates
    carry no position, the pin stays and its age grows.
 
 **Wi-Fi drop and recovery**
@@ -562,8 +563,8 @@ at 115200.
 
 **Panic cancel ends the session**
 
-14. Hold 5 s during tracking. Serial: `PATCH shares/<token> -> 200` and
-    "Live page: ended" **before** the CHECKIN's PUTs.
+14. Tap twice within 2 s during tracking. Serial: `Panic cancelled by
+    double tap: ...`, `PATCH shares/<token> -> 200` and "Live page: ended" **before** the CHECKIN's PUTs.
 15. The OLED's live indicator goes; `LIVE` says state `off`.
 16. On the link: "Incident ended", no map, no pin.
 17. Cancel with the hotspot off: the OLED says `ENDING`; Serial retries at

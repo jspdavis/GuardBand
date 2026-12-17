@@ -1,6 +1,8 @@
 package com.example.guardband.ui.notifications
 
+import com.example.guardband.data.model.Alert
 import com.example.guardband.data.model.AlertStatus
+import com.example.guardband.data.model.AlertType
 import com.example.guardband.data.model.PanicRecords
 import com.example.guardband.data.model.StatusRecord
 
@@ -33,6 +35,8 @@ enum class PanicAlertLevel {
  * @param opened this phone opened its Incident view.
  * @param resolvedByRightPerson it is RESOLVED, by the wearer or a guardian who
  *   is primary now ([PanicAlertDecider.resolvedByWearerOrPrimary]).
+ * @param cancelledOnBand the band sent a CHECKIN after it: the wearer's cancel
+ *   (two taps during a panic) ([PanicAlertDecider.cancelledOnBand]).
  * @param panicAgeMs how long ago the band sent it; negative when the band's
  *   clock runs ahead, which counts as just now.
  */
@@ -43,6 +47,7 @@ data class PanicAlertFacts(
     val anyAck: Boolean = false,
     val opened: Boolean = false,
     val resolvedByRightPerson: Boolean = false,
+    val cancelledOnBand: Boolean = false,
     val panicAgeMs: Long = 0L
 )
 
@@ -62,6 +67,15 @@ data class PanicAlertFacts(
  * - **A supporting guardian** never rings: [PanicAlertLevel.PENDING] until
  *   anyone acknowledges, it opens the incident, or the right person resolves
  *   it, then [PanicAlertLevel.HANDLED].
+ * - **The wearer's cancel on the band** ends it for everyone
+ *   ([PanicAlertLevel.HANDLED]): a CHECKIN from the band after the panic
+ *   (2026-12-17). The band's only cancel is two taps during a panic, which
+ *   sends one CHECKIN, and during a panic a double tap is never a check-in of
+ *   its own (`firmware/guardband_band`, the Mock Sender's `BandButtonDecoder`).
+ *   This reverses 2026-12-10's "a check-in never ends a panic": SCHEMA.md v1.0
+ *   has no cancel of its own, so the check-in is the signal. Like a forced
+ *   cancel, a forced double tap silences the alarm; the panic itself, its
+ *   notification and the incident stay.
  *
  * The service latches what it does with the answer: a panic that has left
  * ALARM on a phone never rings there again (an acknowledgement taken back by
@@ -79,6 +93,7 @@ object PanicAlertDecider {
 
     fun decide(facts: PanicAlertFacts): PanicAlertLevel = with(facts) {
         if (panicAgeMs >= WINDOW_MS) return PanicAlertLevel.ENDED
+        if (cancelledOnBand) return PanicAlertLevel.HANDLED
         when (tier) {
             GuardianTier.PRIMARY ->
                 if (ownAck || anyPrimaryAck || opened || resolvedByRightPerson) PanicAlertLevel.HANDLED
@@ -102,9 +117,23 @@ object PanicAlertDecider {
     }
 
     /**
+     * Whether panic [panicSequenceId] was cancelled on the band: its newest
+     * CHECKIN ([newestCheckInSequenceId], from [newestCheckIn]) came after it.
+     * Sequence ids only grow on one band, so "after" is a larger id.
+     */
+    fun cancelledOnBand(panicSequenceId: Long, newestCheckInSequenceId: Long?): Boolean =
+        newestCheckInSequenceId != null && newestCheckInSequenceId > panicSequenceId
+
+    /** The largest sequence id of a CHECKIN in [alerts] (one band's history window), or null for none. */
+    fun newestCheckIn(alerts: List<Alert>): Long? =
+        alerts.filter { it.alertType() == AlertType.CHECKIN }.maxOfOrNull { it.sequenceId }
+
+    /**
      * The facts for panic [sequenceId] on this phone, from what the service
      * holds. [ackedHere] is an Acknowledge tapped on this phone whose write
      * has not come back yet; it counts as this account's own.
+     * [newestCheckInSequenceId] is the band's newest CHECKIN in its history
+     * window ([newestCheckIn]), null for none or not read yet.
      */
     fun factsFor(
         sequenceId: Long,
@@ -114,7 +143,8 @@ object PanicAlertDecider {
         primaryUids: Collection<String>,
         opened: Boolean,
         ackedHere: Boolean,
-        panicAgeMs: Long
+        panicAgeMs: Long,
+        newestCheckInSequenceId: Long? = null
     ): PanicAlertFacts {
         val acks = records.acksOf(sequenceId).keys
         val tier = if (myUid != null && myUid in primaryUids) GuardianTier.PRIMARY else GuardianTier.SUPPORTING
@@ -126,6 +156,7 @@ object PanicAlertDecider {
             anyAck = ownAck || acks.isNotEmpty(),
             opened = opened,
             resolvedByRightPerson = resolvedByWearerOrPrimary(records.statusOf(sequenceId), ownerUid, primaryUids),
+            cancelledOnBand = cancelledOnBand(sequenceId, newestCheckInSequenceId),
             panicAgeMs = panicAgeMs
         )
     }

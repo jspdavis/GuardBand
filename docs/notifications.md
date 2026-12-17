@@ -324,8 +324,24 @@ alarm.
 
 | Viewer | Ends the alarm (or, for a supporting guardian, the pending state) |
 |---|---|
-| primary | its own Acknowledge; **any primary's** Acknowledge; opening that incident, or tapping its notification, on this phone; a Resolved by the wearer or a primary **as the slots stand when the alarm is decided**; 30 minutes from the panic |
-| supporting | its own Acknowledge; anyone's Acknowledge; opening the incident; the same Resolved; 30 minutes |
+| primary | its own Acknowledge; **any primary's** Acknowledge; opening that incident, or tapping its notification, on this phone; a Resolved by the wearer or a primary **as the slots stand when the alarm is decided**; **the wearer's cancel on the band** (a CHECKIN after the panic, 2026-12-17); 30 minutes from the panic |
+| supporting | its own Acknowledge; anyone's Acknowledge; opening the incident; the same Resolved; the wearer's cancel on the band; 30 minutes |
+
+**The wearer's cancel (2026-12-17).** The band cancels a panic with two
+taps within 2 s, which stops tracking, ends the live page and sends one
+CHECKIN; during a panic a double tap is never a check-in of its own (the
+firmware and the Mock Sender's `BandButtonDecoder` alike). SCHEMA.md v1.0
+has no cancel type, so **a CHECKIN with a larger `sequenceId` than the
+panic is the cancel** (`PanicAlertDecider.cancelledOnBand`). The watch reads
+it from the band history listener it already holds (`AlertWatchService.watchBand`
+hands each read to `BandAlarm.onHistory`; the newest CHECKIN of that read
+window only, never kept across reads, so a band whose history restarts does
+not cancel its new panics). It is handed over before a new panic is
+tracked, so a panic already cancelled when the phone first sees it posts the
+ordinary notification and never rings. This reverses 2026-12-10's "a
+check-in never ends a panic" (chosen 2026-12-17, recorded in §10): a forced
+double tap now silences the alarms, as a forced cancel would. The panic's
+notification, the incident and its statuses stay; nothing is written.
 
 A supporting guardian's Acknowledge shows "<name> is on it" to everyone but
 **does not stop a primary's alarm**. A Resolved with no `by` (an older
@@ -373,6 +389,11 @@ checking a tone on the alarm path.
     primary's alarm keeps ringing.
 17. The wearer resolves from the Incident view: the alarm stops. A
     supporting guardian has no Resolved in its menu.
+17a. The wearer cancels on the band (two taps within 2 s; the Mock
+    Sender's band button or the firmware): within seconds the alarm stops on
+    every primary's phone and the notification turns calm; the check-in
+    notification follows. A cancel tapped while the panic is still being
+    sent: the panic's notification arrives calm and never rings.
 18. Nobody acts: the sound stops at 5 minutes, the notification stays; the
     whole alarm ends at 30 minutes.
 19. Alarm volume at zero: note whether anything sounds (expected: no sound,
@@ -405,13 +426,17 @@ checking a tone on the alarm path.
   "off": it is as old as the guardian's last open, and it cannot see a phone
   that stops the watch in the background. No timestamp, which would show
   when the guardian last opened GuardBand.
-- **A cancel on the band does not stop guardians' alarms.** The band's
-  5-second cancel sends a check-in, and a check-in may be forced, so nothing
-  treats it as the end of the panic. The alarm stops only as in §9. **A real
-  cancel signal from the band is planned** (2026-12-10, under discussion):
-  a payload the app can tell from a check-in, agreed in SCHEMA.md with the
-  firmware, then the firmware, the Mock Sender's `BandButtonDecoder`, the
-  rules' payload check and `PanicAlertDecider`. Not started.
+- **The band's cancel is a check-in** (2026-12-17, decided over a cancel
+  field). The band's cancel (two taps during a panic) sends a CHECKIN, and
+  any CHECKIN after a panic stops its alarm (§9). It needed no rules,
+  schema or notice change, but it cannot tell a cancel from a forced one,
+  and it takes an older band's or Mock Sender build's double-press check-in
+  during a panic for a cancel too. A payload of its own (a field naming the
+  cancelled panic, SCHEMA.md 1.1, the rules' payload check) stays possible
+  if the team wants a plain check-in back during a panic. The Track and
+  incident screens are unchanged: Track already drops the red ring on a
+  later check-in, and panic auto-navigation (§14) still counts a cancelled
+  panic as unanswered.
 - **The alarm volume is the phone's own.** The app plays on the alarm stream
   and never raises a volume, so a phone with its alarm volume at zero is
   expected to play no sound (the vibration still comes from the
@@ -702,9 +727,8 @@ guards it; add to §7's table when run):
     opens Track on A's band, red. Reopening from the launcher instead also
     lands there (the waiting jump).
 42. B swiped from recents, watch on: the same tap, from a cold start.
-43. During the panic, A double-presses (check-in), then holds 5 s (cancel,
-    which sends a check-in), and a guardian resolves: no jump on B for any
-    of them.
+43. During the panic, A taps twice (the cancel, which sends a check-in),
+    and a guardian resolves: no jump on B for either.
 44. After the jump, B goes to the Safety tab: not pulled back for that
     panic; a new panic from A jumps again.
 45. B rotated during the panic (and the theme changed, which recreates the

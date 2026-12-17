@@ -411,7 +411,7 @@ Realtime Database data view.
       red, "Panic alert / Just now"; the map zooms in on the band, its face
       and pins appear, and it follows the tracking path. Tap the stub: the
       map centres on the face where the band is now and its bubble offers
-      **View incident**, which opens the Incident view. Hold 5 s to cancel:
+      **View incident**, which opens the Incident view. Tap twice to cancel:
       the band sends a check-in, the stub turns back to "Last check-in",
       and the map goes back to empty Cebu. Without a
       cancel, the band stays on the map until the last tracking update is

@@ -48,10 +48,11 @@ import kotlinx.coroutines.launch
  *  - **Hold 1.5 s → PANIC**, sent the moment the hold reaches it, then
  *    **tracking**: a TRACKING_UPDATE every [TRACKING_INTERVAL_MS] (5 s) for
  *    [TRACKING_DURATION_MS] (30 min, FR-09).
- *  - **Double-press within 2 s → CHECKIN** (FR-10). It does not stop
- *    tracking: a check-in can be forced, a cancel should not be easy to.
- *  - **During a panic, hold 5 s → cancel**: tracking stops and a CHECKIN is
- *    sent, so the guardian sees the wearer says they are OK.
+ *  - **No panic running: two taps within 2 s → CHECKIN** (FR-10).
+ *  - **During a panic (sending or tracking): two taps within 2 s → cancel**:
+ *    tracking stops, the live page ends and one CHECKIN is sent, which also
+ *    stops the primary guardians' alarm. A hold during a panic does nothing.
+ *    The firmware's rules since 2026-12-17 (the 5 s hold is gone).
  *  - **A single press sends nothing.**
  *  - **The battery slider** is the level every message reports (never
  *    charging: the band is on a wrist). Dropping it to 20% or below sends a
@@ -147,14 +148,18 @@ class MockSenderActivity : AppCompatActivity() {
     /** Fires the hold's gesture when it reaches its time; cancelled on release. */
     private var holdJob: Job? = null
 
-    /** During a panic, the "keep holding" hint at 1.5 s. */
-    private var holdHintJob: Job? = null
-
     /** Ends a lone first press once the double-press window is over. */
     private var windowJob: Job? = null
 
     /** The panic's tracking; non-null only while it runs. See [onPause]. */
     private var trackingJob: Job? = null
+
+    /**
+     * A panic was pressed and its send has not finished. With [trackingJob]
+     * it is the firmware's `panicActive()`: two taps then cancel. A cancel
+     * clears it, so tracking does not start when that panic lands.
+     */
+    private var panicSending = false
 
     /** The level every message reports, from the slider. */
     private var batteryPercent = 100
@@ -443,15 +448,16 @@ class MockSenderActivity : AppCompatActivity() {
         }
 
         ViewCompat.addAccessibilityAction(btnBand, getString(R.string.mock_sender_action_panic)) { _, _ ->
-            if (trackingJob == null) perform(Gesture.PANIC)
+            if (!panicRunning()) perform(Gesture.PANIC)
             true
         }
+        // During a panic there is no check-in of its own: two taps are the cancel.
         ViewCompat.addAccessibilityAction(btnBand, getString(R.string.mock_sender_action_check_in)) { _, _ ->
-            perform(Gesture.CHECK_IN)
+            if (!panicRunning()) perform(Gesture.CHECK_IN)
             true
         }
         ViewCompat.addAccessibilityAction(btnBand, getString(R.string.mock_sender_action_cancel)) { _, _ ->
-            if (trackingJob != null) perform(Gesture.CANCEL_PANIC)
+            if (panicRunning()) perform(Gesture.CANCEL_PANIC)
             true
         }
     }
@@ -612,25 +618,21 @@ class MockSenderActivity : AppCompatActivity() {
 
     // ── The band's button ─────────────────────────────────────────────────────
 
+    /** The firmware's `panicActive()`: a panic is being sent, or tracked. */
+    private fun panicRunning(): Boolean = panicSending || trackingJob != null
+
     private fun onBandDown() {
         cancelHoldTimers()
-        val tracking = trackingJob != null
-        val holdMs = decoder.down(SystemClock.elapsedRealtime(), tracking)
+        val holdMs = decoder.down(SystemClock.elapsedRealtime())
         holdJob = lifecycleScope.launch {
             delay(holdMs)
-            decoder.holdReached(SystemClock.elapsedRealtime())?.let(::perform)
-        }
-        if (tracking) {
-            holdHintJob = lifecycleScope.launch {
-                delay(decoder.panicHoldMs)
-                tvStatus.text = getString(R.string.mock_sender_cancel_hint)
-            }
+            decoder.holdReached(SystemClock.elapsedRealtime(), panicRunning())?.let(::perform)
         }
     }
 
     private fun onBandUp() {
         cancelHoldTimers()
-        val gesture = decoder.up(SystemClock.elapsedRealtime()) ?: return
+        val gesture = decoder.up(SystemClock.elapsedRealtime(), panicRunning()) ?: return
         perform(gesture)
         if (gesture == Gesture.FIRST_PRESS) {
             windowJob?.cancel()
@@ -644,8 +646,6 @@ class MockSenderActivity : AppCompatActivity() {
     private fun cancelHoldTimers() {
         holdJob?.cancel()
         holdJob = null
-        holdHintJob?.cancel()
-        holdHintJob = null
     }
 
     /** What the band does for each gesture. */
@@ -660,15 +660,23 @@ class MockSenderActivity : AppCompatActivity() {
                 // From the cache, at once: the band texts before, and
                 // whether or not, the alert reaches the database.
                 simulatePanicSms(point)
+                panicSending = true
                 lifecycleScope.launch {
                     // Tracking starts once the panic has landed, so the first
-                    // position always follows it in the history.
-                    if (send(AlertType.PANIC, point).isSuccess) startTracking()
+                    // position always follows it in the history; not if two
+                    // taps cancelled it meanwhile.
+                    val landed = send(AlertType.PANIC, point).isSuccess
+                    val stillRunning = panicSending
+                    panicSending = false
+                    if (landed && stillRunning) startTracking()
                 }
             }
             Gesture.CHECK_IN -> sendAlert(AlertType.CHECKIN)
             Gesture.CANCEL_PANIC -> {
+                // The cancel's check-in is the only one sent; it is also what
+                // stops the primary guardians' alarm (PanicAlertDecider).
                 btnBand.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                panicSending = false
                 stopTracking()
                 tvTracking.text = getString(R.string.mock_sender_tracking_cancelled)
                 lifecycleScope.launch {
@@ -678,9 +686,11 @@ class MockSenderActivity : AppCompatActivity() {
                     send(AlertType.CHECKIN)
                 }
             }
-            Gesture.FIRST_PRESS -> tvStatus.text = getString(R.string.mock_sender_first_press)
+            Gesture.FIRST_PRESS -> tvStatus.text = getString(
+                if (panicRunning()) R.string.mock_sender_first_press_cancel else R.string.mock_sender_first_press
+            )
             Gesture.SINGLE_PRESS -> tvStatus.text = getString(R.string.mock_sender_single_press)
-            Gesture.CANCEL_TOO_SHORT -> tvStatus.text = getString(R.string.mock_sender_cancel_too_short)
+            Gesture.HOLD_DURING_PANIC -> tvStatus.text = getString(R.string.mock_sender_hold_during_panic)
         }
     }
 

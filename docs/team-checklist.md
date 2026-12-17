@@ -80,11 +80,12 @@ Details: [`handoff.md`](handoff.md) header, [`circles.md`](circles.md) §17,
 
 - [ ] 🗳️ **C2, escalation** · *James*
   See the workflow section above.
-- [ ] 🟥 **A real cancel signal from the band** · *James + firmware*
-  Being planned, not started. Today the 5 s cancel sends a `CHECKIN`, which
-  never ends a panic, so guardians' alarms keep ringing. Needs a
-  `SCHEMA.md` change, the firmware, the Mock Sender's `BandButtonDecoder`,
-  the rules' payload check and `PanicAlertDecider`.
+- [x] 🟥 **A cancel signal from the band** · *James + firmware*
+  Done 2026-12-17 without a schema change: the band's cancel is two taps
+  during a panic, which send one `CHECKIN`, and any `CHECKIN` after a panic
+  now stops the guardians' alarm (`PanicAlertDecider.cancelledOnBand`,
+  [notifications.md](notifications.md) §9 and §10). A payload of its own
+  stays possible if a plain check-in during a panic is wanted back.
 - [ ] 🗳️ **Deploy Hosting with notice 1.6** · *Jul*
   The live site is 1.5; the app already asks every account to agree to
   1.6. From `hosting/`: `firebase deploy --only hosting`.

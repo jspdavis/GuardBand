@@ -38,13 +38,13 @@ Read [`circles.md`](circles.md) §17 and [`notifications.md`](notifications.md)
 **Open on `feature/single-circle`:**
 - **C2, escalation** (a supporting guardian alerted after 120 s with no
   Acknowledge): designed, not built; waits for James's word.
-- **A real cancel signal from the band** (planned 2026-12-10, under
-  discussion, not started). Today the band's 5 s cancel sends a `CHECKIN`,
-  which SCHEMA.md v1.0 cannot tell from a double-press, so guardians'
-  alarms keep ringing (a check-in can be forced, so it never ends a panic).
-  It needs a schema change agreed with the firmware, the firmware, the Mock
-  Sender's `BandButtonDecoder`, the rules' payload check and the alarm's
-  decision ([`notifications.md`](notifications.md) §10).
+- **The band's cancel stops the alarms** (2026-12-17, done without a
+  schema change). The cancel is two taps during a panic (the firmware and
+  the Mock Sender's `BandButtonDecoder`), which send one `CHECKIN`, and any
+  `CHECKIN` after a panic now ends its alarm (`PanicAlertDecider.cancelledOnBand`,
+  [`notifications.md`](notifications.md) §9 and §10). This reverses "a
+  check-in never ends a panic". A cancel payload of its own (SCHEMA.md 1.1,
+  the rules' payload check) stays possible if the team wants it.
 - **Known limits of the alarm** ([`notifications.md`](notifications.md)
   §10): no push, so only a running alert watch is reached; the volume is
   the phone's alarm volume; no full-screen alarm or Do Not Disturb override
@@ -95,13 +95,14 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
   itself, and write each alert straight to Firebase Realtime Database over
   REST. **The real firmware does not exist yet.** A **Wi-Fi prototype**
   does (2026-10-28, [`../README.md`](../README.md#band-firmware-prototype)): an
-  ESP32 with one LED, one button, a NEO-6M GPS and an OLED (the circuit of
-  2026-12-16) that writes the same payloads over Wi-Fi, with the Mock
-  Sender's gestures and timings, is paired by scanning the QR code on its
+  ESP32 with one LED, one button and an OLED (the circuit of
+  2026-12-17) that writes the same payloads over Wi-Fi, with the Mock
+  Sender's gestures and timings (both cancel with two taps during a panic
+  since 2026-12-17), is paired by scanning the QR code on its
   OLED, and during a panic feeds the live incident page (`shares/{token}`,
   [`web-share.md`](web-share.md) §15, `feature/band-live-tracking`). The
-  laptop's Windows location can still stand in for the GPS over Serial; the
-  Air780E is wired but unpowered, so no modem or SMS yet. A debug-only "Mock Sender" screen on a second phone also plays the
+  laptop's Windows location, over Serial, is its only real position; the
+  circuit has no GPS or modem, so no SMS yet. A debug-only "Mock Sender" screen on a second phone also plays the
   band, using that phone's real GPS.
 - **The app** is for the people watching: a guardian sees the band's
   position on a map, its alerts as they arrive, the wearer's check-ins, and
@@ -128,7 +129,7 @@ app. It is an academic project (requirements FR-01..FR-11 in `README.md`).
 | **Safety tab** (Contacts until 5 Dec) | Emergency contacts, **at most three** ("n of 3"): Pick from contacts (the system picker, no permission) or Type a number, one editor showing the stored `+639` form; edit (tap a card), delete (trash or hold). A contact the band will not text (not a Philippine mobile, a repeat, past the third) says why. Every change also writes the band's copy, `devices/{band}/contacts`, in the same update. "Not on a band yet" when the account wears none. No minimum: offered (skippable) at the end of a wearer's onboarding, with the same buttons; a wearer with none sees a dismissible prompt on Track. Search, relationship, the Emergency star and the guardian card were removed on 9 Dec. |
 | **Device tab** (was Profile) | A compact header (photo or initials, name, email); the account's **own** band: "Reporting" or "Last seen 5 min ago", battery (orange at 20%), last alert with time and place name, last known position as a place name ("On the move" while tracking); the connected account (sign-in method, email verification, "Emergency contacts: N, M starred" opening Safety); "Pair a band", which opens onboarding's pair step. No band means Unpaired: there is no shared demo band any more. **Known limitation:** while Track shows a guarded band, the band card keeps its last values until Track is back on "My band". At the top, a **band viewer**: the band on a turntable to drag round, **showing a still placeholder** until the frames exist (§3, item 14). [`device-tab.md`](device-tab.md), [`band-viewer.md`](band-viewer.md). |
 | **Settings** | Account information (details, verification status, Delete account), Alert notifications, Display (Light/Dark/System), About (version, Privacy Notice), Changelog, Log Out. |
-| **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, hold 5 s during a panic = cancel (sends a check-in). A battery slider sets the level reported and sends a low-battery alert at 20%. It signs in as its **own anonymous band** and writes only to that id; an account pairs it with onboarding's "Use this phone's mock band". It is one screen of the app, at **Settings → Mock Sender**, so the phone that plays the band needs a signed-in, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2). |
+| **Mock sender** (debug builds only) | Plays the band with its one button: hold 1.5 s = panic (then tracking every 5 s for 30 min), double-press = check-in, two taps during a panic = cancel (sends a check-in, which stops the primary guardians' alarm; a 5 s hold until 2026-12-17). A battery slider sets the level reported and sends a low-battery alert at 20%. It signs in as its **own anonymous band** and writes only to that id; an account pairs it with onboarding's "Use this phone's mock band". It is one screen of the app, at **Settings → Mock Sender**, so the phone that plays the band needs a signed-in, consented account ([`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §1 and §2). |
 
 ### Requirements coverage
 
@@ -453,7 +454,7 @@ says what it depends on and what it would touch.
 | **Check the old `Guardband-MVVM` copy** | Jehan | The stray gitlink (to `9448b3c`, which exists only on her machine) was removed from the repo on 2 Nov (`1132d70`). Still to do: check nothing is stranded in that inner copy on her machine ([`guardband-mvvm-folder.md`](guardband-mvvm-folder.md)). |
 | **Each teammate's fingerprints** | each developer | Debug **SHA-1** in the Firebase Console (else Google sign-in fails on their build, now reported as "not set up for this build" rather than a missing account); debug **SHA-256** in `hosting/public/.well-known/assetlinks.json` and Hosting redeployed (else reset and verification links open the browser). Four SHA-256s are live (James's and three teammates'). Release keystore's before any signed build. |
 | **Band model and turntable frames** | Jul (design and modelling) | The Device tab's band viewer plays a placeholder. Jul models the band in Blender from the concept image (charcoal gray composite strap, neon green perforated liner, brushed steel double-ring clasp, three round buttons with green LEDs, OLED strip) and renders 36 to 72 transparent WebP frames into the viewer's frame folder; no code change is needed. Decide first what the three round elements on the concept are: the concept labels them an HR/SpO2 sensor array, but the requirements and SCHEMA.md contain no heart-rate or blood-oxygen data, and showing one would imply collecting health data (Privacy Notice change and a CONSENT_VERSION bump). Folder and frame spec: [`band-viewer.md`](band-viewer.md) §2 and §3. Frames not started. **A real-time .glb model exists since 2026-12-14** (Jehan, `feat/stitch-ui`, not merged; [`band-viewer.md`](band-viewer.md) §9), so the frames are now only the fallback. |
-| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. On 2026-12-16 it moved to the new circuit (one LED, the NEO-6M wired in, an OLED showing the pairing QR code; `feature/band-pairing-qr`, [`device-pairing.md`](device-pairing.md) §11) and began feeding the live incident page during a panic (`feature/band-live-tracking`, [`web-share.md`](web-share.md) §15). Still to do: the Air780E (4G and SMS, FR-05: read `devices/{band}/contacts` and text it as [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10 specifies; it needs its own 3.8-4.2 V supply) and a real battery reading. |
+| **Band firmware** | firmware teammate | Write exactly `SCHEMA.md`'s payload: `history/{sequenceId}` first, then `latest`; a double-press within 2 s is a `CHECKIN` (FR-10); a **1.5 s hold is a `PANIC`**, fired while still held; during a panic a **5 s hold cancels** it (stops tracking, sends a `CHECKIN`), and a check-in alone does not; tracking every 60 s for 30 min after an alert (FR-09); low battery at 20% (FR-11). The Mock Sender copies these gestures (`BandButtonDecoder`): change both together. **Started (2026-10-28):** the Wi-Fi prototype in [`../firmware/`](../README.md#band-firmware-prototype) does all of this (tracking at the Mock Sender's 5 s demo pace), except that since 2026-12-17 it cancels a panic with two taps within 2 s instead of the 5 s hold (a double tap during a panic is the cancel, not a check-in), with the laptop standing in for the GPS and battery. Since 2 Nov it signs in as its own band (anonymous auth, `?auth=`) and checks certificates. On 2026-12-16 it moved to the new circuit (one LED, the NEO-6M wired in, an OLED showing the pairing QR code; `feature/band-pairing-qr`, [`device-pairing.md`](device-pairing.md) §11) and began feeding the live incident page during a panic (`feature/band-live-tracking`, [`web-share.md`](web-share.md) §15). Still to do: the Air780E (4G and SMS, FR-05: read `devices/{band}/contacts` and text it as [`mock-sender-and-receiver.md`](mock-sender-and-receiver.md) §10 specifies; it needs its own 3.8-4.2 V supply) and a real battery reading. |
 
 ### Phone checks
 
