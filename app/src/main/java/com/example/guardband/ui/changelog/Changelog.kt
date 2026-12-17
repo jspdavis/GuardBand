@@ -37,6 +37,18 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            date = "2026-12-17",
+            title = "Pair the band by its QR code, a live tracking link fed by the band, and a cancel that stops the alarm",
+            changes = listOf(
+                "Pairing a band: scan the QR code on the band's screen (the app asks for the camera the first time), or type the band id as before.",
+                "The band itself now feeds the wearer's live tracking link during a panic, so emergency contacts can watch it with no app.",
+                "The wearer cancels a panic by tapping the band's button twice within 2 seconds, instead of holding it for 5 seconds. Holding it during a panic does nothing. The Mock Sender's band button works the same way.",
+                "A cancel now stops the panic alarm on the primary guardians' phones within seconds, and the notification turns calm. The check-in it sends follows as usual.",
+                "The bench band has no GPS or 4G module for now: the laptop gives it its position, otherwise a simulated one near Cebu City."
+            ),
+            commit = "11dd5c2"
+        ),
+        ChangelogEntry(
             date = "2026-12-16",
             title = "Swipe between tabs, a band you can tap and flick, and clearer empty screens",
             changes = listOf(
