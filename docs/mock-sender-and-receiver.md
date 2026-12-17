@@ -160,26 +160,30 @@ Tracking Update, Start walk).
 
 | On the button | Sends | Then |
 |---|---|---|
-| **Hold 1.5 s** | one `PANIC`, the moment the hold reaches 1.5 s, while still held (a phone vibration says it went) | **tracking**: a `TRACKING_UPDATE` every **5 s** for **30 minutes** (FR-09) |
-| **Double-press** (second press within 2 s) | one `CHECKIN` (FR-10) | nothing; a check-in during a panic does **not** stop the tracking |
-| **During a panic, hold 5 s** | one `CHECKIN` | tracking **stops**: the panic is cancelled |
-| **Single press** | nothing | the status line says "Single press: no action" |
+| **Hold 1.5 s**, no panic running | one `PANIC`, the moment the hold reaches 1.5 s, while still held (a phone vibration says it went) | **tracking**: a `TRACKING_UPDATE` every **5 s** for **30 minutes** (FR-09) |
+| **Two taps** (second within 2 s), no panic running | one `CHECKIN` (FR-10) | nothing |
+| **Two taps during a panic** (being sent, or tracking) | one `CHECKIN` | the panic is **cancelled**: tracking stops, the live page ends, and the primary guardians' alarm stops |
+| **Hold during a panic** | nothing | the status line says a panic is already running |
+| **Single tap** | nothing | the status line says "Single press: no action" |
 
-- **A hold during a panic never sends a second panic.** One is already
-  running. Let go before 5 s and nothing is sent ("Hold to 5 s to cancel the
-  panic"); at 1.5 s the status line says to keep holding.
-- **A check-in cannot cancel a panic, on purpose.** Someone standing over
-  the wearer could make them double-press. The cancel is a deliberate 5 s
-  hold, and it sends a check-in so the guardian sees "I'm OK" right after
-  the incident.
+- **The firmware's rules since 2026-12-17.** The 5 s cancel hold is gone,
+  on the band and here. During a panic a double tap is the cancel, not a
+  check-in of its own: its `CHECKIN` is the only one sent.
+- **That check-in is the cancel signal.** SCHEMA.md v1.0 has no cancel
+  type, so the app treats any `CHECKIN` after a panic as the wearer's
+  cancel and stops the alarm ([notifications.md](notifications.md) §9).
+  A double tap can be forced by someone standing over the wearer; so could
+  any cancel. The guardian still sees "I'm OK" right after the incident.
+- **A cancel while the panic is still being sent** stops tracking from
+  starting when it lands.
 - **Tracking starts after the panic has landed**, so its first position is
   always after the panic in the history. It stops after 30 minutes, on a
   cancel, on a failed send, or when the Mock Sender leaves the screen.
 - **TalkBack:** the button offers the same three things as accessibility
-  actions ("Send a panic", "Check in", "Cancel the panic"), since a hold or a
-  double-press cannot be timed through it.
+  actions ("Send a panic" and "Check in" with no panic running, "Cancel the
+  panic" during one), since a hold or a double tap cannot be timed through it.
 - The timings live in one place, `BandButtonDecoder` (`PANIC_HOLD_MS` 1.5 s,
-  `DOUBLE_PRESS_MS` 2 s, `CANCEL_HOLD_MS` 5 s), with tests in
+  `DOUBLE_PRESS_MS` 2 s), with tests in
   `app/src/testDebug/`. If the firmware's change, change them there.
 
 ### The battery slider
@@ -216,7 +220,7 @@ The **tracking line** (under the button):
 | `Not tracking` | No panic running. |
 | `Tracking after panic: 12 sent, 28 min left` | Running. "(every 5 s; the band sends every 60 s)" underneath. |
 | `Tracking ended: 30 minutes after the panic` | It ran its course. |
-| `Tracking stopped: panic cancelled` | The 5 s hold. |
+| `Tracking stopped: panic cancelled` | Two taps during the panic. |
 | `Tracking stopped: the Mock Sender left the screen` | You switched away or the screen locked. See below. |
 | `Tracking stopped after 4: …` | A step failed, so tracking stopped. |
 
@@ -371,7 +375,7 @@ Clear `devices/guardband-001` in the Console first.
 
 Phone A → **hold the band button 1.5 s**. Expect `✓ Sent PANIC as #1`, and
 tracking starts (the tracking line counts up). For a panic on its own, cancel
-it at once: hold 5 s, which also sends a check-in.
+it at once: tap twice, which also sends a check-in.
 
 - **Track:** marker appears and the camera moves to it at street zoom.
 - **Panel:** a red **Panic** row appears at the top, without reopening anything.
@@ -392,7 +396,7 @@ Phone A → **hold 1.5 s** for a panic; tracking follows by itself.
 
 ### D · Going stale — the ticker
 
-Cancel the panic (hold 5 s). Leave Track open and **wait 3 minutes**.
+Cancel the panic (tap twice). Leave Track open and **wait 3 minutes**.
 
 **Nothing on screen shows this any more**: the badge and *Last seen* went with
 the status panel on 2026-10-14. The 30 s timer still runs in the ViewModel and
@@ -446,7 +450,7 @@ tracking pings that follow.
 5. Tap the pill: nothing happens, by design. With TalkBack on it is read as
    text, not as a button.
 6. The panel's top row, and History's Current status, are the panic; the
-   pill still shows the check-in. Hold 5 s to cancel: a new check-in, and
+   pill still shows the check-in. Tap twice to cancel: a new check-in, and
    the pill shows it.
 
 ---
@@ -680,7 +684,7 @@ page's mirror, `shares/{token}`, as the firmware will
 - a **panic** starts it (PUT), after the alert's `history` and `latest`
   writes;
 - each **tracking update** moves it (PATCH);
-- the **5 s cancel** ends it (PATCH, every position field removed) before
+- the **cancel** (two taps during the panic) ends it (PATCH, every position field removed) before
   the CHECKIN, and so does the end of tracking's 30 minutes;
 - **leaving the screen ends nothing**: tracking stops, and the page goes
   amber, then faded, as it would for a band that lost power.

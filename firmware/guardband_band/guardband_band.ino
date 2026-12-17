@@ -1,17 +1,21 @@
-// GuardBand band firmware: the prototype on an ESP32 with one LED, one button,
-// a NEO-6M GPS and a 128x64 OLED, writing alerts straight to Firebase
+// GuardBand band firmware: the prototype on an ESP32 with one LED, one button
+// and a 128x64 OLED, writing alerts straight to Firebase
 // Realtime Database over Wi-Fi as its own band, which an account pairs by
 // scanning the QR code on the OLED.
 //
 // It behaves like the app's debug Mock Sender (BandButtonDecoder.kt and
-// AlertSender.kt), which is the reference for every timing and rule here:
-//   - hold 1.5 s                -> PANIC, fired while still held; then tracking
-//   - two presses within 2 s    -> CHECKIN
-//   - during a panic, hold 5 s  -> cancel: tracking stops and a CHECKIN is sent
-//   - one press alone           -> nothing
+// AlertSender.kt), which is the reference for every timing and rule here
+// except the cancel (two taps here, a long hold in the app's decoder):
+//   - no panic: hold 1.5 s         -> PANIC, fired while still held; then tracking
+//   - no panic: two taps within 2 s -> CHECKIN
+//   - during a panic: two taps within 2 s -> cancel: tracking stops, the live
+//     page is ended, and one CHECKIN is sent
+//   - during a panic: a hold        -> nothing (no second panic)
+//   - one tap alone                 -> nothing
 //   - once the panic has landed, a TRACKING_UPDATE every 5 s for 30 min
-//   - battery at or below 20%   -> LOW_BATTERY, once, until it goes back above 20%
-// A check-in does not cancel a panic, because a double-press can be forced.
+//   - battery at or below 20%       -> LOW_BATTERY, once, until it goes back above 20%
+// A tap is a press let go before 1.5 s. During a panic ("pending or tracking")
+// a double tap is the cancel, not a check-in: its CHECKIN is the only one sent.
 //
 // Payloads follow SCHEMA.md v1.0. Each alert is one PUT to
 // /devices/{band id}/history/{sequenceId}, then one to /devices/{band id}/latest.
@@ -37,20 +41,22 @@
 // and a cancel or tracking's end PATCHes it ENDED with no position left. The
 // alert always goes first; the page is best effort (share_wire.h).
 //
-// Wiring (the circuit of 2026-12-16):
-//   button  GPIO14 to GND (internal pull-up)    LED  GPIO25 through a resistor to GND
-//   NEO-6M  TX -> GPIO32, RX <- GPIO33, 9600    OLED SSD1306 SDA GPIO21, SCL GPIO22, 0x3C
-//   Air780E TX/RX on GPIO27/26, not powered and not used: both pins stay inputs
+// Wiring (the circuit of 2026-12-17):
+//   button  GPIO14 to GND (internal pull-up)
+//   LED     GPIO25 through a resistor to GND
+//   OLED    SSD1306 128x64, I2C 0x3C: SDA GPIO21, SCL GPIO22
+// Nothing else is attached, and no other pin is configured.
 //
 // The LED: steady while the button is held and for 3 s after a panic; two
 // short blinks for a check-in; a slow blink while tracking; a fast blink after
 // a failed send. The OLED says the rest in words.
 //
-// Libraries (Arduino Library Manager): Adafruit SSD1306, Adafruit GFX Library,
-// TinyGPSPlus. The QR code comes with the esp32 core (Espressif's qrcode).
+// Libraries (Arduino Library Manager): Adafruit SSD1306, Adafruit GFX Library.
+// The QR code comes with the esp32 core (Espressif's qrcode).
 //
-// The laptop can still stand in for the GPS (indoors the NEO-6M rarely gets a
-// fix) and for the battery, over Serial (115200 baud, one command per line):
+// This circuit has no position receiver: the laptop is the only source of a real
+// position (otherwise one is simulated, see SIMULATE_WITHOUT_FIX). The laptop
+// also stands in for the battery, over Serial (115200 baud, one command per line):
 //   GPS,10.3157,123.8854[,8.5]   a laptop fix (accuracy in metres, default 10)
 //   NOFIX                        forget the laptop fix
 //   BATT,85                      battery percent
@@ -68,7 +74,6 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <TinyGPSPlus.h>
 #include <qrcode.h>
 #include <atomic>
 #include <sys/time.h>
@@ -113,16 +118,11 @@ const int QR_MAX_SIZE = 29;
 
 // ---------- Pins ----------
 const int PIN_BUTTON = 14, PIN_LED = 25;
-const int PIN_GPS_RX = 32, PIN_GPS_TX = 33;  // the ESP32's side: GPS TX -> 32, GPS RX <- 33
 const int PIN_SDA = 21, PIN_SCL = 22;
 const uint8_t OLED_ADDRESS = 0x3C;
-// The Air780E's UART. It is not powered, so these stay high-impedance inputs:
-// driving a pin of an unpowered module can feed it through its protection diodes.
-const int PIN_MODEM_TX = 27, PIN_MODEM_RX = 26;
 
 // ---------- Button: BandButtonDecoder's timings ----------
 const uint32_t PANIC_HOLD_MS = 1500;
-const uint32_t CANCEL_HOLD_MS = 5000;
 const uint32_t DOUBLE_PRESS_MS = 2000;
 const uint32_t DEBOUNCE_MS = 30;
 
@@ -143,21 +143,10 @@ const char* SHARE_NAMESPACE = "gb_share";
 // ---------- Battery ----------
 const int LOW_BATTERY_PERCENT = 20;  // FR-11
 
-// ---------- GPS (NEO-6M) ----------
-const uint32_t GPS_BAUD = 9600;
-const uint32_t GPS_FIX_MAX_AGE_MS = 5000;  // an older position is not a fix any more
-// Accuracy is estimated as HDOP times the receiver's typical error, never
-// below GPS_MIN_ACCURACY_M; DEFAULT_ACCURACY_M when there is no HDOP.
-const float GPS_UERE_M = 5.0;
-const float GPS_MIN_ACCURACY_M = 5.0;
-// No byte from the GPS by now: say so, it is probably the wiring.
-const uint32_t GPS_NO_DATA_MS = 5000;
-
-// ---------- Position without a fix ----------
-// true: like the Mock Sender, an alert with no fix (from the NEO-6M or the
-// laptop) gets a random point near Cebu City and tracking walks a ~165 m
-// loop, so a desk demo still shows something on the map. false: the location
-// is left out of the payload. Turn it off once the band is used outdoors.
+// ---------- Position without a laptop fix ----------
+// true: like the Mock Sender, an alert with no laptop position gets a random
+// point near Cebu City and tracking walks a ~165 m loop, so a desk demo still
+// shows something on the map. false: the location is left out of the payload.
 const bool SIMULATE_WITHOUT_FIX = true;
 const double CEBU_LAT = 10.3157, CEBU_LNG = 123.8854;
 const int LOOP_STEPS = 24;
@@ -192,7 +181,7 @@ enum class AlertType : uint8_t { Panic, CheckIn, LowBattery, TrackingUpdate };
 enum class SendResult { Sent, HistoryOnly, NotSent };
 
 // Where an alert's position came from. None: the payload carries no location.
-enum class PositionSource : uint8_t { None, Gps, Laptop, Simulated };
+enum class PositionSource : uint8_t { None, Laptop, Simulated };
 
 // Whether an account owns this band. Unknown until the band has asked.
 enum class PairState : uint8_t { Unknown, Unpaired, Paired };
@@ -216,7 +205,7 @@ struct Alert {
 
 // ---------- Shared between loop() and the sender task ----------
 // The HTTPS calls take a second or more each, so they run in their own task;
-// loop() keeps reading the button, the GPS and drawing the OLED meanwhile.
+// loop() keeps reading the button and Serial and drawing the OLED meanwhile.
 QueueHandle_t alertQueue;
 std::atomic<bool> panicLanded{false};   // set by the sender when a PANIC's history row lands
 std::atomic<bool> panicGaveUp{false};   // set when a PANIC failed MAX_ATTEMPTS times
@@ -245,9 +234,6 @@ std::atomic<uint32_t> shareNextEndAt{0};    // while ending: the next try
 std::atomic<uint32_t> shareChanges{0};      // bumped on every change, so the OLED redraws
 
 // ---------- loop() only ----------
-TinyGPSPlus gps;
-HardwareSerial gpsSerial(1);
-
 bool laptopFix = false;  // a GPS, line from the laptop
 double fixLat = 0, fixLng = 0;
 float fixAccuracy = DEFAULT_ACCURACY_M;
@@ -262,7 +248,6 @@ int trackingStep = 0;
 bool lastReading = false, pressed = false;
 uint32_t lastChangeAt = 0;
 uint32_t downAt = 0;
-bool panicAtDown = false;  // whether this press could be a cancel
 bool holdFired = false;    // this hold already fired, so its release does nothing
 bool waitingSecond = false;
 uint32_t firstPressAt = 0;
@@ -332,44 +317,17 @@ const char* shortTypeName(int type) {
   }
 }
 
-void feedGps() {
-  while (gpsSerial.available()) gps.encode(gpsSerial.read());
-}
-
-// The NEO-6M has a position, and it is fresh.
-bool gpsHasFix() {
-  return gps.location.isValid() && gps.location.age() < GPS_FIX_MAX_AGE_MS;
-}
-
-int gpsSatellites() {
-  return gps.satellites.isValid() ? (int)gps.satellites.value() : 0;
-}
-
-bool gpsSilent() {
-  return gps.charsProcessed() == 0 && millis() > GPS_NO_DATA_MS;
-}
-
-float gpsAccuracy() {
-  if (!gps.hdop.isValid() || gps.hdop.hdop() <= 0) return DEFAULT_ACCURACY_M;
-  return max((float)(gps.hdop.hdop() * GPS_UERE_M), GPS_MIN_ACCURACY_M);
-}
-
 double randomBetween(double lo, double hi) {
   return lo + (hi - lo) * (random(0, 1000001) / 1000000.0);
 }
 
-// The NEO-6M first, then the laptop, then (if allowed) a made-up point.
+// The laptop's position first, then (if allowed) a made-up point.
 Alert makeAlert(AlertType type) {
   Alert alert{};
   alert.type = type;
   alert.atMillis = millis();
   alert.batteryPercent = batteryPercent;
-  if (gpsHasFix()) {
-    alert.source = PositionSource::Gps;
-    alert.lat = gps.location.lat();
-    alert.lng = gps.location.lng();
-    alert.accuracyMeters = gpsAccuracy();
-  } else if (laptopFix) {
+  if (laptopFix) {
     alert.source = PositionSource::Laptop;
     alert.lat = fixLat;
     alert.lng = fixLng;
@@ -436,14 +394,15 @@ void onCheckIn(uint32_t now) {
 }
 
 void onCancelPanic(uint32_t now) {
-  Serial.println("Panic cancelled: tracking stopped, ending the live page, sending a check-in");
+  Serial.println("Panic cancelled by double tap: tracking stopped, ending the live page, sending a check-in");
   panicPending = false;
   tracking = false;
   endShare();  // before the check-in (docs/web-share.md §6)
   onCheckIn(now);
 }
 
-// BandButtonDecoder, on a polled, debounced pin instead of touch events.
+// BandButtonDecoder's timings, on a polled, debounced pin instead of touch
+// events; during a panic, two taps cancel it (see the top of the file).
 void readButton(uint32_t now) {
   bool reading = digitalRead(PIN_BUTTON) == LOW;
   if (reading != lastReading) {
@@ -455,16 +414,18 @@ void readButton(uint32_t now) {
     pressed = reading;
     if (pressed) {
       downAt = now;
-      panicAtDown = panicActive();
       holdFired = false;
     } else if (!holdFired) {
       if (now - downAt >= PANIC_HOLD_MS) {
-        // Only reachable during a panic: otherwise the hold would have fired.
+        // A long press is never a tap. (Normally the hold below has already
+        // taken it; this covers a release seen in the same pass.)
         waitingSecond = false;
-        Serial.println("Cancel needs a 5 s hold");
       } else if (waitingSecond && now - firstPressAt <= DOUBLE_PRESS_MS) {
         waitingSecond = false;
-        onCheckIn(now);
+        // Asked now, at the second tap: during a panic two taps are the
+        // cancel, whose own check-in is the only one sent.
+        if (panicActive()) onCancelPanic(now);
+        else onCheckIn(now);
       } else {
         waitingSecond = true;
         firstPressAt = now;
@@ -472,11 +433,12 @@ void readButton(uint32_t now) {
     }
   }
 
-  uint32_t holdNeeded = panicAtDown ? CANCEL_HOLD_MS : PANIC_HOLD_MS;
-  if (pressed && !holdFired && now - downAt >= holdNeeded) {
+  // The hold fires a panic only when none is running. During a panic it is
+  // used up here, sending nothing, so its release is not a tap either.
+  if (pressed && !holdFired && now - downAt >= PANIC_HOLD_MS) {
     holdFired = true;
     waitingSecond = false;
-    if (panicAtDown) onCancelPanic(now);
+    if (panicActive()) Serial.println("Hold during a panic: nothing sent (two taps cancel it)");
     else onPanic(now);
   }
 
@@ -549,14 +511,9 @@ const char* pairStateName(PairState state) {
 
 // What STATUS says about the position; never the coordinates themselves.
 void printPositionStatus() {
-  if (gpsHasFix()) {
-    Serial.printf("GPS fix (%d satellites, about %.0f m)", gpsSatellites(), gpsAccuracy());
-  } else {
-    if (gpsSilent()) Serial.print("NEO-6M silent (check its TX -> GPIO32 and power)");
-    else Serial.printf("NEO-6M no fix (%d satellites)", gpsSatellites());
-    if (laptopFix) Serial.print(", using the laptop fix");
-    else Serial.print(SIMULATE_WITHOUT_FIX ? ", positions simulated" : ", location left out");
-  }
+  if (laptopFix) Serial.printf("laptop position set (about %.0f m)", fixAccuracy);
+  else Serial.print(SIMULATE_WITHOUT_FIX ? "no laptop position, positions simulated"
+                                         : "no laptop position, location left out");
 }
 
 void printStatus() {
@@ -642,13 +599,13 @@ void handleLine(char* line) {
     laptopFix = true;
     oledDirty = true;
     // The coordinates are not echoed back: STATUS says whether there is a fix.
-    Serial.printf("Laptop fix set (%.1f m); a NEO-6M fix still comes first\n", fixAccuracy);
+    Serial.printf("Laptop fix set (%.1f m); alerts carry it until NOFIX\n", fixAccuracy);
   } else if (strcasecmp(line, "NOFIX") == 0) {
     laptopFix = false;
     oledDirty = true;
     Serial.println(SIMULATE_WITHOUT_FIX
-      ? "Laptop fix forgotten: without a NEO-6M fix, positions are simulated"
-      : "Laptop fix forgotten: without a NEO-6M fix, the location is left out");
+      ? "Laptop fix forgotten: positions are simulated"
+      : "Laptop fix forgotten: the location is left out");
   } else if (strncasecmp(line, "BATT,", 5) == 0) {
     setBattery(atoi(line + 5));
   } else if (strcasecmp(line, "STATUS") == 0) {
@@ -796,8 +753,8 @@ void drawUnpaired() {
   else oled.printf("..%s", bandIdTail());
 }
 
-// Whether the live page is being sent, at the right of the "4G" line (which
-// leaves 8 columns free): LIVE (lit) while it is and the last write landed,
+// Whether the live page is being sent, at the right of the "Live page:" line
+// (which leaves 8 columns free): LIVE (lit) while it is and the last write landed,
 // "LIVE !" after a dropped update, "LIVE.." while the start has not landed,
 // "ENDING" while the end is retried, "NO LINK" during a panic with no share
 // link. Nothing at all when there is no incident.
@@ -840,13 +797,12 @@ void drawStatus(uint32_t now) {
   else oled.print("Wi-Fi: down");
 
   oled.setCursor(0, 18);
-  if (gpsHasFix()) oled.printf("GPS: fix, %d sats", gpsSatellites());
-  else if (laptopFix) oled.print("GPS: laptop fix");
-  else if (gpsSilent()) oled.print("GPS: no data/wiring?");
-  else oled.printf("GPS: %d sats, no fix", gpsSatellites());
+  if (laptopFix) oled.print("Pos: laptop fix");
+  else if (SIMULATE_WITHOUT_FIX) oled.print("Pos: simulated");
+  else oled.print("Pos: none");
 
   oled.setCursor(0, 27);
-  oled.print("4G: not used");
+  oled.print("Live page:");
   drawLiveIndicator();
 
   oled.setCursor(0, 36);
@@ -1352,9 +1308,8 @@ void checkPairing() {
 
 const char* positionName(PositionSource source) {
   switch (source) {
-    case PositionSource::Gps: return "GPS fix";
     case PositionSource::Laptop: return "laptop fix";
-    case PositionSource::Simulated: return "SIMULATED position: no GPS fix";
+    case PositionSource::Simulated: return "SIMULATED position: no laptop fix";
     default: return "no location";
   }
 }
@@ -1764,9 +1719,6 @@ void setup() {
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, LOW);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
-  // The Air780E is left in the circuit unpowered: never drive its UART pins.
-  pinMode(PIN_MODEM_TX, INPUT);
-  pinMode(PIN_MODEM_RX, INPUT);
 
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.setClock(400000);  // a full redraw then takes ~25 ms instead of ~100 ms
@@ -1775,11 +1727,6 @@ void setup() {
     Serial.println("OLED: not found at 0x3C. Check SDA -> GPIO21, SCL -> GPIO22 and its power. "
       "The band works without it, but cannot show its pairing QR code: PAIR prints the band id.");
   }
-
-  // A bigger buffer than the default 256 bytes, so the NMEA sentences that
-  // arrive while setup() waits for Wi-Fi are not cut off.
-  gpsSerial.setRxBufferSize(1024);
-  gpsSerial.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
 
   if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME") == 0) {
     Serial.println("Wi-Fi: secrets.h still has the placeholder name. Put your network in secrets.h, "
@@ -1828,18 +1775,17 @@ void setup() {
     Serial.println("Band id: none yet; the band signs up once Wi-Fi and the clock are ready");
   }
   Serial.println(SIMULATE_WITHOUT_FIX
-    ? "Without a NEO-6M or laptop fix, positions are simulated near Cebu City"
-    : "Without a NEO-6M or laptop fix, alerts carry no location");
+    ? "Without a laptop fix (GPS,lat,lng), positions are simulated near Cebu City"
+    : "Without a laptop fix (GPS,lat,lng), alerts carry no location");
 }
 
 void loop() {
   uint32_t now = millis();
-  feedGps();
   readSerial(now);
   readButton(now);
   if (panicLanded.exchange(false) && panicPending) startTracking(now);
   // A dropped panic must not leave the button in cancel mode: the next
-  // 1.5 s hold sends a new panic.
+  // hold of 1.5 s sends a new panic, and two taps a check-in.
   if (panicGaveUp.exchange(false)) {
     panicPending = false;
     oledDirty = true;

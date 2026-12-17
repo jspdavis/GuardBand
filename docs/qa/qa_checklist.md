@@ -44,7 +44,7 @@ Before this group: Phone B swiped out of recents (not force-stopped) and locked.
 - [ ] Mock Sender's simulated text has the live link and a Maps link; open the live link in a browser (not signed in) -> map with the wearer's first name and a moving position
 - [ ] [S] Phone B: tap **Acknowledge** on the notification, without unlocking -> alarm stops at once
 - [ ] [S] Both phones' Track -> amber ring with a check badge, "Acknowledged · Last seen …"; stub "Acknowledged by <name>"
-- [ ] Mock Sender: hold 5 s -> panic cancelled, tracking stops, a check-in is sent; live page shows "Incident ended" and no position
+- [ ] Mock Sender: two taps during a panic -> panic cancelled, the primary guardian's alarm stops, tracking stops, a check-in is sent; live page shows "Incident ended" and no position
 - [ ] Phone B: new panic, then tap the notification → Track incident -> app opens on the wearer's band; opening the incident stops the alarm
 - [ ] [S] New panic; leave Phone B alone. Phone A: Track sheet → panic row → Mark as Resolved -> Phone B's alarm stops; stub "Resolved"; pin no longer red
 - [ ] Phone A: Safety → hold Phone B → Remove primary status, then new panic -> Phone B gets a normal "Panic alert from <name>" (one buzz), **no** alarm
